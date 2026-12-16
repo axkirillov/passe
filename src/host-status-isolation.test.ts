@@ -76,6 +76,7 @@ try {
   assert.deepEqual(slowHostChanges(line.slowHosts ?? [], known).slowed.map(h => h.place), ["box"]);
   assert.deepEqual(slowHostChanges(line.slowHosts ?? [], known), { slowed: [], recovered: [] }, "a host that stays slow is reported once");
   assert.deepEqual(slowHostChanges([], known), { slowed: [], recovered: ["box"] });
+  console.log("ok   a stalled guest leaves the local Done card usable, never confirms its own runs and is named once in diagnostics");
 } finally {
   Object.assign(host, { inspect, inspectAsync });
   rmSync(home, { recursive: true, force: true });

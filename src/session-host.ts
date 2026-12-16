@@ -72,7 +72,9 @@ export async function inspectHosts(addresses: string[], signal: AbortSignal = ne
   const slow: SlowHost[] = [];
   await Promise.all([...places].map(async ([place, members]) => {
     const began = Date.now();
-    const probe = AbortSignal.any([signal, AbortSignal.timeout(budgetMs)]);
+    const budget = new AbortController();
+    const timer = setTimeout(() => budget.abort(new DOMException(`${placeName(place)} did not answer in time`, "TimeoutError")), budgetMs);
+    const probe = AbortSignal.any([signal, budget.signal]);
     const next = members.values();
     await Promise.all(Array.from({ length: Math.min(lanesPerPlace, members.length) }, async () => {
       for (const address of next) {
@@ -87,7 +89,7 @@ export async function inspectHosts(addresses: string[], signal: AbortSignal = ne
         if (probe.aborted) return;
         states.set(address, state);
       }
-    }));
+    })).finally(() => clearTimeout(timer));
     const unanswered = members.filter(address => !states.has(address));
     if (!unanswered.length || signal.aborted) return;
     const name = placeName(place);
