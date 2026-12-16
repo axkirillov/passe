@@ -14,7 +14,7 @@ import { openSession, type Result } from "./lifecycle.ts";
 import { pickFlags, type ModelPick } from "./models.ts";
 import { idOf } from "./log.ts";
 import { endSession, rememberSession } from "./task-history.ts";
-import { forget as forgetRequest, keyOf, noted, noteText, pendingRequest, read as readRequest, sameOwner, unask, waiting, type Parked } from "./parked.ts";
+import { forget as forgetRequest, keyOf, noted, noteText, pendingRequest, read as readRequest, sameOwner, unask, waiting, type EndsTask, type Parked } from "./parked.ts";
 import { askingFor, logOr, running, transcriptOr, workflowHandedTo } from "./parking.ts";
 import type { Places } from "./repo-places.ts";
 import { closeSession, isWorktree, removeTree } from "./teardown.ts";
@@ -48,7 +48,7 @@ async function claimEnd(session: Session, intent: "archive" | "close", beforeEnd
   return begun;
 }
 
-export async function archive(session: Session, send: SendLater, binned = false, beforeEnd?: BeforeEnd): Promise<Result> {
+export async function archive(session: Session, send: SendLater, binned = false, beforeEnd?: BeforeEnd, endsTask?: EndsTask): Promise<Result> {
   const verb = binned ? "closed" : "archived";
   if (!session.address) return { ok: false, why: `${session.worktree} has no pane — nothing was ${verb}.` };
   if (heldByRelay(session)) {
@@ -59,7 +59,7 @@ export async function archive(session: Session, send: SendLater, binned = false,
   const intent = binned ? "close" : "archive";
   const begun = await claimEnd(session, intent, beforeEnd);
   if (!begun.ok) return { ok: false, why: `${session.worktree} was not asked to ${intent}: ${begun.why}` };
-  const request = requestStop({ ...asking.record, mode: "archive", ...(binned ? { binned: true } : {}) }, begun);
+  const request = requestStop({ ...asking.record, mode: "archive", ...(binned ? { binned: true } : {}), ...(endsTask ? { endsTask } : {}) }, begun);
   const sent: Sent = await send(session, archiveMessage(binned)).catch(error => ({ ok: false as const, why: String(error) }));
   if (!sent.ok) {
     if (sent.uncertain) return { ok: false, uncertain: true, why: `${sent.why} The ${intent} request is still waiting for its handoff note.` };
@@ -68,6 +68,7 @@ export async function archive(session: Session, send: SendLater, binned = false,
   }
   return {
     ok: true,
+    awaitsNote: true,
     note: binned
       ? `${session.worktree} is writing its handoff, then it goes to the bin for ${binDays} days.`
       : `${session.worktree} is writing its handoff, then its worktree goes.`,
@@ -100,6 +101,7 @@ export type Settling = {
   now?: () => number;
   current?: () => boolean;
   places?: Places;
+  finished?: (request: Parked, ended: boolean, result: Result) => void;
 };
 
 const settling = new Set<string>();
@@ -111,6 +113,7 @@ export async function settleArchiving({
   now = Date.now,
   current = () => true,
   places,
+  finished,
 }: Settling): Promise<Result[]> {
   const out: Result[] = [];
   for (const one of waiting("archive")) {
@@ -118,8 +121,10 @@ export async function settleArchiving({
     if (!currentStop(one, sessions) || settling.has(one.key)) continue;
     settling.add(one.key);
     try {
-      const result = await settleOne(one, sessions, close, alive, now, places);
-      if (result) out.push(result);
+      const settled = await settleOne(one, sessions, close, alive, now, places);
+      if (!settled) continue;
+      out.push(settled.result);
+      if (settled.ended !== undefined) finished?.(settled.request, settled.ended, settled.result);
     } finally {
       settling.delete(one.key);
     }
@@ -134,32 +139,39 @@ async function settleOne(
   alive: NonNullable<Settling["alive"]>,
   now: NonNullable<Settling["now"]>,
   places?: Places,
-): Promise<Result | undefined> {
+): Promise<{ request: Parked; result: Result; ended?: boolean } | undefined> {
   const still = pendingRequest(one);
   if (!still) return undefined;
   const live = sessions.find(s => sameOwner(s, one));
   if (still.notedAt === undefined) {
     if (live || pendingProcessAlive(one, alive)) return undefined;
     unask(one);
-    return { ok: false, why: `${one.worktree} ended before it ran passe archive; it was not ${still.binned ? "closed" : "archived"}.` };
+    return { request: still, ended: false, result: { ok: false, why: `${one.worktree} ended before it ran passe archive; it was not ${still.binned ? "closed" : "archived"}.` } };
   }
 
-  return takeAway(one, now, {
+  let ended: boolean | undefined;
+  const result = await takeAway(one, now, {
     ...(live ? { close: () => close(live) } : {}),
     endHistory: true,
     ...(still.binned ? { binned: true as const } : {}),
     note: noteText(one.key) ?? "",
     current: () => currentStop(one, sessions),
-    abandon: () => discardStop(one, "the worktree could not be archived"),
+    abandon: () => {
+      ended = false;
+      discardStop(one, "the worktree could not be archived");
+    },
     kept: () => {
+      ended = true;
       unask(one);
       finishStep(one, "archived", still.binned ? "put in the bin" : "archived");
     },
     closedWithoutArchive: () => {
+      ended = true;
       unask(one);
       finishStep(one, "ended", "closed without archive; worktree and repository were gone");
     },
   }, places);
+  return { request: still, result, ...(ended !== undefined ? { ended } : {}) };
 }
 
 export async function archiveParked(record: Parked, now: () => number = Date.now, places?: Places): Promise<Result> {
@@ -309,11 +321,12 @@ async function takeAway(one: Leaving, now: () => number, ending: Ending, places?
 
 export type Closing = {
   beforeEnd?: BeforeEnd;
+  endsTask?: EndsTask;
   end?: (session: Session) => { ok: boolean; why?: string };
   now?: () => number;
 };
 
-export async function close(session: Session, send: SendLater, { end = closeSession, now = Date.now, beforeEnd }: Closing = {}): Promise<Result> {
+export async function close(session: Session, send: SendLater, { end = closeSession, now = Date.now, beforeEnd, endsTask }: Closing = {}): Promise<Result> {
   if (!(await isWorktree(session.cwd))) {
     const begun = await claimEnd(session, "close", beforeEnd, true);
     if (!begun.ok) return { ok: false, why: `${session.worktree} was not closed: ${begun.why}` };
@@ -332,7 +345,7 @@ export async function close(session: Session, send: SendLater, { end = closeSess
     }
     return { ok: true, note: `Closed ${session.worktree}.` };
   }
-  return archive(session, send, true, beforeEnd);
+  return archive(session, send, true, beforeEnd, endsTask);
 }
 
 const changingArchives = new Set<string>();

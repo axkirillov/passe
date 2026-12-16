@@ -66,6 +66,7 @@ import { lineReader } from "./line-reader.ts";
 import { readRefreshSnapshot, type RefreshReading } from "./refresh-reading.ts";
 import type { RoundInventory } from "./round-inventory.ts";
 import { archive as askToArchive, archiveParked, close, discardArchive, emptyBin, settleArchiving, unarchive as unarchiveSession } from "./archive.ts";
+import type { EndsTask, Parked } from "./parked.ts";
 import { read as archivedRecord } from "./archived.ts";
 import { queueReads } from "./queue.ts";
 import { line as queue, readLine as readQueue, type Waiting } from "@axkirillov/relay-contract/queue";
@@ -137,7 +138,7 @@ import { atomic, blank as blankWorkflow, entries as workflowEntries, list as wor
 import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
 import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
 import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";
-import { closeRelays, removeTree, type Closed, type Said, type Torn } from "./teardown.ts";
+import { closeRelays, removeTree, type Said, type Torn } from "./teardown.ts";
 import { randomUUID } from "node:crypto";
 import { stableError, type ActivityUpdate } from "./activity.ts";
 import { errorOf, reportsOf, type ErrorReport } from "./error-report.ts";
@@ -2435,10 +2436,10 @@ function main() {
       const stop: Stop | undefined = act === "snooze" ? { how: "snooze", at: offer as number }
         : act === "schedule" ? { how: "schedule", condition: offer as string } : act === "park" ? { how: "park" } : undefined;
       const done = stop ? await parkRow(session.sessionId, stop, session)
-        : await rowAct(session.sessionId, act, (step) => tell("running", underway[act], step));
+        : await rowAct(session.sessionId, act, (step) => tell("running", underway[act], step), id);
       if (done && !done.ok) return tell("attention", notDone(act, done), done.why);
       const note = done && "note" in done ? done.note : undefined;
-      tell("success", underway[act], note ?? "Finished.");
+      tell(done && "awaitsNote" in done && done.awaitsNote ? "running" : "success", underway[act], note ?? "Finished.");
       if (note) trackerView?.webContents.send("line:say", note);
     } catch (e) {
       tell("attention", notDone(act), e instanceof Error ? e.message : String(e));
@@ -3564,7 +3565,7 @@ function main() {
     for (const result of parkings) process.stderr.write(`passe: ${result.ok ? result.note : result.why}\n`);
     if (parkings.length > 0 || !current()) return true;
     let moved = false;
-    void settleArchiving({ sessions: seen.sessions, current }).then((results) => {
+    void settleArchiving({ sessions: seen.sessions, current, finished: finishDone }).then((results) => {
       if (results.length === 0) return;
       for (const result of results) process.stderr.write(`passe: ${result.ok ? result.note : result.why}\n`);
       refresh();
@@ -3697,7 +3698,7 @@ function main() {
     refresh();
   }
 
-  async function rowAct(sessionId: string, act: Act, said?: Said) {
+  async function rowAct(sessionId: string, act: Act, said?: Said, activity?: string) {
     rowMenuUp = false;
     keepKeys();
     if (act === "task") return openTask(await taskIdOf(sessionId));
@@ -3718,7 +3719,7 @@ function main() {
     if (act === "park") return parkRow(sessionId, { how: "park" }, selected);
     if (act === "snooze" || act === "schedule") return openActions(act, sessionId, selected);
     if (act === "archive") return archiveRow(sessionId);
-    if (act === "done") return doneRow(sessionId, said);
+    if (act === "done") return doneRow(sessionId, said, activity);
     if (act === "close") return closeRow(sessionId);
     if (act === "closeExpo") return closeExpo(sessionId);
     return chooseRestart(sessionId, act);
@@ -4062,7 +4063,7 @@ function main() {
     return done;
   }
 
-  async function archiveRow(sessionId: string) {
+  async function archiveRow(sessionId: string, endsTask?: EndsTask) {
     const found = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
     if (!found) {
       refresh();
@@ -4070,7 +4071,7 @@ function main() {
     }
     if (found.parking || found.archiving) return { ok: true as const, note: `${found.worktree} is already being ${found.archiving ? "archived" : "parked"}.` };
     const session = await acceptOnScreen(found);
-    const done = await askToArchive(session, sendFromClick);
+    const done = await askToArchive(session, sendFromClick, false, undefined, endsTask);
     if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
     refresh();
     return done;
@@ -4083,7 +4084,7 @@ function main() {
     });
   }
 
-  async function doneRow(sessionId: string, said: Said = () => {}) {
+  async function doneRow(sessionId: string, said: Said = () => {}, activity?: string) {
     const found = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
     if (!found) {
       refresh();
@@ -4105,10 +4106,21 @@ function main() {
     }
     said(keepsHistory ? "archiving" : "closing");
     const task = taskIdFor(found);
-    const ended = keepsHistory ? await archiveRow(sessionId) : await closeRow(sessionId);
-    if (!ended.ok) return ended;
+    const endsTask: EndsTask = { ...(activity ? { activity } : {}), ...(task ? { task } : {}), session: found };
+    const ended = keepsHistory ? await archiveRow(sessionId, endsTask) : await closeRow(sessionId, endsTask);
+    if (!ended.ok || ended.awaitsNote) return ended;
     await recordDone(found, task);
     return ended;
+  }
+
+  function finishDone(request: Parked, ended: boolean, result: Result) {
+    const ends = request.endsTask;
+    if (!ends) return;
+    const target = ends.session.named ?? ends.session.worktree;
+    if (ended) void recordDone(ends.session, ends.task);
+    if (!ends.activity) return;
+    if (ended) post({ id: ends.activity, state: "success", title: underway.done, target, detail: result.ok ? result.note : result.why });
+    else post({ id: ends.activity, state: "attention", title: notDone("done"), target, detail: result.ok ? result.note : result.why, error: `done:${ends.session.cwd}` });
   }
 
   async function recordDone(found: Session, task: ReturnType<typeof taskIdFor>) {
@@ -4141,12 +4153,17 @@ function main() {
       finishFinalPhase(found);
       post({ id, state: "running", title: underway.done, target, detail: keepsHistory ? "archiving" : "closing" });
     };
-    const ended = keepsHistory ? await askToArchive(session, sendFromClick, false, beforeEnd) : await close(session, sendFromClick, { beforeEnd });
+    const endsTask: EndsTask = { activity: id, ...(task ? { task } : {}), session: found };
+    const ended = keepsHistory ? await askToArchive(session, sendFromClick, false, beforeEnd, endsTask) : await close(session, sendFromClick, { beforeEnd, endsTask });
     refresh();
     if (!ended.ok) {
       if (!claimed && moved()) { showAskFace(); return { ok: true }; }
       post({ id, state: "attention", title: notDone("done", ended), target, detail: ended.why, error: `done:${found.cwd}` });
       return ended;
+    }
+    if (ended.awaitsNote) {
+      post({ id, state: "running", title: underway.done, target, detail: ended.note });
+      return { ok: true };
     }
     await recordDone(found, task);
     post({ id, state: "success", title: underway.done, target, detail: ended.note });
@@ -4328,7 +4345,7 @@ function main() {
     refresh();
   }
 
-  async function closeRow(sessionId: string): Promise<Closed> {
+  async function closeRow(sessionId: string, endsTask?: EndsTask): Promise<Result> {
     const found = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
     if (!found) {
       refresh();
@@ -4341,7 +4358,7 @@ function main() {
     const waiting = waitingFor(found);
     if (waiting) return { ok: false, why: `${found.worktree} is not closed: ${waiting}` };
     const session = await acceptOnScreen(found);
-    const done = await close(session, sendFromClick);
+    const done = await close(session, sendFromClick, endsTask ? { endsTask } : {});
     if (!done.ok) process.stderr.write(`passe: ${session.worktree} was not closed: ${done.why}\n`);
     refresh();
     return done;

@@ -124,7 +124,7 @@ try {
   console.log("ok   closing a worktree without a pane or with an unanswered relay is refused, like archiving");
 
   const asked = await close(session(one, "sid-one"), send, { end });
-  assert.deepEqual(asked, { ok: true, note: `work is writing its handoff, then it goes to the bin for ${binDays} days.` });
+  assert.deepEqual(asked, { ok: true, awaitsNote: true, note: `work is writing its handoff, then it goes to the bin for ${binDays} days.` });
   assert.deepEqual(ended, [], "the session is not ended yet");
   assert.equal(existsSync(one), true, "nor is its worktree taken");
   assert.deepEqual(sent, [["sid-one", archiveMessage(true)]]);

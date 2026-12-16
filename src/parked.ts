@@ -7,8 +7,11 @@ import type { Agent } from "./agent.ts";
 import { parkedDir } from "./paths.ts";
 import { readStateText } from "./state-file.ts";
 import type { Intent, SessionRecord } from "./session-record.ts";
+import type { Session } from "./line.ts";
 
 export type Mode = "park" | "archive";
+
+export type EndsTask = { activity?: string; task?: string; session: Session };
 
 export type Wake = { command: string; waitingOn?: string; everyMs?: number } | { at: number } | { relay: string; document?: string };
 
@@ -35,6 +38,7 @@ export type Parked = {
   scheduling?: boolean;
   condition?: string;
   binned?: true;
+  endsTask?: EndsTask;
   wake?: Wake;
   checkedAt?: number;
   readyAt?: number;
@@ -238,10 +242,18 @@ function sound(value: unknown): Parked | undefined {
     ...(one.scheduling === true ? { scheduling: true } : {}),
     ...(typeof one.condition === "string" && one.condition.trim() ? { condition: one.condition.trim() } : {}),
     ...(one.binned === true ? { binned: true as const } : {}),
+    ...(endsTaskOf(one.endsTask) ? { endsTask: endsTaskOf(one.endsTask) } : {}),
     ...(wakeOf(one.wake) ? { wake: wakeOf(one.wake) } : {}),
     ...(typeof one.checkedAt === "number" ? { checkedAt: one.checkedAt } : {}),
     ...(typeof one.readyAt === "number" ? { readyAt: one.readyAt } : {}),
   };
+}
+
+function endsTaskOf(value: unknown): EndsTask | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const one = value as { activity?: unknown; task?: unknown; session?: Partial<Session> };
+  if (typeof one.session !== "object" || one.session === null || typeof one.session.worktree !== "string" || typeof one.session.cwd !== "string") return undefined;
+  return { ...(typeof one.activity === "string" && one.activity ? { activity: one.activity } : {}), ...(typeof one.task === "string" ? { task: one.task } : {}), session: one.session as Session };
 }
 
 function wakeOf(value: unknown): Wake | undefined {
