@@ -74,7 +74,7 @@ import { inboxDir, taskHome, themesDir } from "./paths.ts";
 import { rehearsing, relayHome } from "@axkirillov/relay-contract/paths";
 import { openSessionRequests } from "./sessions-cli.ts";
 import { loginPath } from "./login-path.ts";
-import { documentOverMs, phase, recordSlow, stallOverMs, timed, watchStalls } from "./slow-log.ts";
+import { documentOverMs, phase, recordSlow, slowHostChanges, stallOverMs, timed, watchStalls } from "./slow-log.ts";
 import { linked, taskOf, tilde } from "./about.ts";
 import {
   logPages as logPagesOf,
@@ -183,7 +183,7 @@ import { fileEditor, type FileDocument } from "./file-editor.ts";
 import { roundFileContext } from "./linked-files.ts";
 import { focus, killSession, respawn } from "./multiplexer.ts";
 import type { Sent } from "./multiplexer-api.ts";
-import { isHost } from "./session-host.ts";
+import { isHost, type SlowHost } from "./session-host.ts";
 import { leftTheLine, pasteLater, receipt, sizeOf, stillWorking, type SendLater } from "./send.ts";
 import { oneSendAtATime } from "./send-turns.ts";
 import { usageMonitor, usageProviderIn, type UsageSection } from "./usage.ts";
@@ -404,6 +404,7 @@ function main() {
   let actionsReady = false;
   const blockedReported = new Map<string, Block>();
   const unroutedReported = new Set<string>();
+  const slowHostPlaces = new Set<string>();
   const firstReported = new Map<string, FirstLaunch>();
   const recovering = new Set<string>();
   const wakesReported = new Set<string>();
@@ -3498,6 +3499,15 @@ function main() {
     return line;
   }
 
+  function reportSlowHosts(slow: readonly SlowHost[]) {
+    const { slowed, recovered } = slowHostChanges(slow, slowHostPlaces);
+    for (const host of slowed) {
+      process.stderr.write(`passe: host status: ${host.place} did not answer for ${host.unanswered} session(s) after ${host.ms} ms; other hosts were read\n`);
+      void recordSlow({ what: "host status", ...host });
+    }
+    for (const place of recovered) process.stderr.write(`passe: host status: ${place} answers again\n`);
+  }
+
   function scanArgs(): ScanArgs {
     return [showing];
   }
@@ -3517,6 +3527,7 @@ function main() {
     line = seen;
     lineReading = reading;
     readProblem = undefined;
+    reportSlowHosts(seen.slowHosts ?? []);
     push();
     void reportPrLinks(seen);
     phase("push");

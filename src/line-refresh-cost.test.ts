@@ -28,7 +28,7 @@ const entry = { cause: "fixture", by: "window" as const };
 try {
   host.inspect = () => ({ phase: "ended" });
   delete host.inspectAsync;
-  assert.equal((await inspectHosts([addresses[0]], controller.signal)).get(addresses[0])?.phase, "ended", "legacy run adapters keep their synchronous inspector");
+  assert.equal((await inspectHosts([addresses[0]], controller.signal)).states.get(addresses[0])?.phase, "ended", "legacy run adapters keep their synchronous inspector");
   let started = 0;
   host.inspectAsync = async (_address, signal) => {
     started++;
@@ -50,7 +50,7 @@ try {
     if (address === addresses.at(-1)) throw new Error("offline");
     return { phase: "ready", pid: 800 + addresses.indexOf(address) };
   };
-  const states = await inspectHosts([...addresses, addresses[0]], new AbortController().signal);
+  const { states } = await inspectHosts([...addresses, addresses[0]], new AbortController().signal);
   assert.equal(peak, 4);
   assert.equal(calls, addresses.length, "each run address gets one probe per batch");
   assert.equal(states.get(addresses.at(-1)!)?.phase, "outcome-unknown");

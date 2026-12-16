@@ -285,7 +285,7 @@ try {
   assert.ok(sawStarted);
   const source = result.session;
   assert.equal(source.host?.ready, true);
-  const statuses = await inspectHosts([source.address!], AbortSignal.timeout(5_000));
+  const { states: statuses } = await inspectHosts([source.address!], AbortSignal.timeout(5_000));
   assert.deepEqual(statuses.get(source.address!), inspectHost(source.address!), "scheduled reads preserve the run's identity and guest boot evidence");
   assert.equal(source.detail, "turn ended, nothing running");
   assert.equal(source.machine, guest ? "box" : undefined);

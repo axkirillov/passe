@@ -46,25 +46,57 @@ export function confirmLaunchFailure(address: string): HostState {
   return state;
 }
 
-export async function inspectHosts(addresses: string[], signal: AbortSignal): Promise<Map<string, HostState>> {
+export type SlowHost = { place: string; unanswered: number; ms: number };
+export type HostInspection = { states: Map<string, HostState>; slow: SlowHost[] };
+
+const lanesPerPlace = 4;
+
+function placeOf(address: string): string {
+  const cut = address.lastIndexOf("/");
+  return cut > 0 ? address.slice(0, cut) : address;
+}
+
+function placeName(place: string): string {
+  const name = decodeURIComponent(place.slice(place.lastIndexOf("/") + 1));
+  return name === "local" ? "the local machine" : name;
+}
+
+export async function inspectHosts(addresses: string[], signal: AbortSignal = new AbortController().signal, budgetMs = 5_000): Promise<HostInspection> {
+  signal.throwIfAborted();
+  const places = new Map<string, string[]>();
+  for (const address of new Set(addresses)) {
+    const place = placeOf(address);
+    places.set(place, [...places.get(place) ?? [], address]);
+  }
   const states = new Map<string, HostState>();
-  const unique = new Set(addresses);
-  const next = unique.values();
-  await Promise.all(Array.from({ length: Math.min(4, unique.size) }, async () => {
-    for (const address of next) {
-      signal.throwIfAborted();
-      try {
-        const adapter = provider(addressBackend(address));
-        const state = adapter.inspectAsync ? await adapter.inspectAsync(address, signal) : adapter.inspect(address);
+  const slow: SlowHost[] = [];
+  await Promise.all([...places].map(async ([place, members]) => {
+    const began = Date.now();
+    const probe = AbortSignal.any([signal, AbortSignal.timeout(budgetMs)]);
+    const next = members.values();
+    await Promise.all(Array.from({ length: Math.min(lanesPerPlace, members.length) }, async () => {
+      for (const address of next) {
+        if (probe.aborted) return;
+        let state: HostState;
+        try {
+          const adapter = provider(addressBackend(address));
+          state = adapter.inspectAsync ? await adapter.inspectAsync(address, probe) : adapter.inspect(address);
+        } catch (error) {
+          state = { phase: "outcome-unknown", reason: error instanceof Error ? error.message : String(error) };
+        }
+        if (probe.aborted) return;
         states.set(address, state);
-      } catch (error) {
-        signal.throwIfAborted();
-        states.set(address, { phase: "outcome-unknown", reason: error instanceof Error ? error.message : String(error) });
       }
-    }
+    }));
+    const unanswered = members.filter(address => !states.has(address));
+    if (!unanswered.length || signal.aborted) return;
+    const name = placeName(place);
+    const reason = `${name} did not answer the status check within ${budgetMs / 1000} s`;
+    for (const address of unanswered) states.set(address, { phase: "outcome-unknown", reason });
+    slow.push({ place: name, unanswered: unanswered.length, ms: Date.now() - began });
   }));
   signal.throwIfAborted();
-  return states;
+  return { states, slow };
 }
 
 export const launchHost = (address: string, cwd: string, argv: string[], env: Record<string, string>) => provider(addressBackend(address)).launch(address, cwd, argv, env);

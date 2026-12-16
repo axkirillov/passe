@@ -7,6 +7,7 @@ import { stamp } from "./guard.ts";
 import { CommandWindow, commandSourceMap, observeSyncCommands } from "./sync-commands.ts";
 import type { LifecycleTiming } from "./window-lifecycle.ts";
 import { relayHome } from "@axkirillov/relay-contract/paths";
+import type { SlowHost } from "./session-host.ts";
 
 export type Slow =
   | { what: "stall"; ms: number; syncCommands?: ReturnType<CommandWindow["report"]>; build?: string }
@@ -14,7 +15,8 @@ export type Slow =
   | { what: "busy"; job: string; ms: number; phases?: Record<string, number> }
   | { what: "document"; loadMs: number; queuedMs: number; url: string }
   | { what: "unresponsive"; view: string; ms?: number }
-  | { what: "input"; event: string; ms: number };
+  | { what: "input"; event: string; ms: number }
+  | ({ what: "host status" } & SlowHost);
 
 export type Hog = { pid: number; rssMb: number; cpu: number; command: string };
 
@@ -142,4 +144,13 @@ export function timed<A extends unknown[], R>(job: string, fn: (...args: A) => R
       if (ms > stallOverMs) void recordSlow({ what: "busy", job, ms, ...(Object.keys(seen).length ? { phases: seen } : {}) });
     }
   };
+}
+
+export function slowHostChanges(slow: readonly SlowHost[], known: Set<string>): { slowed: SlowHost[]; recovered: string[] } {
+  const now = new Set(slow.map(host => host.place));
+  const slowed = slow.filter(host => !known.has(host.place));
+  const recovered = [...known].filter(place => !now.has(place));
+  known.clear();
+  for (const place of now) known.add(place);
+  return { slowed, recovered };
 }
