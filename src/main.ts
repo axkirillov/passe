@@ -66,7 +66,7 @@ import { lineReader } from "./line-reader.ts";
 import { readRefreshSnapshot, type RefreshReading } from "./refresh-reading.ts";
 import type { RoundInventory } from "./round-inventory.ts";
 import { archive as askToArchive, archiveParked, close, discardArchive, emptyBin, settleArchiving, unarchive as unarchiveSession } from "./archive.ts";
-import type { EndsTask, Parked } from "./parked.ts";
+import type { EndsTask } from "./parked.ts";
 import { read as archivedRecord } from "./archived.ts";
 import { queueReads } from "./queue.ts";
 import { line as queue, readLine as readQueue, type Waiting } from "@axkirillov/relay-contract/queue";
