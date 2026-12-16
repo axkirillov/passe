@@ -13,11 +13,12 @@ import { workflowActivityUpdates } from "./blocked-workflows.ts";
 import { wakeUpdates } from "./wake-launch.ts";
 import { roundDir } from "./paths.ts";
 import { wentDown } from "./record-check.ts";
+import { slowHostChanges } from "./slow-log.ts";
 
 const source = ts.createSourceFile("main.ts", readFileSync(new URL("./main.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
 const main = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "main") as ts.FunctionDeclaration;
-const names = new Set(["beat", "freshLine", "refresh", "redraw", "push", "sweepLater", "sweepAsync", "scanArgs"]);
-const state = new Set(["beating", "lineReading", "passeStartedAt", "takenAtStart", "readProblem", "inventoryReads", "lineReads"]);
+const names = new Set(["beat", "freshLine", "refresh", "redraw", "push", "sweepLater", "sweepAsync", "scanArgs", "reportSlowHosts"]);
+const state = new Set(["beating", "lineReading", "passeStartedAt", "takenAtStart", "readProblem", "inventoryReads", "lineReads", "slowHostPlaces"]);
 const selected = main.body!.statements.filter(node =>
   ts.isFunctionDeclaration(node) ? names.has(node.name?.text ?? "") :
     ts.isVariableStatement(node) && node.declarationList.declarations.some(one => state.has(one.name.getText(source))));
@@ -51,7 +52,7 @@ function fixture() {
     lineButtons: [], lineFilters: [], lineSender, reportPrLinks() {}, refreshTrackerPlugins() {}, refreshQueue, timed: (_job: string, fn: unknown) => fn, phase: () => {},
     __dirname: "/fixture", join: (...parts: string[]) => parts.join("/"),
     roundReader: () => ({ read: () => { throw new Error("use the paired fixture reader"); } }),
-    scanKey,
+    scanKey, slowHostChanges, recordSlow: async () => {},
     readRefreshSnapshot: (signal: AbortSignal) => new Promise<RefreshReading>((resolve, reject) => reads.push({ resolve, reject, signal, epoch, started: now })),
     stale: () => { epoch++; },
     withWorkflows: (seen: Line, runs?: RefreshReading["inventory"]["workflows"]) => { if (runs) displayedWorkflows.push(runs); return seen; },
