@@ -56,7 +56,7 @@ export type OpenRequest = {
   targeted?: (pane: string) => void;
 };
 export type Opened = { ok: true; session: Session; reused: boolean } | { ok: false; why: string; failedWake?: string };
-export type Result = { ok: true; note: string } | { ok: false; why: string; uncertain?: true };
+export type Result = { ok: true; note: string; awaitsNote?: true } | { ok: false; why: string; uncertain?: true };
 export type Ticked = Result & { stuck?: { round: string; since: number } };
 export type Runtime = {
   tmux(args: string[]): string;

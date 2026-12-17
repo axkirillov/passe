@@ -15,6 +15,7 @@ const { archive } = await import("./archive.ts");
 const { doneTarget, targetFace } = await import("./done-target.ts");
 const { doneFace, askKey, askOf, writeAsk, readAskData } = await import("./ask.ts");
 const { notDone, underway } = await import("./actions.ts");
+const { keyOf, read: readRequest } = await import("./parked.ts");
 const entry = { cause: "test", by: "window" as const };
 function session(sessionId: string, pid: number, previous?: string): Session {
   const record = createRecord({ state: "live", origin: "launched", agent: "pi", harnessId: sessionId, previous, run: { worktree: home, pid, startedAt: Date.now() } }, entry);
@@ -71,5 +72,9 @@ assert.equal(readFileSync(file, "utf8"), "Delivered the change.\n");
 const ready = card.face().buttons[0]!;
 assert.equal(ready.label, "End task");
 assert.ok((await card.press(ready.id)).ok);
-assert.deepEqual(effects, ["accept", "finish:101", "running", "send:101", "record:101", "success"]);
+assert.deepEqual(effects, ["accept", "finish:101", "running", "send:101", "running"], "history and success wait until the session closes after its note");
+const request = readRequest(keyOf(target.cwd));
+assert.equal(request?.endsTask?.activity, "activity", "the close request remembers the Done card's Activity item");
+assert.equal(request?.endsTask?.task, "task");
+assert.equal(request?.endsTask?.session.pid, 101);
 console.log("ok   a Done click racing a move leaves the same card pending until the user confirms the linked successor");
