@@ -51,6 +51,16 @@ try {
   assert.deepEqual(gone(), visible, "asking to stop is not a confirmed close, and a launch error is not an expected exit");
   settle();
   assert.deepEqual(gone(), visible);
+
+  const retried = join(home, "retried-handoff");
+  const failedPane = hostAddress(randomUUID());
+  const failedHandoff = launchedInPane(failedPane, retried, "codex", { startedAt: 1 });
+  exits.set(failedPane, { phase: "launch-error", reason: "Launch interrupted before the worker started" });
+  assert.ok(gone().includes(failedHandoff.id), "a failed handoff launch shows under Lost while nothing replaced it");
+  const retryPane = hostAddress(randomUUID());
+  launchedInPane(retryPane, retried, "codex", { startedAt: 2 });
+  exits.set(retryPane, { phase: "ready", ready: true });
+  assert.ok(!gone().includes(failedHandoff.id), "a failed handoff launch leaves Lost once a newer launch runs in its worktree");
 } finally {
   host.inspect = inspect;
   rmSync(home, { recursive: true, force: true });

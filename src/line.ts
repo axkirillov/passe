@@ -430,8 +430,8 @@ function readRows(
         failedWakes.push(wake);
         return [];
       }
-      if (state.phase === "launch-error" && sessionRecords.some(other => other.run.worktree === record.run.worktree && other.run.startedAt > record.run.startedAt)) return [];
     }
+    if (state.phase === "launch-error" && sessionRecords.some(other => other.run.worktree === record.run.worktree && other.run.startedAt > record.run.startedAt)) return [];
     const first = firstLaunchNotice(record, state, sessionRecords);
     if (first) {
       if (first !== "skip") firstLaunches.push(first);
