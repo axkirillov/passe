@@ -1238,7 +1238,7 @@ function main() {
         if (expo && buttonId === "done") return endExpoFromCard(expo.dir, ask.file);
         busy = true;
         try {
-          const next = target((await sweepLater()).sessions);
+          const next = target(line?.sessions ?? []);
           if (askCardFor?.url !== ask.url) return { ok: false, why: "That card is no longer on screen." };
           if (!("session" in next) || targetFace(next).buttons[0]?.id !== buttonId) {
             showAskFace();
@@ -4150,7 +4150,6 @@ function main() {
   }
 
   async function endFromDoneCard(found: Session, ask: Ask & { url: string }, moved: () => boolean): Promise<AskCardResult> {
-    if (found.relay && (!found.relay.onlyDoneAsk || found.relay.source !== ask.file)) return { ok: false, why: "Answer the session’s other relay before ending this task." };
     const session = { ...found, relay: undefined };
     const task = taskIdFor(found);
     const keepsHistory = (finalSettings(found) ?? workflowSettings(found.workflow?.name)).keepsHistory;
@@ -4161,7 +4160,8 @@ function main() {
       claimed = true;
       if (askCardFor?.url !== ask.url || showing !== ask.url || !docView) throw new Error("That card is no longer on screen.");
       if (!await docView.webContents.executeJavaScript(`(() => { const accept = document.getElementById("accept"); if (!accept) return false; accept.click(); return true; })()`)) throw new Error("The Done card could not be accepted.");
-      if (found.relay && (await relayEnded(found)).relay) throw new Error("The Done card is still open; the session was left running.");
+      closeRelays(found.cwd, taskOf(found.cwd), found, ask.file);
+      if (!await askLeftQueue(ask.file)) throw new Error("The Done card is still open; the session was left running.");
       finishFinalPhase(found);
       post({ id, state: "running", title: underway.done, target, detail: keepsHistory ? "archiving" : "closing" });
     };
@@ -4190,6 +4190,14 @@ function main() {
       return session;
     }
     return relayEnded(session);
+  }
+
+  async function askLeftQueue(source: string): Promise<boolean> {
+    for (let waited = 0; waited < acceptWaitMs; waited += acceptPollMs) {
+      if (!queue().some((ticket) => ticket.source === source)) return true;
+      await new Promise((wake) => setTimeout(wake, acceptPollMs));
+    }
+    return !queue().some((ticket) => ticket.source === source);
   }
 
   async function relayEnded(session: Session): Promise<Session> {

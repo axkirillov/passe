@@ -222,8 +222,10 @@ export function closeRelays(
   worktree: string,
   task: string,
   session?: Pick<Session, "sessionId" | "recordId" | "relay">,
+  keepSource?: string,
 ): boolean {
   return queue()
+    .filter((ticket) => !keepSource || ticket.source !== keepSource)
     .filter((ticket) => ownsRelay(ticket, worktree, task, session))
     .map((ticket) => signal(ticket.pid))
     .every(Boolean);

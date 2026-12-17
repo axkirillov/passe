@@ -1890,8 +1890,9 @@ archived, restarted, moved or handed off, are not nudged.
 
 `passe task done --message <file.md>` writes the file's text to `~/.task/done-asks/` and runs
 relay on that document from the session's worktree, even if the session already has a Relay open
-or queued. The command waits for relay and passes back its output and exit code. If another Relay
-from the same session is still waiting, answer it before using the Done card to end the task.
+or queued. The command waits for relay and passes back its output and exit code. Another Relay
+from the same session does not hold the Done card: **Done** accepts the card and closes the
+session's other Relays without a reply, because they end with the session.
 
 When that document is on screen, it sits in a popup, so it does not pass for any other relay: a
 card in the middle of the window, like ⌘K, with a frame round it, a header that asks *Task done?*,
@@ -1907,7 +1908,7 @@ queued behind the first keeps its card.
 The card offers two buttons: **Done** (`⌘D`) and **Not yet** (`⌘Y`). `⌘N` opens New Task over
 the card, as it does everywhere else, and the card is back when New Task closes.
 
-- **Done** ends the workflow and archives or closes the session according to the workflow’s history setting.
+- **Done** ends the workflow and archives or closes the session according to the workflow’s history setting. It acts on the line already on screen and does not wait for a fresh status read, so the card goes at once.
 - During a session move, the card keeps its text and shows **Move in progress**. `⌘D` does nothing until Passe confirms the replacement session. The card then offers **End task** on that session; the move itself does not end the task.
 - **Not yet**: edit the text (vim keys: `i` to type, `esc` to stop) and press `⌘Y`; the
   session gets the diff, as when you send any relay. Pressed without edits, the session gets

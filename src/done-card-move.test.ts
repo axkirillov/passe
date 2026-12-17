@@ -24,7 +24,7 @@ function session(sessionId: string, pid: number, previous?: string): Session {
 const main = ts.createSourceFile("main.ts", readFileSync(new URL("./main.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
 const bodies: string[] = [];
 function visit(node: ts.Node) {
-  if (ts.isFunctionDeclaration(node) && ["openDoneCard", "endFromDoneCard"].includes(node.name?.text ?? "")) bodies.push(node.getText(main));
+  if (ts.isFunctionDeclaration(node) && ["openDoneCard", "endFromDoneCard", "askLeftQueue"].includes(node.name?.text ?? "")) bodies.push(node.getText(main));
   ts.forEachChild(node, visit);
 }
 visit(main);
@@ -48,6 +48,7 @@ const openCard = runInNewContext(js, {
   askToArchive: archive, sendFromClick: async (row: Session) => { effects.push(`send:${row.pid}`); return { ok: true }; },
   notDone, underway, post: (update: ActivityUpdate) => effects.push(update.state),
   recordDone: (row: Session) => effects.push(`record:${row.pid}`),
+  closeRelays: () => true, taskOf: () => "task", queue: () => [], acceptWaitMs: 0, acceptPollMs: 0, setTimeout,
 });
 const card: AskCardInstance = openCard({ ...askOf(file), url });
 assert.equal(card.face().buttons[0]?.label, "Done");

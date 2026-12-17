@@ -214,6 +214,16 @@ try {
   check("round-matched relay closed", await gone(roundRelayPid), true);
   check("unrelated fallback relay stays open", alive(bystanderRelayPid), true);
 
+  const doneOwner = session(join(home, "worktrees", "ending"), sleeper());
+  const doneFile = writeAsk("done", doneOwner, "Finished.\n");
+  const doneRelayPid = sleeper();
+  const extraRelayPid = sleeper();
+  writeFileSync(join(process.env.RELAY_QUEUE_DIR!, `${Date.now() + 4}-${doneRelayPid}.json`), JSON.stringify({ task: doneOwner.cwd, source: doneFile }));
+  writeFileSync(join(process.env.RELAY_QUEUE_DIR!, `${Date.now() + 5}-${extraRelayPid}.json`), JSON.stringify({ task: doneOwner.cwd, source: join(home, "note.md") }));
+  check("closeRelays can keep the Done card it was asked to keep", closeRelays(doneOwner.cwd, doneOwner.cwd, doneOwner, doneFile), true);
+  check("the session's other relay is closed", await gone(extraRelayPid), true);
+  check("the kept Done card stays open", alive(doneRelayPid), true);
+
 
   const unmerged = tree("unmerged");
   writeFileSync(join(unmerged, "work.txt"), "the whole point of the branch\n");
