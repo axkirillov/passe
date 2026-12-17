@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import { linked, taskOf } from "./about.ts";
@@ -585,6 +585,7 @@ async function launchFirst(round: string, io: Runtime, prepare: (run?: workflows
     }
     if (run) workflows.ready(run, result.session);
     publishExpoRoute(round, expo, cwd, result.session);
+    archiveLaunchFailure(round);
     endSession(taskId, expo);
     if (run) workflows.settled(run);
     return { ok: true, note: `${result.session.worktree} started on ${result.session.agent}.` };
@@ -831,6 +832,14 @@ function awayWorktrees(): Map<string, workflows.Away> {
   for (const shelved of archivedRecords().reverse()) away.set(shelved.cwd, shelved.binned ? "binned" : "archived");
   for (const parked of parkRecords()) away.set(parked.cwd, "parked");
   return away;
+}
+
+function archiveLaunchFailure(round: string): void {
+  const stale = ["failed.md", "handoff-failed"].filter(name => existsSync(join(round, name)));
+  if (!stale.length) return;
+  const archive = join(round, "retried");
+  mkdirSync(archive, { recursive: true });
+  for (const name of stale) renameSync(join(round, name), join(archive, name));
 }
 
 function publishExpoRoute(round: string, expo: workflows.Identity, cwd: string, target: Session): void {

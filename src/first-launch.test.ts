@@ -78,7 +78,9 @@ try {
     const pane = old.run.pane!;
     assert.deepEqual(scan().gone, [], "a pending first launch is not a lost conversation");
     assert.equal((await retryFirstLaunch(task, old.id, io)).ok, false, "routing is still in progress");
+    writeFileSync(join(round, "handoff-failed"), "Could not confirm launch\n");
     markUnrouted(round, "exited");
+    const failure = readFileSync(join(round, "failed.md"), "utf8");
     changeState(source.id, "ended", { cause: "expo stopped", by: "window" });
     const failed = scan();
     assert.deepEqual(failed.gone, []);
@@ -152,7 +154,9 @@ try {
     }
     assert.equal(seals, 8);
     assert.ok(!existsSync(join(round, "ended.md")));
-    assert.ok(existsSync(join(round, "failed.md")));
+    assert.equal(readFileSync(join(round, "failed.md"), "utf8"), failure, "a refused retry keeps the failure");
+    assert.equal(readFileSync(join(round, "handoff-failed"), "utf8"), "Could not confirm launch\n", "a refused retry keeps the handoff error");
+    assert.ok(!existsSync(join(round, "retried")));
     assert.equal(launches.length, 1);
     assert.deepEqual(workflow.read(round), before, "refusal leaves the pending handoff intact");
     states.set(pane, { phase: "outcome-unknown" });
@@ -212,6 +216,10 @@ try {
     assert.ok(launches[1].at(-1)?.includes(join(round, "accepted.md")));
     assert.equal(readFileSync(join(round, "worktree"), "utf8").trim(), cwd);
     assert.equal(readFileSync(join(round, "session"), "utf8").trim(), sessions[0].address);
+    assert.ok(!existsSync(join(round, "failed.md")), "a ready retry clears the failure");
+    assert.ok(!existsSync(join(round, "handoff-failed")), "a ready retry clears the handoff error");
+    assert.equal(readFileSync(join(round, "retried", "failed.md"), "utf8"), failure);
+    assert.equal(readFileSync(join(round, "retried", "handoff-failed"), "utf8"), "Could not confirm launch\n");
     if (withWorkflow) {
       assert.equal(workflow.read(round)?.status, "running");
       assert.equal(workflow.read(round)?.owner?.sessionId, sessions[0].sessionId);
