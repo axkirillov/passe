@@ -3003,17 +3003,25 @@ function main() {
     return deliverLater(session, text, "a message from passe");
   }
 
-  async function deliverLater(session: Session, text: string, what: string): Promise<Sent> {
+  function sendFromClickWatching(unconfirmed: (received: Promise<boolean>) => void): SendLater {
+    return (session, text) => deliverLater(session, text, "a message from passe", unconfirmed);
+  }
+
+  async function deliverLater(session: Session, text: string, what: string, unconfirmed?: (received: Promise<boolean>) => void): Promise<Sent> {
     if (!session.address) return noPane(session);
     const { transcript, from } = transcriptEnd(session);
     const sent = await pasteLater(session.address, text);
     if (sent.ok) void confirmReceipt(session, transcript, from, text, what);
+    else if (sent.uncertain && unconfirmed) unconfirmed(transcript ? receipt({ file: transcript, from, text }, busyOf(session)) : Promise.resolve(false));
     return sent;
   }
 
+  function busyOf(session: Session): () => boolean {
+    return () => stillWorking(freshLine()?.sessions.find((s) => s.sessionId === session.sessionId));
+  }
+
   async function confirmReceipt(session: Session, transcript: string | undefined, from: number, text: string, what: string) {
-    const busy = () => stillWorking(freshLine()?.sessions.find((s) => s.sessionId === session.sessionId));
-    if (transcript && await receipt({ file: transcript, from, text }, busy)) return;
+    if (transcript && await receipt({ file: transcript, from, text }, busyOf(session))) return;
     if (leftTheLine(freshLine()?.sessions, session.sessionId)) return;
     process.stderr.write(
       `passe: no receipt from ${session.worktree} (pid ${session.pid}) for ${what}; transcript ${transcript ?? "none"} from byte ${from}; first line: ${text.split("\n")[0]}\n`,
@@ -4131,6 +4139,7 @@ function main() {
     const target = ends.session.named ?? ends.session.worktree;
     if (ended) void recordDone(ends.session, ends.task);
     if (!ends.activity) return;
+    finishedDone.add(ends.activity);
     if (ended) post({ id: ends.activity, state: "success", title: underway.done, target, detail: result.ok ? result.note : result.why });
     else post({ id: ends.activity, state: "attention", title: notDone("done"), target, detail: result.ok ? result.note : result.why, error: `done:${ends.session.cwd}` });
   }
@@ -4147,6 +4156,24 @@ function main() {
     } catch (e) {
       process.stderr.write(`passe: session finished but its completion hook failed: ${String(e)}\n`);
     }
+  }
+
+  const finishedDone = new Set<string>();
+
+  function stillAwaitingNote(found: Session, activity: string): boolean {
+    if (finishedDone.has(activity)) return false;
+    const request = parkedRecord(parkKeyOf(found.cwd));
+    return request?.endsTask?.activity === activity && request.notedAt === undefined;
+  }
+
+  function awaitReceipt(id: string, found: Session, target: string, ended: { why: string; uncertain?: true }, received: Promise<boolean>) {
+    if (finishedDone.has(id)) return;
+    post({ id, state: "running", title: notDone("done", ended), target, detail: `${ended.why} Checking the session's transcript for the request.` });
+    void received.catch(() => false).then((got) => {
+      if (!stillAwaitingNote(found, id)) return;
+      if (got) post({ id, state: "running", title: notDone("done", ended), target, detail: `${target} received the request and is writing its handoff note.` });
+      else post({ id, state: "attention", title: notDone("done", ended), target, detail: `${ended.why} The request is not in the session's transcript.`, error: `done:${found.cwd}` });
+    });
   }
 
   async function endFromDoneCard(found: Session, ask: Ask & { url: string }, moved: () => boolean): Promise<AskCardResult> {
@@ -4166,10 +4193,16 @@ function main() {
       post({ id, state: "running", title: underway.done, target, detail: keepsHistory ? "archiving" : "closing" });
     };
     const endsTask: EndsTask = { activity: id, ...(task ? { task } : {}), session: found };
-    const ended = keepsHistory ? await askToArchive(session, sendFromClick, false, beforeEnd, endsTask) : await close(session, sendFromClick, { beforeEnd, endsTask });
+    let received: Promise<boolean> | undefined;
+    const send = sendFromClickWatching((landing) => { received = landing; });
+    const ended = keepsHistory ? await askToArchive(session, send, false, beforeEnd, endsTask) : await close(session, send, { beforeEnd, endsTask });
     refresh();
     if (!ended.ok) {
       if (!claimed && moved()) { showAskFace(); return { ok: true }; }
+      if (ended.uncertain && received) {
+        awaitReceipt(id, found, target, ended, received);
+        return ended;
+      }
       post({ id, state: "attention", title: notDone("done", ended), target, detail: ended.why, error: `done:${found.cwd}` });
       return ended;
     }
