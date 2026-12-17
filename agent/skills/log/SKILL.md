@@ -1,6 +1,6 @@
 ---
 name: log
-description: Maintain the session's task log as an mdbook-style directory of markdown pages indexed by SUMMARY.md. Read on the first turn of every task, when handed a log, when landing in a new worktree, before every relay window, and before a handoff.
+description: Maintain the session's task log as an mdbook-style directory of markdown pages indexed by SUMMARY.md. Read once on the first turn of a task or after a handoff. Update the log before every relay window and handoff.
 ---
 
 # Session log

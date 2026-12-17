@@ -89,9 +89,29 @@ writeFileSync(
 const [onDefault] = piSessions(processTable(), [pane(opened)], defaulted);
 check(
   "a session that never changed model still names the provider its answers came from",
-  [onDefault?.tail.model, onDefault?.tail.provider],
-  ["gpt-6.2-sol", "openai-codex"],
+  [onDefault?.tail.model, onDefault?.tail.provider, onDefault?.tail.cacheLifeMs],
+  ["gpt-6.2-sol", "openai-codex", undefined],
 );
+
+for (const [label, provider, modelId, expectedCacheLifeMs] of [
+  ["gemini gets a 10-minute cache life", "google", "gemini-4-neon", 10 * 60_000],
+  ["pi claude gets a 5-minute cache life", "anthropic", "claude-opus-4-6", 5 * 60_000],
+] as const) {
+  const ttlRoot = mkdtempSync(join(tmpdir(), "passe-pi-ttl-"));
+  const ttlProject = join(ttlRoot, "project");
+  mkdirSync(ttlProject);
+  mkdirSync(join(ttlRoot, "--fixture--"));
+  writeFileSync(
+    join(ttlRoot, "--fixture--", "one.jsonl"),
+    [
+      { type: "session", version: 3, id: `ttl-${provider}`, timestamp: "2026-09-08T12:00:00.000Z", cwd: ttlProject },
+      { type: "model_change", id: "m", parentId: null, timestamp: "2026-09-08T12:00:01.000Z", provider, modelId },
+      { type: "message", id: "a", parentId: "m", timestamp: "2026-09-08T12:00:02.000Z", message: { role: "assistant", model: modelId, provider, usage: { input: 10 }, content: [{ type: "text", text: "Done" }] } },
+    ].map((row) => JSON.stringify(row)).join("\n") + "\n",
+  );
+  const [ttlSession] = piSessions(processTable(), [pane(ttlProject)], ttlRoot);
+  check(label, ttlSession?.tail.cacheLifeMs, expectedCacheLifeMs);
+}
 
 appendFileSync(file, JSON.stringify({
   type: "message",

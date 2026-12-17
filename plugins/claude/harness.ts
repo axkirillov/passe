@@ -39,9 +39,15 @@ export function reportingSettings(id: string): string {
   try {
     let base: Record<string, unknown> = {};
     try { base = JSON.parse(readFileSync(sessionSettings(), "utf8")); } catch {}
+    const baseEnv = base.env && typeof base.env === "object" && !Array.isArray(base.env) ? base.env as Record<string, unknown> : {};
     const report = [{ hooks: [{ type: "command", command: `node ${JSON.stringify(join(agentDir(), "hooks", "session-report.mjs"))}` }] }];
     const file = join(recordDir(id), "expo-settings.json");
-    writeFileSync(file, JSON.stringify({ ...base, hooks: { SessionStart: report, SessionEnd: report } }, null, 2) + "\n");
+    writeFileSync(file, JSON.stringify({
+      ...base,
+      disableBundledSkills: true,
+      env: { ...baseEnv, ENABLE_CLAUDEAI_MCP_SERVERS: "false" },
+      hooks: { SessionStart: report, SessionEnd: report },
+    }, null, 2) + "\n");
     return file;
   } catch {
     return sessionSettings();
@@ -68,12 +74,14 @@ export const harnessPlugin: HarnessPlugin = {
   },
   launch({ role, dirs, flags, model, effort, sessionId, resume, commands, interactive, message, record }) {
     const env = {};
-    if (role === "editor") return { argv: ["claude", "-p", "--model", model!, "--effort", effort!, "--no-session-persistence", "--setting-sources", "", "--tools", "", "--strict-mcp-config", message!], env };
+    const isolatedEnv = { ENABLE_CLAUDEAI_MCP_SERVERS: "false" };
+    if (role === "editor") return { argv: ["claude", "-p", "--model", model!, "--effort", effort!, "--no-session-persistence", "--setting-sources", "", "--tools", "", "--strict-mcp-config", message!], env: isolatedEnv };
     if (role === "expo") return { argv: [
       "claude", ...(interactive ? [] : ["-p"]), "--model", model!, "--effort", effort!, "--session-id", sessionId!, "--permission-mode", "auto", "--settings", record ? reportingSettings(record) : sessionSettings(),
+      "--setting-sources", "", "--strict-mcp-config",
       "--allowed-tools=" + ["Read", "Glob", "Grep", ...commands!.map(command => `Bash(${command}:*)`)].join(","),
       "--disallowed-tools=Agent,Task,Workflow,Write,Edit,NotebookEdit", message!,
-    ], env };
+    ], env: isolatedEnv };
     if (resume && !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,127}$/.test(resume)) throw new Error("the Claude resume reference must be a session id, not flags or a path.");
     const loaded = [dirs.relay, dirs.agent].filter(Boolean).flatMap(dir => {
       const settings = join(dir, "session-settings.json");

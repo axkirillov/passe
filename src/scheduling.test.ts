@@ -12,7 +12,7 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-scheduling-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
 const { askToStop, parkCaller, relayParkMessage, scheduleMessageFor, settleParking, snoozeMessage, wakeMessage } = await import("./parking.ts");
-const { assumedCacheLifeMs, parkOnUnansweredRelay } = await import("./long-wait.ts");
+const { parkOnUnansweredRelay, relayParkDelay } = await import("./long-wait.ts");
 const { rowWait } = await import("./wake-times.ts");
 const { checkSchedules, conditionArgv, ready, runCondition, scheduleCaller, snooze, wake } = await import("./scheduling.ts");
 const { keyOf, notePath, parked, read, scheduleOn, scheduled, unschedule } = await import("./parked.ts");
@@ -223,7 +223,7 @@ try {
   writeFileSync(join(roundDir, "sent.md"), "Which way?\n");
   const relayHeld = session(asking, "sid-asking", {
     relay: { onScreen: false, round: roundId, document: "which-way" },
-    statusUpdatedAt: Date.now() - assumedCacheLifeMs / 2,
+    statusUpdatedAt: Date.now() - relayParkDelay({} as Parameters<typeof relayParkDelay>[0]),
   });
   sent.length = 0;
   const askedToPark = new Set<string>();

@@ -476,6 +476,14 @@ function statusOf(entry: Entry | undefined, branch: Entry[]): Status {
   return calls.some((call) => !answered.has(call.id)) ? "shell" : "idle";
 }
 
+const minute = 60_000;
+
+function cacheLifeOf(provider: string | undefined, model: string | undefined): number | undefined {
+  if (provider?.startsWith("google") || model?.startsWith("gemini")) return 10 * minute;
+  if (provider === "anthropic" || model?.startsWith("claude")) return 5 * minute;
+  return undefined;
+}
+
 function tailOf(branch: Entry[], cwd: string): Tail {
   const answered = new Set<string>();
   const steps: Tail["steps"] = [];
@@ -522,7 +530,8 @@ function tailOf(branch: Entry[], cwd: string): Tail {
     }
     if (called) newest = false;
   }
-  return { lastWords, spokeAt, steps: steps.slice(0, 8), context, model, provider, effort };
+  const cacheLifeMs = cacheLifeOf(provider, model);
+  return { lastWords, spokeAt, steps: steps.slice(0, 8), context, model, provider, effort, ...(cacheLifeMs === undefined ? {} : { cacheLifeMs }) };
 }
 
 type TextBlock = { type: "text"; text: string };

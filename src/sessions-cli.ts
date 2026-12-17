@@ -71,13 +71,19 @@ export function sessionLines(rows: Listed[], title: (task: string) => string | u
   });
 }
 
-export const briefDays = 14;
+export const briefDays = 3;
+export const briefEndedLimit = 25;
 const briefNote = 300;
 const open = new Set<State>(["running", "gone", "parked", "unconfirmed"]);
 
-export function briefSessionLines(rows: Listed[], title: (task: string) => string | undefined, now: number, days = briefDays): string[] {
-  const recent = rows.filter((row) => open.has(row.state) || (row.at !== undefined && now - row.at <= days * 86_400_000));
-  const lines = recent.flatMap((row) => {
+export function briefSessionLines(rows: Listed[], title: (task: string) => string | undefined, now: number, days = briefDays, endedLimit = briefEndedLimit): string[] {
+  const openRows = rows.filter((row) => open.has(row.state));
+  const recentEnded = rows.filter((row) => !open.has(row.state) && row.at !== undefined && now - row.at <= days * 86_400_000);
+  const keptEnded = recentEnded.length > endedLimit
+    ? [...recentEnded].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, endedLimit)
+    : recentEnded;
+  const kept = [...openRows, ...keptEnded];
+  const lines = kept.flatMap((row) => {
     const age = row.at === undefined ? "" : `  ${ago(now - row.at)} ago`;
     const named = row.task ? title(row.task) : undefined;
     const note = open.has(row.state) && row.note ? row.note.replace(/\s+/g, " ") : undefined;
@@ -86,8 +92,12 @@ export function briefSessionLines(rows: Listed[], title: (task: string) => strin
       ...(note ? [`  note  ${note.length > briefNote ? `${note.slice(0, briefNote - 1)}…` : note}`] : []),
     ];
   });
-  const left = rows.length - recent.length;
-  return left ? [...lines, `(${left} archived or closed sessions older than ${days} days are left out.)`] : lines;
+  const left = rows.length - kept.length;
+  if (!left) return lines;
+  const note = recentEnded.length > endedLimit
+    ? `(${left} older archived or closed sessions are left out.)`
+    : `(${left} archived or closed sessions older than ${days} days are left out.)`;
+  return [...lines, note];
 }
 
 export function briefSessions(now = Date.now()): string[] {

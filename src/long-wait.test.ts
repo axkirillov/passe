@@ -5,11 +5,12 @@ import { join } from "node:path";
 import type { Session } from "./line.ts";
 
 process.env.RELAY_QUEUE_DIR = join(mkdtempSync(join(tmpdir(), "long-wait-")), "queue");
-const { askToScheduleLongWait, assumedCacheLifeMs, parkOnUnansweredRelay, scheduleRequest } = await import("./long-wait.ts");
+const { askToScheduleLongWait, assumedCacheLifeMs, parkOnUnansweredRelay, relayParkDelay, scheduleRequest } = await import("./long-wait.ts");
 
 const half = assumedCacheLifeMs / 2;
 const now = 10 * assumedCacheLifeMs;
 const due = now - half;
+const relayDue = now - relayParkDelay({} as Session);
 const session = (sessionId: string, extra: Partial<Session> = {}) => ({
   agent: "claude", sessionId, address: "source:@1.%1", status: "shell", backgroundJob: true, statusUpdatedAt: due,
   steps: [], ...extra,
@@ -62,9 +63,10 @@ await assert.rejects(() => askToScheduleLongWait(session("no-nvim"), asked, new 
 assert.equal(asked.has("no-nvim"), false);
 
 const onRelay = (sessionId: string, extra: Partial<Session> = {}) =>
-  session(sessionId, { status: "idle", backgroundJob: false, relay: { onScreen: false, round: `round-${sessionId}` }, ...extra });
+  session(sessionId, { status: "idle", backgroundJob: false, statusUpdatedAt: relayDue, relay: { onScreen: false, round: `round-${sessionId}` }, ...extra });
 sent.length = 0;
-assert.equal(await parkOnUnansweredRelay(onRelay("early", { statusUpdatedAt: due + 1 }), new Set(), send, now), false);
+assert.equal(await parkOnUnansweredRelay(onRelay("halfway", { statusUpdatedAt: due }), new Set(), send, now), false);
+assert.equal(await parkOnUnansweredRelay(onRelay("early", { statusUpdatedAt: relayDue + 1 }), new Set(), send, now), false);
 const relayGuards: Partial<Session>[] = [
   { relay: undefined }, { relay: { onScreen: true } }, { status: "working" }, { status: "shell" }, { statusUpdatedAt: undefined }, { address: undefined },
   { handingOff: "pi" }, { moving: "pi" }, { restarting: "high" }, { parking: true }, { scheduling: true }, { archiving: true }, { closing: true },
@@ -72,9 +74,13 @@ const relayGuards: Partial<Session>[] = [
 for (const [index, guard] of relayGuards.entries()) {
   assert.equal(await parkOnUnansweredRelay(onRelay(`relay-held-${index}`, guard), new Set(), send, now), false);
 }
-assert.equal(await parkOnUnansweredRelay(onRelay("asked", { statusUpdatedAt: now }), new Set(["round-asked"]), send, now + half), false);
+assert.equal(await parkOnUnansweredRelay(onRelay("asked", { statusUpdatedAt: now }), new Set(["round-asked"]), send, now + relayParkDelay({} as Session)), false);
 assert.equal(sent.length, 0);
 assert.equal(await parkOnUnansweredRelay(onRelay("short", { cacheLifeMs: 5 * 60_000, statusUpdatedAt: now - 149_999 }), new Set(), send, now), false);
+assert.equal(await parkOnUnansweredRelay(onRelay("gemini-early", { cacheLifeMs: 10 * 60_000, statusUpdatedAt: now - 299_999 }), new Set(), send, now), false);
 assert.equal(sent.length, 0);
+assert.equal(relayParkDelay(onRelay("one-hour", { cacheLifeMs: 60 * 60_000 })), 48 * 60_000);
+assert.equal(relayParkDelay(onRelay("gemini", { cacheLifeMs: 10 * 60_000 })), 5 * 60_000);
+assert.equal(relayParkDelay(onRelay("five-minute", { cacheLifeMs: 5 * 60_000 })), 150_000);
 
 console.log("ok long-wait");

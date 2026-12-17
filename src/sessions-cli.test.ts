@@ -39,14 +39,28 @@ check("the brief list keeps open sessions' notes, drops notes, paths and old end
     ...rows,
     { state: "parked", repo: "passe", worktree: "later", cwd: "/w/passe/later", at: now - 20 * 86_400_000, note: "waits\nfor CI" },
     { state: "archived", repo: "relay", worktree: "ancient", cwd: "/w/relay/ancient", at: now - 20 * 86_400_000 },
-  ], (task) => titles[task], now + 3 * 86_400_000),
+  ], (task) => titles[task], now + 2 * 86_400_000),
   [
-    "running  passe/router  3d ago  set the router model",
-    "gone  admin-service/design-option-groups  3d ago  option groups",
-    "archived  relay/old  3d 2h ago",
-    "parked  passe/later  23d ago",
+    "running  passe/router  2d ago  set the router model",
+    "gone  admin-service/design-option-groups  2d ago  option groups",
+    "parked  passe/later  22d ago",
     "  note  waits for CI",
-    "(2 archived or closed sessions older than 14 days are left out.)",
+    "archived  relay/old  2d 2h ago",
+    "(2 archived or closed sessions older than 3 days are left out.)",
+  ]);
+
+check("the brief list caps recent ended sessions newest first while keeping open ones",
+  briefSessionLines([
+    { state: "running", repo: "passe", worktree: "live", cwd: "/w/passe/live", at: now - 60_000 },
+    { state: "archived", repo: "passe", worktree: "first", cwd: "/w/passe/first", at: now - 3 * 3_600_000 },
+    { state: "archived", repo: "passe", worktree: "second", cwd: "/w/passe/second", at: now - 3_600_000 },
+    { state: "closed", repo: "passe", worktree: "third", cwd: "/w/passe/third", at: now - 2 * 3_600_000 },
+  ], () => undefined, now, 3, 2),
+  [
+    "running  passe/live  1m ago",
+    "archived  passe/second  1h ago",
+    "closed  passe/third  2h ago",
+    "(1 older archived or closed sessions are left out.)",
   ]);
 
 check("the brief list shortens a long note",

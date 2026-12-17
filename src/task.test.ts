@@ -43,6 +43,7 @@ const noSessions = () => [];
 const refuse = (why: string): Spawn => () => { throw new Error(why); };
 const expoArgs = (dir: string, sessionId: string) => [
   "-p", "--model", "claude-opus-5-5", "--effort", "medium", "--session-id", sessionId, "--permission-mode", "auto", "--settings", reportingSettings(sessionId),
+  "--setting-sources", "", "--strict-mcp-config",
   `--allowed-tools=Read,Glob,Grep,Bash(passe sessions:*),Bash(passe start:*),Bash(passe expo done:*),Bash(twg:*),Bash(hush run -e SLACK_CLI_TOKEN=SLACK_CLI_TOKEN -- ${join(homedir(), ".agents", "skills", "slack", "slack")}:*)`,
   "--disallowed-tools=Agent,Task,Workflow,Write,Edit,NotebookEdit",
   expoPrompt(dir),
@@ -74,9 +75,13 @@ try {
     assert.equal(options.env.PASSE_SESSION_DIR, recordDir(expoRecord.id));
     assert.equal(readRecord(expoRecord.id)!.run.pid, 42, "an expo's record knows its process");
     if (selected === "claude") {
-      const hooks = JSON.parse(readFileSync(reportingSettings(started.sessionId), "utf8")).hooks;
+      const expoSettings = JSON.parse(readFileSync(reportingSettings(started.sessionId), "utf8"));
+      const hooks = expoSettings.hooks;
       assert.match(hooks.SessionStart[0].hooks[0].command, /hooks\/session-report\.mjs/, "a claude expo reports through the session-report hook");
       assert.ok(hooks.SessionEnd);
+      assert.equal(expoSettings.disableBundledSkills, true, "a claude expo skips bundled skills");
+      assert.equal(expoSettings.env.ENABLE_CLAUDEAI_MCP_SERVERS, "false", "a claude expo disables remote claude.ai MCP servers");
+      assert.equal(options.env.ENABLE_CLAUDEAI_MCP_SERVERS, "false");
     }
     assert.match(expoPrompt(result.dir), /passe start --repo/);
     assert.doesNotMatch(expoPrompt(result.dir), /shared\/task|handoff-file|run relay|relay <|Do not create worktrees|Start immediately/);

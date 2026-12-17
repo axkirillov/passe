@@ -1,14 +1,14 @@
 ---
 name: wait
-description: Wait for external events in Passe (CI, deploys, PR reviews, Slack replies, or a target time), either in place for short waits or via passe schedule for waits of an hour or more. Use before polling, sleeping, waiting for CI or review, or scheduling sessions.
+description: Wait for external events in Passe (CI, deploys, PR reviews, Slack replies, or a target time), either in place within the prompt-cache lifetime or via passe schedule for longer waits. Use before polling, sleeping, waiting for CI or review, or scheduling sessions.
 ---
 
 # Waiting
 
 Estimate the wait duration before starting:
 
-- **Under an hour:** wait in place with a background command that exits as soon as the event completes.
-- **An hour or more, or unknown duration:** schedule the session with `passe schedule` and stop. Passe blocks in-session sleeps and wakeups of an hour or more. If an in-place wait passes an hour, stop it and schedule instead.
+- **Within your prompt-cache lifetime** (under an hour on 1-hour Claude or Codex; under 5–10 minutes on Pi/Gemini or 5-minute Claude): wait in place with a background command that exits as soon as the event completes.
+- **Longer than your cache lifetime, or unknown duration:** schedule the session with `passe schedule` and stop. Passe blocks in-session sleeps and wakeups past the cache limit. If an in-place wait passes that limit, stop it and schedule instead.
 
 ## Scheduling this session
 
