@@ -36,10 +36,15 @@ import { lostToBringBack, matchRecords, passeLineage, stepOf, unseenRecords, wen
 
 const exec = promisify(execFile);
 
-export const ceiling = 130_000;
+export const warningMargin = 20_000;
+export const ceiling = defaultConfig.handoffLimit - warningMargin;
 
-export function tooFull(context: number | undefined): boolean {
-  return context !== undefined && context >= ceiling;
+export function fullCeiling(handoffLimit = defaultConfig.handoffLimit): number {
+  return Math.max(1, handoffLimit - warningMargin);
+}
+
+export function tooFull(context: number | undefined, limit = ceiling): boolean {
+  return context !== undefined && context >= limit;
 }
 
 
@@ -143,9 +148,9 @@ export type Gone = {
   hostNotice?: boolean;
 };
 
-function checkEveryMs(): number {
-  try { return loadPassConfig().schedule.everySeconds * 1000; }
-  catch { return defaultConfig.schedule.everySeconds * 1000; }
+function passConfig() {
+  try { return loadPassConfig(); }
+  catch { return defaultConfig; }
 }
 
 export type ParkedRow = Parked & { address?: string; pr?: Pr; ticket?: Ticket; workflowPhase?: string; workflow?: Session["workflow"] };
@@ -321,6 +326,8 @@ function readRows(
     ...[...activeJournals, ...journalExpos].map((record) => ({ journal: true as const, agent: record.agent, record, said: record.tail })),
   ];
 
+  const config = passConfig();
+  const rowCeiling = fullCeiling(config.handoffLimit);
   const described = found.map(({ journal, agent, record, said }): Session => {
     const place = location(record.cwd);
     const task = taskFor(record.cwd);
@@ -387,7 +394,7 @@ function readRows(
       provider: said.provider,
       effort: said.effort,
       ...(said.cacheLifeMs === undefined ? {} : { cacheLifeMs: said.cacheLifeMs }),
-      tooFull: tooFull(said.context),
+      tooFull: tooFull(said.context, rowCeiling),
       childProcess,
       backgroundJob,
       restarting: relaunching,
@@ -458,7 +465,7 @@ function readRows(
     ...(firstLaunches.length ? { firstLaunches } : {}),
     parked: parkedRows.filter(row => row.wake === undefined),
     scheduled: parkedRows.filter(row => row.wake !== undefined),
-    checkEveryMs: checkEveryMs(),
+    checkEveryMs: config.schedule.everySeconds * 1000,
     scannedAt: Date.now(),
     readAge: readAge(),
   };

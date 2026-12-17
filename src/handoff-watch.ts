@@ -3,9 +3,10 @@ import { dirname, join } from "node:path";
 import { heldForAnswer, heldForMove } from "./border.ts";
 import { messagePath } from "./continuation.ts";
 import type { Session } from "./line.ts";
+import { defaultConfig } from "./passe-config.ts";
 import type { SendLater } from "./send.ts";
 
-export const firstReminder = 150_000;
+export const firstReminder = defaultConfig.handoffLimit;
 export const reminderInterval = 10_000;
 
 export const handoffRequest = [
@@ -34,22 +35,22 @@ export async function askToMove(session: Session, asked: Set<string>, send: Send
   asked.add(session.sessionId);
 }
 
-export async function remindToHandOff(session: Session, send: SendLater): Promise<void> {
+export async function remindToHandOff(session: Session, send: SendLater, limit = firstReminder): Promise<void> {
   if (!session.address || heldForAnswer(session) || session.moving || settling(session)) return;
-  if (session.context === undefined || session.context < firstReminder) return;
+  if (session.context === undefined || session.context < limit) return;
   const state = join(dirname(messagePath(session)), "reminded-at");
-  let last = firstReminder - reminderInterval;
+  let last = limit - reminderInterval;
   try {
     last = Number(await readFile(state, "utf8"));
-    if (!Number.isSafeInteger(last) || last < firstReminder || (last - firstReminder) % reminderInterval !== 0) {
+    if (!Number.isSafeInteger(last) || last < 1) {
       throw new Error(`invalid continuation reminder state: ${state}`);
     }
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
   }
-  const threshold = firstReminder + Math.floor((session.context - firstReminder) / reminderInterval) * reminderInterval;
+  const threshold = limit + Math.floor((session.context - limit) / reminderInterval) * reminderInterval;
   if (threshold <= last) return;
-  if (last >= firstReminder && !endedTurnSince(session, (await stat(state)).mtimeMs)) return;
+  if (last >= limit && !endedTurnSince(session, (await stat(state)).mtimeMs)) return;
   const sent = await send(session, handoffRequest);
   if (!sent.ok) throw new Error(sent.why ?? "the handoff request could not be pasted.");
   await mkdir(dirname(state), { recursive: true });

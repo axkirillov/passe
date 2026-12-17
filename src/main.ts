@@ -3666,12 +3666,13 @@ function main() {
   }
 
   function remindToHandOffAll(seen: Line): void {
+    const { handoffLimit } = passSettings();
     for (const session of seen.sessions) {
       sendFromRedraw(session, continuationErrors, (why) => `handoff reminder for ${session.worktree}: ${why}`, async (send) => {
         if (reminding.has(session.sessionId)) return;
         reminding.add(session.sessionId);
         try {
-          await remindToHandOff(session, send);
+          await remindToHandOff(session, send, handoffLimit);
         } finally {
           reminding.delete(session.sessionId);
         }

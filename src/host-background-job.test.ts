@@ -25,7 +25,7 @@ try {
   const transcript = join(home, "hosted.jsonl");
   writeFileSync(transcript, [
     { type: "session", id: harnessId, cwd: home },
-    { type: "message", id: "one", parentId: null, timestamp: new Date().toISOString(), message: { role: "assistant", content: [], usage: { input: 120000, cacheRead: 30000 } } },
+    { type: "message", id: "one", parentId: null, timestamp: new Date().toISOString(), message: { role: "assistant", content: [], usage: { input: 170000, cacheRead: 30000 } } },
   ].map(entry => JSON.stringify(entry)).join("\n") + "\n");
   writeFileSync(join(recordDir(record.id), "report.json"), JSON.stringify({ harnessId, pid, transcript, activity: "idle", at: startedAt }));
   const dir = machineStateDirectory("box", piStateDir());
@@ -49,7 +49,7 @@ try {
   unreadAnswers(conversation, [relay], undefined);
   assert.deepEqual(unreadAnswers(conversation, [], undefined), [relay]);
   assert.equal(row().unread, undefined, "a later assistant message clears the handoff hold");
-  assert.equal(row().context, 150000, "hosted pi usage reaches the handoff watcher");
+  assert.equal(row().context, 200000, "hosted pi usage reaches the handoff watcher");
   assert.equal(row().bucket, "idle");
   state(true, "other-pi");
   assert.equal(row().bucket, "idle", "ignore a different session with the same PID");

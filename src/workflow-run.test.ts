@@ -156,7 +156,7 @@ try {
   assert.doesNotMatch(f.messages.get(f.current().sessionId)!, /Turn the research into/);
   assert.equal((await f.tick()).length, 0);
   const before = f.spawns().length;
-  f.current().context = 150_000;
+  f.current().context = 200_000;
   saveMessage(f.current(), "Continue investigating the task.");
   log("other-log", "unrelated");
   claim(f.cwd, "other-log");

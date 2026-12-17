@@ -44,7 +44,7 @@ try {
   assert.equal(handoffPrompt(undefined, "/l.json", undefined, "Carry on.", undefined, prompt).endsWith(`Carry on.\n\n${prompt}`), true);
 
   const row = {
-    agent: "claude", sessionId: "936b5521", context: 160_000, address: "source:@1.%1", status: "idle",
+    agent: "claude", sessionId: "936b5521", context: 210_000, address: "source:@1.%1", status: "idle",
     steps: [], unread: ["20261027-103737-questions"],
   } as unknown as Session;
   assert.equal(heldForAnswer(row), true);

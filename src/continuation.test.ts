@@ -39,7 +39,7 @@ try {
         const cwd = join(home, id);
         mkdirSync(cwd);
         writeFileSync(join(cwd, ".git"), "gitdir: /somewhere/.git/worktrees/tree\n");
-        const source = { agent, pid: pid++, sessionId: id, cwd, worktree: id, address: `${sessionNameFor(cwd)}:@1.%1`, status: "busy", context: 150_000 } as Session;
+        const source = { agent, pid: pid++, sessionId: id, cwd, worktree: id, address: `${sessionNameFor(cwd)}:@1.%1`, status: "busy", context: 200_000 } as Session;
         const next = { ...source, pid: pid++, sessionId: `${id}-next`, agent: switchAgents ? other(agent) : agent, address: `${sessionNameFor(cwd)}:@2.%2` };
         const original = transcript(source, "the task");
         const sessions = [source];

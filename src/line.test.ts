@@ -6,19 +6,24 @@ import { join } from "node:path";
 
 import { launchedProcess } from "./fixture-records.ts";
 import { withWorkflows } from "./line-workflows.ts";
-import { ceiling, lineOf as scanLine, menuBarTitle, plainText, tooFull, type Line, type ParkedRow, type Session } from "./line.ts";
+import { ceiling, fullCeiling, lineOf as scanLine, menuBarTitle, plainText, tooFull, type Line, type ParkedRow, type Session } from "./line.ts";
 import { ask, scheduleOn, settled } from "./parked.ts";
 import { hostAddress } from "./session-host.ts";
 import { beginLeaving, changeState } from "./session-record.ts";
 import type { Run } from "./workflow-run.ts";
 
-assert.equal(ceiling, 130_000);
+assert.equal(ceiling, 180_000);
 assert.equal(tooFull(undefined), false);
 assert.equal(tooFull(0), false);
 assert.equal(tooFull(ceiling - 1), false);
 assert.equal(tooFull(ceiling), true);
 assert.equal(tooFull(ceiling + 1), true);
-console.log("ok   a session reads as full from 130k up, and an unread context is not full");
+assert.equal(fullCeiling(150_000), 130_000);
+assert.equal(fullCeiling(200_000), 180_000);
+assert.equal(fullCeiling(10_000), 1);
+assert.equal(tooFull(129_999, fullCeiling(150_000)), false);
+assert.equal(tooFull(130_000, fullCeiling(150_000)), true);
+console.log("ok   a session reads as full from 180k up (or 20k below a custom handoffLimit), and an unread context is not full");
 
 const lineOf = (sessions: Partial<Session>[]): Line =>
   ({ sessions: sessions as Session[], gone: [], parked: [], scheduled: [], scannedAt: 0 });

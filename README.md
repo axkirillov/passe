@@ -1815,7 +1815,7 @@ that move holds for the rest of the workflow, Chrome included, like any other mo
 **The move asks the outgoing session for its handoff message first.** Picking the item
 writes the move down rather than taking it: passe keeps the pick as the `move` step of the
 session's record, so it survives a takeover. On the next sweep passe pastes the same
-request the 150k handoff sends — bring the log up to date, write a short message to a markdown
+request the context handoff sends — bring the log up to date, write a short message to a markdown
 file, then run `passe handoff --message <file.md>` — into the running session, and the row reads
 `handing off to Astra medium` (or the selected model and effort) until it runs. It is asked once, not repeated, and only
 into a session that can take it: a restarting, relay-held or prompt-blocked row is
@@ -2246,13 +2246,19 @@ the condition is not checked again. A schedule has no expiry.
 
 Scheduled and Waiting come before Parked. `passe --print` uses the same groups.
 
-**Settings.** `~/.task/passe.json` holds how often to check and how long one check may run:
+**Settings.** `~/.task/passe.json` holds passe's settings, including the context handoff limit,
+how often to check scheduled sessions, and how long one check may run:
 
 ```json
-{ "schedule": { "everySeconds": 60, "timeoutSeconds": 30 } }
+{
+  "schedule": { "everySeconds": 60, "timeoutSeconds": 30 },
+  "handoffLimit": 200000
+}
 ```
 
-A missing file or key means these values. Edit it from **Task ▸ Settings…**, which opens it in
+A missing file or key means these values. `handoffLimit` is the context size in tokens at which
+passe sends its first handoff reminder (repeating every 10k tokens after a turn ends); a row
+brightens 20k tokens below it. Edit it from **Task ▸ Settings…**, which opens it in
 the settings editor and refuses unknown keys and values below 1. The same file holds the `jira`
 key for the inbox's Jira sync, described under ⌘I.
 

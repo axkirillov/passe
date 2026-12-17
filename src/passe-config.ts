@@ -6,10 +6,11 @@ import { taskHome } from "./paths.ts";
 import { themeName } from "./themes.ts";
 
 export type Schedule = { everySeconds: number; timeoutSeconds: number };
-export type PassConfig = { schedule: Schedule; theme: string; harnesses?: string[] };
+export type PassConfig = { schedule: Schedule; handoffLimit: number; theme: string; harnesses?: string[] };
 
 export const defaultConfig: PassConfig = {
   schedule: { everySeconds: 60, timeoutSeconds: 30 },
+  handoffLimit: 200_000,
   theme: "macchiato",
 };
 
@@ -31,13 +32,14 @@ export function loadPassConfig(file = passConfigFile()): PassConfig {
 export function parsePassConfig(input: unknown): PassConfig {
   if (!isRecord(input)) throw new Error("expected an object.");
   if ("vm" in input || "machines" in input || "route" in input) throw new Error("install the machines plugin and move machines and route to plugins/machines/plugin.json.");
-  const unknown = Object.keys(input).filter((key) => !["schedule", "mergeMethod", "theme", "jira", "harnesses"].includes(key));
+  const unknown = Object.keys(input).filter((key) => !["schedule", "handoffLimit", "mergeMethod", "theme", "jira", "harnesses"].includes(key));
   if (unknown.length) throw new Error(`unknown field ${unknown[0]}.`);
   const { harnesses } = input;
   if (harnesses !== undefined && (!Array.isArray(harnesses) || !harnesses.every(validHarnessId) || new Set(harnesses).size !== harnesses.length)) throw new Error("harnesses must be a list of distinct harness IDs.");
   return {
     ...(harnesses && { harnesses }),
     schedule: scheduleOf(input.schedule),
+    handoffLimit: handoffLimitOf(input.handoffLimit),
     theme: themeOf(input.theme),
   };
 }
@@ -66,6 +68,14 @@ function scheduleOf(value: unknown): Schedule {
     everySeconds: seconds(value.everySeconds, "schedule.everySeconds", defaultConfig.schedule.everySeconds),
     timeoutSeconds: seconds(value.timeoutSeconds, "schedule.timeoutSeconds", defaultConfig.schedule.timeoutSeconds),
   };
+}
+
+function handoffLimitOf(value: unknown): number {
+  if (value === undefined) return defaultConfig.handoffLimit;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
+    throw new Error("handoffLimit must be a whole number of tokens, at least 1.");
+  }
+  return value;
 }
 
 function seconds(value: unknown, name: string, fallback: number): number {

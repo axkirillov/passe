@@ -9,17 +9,19 @@ process.env.RELAY_QUEUE_DIR = join(home, "relay", "queue");
 const { passConfigFile, passConfigProblems, defaultConfig, loadPassConfig, parsePassConfig } = await import("./passe-config.ts");
 
 assert.equal(passConfigFile(), join(home, "relay", "task", "passe.json"));
-assert.deepEqual(loadPassConfig(), { schedule: { everySeconds: 60, timeoutSeconds: 30 }, theme: "macchiato" });
+assert.deepEqual(loadPassConfig(), { schedule: { everySeconds: 60, timeoutSeconds: 30 }, handoffLimit: 200_000, theme: "macchiato" });
 assert.deepEqual(parsePassConfig({}), defaultConfig);
 assert.deepEqual(parsePassConfig({ harnesses: [] }).harnesses, []);
 assert.throws(() => parsePassConfig({ harnesses: ["local", "local"] }), /distinct/);
 assert.throws(() => parsePassConfig({ harnesses: ["../path"] }), /distinct/);
-assert.deepEqual(parsePassConfig({ schedule: { everySeconds: 300 } }), { schedule: { everySeconds: 300, timeoutSeconds: 30 }, theme: "macchiato" });
+assert.deepEqual(parsePassConfig({ schedule: { everySeconds: 300 } }), { schedule: { everySeconds: 300, timeoutSeconds: 30 }, handoffLimit: 200_000, theme: "macchiato" });
+assert.equal(parsePassConfig({ handoffLimit: 150_000 }).handoffLimit, 150_000);
+assert.equal(parsePassConfig({ handoffLimit: 1 }).handoffLimit, 1);
 assert.deepEqual(parsePassConfig({ mergeMethod: "squash" }), defaultConfig);
 
 mkdirSync(join(home, "relay", "task"), { recursive: true });
-writeFileSync(passConfigFile(), JSON.stringify({ schedule: { everySeconds: 120, timeoutSeconds: 10 } }));
-assert.deepEqual(loadPassConfig(), { schedule: { everySeconds: 120, timeoutSeconds: 10 }, theme: "macchiato" });
+writeFileSync(passConfigFile(), JSON.stringify({ schedule: { everySeconds: 120, timeoutSeconds: 10 }, handoffLimit: 180_000 }));
+assert.deepEqual(loadPassConfig(), { schedule: { everySeconds: 120, timeoutSeconds: 10 }, handoffLimit: 180_000, theme: "macchiato" });
 writeFileSync(passConfigFile(), "{ not json");
 assert.throws(() => loadPassConfig(), new RegExp(passConfigFile().replaceAll(".", "\\.")));
 
@@ -28,6 +30,11 @@ for (const [bad, why] of [
   [{ schedule: 60 }, /schedule must be an object/],
   [{ schedule: { everySeconds: 0 } }, /schedule\.everySeconds must be a number of seconds, at least 1/],
   [{ schedule: { timeoutSeconds: "30" } }, /schedule\.timeoutSeconds/],
+  [{ handoffLimit: 0 }, /handoffLimit must be a whole number of tokens, at least 1/],
+  [{ handoffLimit: -100 }, /handoffLimit must be a whole number of tokens, at least 1/],
+  [{ handoffLimit: 1.5 }, /handoffLimit must be a whole number of tokens, at least 1/],
+  [{ handoffLimit: "200000" }, /handoffLimit must be a whole number of tokens, at least 1/],
+  [{ handoffLimit: null }, /handoffLimit must be a whole number of tokens, at least 1/],
   [{ schedul: {} }, /unknown field schedul/],
   [{ schedule: { every: 60 } }, /unknown field schedule\.every/],
   [{ slack: false }, /unknown field slack/],
@@ -37,8 +44,9 @@ assert.equal(parsePassConfig({ theme: "latte" }).theme, "latte");
 for (const theme of ["", "../x", "a b", 3, null]) assert.throws(() => parsePassConfig({ theme }), /theme must be/);
 assert.deepEqual(parsePassConfig({ jira: false }), defaultConfig);
 assert.deepEqual(parsePassConfig({ jira: { jql: "query" } }), defaultConfig);
-assert.deepEqual(passConfigProblems('{ "schedule": { "everySeconds": 60 } }'), []);
+assert.deepEqual(passConfigProblems('{ "schedule": { "everySeconds": 60 }, "handoffLimit": 250000 }'), []);
 assert.match(passConfigProblems('{ "schedule": { "everySeconds": -1 } }')[0]!.text, /not valid settings for passe: schedule\.everySeconds/);
+assert.match(passConfigProblems('{ "handoffLimit": 0 }')[0]!.text, /not valid settings for passe: handoffLimit/);
 assert.match(passConfigProblems("{")[0]!.text, /not valid settings for passe/);
 for (const key of ["vm", "machines", "route"]) {
   assert.throws(() => parsePassConfig({ [key]: {} }), /plugins\/machines\/plugin\.json/);
