@@ -1,0 +1,122 @@
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+
+import { build } from "esbuild";
+
+const dev = process.argv.includes("--dev");
+
+rmSync("dist", { recursive: true, force: true });
+
+await build({
+  entryPoints: ["src/main.ts"],
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  target: "node22",
+  outfile: "dist/passe.cjs",
+  sourcemap: "external",
+  sourcesContent: false,
+  external: ["electron", "node-pty"],
+  minify: !dev,
+  logLevel: "info",
+});
+
+await build({
+  entryPoints: ["src/session-main.ts"],
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  target: "node22",
+  outfile: "dist/session.cjs",
+  minify: !dev,
+  logLevel: "info",
+});
+
+await build({
+  entryPoints: ["src/guard-main.ts"],
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  target: "node22",
+  outfile: "dist/guard.cjs",
+  minify: !dev,
+  logLevel: "info",
+});
+
+await build({
+  entryPoints: ["src/round-worker.ts", "src/task-worker.ts", "src/line-worker.ts", "src/record-worker.ts", "src/expo-worker.ts", "src/lifecycle-worker.ts"],
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  target: "node22",
+  outdir: "dist",
+  outExtension: { ".js": ".cjs" },
+  minify: !dev,
+  logLevel: "info",
+});
+
+await build({
+  entryPoints: ["src/preload.ts"],
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  target: "node22",
+  outfile: "dist/preload.cjs",
+  external: ["electron"],
+  minify: !dev,
+  logLevel: "info",
+});
+
+for (const name of ["file-editor", "terminal", "host-terminal", "line", "compose", "logs", "worktrees", "palette", "actions", "tracker", "activity-panel", "log-pages", "workflow", "ask", "settings", "ask-card"]) {
+  await build({
+    entryPoints: [`ui/src/${name}.ts`],
+    bundle: true,
+    format: "iife",
+    loader: { ".wasm": "binary" },
+    target: "es2022",
+    outfile: `dist/assets/${name}.js`,
+    minify: !dev,
+    sourcemap: dev,
+    logLevel: "info",
+  });
+}
+
+for (const name of ["file-editor", "terminal", "document"]) {
+  await build({
+    entryPoints: [`src/${name}-preload.ts`], bundle: true, platform: "node", format: "cjs",
+    target: "node22", outfile: `dist/${name}-preload.cjs`, external: ["electron"], minify: !dev,
+  });
+}
+
+mkdirSync("dist", { recursive: true });
+for (const page of [
+  "line.html",
+  "terminal.html",
+  "host-terminal.html",
+  "file-editor.html",
+  "compose.html",
+  "logs.html",
+  "worktrees.html",
+  "palette.html",
+  "actions.html",
+  "empty.html",
+  "tracker.html",
+  "log-pages.html",
+  "workflow.html",
+  "ask.html",
+  "settings.html",
+  "ask-card.html",
+  "design.css",
+])
+  copyFileSync(`ui/${page}`, `dist/${page}`);
+copyFileSync("assets/icon.png", "dist/icon.png");
+
+function headCommit() {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+writeFileSync("dist/build.json", `${JSON.stringify({ commit: headCommit() })}\n`);

@@ -1,0 +1,55 @@
+import { randomUUID } from "node:crypto";
+
+import { agentDir, relayPluginDir } from "./paths.ts";
+import { pluginSkillDirs, type PluginSkillDir } from "./plugins.ts";
+import { recordDir } from "./session-record.ts";
+import { byFile, harnessFor, launchHarness, savedHarness, resumeFlags } from "./harness-plugins.ts";
+import { flagValue } from "./launch-record.ts";
+import { unsettingSessionMarkers } from "./session-markers.ts";
+import { machineStateEnv, onMachine, runWords, sessionEnv } from "./machine.ts";
+
+export type AgentStart = {
+  agent: string;
+  resume?: string;
+  flags?: readonly string[];
+  message?: string;
+  record?: string;
+};
+
+export type Spec = { argv: string[]; env: Record<string, string> };
+
+export type Plugins = { relay: string; agent: string; extra?: readonly PluginSkillDir[] };
+
+export function plugins(): Plugins {
+  return { relay: relayPluginDir(), agent: agentDir(), extra: pluginSkillDirs() };
+}
+
+export function recordEnv(id: string) {
+  return { PASSE_SESSION: id, PASSE_SESSION_DIR: recordDir(id), RELAY_SESSION: id };
+}
+
+export function agentSpec(start: AgentStart, dirs: Plugins = plugins(), newSessionId: () => string = randomUUID): Spec {
+  const agent = byFile(start.agent) ? savedHarness(start.agent, start.resume) : start.agent;
+  const flags = start.resume ? resumeFlags(agent, start.flags) : start.flags ?? [];
+  const spec = launchHarness(agent, {
+    role: "session", interactive: true, resume: start.resume, dirs, flags, message: start.message,
+    sessionId: !start.resume && !byFile(agent) ? newSessionId() : undefined,
+    model: flagValue(flags, "--model"), effort: flagValue(flags, harnessFor(agent).model.effortFlag),
+  });
+  return { argv: spec.argv, env: { PASSE_TASK_ROUND: "", ...spec.env, ...(start.record ? recordEnv(start.record) : {}) } };
+}
+
+export function paneCommand(spec: Spec, cwd?: string): string {
+  const at = cwd ? onMachine(cwd) : undefined;
+  if (!at) return ["exec", ...unsettingSessionMarkers([...assignments(spec.env), ...spec.argv])].map(quote).join(" ");
+  const env = { ...spec.env, ...machineStateEnv(at.machine, spec.env), ...sessionEnv(at.machine) };
+  return ["exec", ...runWords(at.machine, unsettingSessionMarkers([...assignments(env), ...spec.argv]), { cwd: at.inside })].map(quote).join(" ");
+}
+
+function assignments(env: Record<string, string>): string[] {
+  return Object.entries(env).map(([key, value]) => `${key}=${value}`);
+}
+
+export function quote(value: string): string {
+  return "'" + value.replaceAll("'", "'\\''") + "'";
+}

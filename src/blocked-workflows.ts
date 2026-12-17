@@ -1,0 +1,105 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import type { ActivityUpdate } from "./activity.ts";
+import { firstLaunchUpdates, waitingForFirstLaunch, type FirstLaunch } from "./first-launch.ts";
+import { canSealHostLaunch, isHost } from "./session-host.ts";
+import { progress, retryPhaseBeforeLaunch, type Run } from "./workflow-run.ts";
+
+export const missingSessionGrace = 60_000;
+const dismissedFile = (round: string) => join(round, "workflow-dismissed");
+
+export type Block = { round: string; detail: string; target?: string; retry: boolean };
+
+export function dismissBlocked(block: Block): void {
+  writeFileSync(dismissedFile(block.round), block.detail);
+}
+
+export function dismissedBlock(round: string): string | undefined {
+  try { return readFileSync(dismissedFile(round), "utf8"); } catch { return undefined; }
+}
+
+export function workflowActivityUpdates(
+  runs: readonly Run[], launches: readonly FirstLaunch[], blocked: Map<string, Block>, first: Map<string, FirstLaunch>, shown: (path: string) => string,
+  replacements: Record<string, string> = {},
+): ActivityUpdate[] {
+  const byRound = new Map(runs.map(run => [run.round, run]));
+  const byAddress = new Map(launches.map(launch => [launch.pane, launch]));
+  const combined = new Set<Run>();
+  for (const [pane, launch] of byAddress) {
+    const run = byRound.get(launch.round);
+    const owners = runs.filter(other => other.pending?.target === pane);
+    if (!run && !owners.length) continue;
+    if (!run || owners.length !== 1 || !waitingForFirstLaunch(run, launch)) {
+      byAddress.delete(pane);
+      continue;
+    }
+    combined.add(run);
+    const { name, phase, why } = progress(run);
+    const replacement = launch.exited ? replacements[run.id] : undefined;
+    const detail = [
+      `${name} · ${phase}: ${why || launch.detail}`,
+      why && why !== launch.detail && launch.detail,
+      replacement && `Completed replacement: ${replacement}`,
+    ].filter(Boolean).join("\n");
+    byAddress.set(pane, { ...launch, grouped: true, replacement, detail });
+  }
+  for (const pane of byAddress.keys()) blocked.delete(`successor:${pane}`);
+  const workflows = blockedWorkflowUpdates(runs, blocked, shown, dismissedBlock, Date.now(), combined);
+  const attempts = firstLaunchUpdates([...byAddress.values()], first);
+  return [...workflows, ...attempts.filter(update => !blocked.has(update.id))];
+}
+
+export function blockedWorkflowUpdates(
+  runs: readonly Run[], reported: Map<string, Block>, shown: (path: string) => string,
+  dismissed: (round: string) => string | undefined = dismissedBlock, now = Date.now(), combined = new Set<Run>(),
+): ActivityUpdate[] {
+  const updates: ActivityUpdate[] = [];
+  const groups = new Map<string, Run[]>();
+  for (const run of runs) {
+    if (run.status !== "blocked" || combined.has(run)) continue;
+    const target = run.pending?.target;
+    const id = isHost(target) ? `successor:${target}` : `workflow:${run.round}`;
+    const group = groups.get(id) ?? [];
+    group.push(run);
+    groups.set(id, group);
+  }
+  for (const [id, group] of groups) {
+    const [run] = group;
+    const pending = run.pending;
+    const target = pending?.target;
+    const detail = group.map(item => {
+      const { name, phase, why } = progress(item);
+      return `${name} · ${phase}: ${why ?? "workflow blocked"}`;
+    }).join("\n");
+    const retry = group.length === 1 && retryable(run) && (!isHost(target) || !!pending?.source.address);
+    const previous = reported.get(id);
+    if (!previous && stillReturning(run, now)) continue;
+    if (previous?.round === run.round && previous.detail === detail && previous.target === target && previous.retry === retry) continue;
+    if (!previous && dismissed(run.round) === detail) continue;
+    reported.set(id, { round: run.round, detail, target, retry });
+    const guidance = retry && pending?.source.address && target && canSealHostLaunch(target)
+      ? "\nRetry can cancel the launch before its worker starts and restore the source session without duplicating work."
+      : "";
+    const error = isHost(target) ? id : `workflow-blocked:${run.round}`;
+    updates.push({ id, state: "attention", title: "Workflow blocked", target: shown(run.round), detail: detail + guidance, error, ...(retry ? { action: "Retry", actionRecord: target, exclusiveAction: isHost(target) } : {}) });
+  }
+  for (const [id, block] of reported) {
+    if (groups.has(id)) continue;
+    reported.delete(id);
+    if (runs.some(run => run.round === block.round && run.status === "blocked")) {
+      updates.push({ id, state: "attention", title: "", gone: true });
+    } else {
+      updates.push({ id, state: "success", title: "Workflow unblocked", detail: block.detail });
+    }
+  }
+  return updates;
+}
+
+function retryable(run: Run): boolean {
+  return run.pending ? !run.pending.ready : retryPhaseBeforeLaunch(run) !== undefined;
+}
+
+function stillReturning(run: Run, now: number): boolean {
+  return typeof run.orphaned === "number" && now - run.orphaned < missingSessionGrace;
+}

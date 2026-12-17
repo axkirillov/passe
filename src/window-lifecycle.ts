@@ -1,0 +1,67 @@
+import type { FirstLaunch } from "./first-launch.ts";
+import type { Retirement } from "./retire-launch.ts";
+import type { Opened, OpenRequest, Result, WorkflowTransitions } from "./lifecycle.ts";
+import type { Restored } from "./restore.ts";
+import type { Gone, Session } from "./line.ts";
+import { catalog, type Catalog } from "./models.ts";
+import type { Running, Started } from "./task.ts";
+import { taskStartOf, type Started as TaskStarted, type TaskStart } from "./start-task.ts";
+import type { Identity } from "./workflow-run.ts";
+import { workerRequests } from "./worker-requests.ts";
+
+type Job =
+  | { kind: "start"; task: Running }
+  | { kind: "startTask"; start: TaskStart }
+  | { kind: "retireFirst"; first: FirstLaunch; replacement: string }
+  | { kind: "retryFirst" | "endFirst"; task: string; record: string }
+  | { kind: "retryWake"; record: string; pane: string }
+  | { kind: "recover"; gone: Gone; automatic: boolean }
+  | { kind: "open"; session: Omit<OpenRequest, "targeted"> }
+  | { kind: "retire"; round: string; source: Identity; target: Session; forward: boolean }
+  | { kind: "advance"; round: string; index: number; source: Session };
+export type LifecycleJob = Job & { models: Catalog | null };
+type Results = { recover: Restored; start: Started; startTask: TaskStarted; retryWake: Result; retryFirst: Result; retireFirst: Retirement; endFirst: Result; open: Opened; retire: Result; advance: Result };
+
+export type LifecycleTiming = { action: Job["kind"]; ms: number; outcome: "ok" | "refused" | "unknown" };
+
+export function windowLifecycle(file: string, invalidate: () => void = () => {}, report: (reading: LifecycleTiming) => void = () => {}) {
+  const worker = workerRequests<Results, LifecycleJob>(file, "The lifecycle worker stopped.", code => `The lifecycle worker exited (${code}).`);
+  function dispatch<K extends keyof Results>(job: Job & { kind: K }): Promise<Results[K]> {
+    invalidate();
+    const started = performance.now();
+    let outcome: LifecycleTiming["outcome"] = "unknown";
+    return worker.request<K>({ ...job, models: catalog() }).then(result => {
+      outcome = result.ok ? "ok" : "refused";
+      return result;
+    }).finally(() => {
+      invalidate();
+      report({ action: job.kind, ms: Math.round(performance.now() - started), outcome });
+    });
+  }
+  function failed(error: unknown) {
+    return { ok: false as const, why: `${String(error)} The outcome could not be confirmed; the operation was not repeated.` };
+  }
+  const transitions: WorkflowTransitions = {
+    retire: (round, source, target, forward) => dispatch({ kind: "retire", round, source, target, forward }).catch(failed),
+    advance: (round, index, source) => dispatch({ kind: "advance", round, index, source }).catch(failed),
+  };
+  return {
+    transitions,
+    recover: (gone: Gone, automatic: boolean) => dispatch({ kind: "recover", gone, automatic }).catch(failed),
+    open: (session: OpenRequest): Promise<Opened> => {
+      if (session.targeted) throw new Error("A targeted workflow launch must run with its handoff.");
+      return dispatch({ kind: "open", session }).catch(failed);
+    },
+    start: (task: Running) => dispatch({ kind: "start", task }),
+    startTask: async (value: unknown): Promise<TaskStarted> => {
+      const start = taskStartOf(value);
+      if (typeof start === "string") return { ok: false, why: start };
+      return dispatch({ kind: "startTask", start }).catch(failed);
+    },
+    retryWake: (record: string, pane: string) => dispatch({ kind: "retryWake", record, pane }).catch(failed),
+    retireFirst: (first: FirstLaunch, replacement: string) => dispatch({ kind: "retireFirst", first, replacement }).catch(failed),
+    retryFirst: (task: string, record: string) => dispatch({ kind: "retryFirst", task, record }).catch(failed),
+    endFirst: (task: string, record: string) => dispatch({ kind: "endFirst", task, record }).catch(failed),
+    stop: worker.stop,
+  };
+}

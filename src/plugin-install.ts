@@ -1,0 +1,367 @@
+import { harnesses } from "./harness-plugins.ts";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+
+import { loadPlugins, pluginsDir } from "./plugins.ts";
+
+export type PluginSource = { kind: "local"; path: string } | { kind: "git"; url: string; subpath?: string };
+
+export type PluginInstallMeta = {
+  source: string;
+  kind: "local" | "git";
+  subpath?: string;
+  installedAt: string;
+};
+
+export type InstalledPlugin = { name: string; dir: string; updated: boolean };
+
+export type ListedPlugin = {
+  name: string;
+  dir: string;
+  meta?: PluginInstallMeta;
+  provides: string[];
+};
+
+export type CloneGit = (url: string, targetDir: string) => void;
+
+export const pluginUsage = [
+  "usage: passe plugin install <source> [<name>...]  install plugins from a folder, git URL, or GitHub owner/repo[/subpath]",
+  "       passe plugin list                          list installed plugins and what they provide",
+  "       passe plugin update [<name>]               refresh one or all installed plugins from their source",
+  "       passe plugin remove <name>                 remove an installed plugin",
+].join("\n");
+
+const metaFileName = ".passe-plugin.json";
+const pluginNamePattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+const githubShorthand = /^([a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+)(?:\/(.+))?$/;
+const gitUrlPattern = /^(?:https?:\/\/|ssh:\/\/|file:\/\/|git@)/;
+
+function expandHome(input: string): string {
+  if (input === "~") return homedir();
+  return input.startsWith("~/") ? join(homedir(), input.slice(2)) : input;
+}
+
+export function parsePluginSource(raw: string): PluginSource {
+  const value = raw.trim();
+  if (!value) throw new Error("a plugin source is required.");
+  const expanded = expandHome(value);
+  if (existsSync(expanded) || value.startsWith("/") || value.startsWith("./") || value.startsWith("../") || value === "~" || value.startsWith("~/")) {
+    return { kind: "local", path: resolve(expanded) };
+  }
+  if (gitUrlPattern.test(value)) {
+    const hash = value.indexOf("#");
+    const url = hash < 0 ? value : value.slice(0, hash);
+    const subpath = hash < 0 ? undefined : value.slice(hash + 1).replace(/^\/+|\/+$/g, "") || undefined;
+    return { kind: "git", url, ...(subpath && { subpath }) };
+  }
+  const match = githubShorthand.exec(value);
+  if (match) {
+    const subpath = match[2]?.replace(/^\/+|\/+$/g, "") || undefined;
+    return { kind: "git", url: `https://github.com/${match[1]}.git`, ...(subpath && { subpath }) };
+  }
+  throw new Error(`cannot resolve plugin source "${value}": pass a local folder, a git URL, or GitHub owner/repo[/subpath].`);
+}
+
+function inside(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+export function discoverPluginsIn(rootDir: string, names: readonly string[] = []): { name: string; dir: string }[] {
+  if (!existsSync(rootDir) || !statSync(rootDir).isDirectory()) {
+    throw new Error(`plugin source directory does not exist: ${rootDir}`);
+  }
+  if (existsSync(join(rootDir, "index.ts"))) {
+    const name = basename(rootDir);
+    if (!pluginNamePattern.test(name)) throw new Error(`invalid plugin name "${name}".`);
+    if (names.length && !names.includes(name)) {
+      throw new Error(`${rootDir} contains only plugin "${name}", not ${names.join(", ")}.`);
+    }
+    return [{ name, dir: rootDir }];
+  }
+  const found: { name: string; dir: string }[] = [];
+  for (const entry of readdirSync(rootDir).sort()) {
+    if (entry.startsWith(".") || entry === "node_modules") continue;
+    const candidate = join(rootDir, entry);
+    try {
+      if (!statSync(candidate).isDirectory()) continue;
+    } catch {
+      continue;
+    }
+    if (!existsSync(join(candidate, "index.ts"))) continue;
+    if (!pluginNamePattern.test(entry)) continue;
+    found.push({ name: entry, dir: candidate });
+  }
+  if (!found.length) throw new Error(`no plugins with index.ts found in ${rootDir}.`);
+  if (!names.length) return found;
+  const missing = names.filter((name) => !found.some((one) => one.name === name));
+  if (missing.length) {
+    throw new Error(`plugin${missing.length === 1 ? "" : "s"} not found in ${rootDir}: ${missing.join(", ")} (available: ${found.map((one) => one.name).join(", ")}).`);
+  }
+  return found.filter((one) => names.includes(one.name));
+}
+
+function defaultCloneGit(url: string, targetDir: string): void {
+  execFileSync("git", ["clone", "--depth", "1", "--quiet", url, targetDir], {
+    encoding: "utf8",
+    timeout: 120_000,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+function shouldCopyEntry(srcRoot: string, currentPath: string): boolean {
+  if (currentPath === srcRoot) return true;
+  const rel = relative(srcRoot, currentPath);
+  const parts = rel.split(sep);
+  if (parts.some((part) => part === ".git" || part === "node_modules")) return false;
+  const file = parts[parts.length - 1]!;
+  if (file === metaFileName) return false;
+  if (file.endsWith(".test.ts") || file.endsWith(".test.mjs")) return false;
+  return true;
+}
+
+export function installPluginDir(
+  srcDir: string,
+  destDir: string,
+  meta: Omit<PluginInstallMeta, "installedAt">,
+  now = new Date(),
+): InstalledPlugin {
+  const name = basename(destDir);
+  if (!pluginNamePattern.test(name)) throw new Error(`invalid plugin name "${name}".`);
+  const parent = dirname(destDir);
+  mkdirSync(parent, { recursive: true });
+  const existed = existsSync(destDir);
+  const existingSettingsPath = join(destDir, "plugin.json");
+  let preservedSettings: Buffer | undefined;
+  if (existsSync(existingSettingsPath)) {
+    try { preservedSettings = readFileSync(existingSettingsPath); } catch {}
+  }
+
+  const staging = join(parent, `.installing-${name}-${process.pid}-${Date.now()}`);
+  try {
+    cpSync(srcDir, staging, {
+      recursive: true,
+      dereference: true,
+      filter: (current) => shouldCopyEntry(srcDir, current),
+    });
+    if (preservedSettings !== undefined) {
+      writeFileSync(join(staging, "plugin.json"), preservedSettings);
+    }
+    if (!existsSync(join(staging, "package.json"))) {
+      writeFileSync(join(staging, "package.json"), `${JSON.stringify({ type: "module" }, null, 2)}\n`);
+    }
+    for (const plugin of harnesses().values()) plugin.prepareSkills?.(staging, name);
+    const record: PluginInstallMeta = { ...meta, installedAt: now.toISOString() };
+    writeFileSync(join(staging, metaFileName), `${JSON.stringify(record, null, 2)}\n`);
+    rmSync(destDir, { recursive: true, force: true });
+    renameSync(staging, destDir);
+  } catch (e) {
+    rmSync(staging, { recursive: true, force: true });
+    throw e;
+  }
+  return { name, dir: destDir, updated: existed };
+}
+
+export function readInstallMeta(pluginDir: string): PluginInstallMeta | undefined {
+  const file = join(pluginDir, metaFileName);
+  if (!existsSync(file)) return undefined;
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    if (typeof raw.source !== "string" || (raw.kind !== "local" && raw.kind !== "git") || typeof raw.installedAt !== "string") {
+      return undefined;
+    }
+    return {
+      source: raw.source,
+      kind: raw.kind,
+      ...(typeof raw.subpath === "string" && raw.subpath ? { subpath: raw.subpath } : {}),
+      installedAt: raw.installedAt,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+export function installPlugins(
+  source: string,
+  names: readonly string[] = [],
+  options: { dir?: string; clone?: CloneGit; now?: Date } = {},
+): InstalledPlugin[] {
+  const destRoot = options.dir ?? pluginsDir();
+  const parsed = parsePluginSource(source);
+  const now = options.now ?? new Date();
+  if (parsed.kind === "local") {
+    const found = discoverPluginsIn(parsed.path, names);
+    return found.map((one) => installPluginDir(one.dir, join(destRoot, one.name), { kind: "local", source: one.dir }, now));
+  }
+  const clone = options.clone ?? defaultCloneGit;
+  const stage = mkdtempSync(join(tmpdir(), "passe-plugin-git-"));
+  try {
+    const repoDir = join(stage, "repo");
+    clone(parsed.url, repoDir);
+    const searchRoot = parsed.subpath ? resolve(repoDir, parsed.subpath) : repoDir;
+    if (!inside(repoDir, searchRoot)) throw new Error(`invalid subpath "${parsed.subpath}".`);
+    const found = discoverPluginsIn(searchRoot, names);
+    return found.map((one) => {
+      const rel = relative(repoDir, one.dir);
+      const subpath = rel ? rel.split(sep).join("/") : undefined;
+      return installPluginDir(one.dir, join(destRoot, one.name), { kind: "git", source: parsed.url, ...(subpath && { subpath }) }, now);
+    });
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
+}
+
+export function updatePlugins(
+  name?: string,
+  options: { dir?: string; clone?: CloneGit; now?: Date } = {},
+): InstalledPlugin[] {
+  const destRoot = options.dir ?? pluginsDir();
+  if (!existsSync(destRoot)) {
+    throw new Error(name ? `plugin "${name}" is not installed.` : "no plugins are installed.");
+  }
+  const targets = name
+    ? [name]
+    : readdirSync(destRoot).sort().filter((entry) => !entry.startsWith(".") && existsSync(join(destRoot, entry, "index.ts")));
+  if (!targets.length) throw new Error("no plugins are installed.");
+
+  const entries: { name: string; meta: PluginInstallMeta }[] = [];
+  for (const target of targets) {
+    if (!pluginNamePattern.test(target)) throw new Error(`invalid plugin name "${target}".`);
+    const pluginDir = join(destRoot, target);
+    if (!existsSync(join(pluginDir, "index.ts"))) throw new Error(`plugin "${target}" is not installed.`);
+    const meta = readInstallMeta(pluginDir);
+    if (!meta) throw new Error(`plugin "${target}" has no install record; reinstall it with passe plugin install <source>.`);
+    entries.push({ name: target, meta });
+  }
+
+  const now = options.now ?? new Date();
+  const clone = options.clone ?? defaultCloneGit;
+  const results: InstalledPlugin[] = [];
+  const gitGroups = new Map<string, { name: string; meta: PluginInstallMeta }[]>();
+
+  for (const entry of entries) {
+    if (entry.meta.kind === "local") {
+      if (!existsSync(join(entry.meta.source, "index.ts"))) {
+        throw new Error(`local source for plugin "${entry.name}" no longer exists: ${entry.meta.source}`);
+      }
+      results.push(installPluginDir(entry.meta.source, join(destRoot, entry.name), { kind: "local", source: entry.meta.source }, now));
+    } else {
+      const list = gitGroups.get(entry.meta.source) ?? [];
+      list.push(entry);
+      gitGroups.set(entry.meta.source, list);
+    }
+  }
+
+  for (const [url, group] of gitGroups) {
+    const stage = mkdtempSync(join(tmpdir(), "passe-plugin-git-"));
+    try {
+      const repoDir = join(stage, "repo");
+      clone(url, repoDir);
+      for (const { name: target, meta } of group) {
+        const srcDir = meta.subpath ? resolve(repoDir, meta.subpath) : repoDir;
+        if (!inside(repoDir, srcDir) || !existsSync(join(srcDir, "index.ts"))) {
+          throw new Error(`plugin "${target}" was not found in ${url}${meta.subpath ? `/${meta.subpath}` : ""}.`);
+        }
+        results.push(installPluginDir(srcDir, join(destRoot, target), { kind: "git", source: url, ...(meta.subpath && { subpath: meta.subpath }) }, now));
+      }
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
+    }
+  }
+
+  return results;
+}
+
+export function removePlugin(name: string, dir = pluginsDir()): string {
+  if (!pluginNamePattern.test(name)) throw new Error(`invalid plugin name "${name}".`);
+  const target = join(dir, name);
+  let present = false;
+  try {
+    lstatSync(target);
+    present = true;
+  } catch {}
+  if (!present) throw new Error(`plugin "${name}" is not installed.`);
+  rmSync(target, { recursive: true, force: true });
+  return target;
+}
+
+export async function listInstalledPlugins(dir = pluginsDir()): Promise<{ plugins: ListedPlugin[]; problems: string[] }> {
+  const loaded = await loadPlugins(dir);
+  const plugins = loaded.plugins.map((plugin) => {
+    const provides: string[] = [];
+    if (plugin.errorAction) provides.push(`errorAction (${plugin.errorAction.label})`);
+    if (plugin.cli) provides.push(`cli (passe ${plugin.cli.name})`);
+    if (plugin.askCard) provides.push(`askCard (${plugin.askCard.kind})`);
+    if (plugin.activity) provides.push("activity");
+    if (plugin.inboxSource) provides.push("inboxSource");
+    if (existsSync(join(plugin.dir, "machine-provider.ts"))) provides.push("machines");
+    if (existsSync(join(plugin.dir, "harness.ts"))) provides.push("harness");
+    if (existsSync(join(plugin.dir, "multiplexer.ts"))) provides.push("multiplexer");
+    if (plugin.doneHistory) provides.push("doneHistory");
+    if (plugin.lineFilters) provides.push("lineFilters");
+    if (plugin.lineNavigation) provides.push("lineNavigation");
+    if (plugin.lineSender) provides.push("lineSender");
+    if (plugin.lineSwitcher) provides.push("lineSwitcher");
+    if (plugin.lineButton) provides.push("lineButton");
+    if (plugin.usage) provides.push("usage");
+    if (plugin.skillsDir) provides.push("skills");
+    return {
+      name: plugin.name,
+      dir: plugin.dir,
+      meta: readInstallMeta(plugin.dir),
+      provides,
+    };
+  });
+  return { plugins, problems: loaded.problems };
+}
+
+export async function runPluginCli(args: string[]): Promise<number> {
+  const [sub, ...rest] = args;
+  if (!sub || sub === "-h" || sub === "--help") {
+    console.log(pluginUsage);
+    return 0;
+  }
+  if (sub === "install") {
+    const [source, ...names] = rest;
+    if (!source || source.startsWith("-") || names.some((n) => n.startsWith("-"))) throw new Error(pluginUsage);
+    const installed = installPlugins(source, names);
+    for (const one of installed) {
+      console.log(`passe: ${one.updated ? "updated" : "installed"} plugin ${one.name} (${one.dir})`);
+    }
+    return 0;
+  }
+  if (sub === "list") {
+    if (rest.length) throw new Error(pluginUsage);
+    const { plugins, problems } = await listInstalledPlugins();
+    if (!plugins.length && !problems.length) {
+      console.log(`passe: no plugins installed in ${pluginsDir()}`);
+      return 0;
+    }
+    for (const plugin of plugins) {
+      const from = plugin.meta
+        ? `${plugin.meta.source}${plugin.meta.subpath ? ` (${plugin.meta.subpath})` : ""}`
+        : "unmanaged";
+      const caps = plugin.provides.length ? plugin.provides.join(", ") : "nothing exported";
+      console.log(`${plugin.name}  [${caps}]  <- ${from}`);
+    }
+    for (const problem of problems) console.error(`passe: ${problem}`);
+    return problems.length ? 1 : 0;
+  }
+  if (sub === "update") {
+    if (rest.length > 1 || (rest[0] && rest[0].startsWith("-"))) throw new Error(pluginUsage);
+    const updated = updatePlugins(rest[0]);
+    for (const one of updated) {
+      console.log(`passe: updated plugin ${one.name} (${one.dir})`);
+    }
+    return 0;
+  }
+  if (sub === "remove") {
+    if (rest.length !== 1 || rest[0]!.startsWith("-")) throw new Error(pluginUsage);
+    removePlugin(rest[0]!);
+    console.log(`passe: removed plugin ${rest[0]}`);
+    return 0;
+  }
+  throw new Error(pluginUsage);
+}

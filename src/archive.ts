@@ -1,0 +1,459 @@
+import { existsSync } from "node:fs";
+
+import { slug, taskOf } from "./about.ts";
+import { harnessOf } from "./agent.ts";
+import { capture, captureFromTip, dropBranch, rebuild, rebuiltAt, unpin, type Rebuilt } from "./archive-git.ts";
+import { restoreCheckout, retainCheckout, trashCheckout } from "./archive-checkout.ts";
+import { binDays, expired, forget as forgetArchived, forgetRecord, freeKey, keep, markRebuilt, notePath as archivedNote, type Archived } from "./archived.ts";
+import { heldByRelay } from "./border.ts";
+import { binary, runGit } from "./git.ts";
+import { announceWorktree } from "./worktree-hooks.ts";
+import type { Session } from "./line.ts";
+import { doneLines, handoffPrompt, logLines, transcriptList } from "./handoff-context.ts";
+import { openSession, type Result } from "./lifecycle.ts";
+import { pickFlags, type ModelPick } from "./models.ts";
+import { idOf } from "./log.ts";
+import { endSession, rememberSession } from "./task-history.ts";
+import { forget as forgetRequest, keyOf, noted, noteText, pendingRequest, read as readRequest, sameOwner, unask, waiting, type Parked } from "./parked.ts";
+import { askingFor, logOr, running, transcriptOr, workflowHandedTo } from "./parking.ts";
+import type { Places } from "./repo-places.ts";
+import { closeSession, isWorktree, removeTree } from "./teardown.ts";
+import type { SendLater, Sent } from "./send.ts";
+import { abandonStep, beginStep, currentStop, discardStop, finishStep, noteStep, pendingProcessAlive, requestStop } from "./record-steps.ts";
+
+export function archiveMessage(binned = false): string {
+  return [
+    binned
+      ? `This session is being put in the bin for ${binDays} days: its worktree is taken away as soon as you are done; if it is restored within that time, the work comes back in a fresh tree.`
+      : "This session is being archived: its worktree is taken away as soon as you are done, and the work comes back in a fresh tree when it is restored.",
+    "First bring your log up to date, so it says where the work really stands.",
+    "Then write a note to a markdown file outside the worktree: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
+    "Then run `passe archive --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run, and the note is what the next session is handed.",
+    "Do not open a relay window and do not reply.",
+  ].join(" ");
+}
+
+type BeforeEnd = () => Promise<void>;
+
+async function claimEnd(session: Session, intent: "archive" | "close", beforeEnd?: BeforeEnd, closed = false) {
+  const begun = beginStep(session, intent, { recordId: session.recordId, cause: `${intent} asked`, ...(beforeEnd && { fromRun: session }), ...(closed && { step: "closed" as const }) });
+  if (begun.ok && beforeEnd) {
+    try { await beforeEnd(); }
+    catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      abandonStep(session, why, {}, [intent]);
+      return { ok: false as const, why };
+    }
+  }
+  return begun;
+}
+
+export async function archive(session: Session, send: SendLater, binned = false, beforeEnd?: BeforeEnd): Promise<Result> {
+  const verb = binned ? "closed" : "archived";
+  if (!session.address) return { ok: false, why: `${session.worktree} has no pane — nothing was ${verb}.` };
+  if (heldByRelay(session)) {
+    return { ok: false, why: `${session.worktree} has an unanswered relay; ${binned ? "closing" : "archiving"} is held until you answer it.` };
+  }
+  const asking = askingFor(session);
+  if (!asking.ok) return asking;
+  const intent = binned ? "close" : "archive";
+  const begun = await claimEnd(session, intent, beforeEnd);
+  if (!begun.ok) return { ok: false, why: `${session.worktree} was not asked to ${intent}: ${begun.why}` };
+  const request = requestStop({ ...asking.record, mode: "archive", ...(binned ? { binned: true } : {}) }, begun);
+  const sent: Sent = await send(session, archiveMessage(binned)).catch(error => ({ ok: false as const, why: String(error) }));
+  if (!sent.ok) {
+    if (sent.uncertain) return { ok: false, uncertain: true, why: `${sent.why} The ${intent} request is still waiting for its handoff note.` };
+    discardStop(request, `the ${intent} message was not sent: ${sent.why}`);
+    return { ok: false, why: `${session.worktree} was not asked to ${binned ? "close" : "archive"}: ${sent.why}` };
+  }
+  return {
+    ok: true,
+    note: binned
+      ? `${session.worktree} is writing its handoff, then it goes to the bin for ${binDays} days.`
+      : `${session.worktree} is writing its handoff, then its worktree goes.`,
+  };
+}
+
+export function archiveCaller(session: Session, note: string): Result {
+  if (!note.trim()) return { ok: false, why: "the note for the next session is empty." };
+  const key = keyOf(session.cwd);
+  const pending = readRequest(key);
+  const asked = pending && pending.parkedAt === undefined && sameOwner(pending, session) ? pending : undefined;
+  if (asked?.mode === "park") {
+    return { ok: false, why: `${session.worktree} is being parked; run passe park --message <file.md> instead.` };
+  }
+  const asking = asked ? undefined : askingFor(session);
+  if (asking && !asking.ok) return asking;
+  const step = noteStep(session, asked?.binned ? "close" : "archive", "passe archive ran", asked);
+  if (!step.ok) return step;
+  if (asking) requestStop({ ...asking.record, mode: "archive" }, step);
+  const record = noted(key, note);
+  if (!record) return { ok: false, why: `${session.worktree} lost its archive record; run this again.` };
+  if (record.binned) return { ok: true, note: `${session.worktree} is being put in the bin. Passe closes this session and takes the worktree away now; stop here.` };
+  return { ok: true, note: `${session.worktree} is being archived. Passe closes this session and takes the worktree away now; stop here.` };
+}
+
+export type Settling = {
+  sessions: Session[];
+  close?: (session: Session) => { ok: boolean; why?: string };
+  alive?: (pid: number) => boolean;
+  now?: () => number;
+  current?: () => boolean;
+  places?: Places;
+};
+
+const settling = new Set<string>();
+
+export async function settleArchiving({
+  sessions,
+  close = closeSession,
+  alive = running,
+  now = Date.now,
+  current = () => true,
+  places,
+}: Settling): Promise<Result[]> {
+  const out: Result[] = [];
+  for (const one of waiting("archive")) {
+    if (!current()) break;
+    if (!currentStop(one, sessions) || settling.has(one.key)) continue;
+    settling.add(one.key);
+    try {
+      const result = await settleOne(one, sessions, close, alive, now, places);
+      if (result) out.push(result);
+    } finally {
+      settling.delete(one.key);
+    }
+  }
+  return out;
+}
+
+async function settleOne(
+  one: Parked,
+  sessions: Session[],
+  close: NonNullable<Settling["close"]>,
+  alive: NonNullable<Settling["alive"]>,
+  now: NonNullable<Settling["now"]>,
+  places?: Places,
+): Promise<Result | undefined> {
+  const still = pendingRequest(one);
+  if (!still) return undefined;
+  const live = sessions.find(s => sameOwner(s, one));
+  if (still.notedAt === undefined) {
+    if (live || pendingProcessAlive(one, alive)) return undefined;
+    unask(one);
+    return { ok: false, why: `${one.worktree} ended before it ran passe archive; it was not ${still.binned ? "closed" : "archived"}.` };
+  }
+
+  return takeAway(one, now, {
+    ...(live ? { close: () => close(live) } : {}),
+    endHistory: true,
+    ...(still.binned ? { binned: true as const } : {}),
+    note: noteText(one.key) ?? "",
+    current: () => currentStop(one, sessions),
+    abandon: () => discardStop(one, "the worktree could not be archived"),
+    kept: () => {
+      unask(one);
+      finishStep(one, "archived", still.binned ? "put in the bin" : "archived");
+    },
+    closedWithoutArchive: () => {
+      unask(one);
+      finishStep(one, "ended", "closed without archive; worktree and repository were gone");
+    },
+  }, places);
+}
+
+export async function archiveParked(record: Parked, now: () => number = Date.now, places?: Places): Promise<Result> {
+  if (record.mode !== "park" || record.parkedAt === undefined) return { ok: false, why: `${record.worktree} is not parked.` };
+  if (settling.has(record.key)) return { ok: true, note: `${record.worktree} is already being archived.` };
+  settling.add(record.key);
+  try {
+    return await takeAway(record, now, {
+      endHistory: false,
+      note: noteText(record.key) ?? "",
+      abandon: () => {},
+      kept: () => forgetRequest(record.key),
+    }, places);
+  } finally {
+    settling.delete(record.key);
+  }
+}
+
+type Ending = {
+  current?: () => boolean;
+  close?: () => { ok: boolean; why?: string };
+  endHistory: boolean;
+  note?: string;
+  binned?: true;
+  abandon: () => void;
+  kept: () => void;
+  closedWithoutArchive?: () => void;
+};
+
+type Leaving = Pick<Parked, "cwd" | "agent" | "worktree" | "repo" | "sessionId" | "transcript" | "log" | "task">;
+
+async function takeAway(one: Leaving, now: () => number, ending: Ending, places?: Places): Promise<Result> {
+  const verb = ending.binned ? "closed" : "archived";
+  const key = freeKey(slug(taskOf(one.cwd)));
+  const missing = !existsSync(one.cwd);
+  const held = missing ? await captureFromTip(one.cwd, key, places) : await capture(one.cwd, key);
+  if (ending.current && !ending.current()) {
+    if (held.ok) await unpin(held.state.main, [held.state.headRef, held.state.stashRef]);
+    return { ok: false, why: `${one.worktree} was not ${verb}: the request changed during capture.` };
+  }
+  if (!held.ok) {
+    if (missing && ending.closedWithoutArchive) {
+      if (ending.close) {
+        const done = ending.close();
+        if (!done.ok) {
+          return {
+            ok: false,
+            why: `${one.worktree} wrote its handoff but would not close: ${done.why ?? "unknown"}`,
+          };
+        }
+      }
+      const taskId = one.log ? idOf(one.log) : undefined;
+      let historyError: string | undefined;
+      try { if (ending.endHistory && taskId) endSession(taskId, one, now()); }
+      catch (e) { historyError = e instanceof Error ? e.message : String(e); }
+      ending.closedWithoutArchive();
+      if (historyError) return { ok: false, why: `Closed ${one.worktree}, but task history could not be updated: ${historyError}` };
+      return {
+        ok: true,
+        note: `Closed ${one.worktree}; its worktree was already gone and its repository could not be found, so nothing was archived.`,
+      };
+    }
+    ending.abandon();
+    return { ok: false, why: `${one.worktree} was not ${verb}: ${held.why}` };
+  }
+
+  if (ending.close) {
+    const done = ending.close();
+    if (!done.ok) {
+      await unpin(held.state.main, [held.state.headRef, held.state.stashRef]);
+      return {
+        ok: false,
+        why: `${one.worktree} wrote its handoff but would not close: ${done.why ?? "unknown"}`,
+      };
+    }
+  }
+
+  const taskId = one.log ? idOf(one.log) : undefined;
+  let historyError: string | undefined;
+  try { if (ending.endHistory && taskId) endSession(taskId, one, now()); }
+  catch (e) { historyError = e instanceof Error ? e.message : String(e); }
+
+  let left: string | undefined;
+  if (!missing && !held.state.admin) {
+    const torn = await removeTree(one.cwd, undefined, "captured", true, false);
+    if (!torn.ok) {
+      await unpin(held.state.main, [held.state.headRef, held.state.stashRef]);
+      ending.abandon();
+      return {
+        ok: false,
+        why: ending.close
+          ? `${one.worktree} was closed but its worktree would not go: ${torn.why}`
+          : `${one.worktree} was not ${verb}: its worktree would not go: ${torn.why}`,
+      };
+    }
+    left = await dropBranch(held.state.main, held.state.branch);
+  }
+
+  const save = () => keep(
+    {
+      key,
+      cwd: one.cwd,
+      ...(held.state.admin ? { admin: held.state.admin } : {}),
+      agent: one.agent,
+      worktree: one.worktree,
+      ...(one.repo ? { repo: one.repo } : {}),
+      main: held.state.main,
+      sessionId: one.sessionId,
+      ...(one.transcript ? { transcript: one.transcript } : {}),
+      ...(one.log ? { log: one.log } : {}),
+      ...(one.task ? { task: one.task } : {}),
+      ...(held.state.branch ? { branch: held.state.branch } : {}),
+      head: held.state.head,
+      headRef: held.state.headRef,
+      ...(held.state.stash ? { stash: held.state.stash } : {}),
+      ...(held.state.stashRef ? { stashRef: held.state.stashRef } : {}),
+      archivedAt: now(),
+      ...(ending.binned ? { binned: true as const } : {}),
+      ...(held.state.fromTip ? { fromTip: true as const } : {}),
+    },
+    ending.note,
+  );
+  if (held.state.admin) {
+    try { retainCheckout({ cwd: one.cwd, main: held.state.main, key, admin: held.state.admin }, save); }
+    catch (error) {
+      await unpin(held.state.main, [held.state.headRef]);
+      ending.abandon();
+      return { ok: false, why: `${one.worktree} was not ${verb}: ${error instanceof Error ? error.message : error}` };
+    }
+  } else save();
+  ending.kept();
+  if (historyError) return { ok: false, why: `${one.worktree} is ${verb}, but task history could not be updated: ${historyError}` };
+  if (ending.binned) {
+    return { ok: true, note: left ? `Closed ${one.worktree} — in the bin for ${binDays} days, but ${left}` : `Closed ${one.worktree} — in the bin for ${binDays} days.` };
+  }
+  if (held.state.admin) return { ok: true, note: `${one.worktree} is archived. Its original path is free; its checkout, branch and submodule work are kept together.` };
+  if (missing) {
+    return { ok: true, note: `${one.worktree} is archived; its worktree was already gone.` };
+  }
+  return {
+    ok: true,
+    note: left
+      ? `${one.worktree} is archived; its worktree is gone, but ${left}`
+      : `${one.worktree} is archived; its worktree and its branch are gone.`,
+  };
+}
+
+export type Closing = {
+  beforeEnd?: BeforeEnd;
+  end?: (session: Session) => { ok: boolean; why?: string };
+  now?: () => number;
+};
+
+export async function close(session: Session, send: SendLater, { end = closeSession, now = Date.now, beforeEnd }: Closing = {}): Promise<Result> {
+  if (!(await isWorktree(session.cwd))) {
+    const begun = await claimEnd(session, "close", beforeEnd, true);
+    if (!begun.ok) return { ok: false, why: `${session.worktree} was not closed: ${begun.why}` };
+    const log = logOr(session);
+    const taskId = log ? idOf(log) : undefined;
+    const done = end(session);
+    if (!done.ok) {
+      abandonStep(session, done.why ?? "it would not close", {}, ["close"]);
+      return { ok: false, why: done.why ?? `${session.worktree} would not close.` };
+    }
+    if (taskId) {
+      try {
+        rememberSession(taskId, session, transcriptOr(session));
+        endSession(taskId, session, now());
+      } catch {}
+    }
+    return { ok: true, note: `Closed ${session.worktree}.` };
+  }
+  return archive(session, send, true, beforeEnd);
+}
+
+const changingArchives = new Set<string>();
+
+export async function discardArchive(record: Archived, trash?: (path: string) => Promise<void>): Promise<void> {
+  if (changingArchives.has(record.key)) throw new Error("This archive is already being restored or forgotten.");
+  changingArchives.add(record.key);
+  try {
+    if (record.admin && !record.rebuilt) {
+      if (!trash) throw new Error("Trash is unavailable; the archived checkout was kept.");
+      await trashCheckout({ ...record, admin: record.admin }, trash);
+    }
+    await unpin(record.main, [record.headRef, record.stashRef]);
+    forgetArchived(record.key);
+  } finally { changingArchives.delete(record.key); }
+}
+
+export async function emptyBin(now: number = Date.now(), trash?: (path: string) => Promise<void>): Promise<string[]> {
+  const gone: string[] = [];
+  for (const record of expired(now)) {
+    await discardArchive(record, trash);
+    gone.push(record.worktree);
+  }
+  return gone;
+}
+
+export function wakeMessage(record: Archived, applied: string): string {
+  const chain = record.transcript && existsSync(record.transcript) ? transcriptList(record.transcript) : undefined;
+  const head = chain
+    ? handoffPrompt(record.log, chain, record.task)
+    : [
+        "passe handoff.",
+        ...(record.task ? [`Read ${record.task} first; it is the original task.`] : []),
+        ...logLines(record.log),
+        ...doneLines(record.log),
+      ].join(" ");
+  if (record.binned) {
+    return [head, `This worktree was closed into the bin and has just been restored. ${applied}`, ...(record.note === undefined ? [] : [handoffLine(record.key)])].join(" ");
+  }
+  return [head, `This worktree was archived and has just been restored. ${applied}`, handoffLine(record.key)].join(" ");
+}
+
+function handoffLine(key: string): string {
+  return `${archivedNote(key)} is the instruction the session left for whoever picks it up — start there.`;
+}
+
+export function saidAboutStash(record: Archived, applied: string): string {
+  if (record.admin) return "Its original checkout is back, including the index and local work inside submodules.";
+  if (record.fromTip) return "Its worktree had already been removed, so this is a fresh tree from the default branch.";
+  if (applied === "none") return "It had no uncommitted work, so the tree is exactly the commit it was archived at.";
+  if (applied === "clean") return "Its uncommitted work, tracked and untracked, is back in the tree.";
+  if (applied === "conflicted") {
+    return `Its uncommitted work conflicted while being restored — resolve the conflicts before anything else. The saved changes are still at \`${record.stashRef}\`, and \`git stash apply ${record.stashRef}\` replays them.`;
+  }
+  return `Not all of its uncommitted work came back. The saved changes are still at \`${record.stashRef}\`, and \`git stash apply ${record.stashRef}\` replays them.`;
+}
+
+export async function unarchive(record: Archived, choice: ModelPick, launch = openSession): Promise<Result> {
+  if (changingArchives.has(record.key)) return { ok: false, why: "This archive is already being restored or forgotten." };
+  changingArchives.add(record.key);
+  try { return await restoreArchived(record, choice, launch); }
+  finally { changingArchives.delete(record.key); }
+}
+
+async function restoreArchived(record: Archived, choice: ModelPick, launch: typeof openSession): Promise<Result> {
+  const back = await placed(record);
+  if (!back.ok) return back;
+
+  const clean = back.applied === "none" || back.applied === "clean";
+  const said = saidAboutStash(record, back.applied);
+
+  let message: string;
+  try {
+    message = wakeMessage(record, said);
+    const id = record.log ? idOf(record.log) : undefined;
+    if (id) {
+      rememberSession(id, { ...record, startedAt: record.archivedAt }, record.transcript);
+      endSession(id, record, record.archivedAt);
+    }
+  }
+  catch (e) { return { ok: false, why: `${record.worktree} could not be woken: ${e instanceof Error ? e.message : String(e)}` }; }
+
+  const result = await launch({
+    cwd: record.cwd,
+    agent: harnessOf(choice),
+    ...(record.log ? { log: record.log } : {}),
+    previous: { agent: record.agent, sessionId: record.sessionId },
+    message,
+    flags: pickFlags(choice),
+  });
+  if (!result.ok) return result;
+  const handed = workflowHandedTo(record, result.session);
+
+  await unpin(record.main, clean ? [record.headRef, record.stashRef] : [record.headRef]);
+  if (clean) forgetRecord(record.key);
+  else markRebuilt(record.key, undefined);
+  return {
+    ok: true,
+    note: clean
+      ? `${record.worktree} is back, and ${lower(said)}${handed}`
+      : `${record.worktree} is back, but ${lower(said)}${handed}`,
+  };
+}
+
+async function placed(record: Archived): Promise<Rebuilt> {
+  if (record.rebuilt && (await rebuiltAt(record.cwd, record.main))) return { ok: true, branch: "kept", applied: record.rebuilt };
+  if (record.admin) {
+    const git = binary();
+    const head = git ? await runGit(git, record.main, ["rev-parse", "--verify", record.branch ? `refs/heads/${record.branch}^{commit}` : `${record.head}^{commit}`]) : undefined;
+    if (!head?.ok || head.out.trim() !== record.head) return { ok: false, why: "The archived commit or branch changed. The complete checkout was left in its archive." };
+    try { restoreCheckout({ ...record, admin: record.admin }); }
+    catch (error) { return { ok: false, why: error instanceof Error ? error.message : String(error) }; }
+    markRebuilt(record.key, "clean");
+    announceWorktree({ worktree: record.cwd, main: record.main, how: "restored" });
+    return { ok: true, branch: record.branch ? "kept" : "detached", applied: "clean" };
+  }
+  const back = await rebuild(record);
+  if (back.ok) markRebuilt(record.key, back.applied);
+  return back;
+}
+
+function lower(said: string): string {
+  return said.charAt(0).toLowerCase() + said.slice(1);
+}

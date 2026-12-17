@@ -1,0 +1,89 @@
+#!/bin/sh
+set -u
+
+dir=$(cd "$(dirname "$0")/.." && pwd)
+home="${RELAY_QUEUE_DIR:+$(dirname "$RELAY_QUEUE_DIR")}"
+home="${home:-$HOME/.relay}"
+window="$home/window.json"
+log="${PASSE_LOG:-/tmp/passe.log}"
+
+say() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*"; }
+held() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['pid'])" "$window" 2>/dev/null || true; }
+giveUp() {
+  say "FAILED — $1"
+  [ "$(held)" = "$$" ] && rm -f "$window"
+  doc="$home/takeover-failed.md"
+  {
+    printf '# the takeover failed\n\n%s\n' "$1"
+    printf '\nThis is `%s`, and what follows is `%s` in full.\n\n```\n' "$0" "$log"
+    cat "$log" 2>/dev/null
+    printf '```\n'
+  } > "$doc"
+  relay_bin=$(command -v relay || true)
+  [ -n "$relay_bin" ] || relay_bin="$HOME/.local/bin/relay"
+  exec "$relay_bin" "$doc"
+}
+
+if [ -z "${PASSE_TAKEOVER_DETACHED:-}" ]; then
+  [ -f "$log" ] && mv -f "$log" "$log.1"
+  : > "$log"
+  PASSE_TAKEOVER_DETACHED=1
+  export PASSE_TAKEOVER_DETACHED
+  nohup python3 -c 'import os, sys
+try:
+    os.setsid()
+except OSError:
+    pass
+os.execv(sys.argv[1], sys.argv[1:])' "$0" "$@" >> "$log" 2>&1 &
+  say "detached as $! — this window is about to go; the whole account is in $log"
+  exit 0
+fi
+
+unset PASSE_TAKEOVER_DETACHED
+
+old=$(held)
+say "window held by ${old:-nobody}"
+
+if [ -n "$old" ]; then
+  kids=$(/bin/ps -Ao pid=,ppid=,pgid= | awk -v p="$old" '$2==p && $3==p {print $1}')
+
+  now=$(python3 -c 'import time;print(int(time.time()*1000))')
+  kill -9 "$old" $kids 2>/dev/null || true
+  printf '{"pid":%s,"since":%s}\n' "$$" "$now" > "$window"
+  say "killed $old (+$(echo $kids | wc -w | tr -d ' ') helpers) and took its slot — $(ls "$home/queue" 2>/dev/null | wc -l | tr -d ' ') relays kept their place in the queue"
+
+  i=0
+  while [ "$i" -lt 100 ]; do
+    left=""
+    for p in $old $kids; do kill -0 "$p" 2>/dev/null && left="$left $p"; done
+    [ -z "$left" ] && break
+    sleep 0.05
+    i=$((i + 1))
+  done
+  say "old window gone after $((i * 50))ms"
+
+  pkill -f 'relay\.js new --idle' 2>/dev/null || true
+fi
+
+new=$(python3 "$dir/bin/launch-window.py" "$log" "$dir/bin/passe" "$@") ||
+  giveUp "launchd did not start passe, so relay has its own back."
+[ -n "$new" ] || giveUp "launchd did not report the process of passe, so relay has its own back."
+say "Passe starting as $new through launchd, at $(/bin/ps -o pri= -p "$new" | tr -d ' ') priority — log: $log"
+
+i=0
+while [ "$i" -lt 200 ]; do
+  if ! kill -0 "$new" 2>/dev/null; then
+    say "Passe exited after $((i * 100))ms without taking the window"
+    break
+  fi
+  now=$(held)
+  if [ "$now" = "$new" ]; then
+    say "Passe holds the window"
+    exit 0
+  fi
+  [ "$now" = "$$" ] && touch "$window"
+  sleep 0.1
+  i=$((i + 1))
+done
+
+giveUp "Passe did not take the window, so relay has its own back."

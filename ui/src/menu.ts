@@ -1,0 +1,483 @@
+import type { LineButtonFace } from "../../src/plugins.ts";
+import { configureModels, modelPick } from "../../src/models.ts";
+import { parkedItems, scheduledItems } from "../../src/rowmenu.ts";
+import { wakeGroup } from "../../src/wake-times.ts";
+import { moveOf } from "./keys.ts";
+import { spot } from "./spot.ts";
+
+type Submenu = Extract<Item, { kind: "submenu" }>;
+type Page = { label: string; items: Item[]; selected: number };
+type Target = { kind: "session"; value: Session } | { kind: "parked"; value: Parked } | { kind: "group"; title: string; buttons: LineButtonFace[] };
+
+export function createLineMenu(
+  find: (id: string) => Session | undefined,
+  findParked: (key: string) => Parked | undefined,
+  say: (words: string, bad?: boolean) => void,
+  releaseKeys?: () => void,
+) {
+  const scrim = document.createElement("div");
+  scrim.id = "scrim";
+  scrim.setAttribute("data-hidden", "");
+  const panel = document.createElement("div");
+  panel.id = "menu";
+  panel.className = "panel";
+  panel.tabIndex = -1;
+  scrim.append(panel);
+  document.body.append(scrim);
+
+  let target: Target | null = null;
+  const running = new Set<string>();
+  let generation = 0;
+  let point = { x: 0, y: 0 };
+  let pages: Page[] = [];
+  let choices: HTMLButtonElement[] = [];
+  let selected = 0;
+  let renaming = false;
+  let field: HTMLInputElement | null = null;
+
+  passe.onMenuClose(() => close(false));
+  window.addEventListener("resize", position);
+  scrim.addEventListener("contextmenu", (event) => event.preventDefault());
+  scrim.addEventListener("pointerdown", (event) => {
+    if (panel.contains(event.target as Node)) return;
+    close();
+    if (event.button !== 2) return;
+    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-session], [data-parked]");
+    if (row?.dataset.session) void open(row.dataset.session, { x: event.clientX, y: event.clientY });
+    else if (row?.dataset.parked) openParked(row.dataset.parked, { x: event.clientX, y: event.clientY });
+  });
+  scrim.addEventListener("wheel", (event) => {
+    if (!panel.contains(event.target as Node)) close();
+  });
+  document.addEventListener("keydown", key);
+
+  async function open(id: string, at: { x: number; y: number }) {
+    const session = find(id);
+    if (!session) return close();
+    const mine = ++generation;
+    target = { kind: "session", value: session };
+    point = at;
+    pages = [];
+    renaming = false;
+    begin();
+    const loading = text("Reading actions…", "menu-note");
+    loading.setAttribute("role", "status");
+    panel.append(loading);
+    position();
+    try {
+      const items = await passe.menu(id);
+      if (mine !== generation) {
+        if (!target) passe.menuClosed();
+        return;
+      }
+      if (items.length === 0) return close();
+      pages = [{ label: "session actions", items, selected: 0 }];
+      draw();
+    } catch {
+      if (mine !== generation) {
+        if (!target) passe.menuClosed();
+        return;
+      }
+      close();
+      say(`Could not open actions for ${session.worktree}. Try again.`, true);
+    }
+  }
+
+  function openParked(key: string, at: { x: number; y: number }) {
+    const parked = findParked(key);
+    if (!parked) return close();
+    configureModels(passe.models());
+    generation++;
+    target = { kind: "parked", value: parked };
+    point = at;
+    pages = parked.wake
+      ? [{ label: "session actions", items: scheduledItems(parked.pr, parked.ticket), selected: 0 }]
+      : [{ label: "choose how to bring it back", items: parkedItems(parked.pr, parked, parked.ticket), selected: 0 }];
+    renaming = false;
+    draw();
+  }
+
+  function openGroup(title: string, buttons: LineButtonFace[], at: { x: number; y: number }) {
+    if (!buttons.length) return;
+    generation++;
+    target = { kind: "group", title, buttons };
+    point = at;
+    pages = [];
+    renaming = false;
+    passe.groupMenuOpened();
+    begin();
+    for (const action of buttons) {
+      const item = button(action.label, () => void runGroupAction(action));
+      item.disabled = running.has(action.id);
+      panel.append(item);
+    }
+    finish();
+  }
+
+  function syncGroup(buttonsFor: (group: LineButtonFace["group"]) => LineButtonFace[]) {
+    if (target?.kind !== "group") return;
+    const { buttons } = target;
+    const current = buttonsFor(buttons[0]!.group);
+    if (current.length !== buttons.length || current.some((item, i) => item.id !== buttons[i]!.id || item.label !== buttons[i]!.label)) close();
+  }
+
+  async function runGroupAction({ id, group }: LineButtonFace) {
+    if (running.has(id)) return;
+    running.add(id);
+    closeAfterAction();
+    try {
+      const result = await passe.pressLineButton(id, group);
+      say(result.ok ? result.note : result.why, !result.ok);
+    } catch (error) { say(String(error), true); }
+    finally {
+      running.delete(id);
+      if (target?.kind === "group") {
+        const index = target.buttons.findIndex(item => item.id === id);
+        if (index >= 0) choices[index]!.disabled = false;
+      }
+    }
+  }
+
+  function close(tell = true) {
+    generation++;
+    target = null;
+    pages = [];
+    choices = [];
+    renaming = false;
+    field = null;
+    scrim.setAttribute("data-hidden", "");
+    panel.replaceChildren();
+    if (tell) passe.menuClosed();
+  }
+
+  function closeAfterAction(action?: Act) {
+    close();
+    if (action !== "park" && action !== "parkScheduled") releaseKeys?.();
+  }
+
+  function begin() {
+    choices = [];
+    selected = 0;
+    field = null;
+    panel.replaceChildren();
+    const states: Record<Bucket, string> = { needsYou: "needs you", idle: "idle", working: "working", noWindow: "no window" };
+    const current = target!;
+    const meta = current.kind === "group" ? "" : [current.value.repo, current.value.agent,
+      current.kind === "session" ? states[current.value.bucket] : wakeGroup(current.value.wake) ?? "parked"].filter(Boolean).join(" · ");
+    const purpose = renaming ? "rename" : pages.at(-1)?.label ?? "session actions";
+    panel.setAttribute("role", renaming ? "dialog" : "menu");
+    panel.setAttribute("aria-label", current.kind === "group" ? `${current.title} actions` : `${current.value.worktree} · ${meta}: ${purpose}`);
+    panel.toggleAttribute("aria-modal", false);
+    panel.removeAttribute("aria-describedby");
+    if (renaming) {
+      panel.setAttribute("aria-modal", "true");
+      panel.setAttribute("aria-describedby", "menu-rename-hint");
+    }
+    const header = text("", "menu-target");
+    const title = text(titleOf(current), "menu-title");
+    if (current.kind !== "group") title.title = current.value.cwd;
+    header.append(title);
+    if (meta) header.append(text(meta, "menu-meta"));
+    panel.append(header);
+    scrim.removeAttribute("data-hidden");
+  }
+
+  function draw() {
+    if (!target || !pages.length) return;
+    renaming = false;
+    begin();
+    const page = pages.at(-1)!;
+    if (pages.length > 1) {
+      panel.append(button(`Back to ${pages.at(-2)!.label}`, back, { back: true }), separator(), text(page.label, "menu-section"));
+    }
+    const descriptions: string[] = [];
+    for (const item of page.items) {
+      if (item.kind === "separator") panel.append(separator());
+      else if (item.kind === "note") {
+        const note = text(item.label, "menu-note");
+        note.id = `menu-note-${descriptions.length}`;
+        descriptions.push(note.id);
+        panel.append(note);
+      }
+      else if (item.kind === "submenu") {
+        panel.append(button(item.label, () => enter(item), { key: item.key, checked: item.checked, submenu: true }));
+      } else {
+        panel.append(button(item.label, () => {
+          if (item.act === "copyName") copyName();
+          else if (target?.kind === "parked") void actParked(item.act);
+          else if (item.act === "rename") ask();
+          else void act(item.act);
+        }, { key: item.key, checked: item.checked, radio: item.act.startsWith("pick:") || item.act.startsWith("move:") || item.act.startsWith("wake:") }));
+      }
+    }
+    if (descriptions.length) panel.setAttribute("aria-describedby", descriptions.join(" "));
+    finish(page.selected);
+  }
+
+  function enter(item: Submenu) {
+    pages.at(-1)!.selected = selected;
+    pages.push({ label: item.label, items: item.items, selected: 0 });
+    draw();
+  }
+
+  function back() {
+    if (renaming) return draw();
+    if (pages.length <= 1) return close();
+    pages.pop();
+    draw();
+  }
+
+  function ask() {
+    pages.at(-1)!.selected = selected;
+    renaming = true;
+    begin();
+    const entry = document.createElement("input");
+    entry.type = "text";
+    entry.className = "menu-field field";
+    if (target!.kind !== "session") return;
+    entry.value = target!.value.named ?? "";
+    entry.placeholder = target!.value.worktree;
+    entry.maxLength = 60;
+    entry.setAttribute("aria-label", "Session name");
+    const hint = text("Empty puts the worktree name back.", "menu-path");
+    hint.id = "menu-rename-hint";
+    panel.append(entry, hint);
+    panel.append(button("Cancel", back), button("Rename", () => void save()));
+    field = entry;
+    panel.scrollTop = 0;
+    position();
+    entry.focus();
+    entry.select();
+  }
+
+  function copyName() {
+    if (!target) return;
+    const name = titleOf(target);
+    closeAfterAction();
+    passe.copy(name);
+    say(`Copied ${name}.`);
+  }
+
+  async function save() {
+    if (!target || target.kind !== "session" || !field) return;
+    const session = target.value;
+    const wanted = field.value;
+    closeAfterAction();
+    try {
+      const result = await passe.rename(session.sessionId, wanted);
+      if (!result.ok) say(result.why, true);
+      else say(result.named ? `Now ${result.named}.` : `Back to ${session.worktree}.`);
+    } catch {
+      say(`${session.worktree} could not be renamed. Try again.`, true);
+    }
+  }
+
+  async function act(action: Act) {
+    if (!target || target.kind !== "session") return;
+    const session = target.value;
+    closeAfterAction(action);
+    try {
+      const result = await passe.act(session.sessionId, action);
+      if (!result) return;
+      if (!result.ok) say(result.why, true);
+      else if (result.note) say(result.note);
+    } catch {
+      say(`The action for ${session.worktree} did not complete. Check its state before trying again.`, true);
+    }
+  }
+
+  async function actParked(action: Act) {
+    if (!target || target.kind !== "parked") return;
+    const parked = target.value;
+    closeAfterAction(action);
+    if (action === "forgetParked") {
+      passe.forgetParked(parked.key);
+      return;
+    }
+    if (action === "archiveParked") {
+      try {
+        const result = await passe.archiveParked(parked.key);
+        if (!result.ok) say(result.why, true);
+        else say(result.note);
+      } catch {
+        say(`${parked.worktree} could not be archived. Check its state before trying again.`, true);
+      }
+      return;
+    }
+    if (action === "wakeNow" || action === "parkScheduled") {
+      try {
+        const result = action === "parkScheduled"
+          ? await passe.parkScheduled(parked.key, parked.agent, parked.sessionId)
+          : await passe.wakeScheduled(parked.key);
+        if (!result.ok) say(result.why, true);
+        else say(result.note);
+      } catch {
+        say(`${parked.worktree} could not be ${action === "parkScheduled" ? "parked" : "woken"}. Check its state before trying again.`, true);
+      }
+      return;
+    }
+    if (action === "models") {
+      passe.openModels();
+      return;
+    }
+    if (action === "parkedPr") {
+      passe.openParkedPr(parked.key);
+      return;
+    }
+    if (action === "parkedTicket") {
+      passe.openParkedTicket(parked.key);
+      return;
+    }
+    if (action === "parkedTask" || action === "parkedLog") {
+      try {
+        const result = await (action === "parkedTask" ? passe.parkedTask(parked.key) : passe.parkedLog(parked.key));
+        if (!result.ok) say(result.why, true);
+      } catch {
+        say(`${parked.worktree} could not be opened. Try again.`, true);
+      }
+      return;
+    }
+    const [kind, model, effort, extra] = action.split(":");
+    const choice = kind === "wake" && extra === undefined ? modelPick({ model, effort }) : null;
+    if (!choice) return say("Choose a supported model and effort.", true);
+    try {
+      const result = await passe.unpark(parked.key, choice);
+      if (!result.ok) say(result.why, true);
+      else say(result.note);
+    } catch {
+      say(`${parked.worktree} could not be brought back. Check its state before trying again.`, true);
+    }
+  }
+
+  function button(label: string, run: () => void, options: { key?: string; checked?: boolean; submenu?: boolean; radio?: boolean; back?: boolean } = {}) {
+    const node = document.createElement("button");
+    node.type = "button";
+    node.className = "item";
+    node.tabIndex = -1;
+    node.setAttribute("role", options.submenu || options.checked === undefined ? "menuitem" : options.radio ? "menuitemradio" : "menuitemcheckbox");
+    if (options.submenu) {
+      node.setAttribute("aria-haspopup", "menu");
+      if (options.checked) node.setAttribute("aria-label", `${label} (selected)`);
+    } else if (options.checked !== undefined) node.setAttribute("aria-checked", String(options.checked));
+    const tick = text(options.back ? "‹" : options.checked ? "✓" : "", "tick");
+    const arrow = text(options.submenu ? "›" : "", "arrow");
+    tick.setAttribute("aria-hidden", "true");
+    arrow.setAttribute("aria-hidden", "true");
+    node.append(tick, options.key ? lettered(label, options.key) : text(label, "menu-label"), arrow);
+    if (options.key) {
+      node.dataset.key = options.key;
+      node.setAttribute("aria-keyshortcuts", options.key.toUpperCase());
+      if (!node.hasAttribute("aria-label")) node.setAttribute("aria-label", label);
+    }
+    const selectHere = () => {
+      const index = choices.indexOf(node);
+      if (index >= 0 && index !== selected) select(index);
+    };
+    node.addEventListener("pointermove", selectHere);
+    node.addEventListener("focus", selectHere);
+    node.addEventListener("click", () => {
+      const index = choices.indexOf(node);
+      if (index < 0 || !target) return;
+      select(index);
+      run();
+    });
+    choices.push(node);
+    return node;
+  }
+
+  function select(index: number, scroll = false) {
+    if (!choices.length) return;
+    selected = Math.max(0, Math.min(choices.length - 1, index));
+    choices.forEach((node, i) => {
+      node.toggleAttribute("data-on", i === selected);
+      node.tabIndex = i === selected ? 0 : -1;
+    });
+    choices[selected].focus({ preventScroll: true });
+    if (scroll) choices[selected].scrollIntoView({ block: "nearest" });
+  }
+
+  function finish(index = 0) {
+    panel.scrollTop = 0;
+    position();
+    if (choices.length) select(index, true);
+    else panel.focus({ preventScroll: true });
+  }
+
+  function position() {
+    if (!target) return;
+    const where = spot(point, { width: panel.offsetWidth, height: panel.offsetHeight }, {
+      width: document.documentElement.clientWidth, height: document.documentElement.clientHeight,
+    });
+    panel.style.left = `${where.x}px`;
+    panel.style.top = `${where.y}px`;
+  }
+
+  function key(event: KeyboardEvent) {
+    if (!target) return;
+    if (field) {
+      if (event.key !== "Escape" && event.key !== "Enter") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") return back();
+      if (!event.repeat) void save();
+      return;
+    }
+    const move = moveOf(event);
+    const modified = event.altKey || event.metaKey || event.ctrlKey;
+    const extra = !modified && ["ArrowLeft", "ArrowRight", "Home", "End", " ", "Tab"].includes(event.key);
+    if (move === "typing" && !extra) {
+      const lettered = !modified && event.key.length === 1 ? choices.find((node) => node.dataset.key === event.key.toLowerCase()) : undefined;
+      if (!lettered) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) lettered.click();
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (move === "cancel" || event.key === "ArrowLeft") return back();
+    if (move === "pick" || event.key === " ") {
+      if (!event.repeat) choices[selected]?.click();
+      return;
+    }
+    if (event.key === "ArrowRight") {
+      if (!event.repeat && choices[selected]?.getAttribute("aria-haspopup") === "menu") choices[selected].click();
+      return;
+    }
+    if (event.key === "Tab") return close();
+    if (event.key === "Home") return select(0, true);
+    if (event.key === "End") return select(choices.length - 1, true);
+    if (!choices.length) return;
+    const down = event.key === "Tab" ? !event.shiftKey : move === "down";
+    select((selected + (down ? 1 : -1) + choices.length) % choices.length, true);
+  }
+
+  function separator() {
+    const node = text("", "sep");
+    node.setAttribute("role", "separator");
+    return node;
+  }
+
+  function lettered(label: string, key: string) {
+    const node = text("", "menu-label");
+    const letter = document.createElement("span");
+    letter.className = "menu-key";
+    letter.textContent = key;
+    node.append(letter, label);
+    return node;
+  }
+
+  function text(words: string, className: string) {
+    const node = document.createElement("span");
+    node.className = className;
+    node.textContent = words;
+    return node;
+  }
+
+  return { open, openParked, openGroup, syncGroup, close, isOpen: () => !!target };
+}
+
+function titleOf(target: Target): string {
+  if (target.kind === "group") return target.title;
+  return target.kind === "session" ? target.value.named ?? target.value.worktree : target.value.worktree;
+}

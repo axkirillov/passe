@@ -1,0 +1,273 @@
+import assert from "node:assert/strict";
+import type { Activity } from "../../src/activity.ts";
+
+class Element {
+  tag: string;
+  className = "";
+  type = "";
+  title = "";
+  disabled = false;
+  text = "";
+  scrollTop = 0;
+  dataset: Record<string, string> = {};
+  attrs = new Map<string, string>();
+  children: Element[] = [];
+  handlers = new Map<string, (() => void)[]>();
+  constructor(tag = "div") { this.tag = tag; }
+  set textContent(value: string) { this.text = value; this.children = []; }
+  get textContent(): string { return this.text + this.children.map(child => child.textContent).join(""); }
+  append(...children: Element[]) { this.children.push(...children); }
+  replaceChildren(...children: Element[]) { this.children = [...children]; }
+  setAttribute(key: string, value: string) { this.attrs.set(key, value); }
+  toggleAttribute(key: string, on: boolean) { if (on) this.attrs.set(key, ""); else this.attrs.delete(key); }
+  addEventListener(key: string, fn: () => void) { this.handlers.set(key, [...this.handlers.get(key) ?? [], fn]); }
+  click() { if (!this.disabled) for (const fn of this.handlers.get("click") ?? []) fn(); }
+  contains() { return false; }
+  all(): Element[] { return this.children.flatMap(child => [child, ...child.all()]); }
+  querySelectorAll() { return this.all().filter(one => one.tag === "button"); }
+}
+
+Object.assign(globalThis, {
+  HTMLElement: Element,
+  document: { createElement: (tag: string) => new Element(tag), activeElement: null },
+  setInterval: () => 0,
+});
+const { createActivity } = await import("./activity.ts");
+
+const host = new Element();
+const fixed: Activity[] = [];
+const activity = createActivity(host as unknown as HTMLElement, () => 1_000, items => fixed.push(...items));
+const fixButtons = () => host.all().filter(one => one.className.split(" ").includes("activity-fix"));
+
+activity.update({ id: "early", state: "attention", title: "Theme failed", detail: "bad json" });
+assert.equal(fixButtons().length, 0);
+console.log("ok   with no plugin offering an error action, a failure has only ×");
+activity.update({ id: "early", state: "attention", title: "", gone: true });
+activity.offerAction("fix");
+
+activity.update({ id: "ok", state: "success", title: "Done", detail: "Session parked" });
+activity.update({ id: "run", state: "running", title: "Cleaning up worktree" });
+assert.equal(fixButtons().length, 0);
+console.log("ok   a card that did not fail has no Fix");
+
+activity.update({ id: "bad", state: "attention", title: "Cleanup failed", target: "repo / tree", detail: "git: index.lock exists" });
+assert.equal(fixButtons().length, 1);
+assert.equal(fixButtons()[0].textContent, "fix");
+fixButtons()[0].click();
+assert.equal(fixed.length, 1);
+assert.equal(fixed[0].title, "Cleanup failed");
+assert.equal(fixed[0].target, "repo / tree");
+assert.equal(fixed[0].detail, "git: index.lock exists");
+assert.equal(fixButtons()[0].textContent, "starting");
+assert.equal(fixButtons()[0].disabled, true);
+fixButtons()[0].click();
+assert.equal(fixed.length, 1);
+console.log("ok   a card marked ! hands its title, target and detail to the error action once, under the plugin's label");
+
+{
+  const prompted = new Element();
+  const went: string[] = [];
+  const prompts = createActivity(prompted as unknown as HTMLElement, () => 1_000, () => {}, undefined, { go: pane => went.push(pane) });
+  prompts.update({ id: "prompt-up:s", state: "attention", title: "the-tree — prompt up", detail: "Allow Bash?", pane: "s:@1.%1" });
+  const buttons = () => prompted.all().filter(one => one.tag === "button");
+  const go = buttons().find(one => one.textContent === "go to it")!;
+  assert.ok(go, "a prompt-up card offers to go to its session");
+  assert.equal(buttons().some(one => one.className.split(" ").includes("activity-fix")), false, "and does not offer to fix it");
+  go.click();
+  assert.deepEqual(went, ["s:@1.%1"]);
+  prompts.update({ id: "prompt-up:s", state: "attention", title: "", gone: true });
+  assert.equal(prompted.all().some(one => one.className.split(" ").includes("activity-item")), false, "an answered prompt leaves Activity");
+  console.log("ok   a prompt-up card jumps to its pane, and goes when the prompt is answered");
+}
+
+{
+  const many = new Element();
+  let clock = 1_000;
+  const batches: string[][] = [];
+  const dismissed: string[] = [];
+  const failures = createActivity(many as unknown as HTMLElement, () => clock, items => batches.push(items.map(item => item.id)), undefined, { onDismiss: item => dismissed.push(item.id) });
+  failures.offerAction("fix");
+  const classed = (name: string) => many.all().filter(one => one.className.split(" ").includes(name));
+  const fixes = () => classed("activity-fix");
+  failures.update({ id: "a", state: "attention", title: "Cleanup failed", target: "repo / a", detail: "index.lock" });
+  clock += 60_000;
+  failures.update({ id: "b", state: "attention", title: "Passe is using Macchiato", target: "Theme", detail: "bad json" });
+  failures.update({ id: "p", state: "attention", title: "tree did not show your reply", pane: "s:@1.%1" });
+  assert.equal(classed("activity-group").length, 1, "two open failures, minutes apart, show as one item");
+  assert.equal(classed("activity-group")[0].children[0].children[1].textContent, "2 failures");
+  assert.deepEqual(classed("activity-member-title").map(one => one.textContent), ["Passe is using Macchiato", "Cleanup failed"]);
+  assert.equal(fixes().length, 1, "the group has one fix button, and the failure with a pane has none");
+  fixes()[0].click();
+  assert.deepEqual(batches, [["b", "a"]]);
+  assert.equal(fixes()[0].textContent, "starting");
+  fixes()[0].click();
+  assert.equal(batches.length, 1, "a group is sent once");
+
+  failures.update({ id: "c", state: "attention", title: "Workflow blocked", detail: "no target" });
+  failures.update({ id: "d", state: "attention", title: "pi did not update", detail: "offline" });
+  assert.equal(classed("activity-group").length, 2, "failures after the send start a new group");
+  const open = fixes().find(one => !one.disabled)!;
+  open.click();
+  assert.deepEqual(batches.at(-1)!.toSorted(), ["c", "d"]);
+
+  clock += 60_000;
+  failures.update({ id: "e", state: "attention", title: "Cleanup failed", detail: "busy" });
+  failures.update({ id: "f", state: "attention", title: "Archive failed", detail: "busy" });
+  const unsent = classed("activity-group").find(group => group.all().some(one => one.className.split(" ").includes("activity-fix") && !one.disabled))!;
+  unsent.all().find(one => one.dataset.activityControl?.startsWith("dismiss:"))!.click();
+  assert.deepEqual(dismissed.toSorted(), ["e", "f"], "× on a group dismisses every failure in it");
+  console.log("ok   open failures group into one item, one fix button sends them all once, and later ones start a new group");
+}
+
+const plain = new Element();
+createActivity(plain as unknown as HTMLElement, () => 1_000).update({ id: "bad", state: "attention", title: "Cleanup failed" });
+assert.equal(plain.all().filter(one => one.className.split(" ").includes("activity-fix")).length, 0);
+console.log("ok   without a fix handler there is no button");
+
+const offered = new Element();
+const taken: Activity[] = [];
+const offers = createActivity(offered as unknown as HTMLElement, () => 1_000, () => {}, item => taken.push(item));
+const takeButtons = () => offered.all().filter(one => one.className.split(" ").includes("activity-act"));
+offers.update({ id: "pi-1.5.0", state: "offer", title: "pi 1.5.0 is available", detail: "You have 1.4.0.", action: "Update" });
+assert.equal(takeButtons().length, 1);
+assert.equal(takeButtons()[0].textContent, "Update");
+assert.equal(offered.all().filter(one => one.className === "activity-fix").length, 0);
+takeButtons()[0].click();
+assert.deepEqual(taken.map(item => item.id), ["pi-1.5.0"]);
+offers.update({ id: "pi-1.5.0", state: "running", title: "Updating pi" });
+assert.equal(takeButtons().length, 0);
+console.log("ok   an offer carries its own button, hands its id back, and loses the button once taken");
+
+{
+  const blocked = new Element();
+  const retried: string[] = [];
+  const blocks = createActivity(blocked as unknown as HTMLElement, () => 1_000, () => {}, item => retried.push(item.id));
+  blocks.offerAction("fix");
+  const retries = () => blocked.all().filter(one => one.className.split(" ").includes("activity-act"));
+  blocks.update({ id: "workflow:/a", state: "attention", title: "Workflow blocked", detail: "bug · research: not ready", action: "Retry" });
+  assert.equal(retries().length, 1, "a blocked workflow card carries its Retry");
+  assert.equal(blocked.all().filter(one => one.className.split(" ").includes("activity-fix")).length, 1, "beside fix");
+  blocks.update({ id: "workflow:/b", state: "attention", title: "Workflow blocked", detail: "feature · implement: not ready", action: "Retry" });
+  assert.equal(blocked.all().filter(one => one.className.split(" ").includes("activity-group")).length, 1);
+  assert.equal(retries().length, 2, "each blocked workflow in a group keeps its own Retry");
+  for (const one of retries()) one.click();
+  assert.deepEqual(retried.toSorted(), ["workflow:/a", "workflow:/b"]);
+  console.log("ok   a blocked workflow offers Retry, alone or in a group, and hands its own id back");
+}
+
+{
+  const host = new Element();
+  const choices: [string | undefined, boolean][] = [];
+  const cards = createActivity(host as unknown as HTMLElement, () => 1_000, () => {}, (item, secondary) => choices.push([item.actionRecord, secondary]));
+  cards.update({ id: "failed:/a", state: "attention", title: "First launch not confirmed", action: "Retry", secondaryAction: "End without retry", actionRecord: "attempt" });
+  const actions = () => host.all().filter(one => one.className.split(" ").includes("activity-act"));
+  assert.deepEqual(actions().map(one => one.textContent), ["Retry", "End without retry"]);
+  actions()[0].click();
+  cards.update({ id: "unrelated", state: "attention", title: "Cleanup failed" });
+  assert.deepEqual(actions().map(one => one.textContent), ["Retry", "End without retry"]);
+  actions()[1].click();
+  assert.deepEqual(choices, [["attempt", false], ["attempt", true]]);
+}
+
+{
+  const host = new Element();
+  const choices: string[] = [];
+  const cards = createActivity(host as unknown as HTMLElement, () => 1_000, () => {}, item => choices.push(item.action!));
+  cards.offerAction("fix");
+  const card = { id: "successor:host/run", state: "attention" as const, title: "First launch not confirmed", exclusiveAction: true };
+  const controls = () => host.all().filter(one => /^(act|secondary|fix):/.test(one.dataset.activityControl ?? ""));
+  cards.update({ ...card, action: "Retry", secondaryAction: "End without retry" });
+  assert.deepEqual(controls().map(one => one.textContent), ["Retry", "End without retry"]);
+  cards.update({ ...card, title: "First session exited before readiness", action: "Retire" });
+  assert.deepEqual(controls().map(one => one.textContent), ["Retire"]);
+  cards.update({ id: "other", state: "attention", title: "Cleanup failed" });
+  assert.deepEqual(controls().map(one => one.textContent).sort(), ["Retire", "fix"]);
+  controls().find(one => one.textContent === "Retire")!.click();
+  assert.deepEqual(choices, ["Retire"]);
+}
+
+const tabbed = new Element();
+tabbed.toggleAttribute("data-hidden", true);
+const counts: number[] = [];
+const inTab = createActivity(tabbed as unknown as HTMLElement, () => 1_000, undefined, undefined, { tabbed: true, onCount: n => counts.push(n) });
+assert.equal(tabbed.attrs.has("data-hidden"), true);
+assert.equal(tabbed.all().some(one => one.textContent === "ACTIVITY"), false);
+inTab.update({ id: "run", state: "running", title: "Cleaning up worktree" });
+assert.equal(tabbed.attrs.has("data-hidden"), true);
+assert.deepEqual(counts, [0, 1]);
+console.log("ok   in a tab, Activity leaves its showing to the tab, drops its own label, and reports its live count");
+
+const dismissable = new Element();
+const dismissedItems: Activity[] = [];
+createActivity(dismissable as unknown as HTMLElement, () => 1_000, undefined, undefined, { onDismiss: item => dismissedItems.push(item) })
+  .update({ id: "workflow:/b", state: "attention", title: "Workflow blocked" });
+dismissable.all().find(one => one.dataset.activityControl === "dismiss:workflow:/b")!.click();
+assert.deepEqual(dismissedItems.map(item => item.id), ["workflow:/b"]);
+console.log("ok   × hands the dismissed card back, so passe can remember it");
+
+console.log("\nall ok");
+
+const standingHost = new Element();
+const standingCounts: number[] = [];
+const standing = createActivity(standingHost as unknown as HTMLElement, () => 1_000, undefined, undefined, { tabbed: true, onCount: n => standingCounts.push(n) });
+standing.update({ id: "a", state: "attention", title: "First" });
+standing.update({ id: "b", state: "attention", title: "Second" });
+standing.update({ id: "c", state: "attention", title: "Third" });
+standing.update({ id: "worktree-build", state: "standing", title: "Running a worktree build" });
+const titles = () => standingHost.all().filter(one => one.className === "activity-title").map(one => one.textContent);
+assert.equal(titles()[0], "Running a worktree build");
+assert.equal(titles().length, 3);
+assert.equal(standingCounts.at(-1), 3);
+assert.equal(standingHost.all().some(one => one.dataset.activityControl === "dismiss:worktree-build"), false);
+console.log("ok   a standing item comes first, has no dismiss, and is not counted");
+
+{
+  const trackedHost = new Element();
+  const trackedCounts: number[] = [];
+  const went: string[] = [];
+  const acted: Activity[] = [];
+  const trackedActivity = createActivity(trackedHost as unknown as HTMLElement, () => 1_000, () => {}, item => acted.push(item), { tabbed: true, onCount: n => trackedCounts.push(n), go: pane => went.push(pane) });
+  trackedActivity.update({ id: "error-ledger:t1", state: "tracked", icon: "↻", title: "tmux was not restarted", target: "being handled in fix-tmux", detail: "came back 1×", pane: "fix:@1.%1", action: "dismiss" });
+  const buttons = () => trackedHost.all().filter(one => one.tag === "button");
+  assert.equal(trackedCounts.at(-1), 0, "a tracked item is not counted as new");
+  assert.equal(buttons().some(one => one.dataset.activityControl === "dismiss:error-ledger:t1"), false, "a tracked item has no × in its heading");
+  assert.equal(buttons().some(one => one.className.split(" ").includes("activity-fix")), false, "and no fix button");
+  buttons().find(one => one.textContent === "go to it")!.click();
+  assert.deepEqual(went, ["fix:@1.%1"]);
+  buttons().find(one => one.textContent === "dismiss")!.click();
+  assert.deepEqual(acted.map(item => item.id), ["error-ledger:t1"], "the dismiss button hands the item id back to its action handler");
+  trackedActivity.update({ id: "error-ledger:t1", state: "tracked", title: "", gone: true });
+  assert.equal(trackedHost.all().some(one => one.className.split(" ").includes("activity-item")), false);
+  console.log("ok   a tracked item shows quietly, offers go to it and its action button without ×, and leaves when told");
+}
+
+{
+  const longHost = new Element();
+  const longActivity = createActivity(longHost as unknown as HTMLElement, () => 1_000);
+  const stack = ["Error: boom", ...Array.from({ length: 40 }, (_, i) => `    at frame${i} (/x.js:${i}:1)`)].join("\n");
+  longActivity.update({ id: "huge", state: "attention", title: "Passe hit an unexpected error", detail: stack });
+  longActivity.update({ id: "short", state: "attention", title: "pi did not update", detail: "offline" });
+  const details = () => longHost.all().filter(one => one.className === "activity-detail");
+  const more = () => longHost.all().find(one => one.dataset.activityControl === "more:huge")!;
+  assert.equal(details().find(one => one.textContent === stack)!.attrs.has("data-clamped"), true, "a long detail is clamped");
+  assert.equal(details().find(one => one.textContent === "offline")!.attrs.has("data-clamped"), false, "a short one is not");
+  assert.equal(longHost.all().some(one => one.dataset.activityControl === "more:short"), false);
+  assert.equal(more().textContent, "more");
+  more().click();
+  assert.equal(details().find(one => one.textContent === stack)!.attrs.has("data-clamped"), false, "more opens it");
+  assert.equal(more().textContent, "less");
+  more().click();
+  assert.equal(details().find(one => one.textContent === stack)!.attrs.has("data-clamped"), true, "less closes it again");
+  console.log("ok   a long detail shows three lines, with more and less");
+}
+
+{
+  const sayHost = new Element();
+  const fixedNotices: Activity[] = [];
+  const saying = createActivity(sayHost as unknown as HTMLElement, () => 1_000, items => fixedNotices.push(...items));
+  saying.offerAction("fix");
+  saying.say("/Users/me/x is not there any more", true);
+  sayHost.all().find(one => one.className.split(" ").includes("activity-fix"))!.click();
+  assert.equal(fixedNotices[0].error, "notice:# is not there any more", "a notice carries an error id to the fix");
+  console.log("ok   a bad notice carries a stable error id");
+}

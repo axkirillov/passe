@@ -1,0 +1,219 @@
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import { fork, spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createConnection, createServer } from 'node:net';
+import { createInterface } from 'node:readline';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import headless from '@xterm/headless';
+import { call, connect, inspect, launch, seal } from '../src/client.js';
+import { claim, location, reserve, save, stored } from '../src/store.js';
+
+const root = mkdtempSync(join(tmpdir(), 'session-host-contract-'));
+process.env.SESSION_HOST_STATE = root;
+const sockets = dirname(location(randomUUID()).socket);
+after(() => { rmSync(root, { recursive: true }); rmSync(sockets, { recursive: true }); });
+const agent = fileURLToPath(new URL('./agent.js', import.meta.url));
+const cli = fileURLToPath(new URL('../bin/session-host.js', import.meta.url));
+const worker = fileURLToPath(new URL('../src/worker.js', import.meta.url));
+const marks = spec => existsSync(spec.env.MARKS) ? readFileSync(spec.env.MARKS, 'utf8').trim().split('\n') : [];
+
+async function until(read, predicate) {
+  const end = Date.now() + 10000;
+  do {
+    const result = await read();
+    if (predicate(result)) return result;
+    await delay(20);
+  } while (Date.now() < end);
+  assert.fail('Timed out waiting for contract condition');
+}
+function run(t) {
+  const id = randomUUID();
+  const spec = { argv: [process.execPath, agent], cwd: root, env: { MARKS: join(root, id + '.log') }, cols: 60, rows: 15 };
+  t.after(() => call(id, 'stop').catch(() => {}));
+  return { id, spec };
+}
+async function viewer(t, id, control = false) {
+  const events = [];
+  const client = await connect(id, { onEvent: e => events.push(e) });
+  t.after(client.close);
+  await client.request('attach', { control });
+  return { ...client, events };
+}
+const ended = id => until(() => inspect(id), state => state.phase === 'ended');
+const output = events => events.filter(e => e.screen).at(-1)?.screen;
+
+test('UI death, retry, fullscreen reconnect and independent stop', { timeout: 45000 }, async t => {
+  const a = run(t), b = run(t);
+  const ui = fork(new URL('./ui.js', import.meta.url), { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+  t.after(() => { if (ui.exitCode === null && !ui.signalCode) ui.kill(); });
+  const attached = once(ui, 'message', { signal: AbortSignal.timeout(15000) });
+  ui.send([a, b]);
+  assert.equal((await attached)[0], 'attached');
+  const before = await Promise.all([inspect(a.id), inspect(b.id)]);
+  const closed = once(ui, 'exit');
+  ui.kill('SIGKILL');
+  await closed;
+  const [first, second] = await Promise.all([launch(a.id, a.spec), launch(b.id, b.spec)]);
+  assert.deepEqual([first, second], before);
+  assert.notEqual(first.pid, second.pid);
+  assert.equal(first.phase, 'started');
+  assert.equal(first.ready, false);
+  const v = await viewer(t, a.id, true);
+  const frozen = await until(() => output(v.events), s => s?.ansi.includes('working'));
+  assert.deepEqual(frozen.cursor, { x: 6, y: 4, visible: false });
+  assert.equal(frozen.buffer, 'alternate');
+  const tty = new headless.Terminal({ allowProposedApi: true, rows: frozen.rows, cols: frozen.cols });
+  await new Promise(resolve => tty.write(frozen.ansi, resolve));
+  assert.equal(tty.buffer.active.type, 'alternate');
+  assert.equal(tty.buffer.active.getLine(2).translateToString(true), '   working 界');
+  assert.equal(tty.buffer.active.cursorX, 6);
+  assert.equal(tty.buffer.active.cursorY, 4);
+  assert.ok(tty.modes.applicationCursorKeysMode && tty.modes.bracketedPasteMode);
+  tty.dispose();
+  const observer = await viewer(t, a.id);
+  await assert.rejects(observer.request('attach', { control: true }), /Another viewer/);
+  await assert.rejects(observer.request('input', { data: 'q' }), /control/);
+  await assert.rejects(observer.request('resize', { cols: 30, rows: 10 }), /control/);
+  await v.request('resize', { cols: 72, rows: 22 });
+  await v.request('input', { data: 'ris' });
+  await until(() => marks(a.spec), lines => lines.includes('size 72x22'));
+  await until(() => output(observer.events), s => s?.cols === 72 && s.rows === 22 && s.ansi.includes('input-ok'));
+  await until(() => observer.events, es => es.some(e => e.state?.phase === 'ready'));
+  await v.request('release');
+  await observer.request('attach', { control: true });
+  assert.equal((await call(a.id, 'stop')).phase, 'stopping');
+  assert.equal((await ended(a.id)).cleanup, 'unverified');
+  assert.deepEqual(await inspect(b.id), second);
+  const remaining = await viewer(t, b.id, true);
+  await remaining.request('input', { data: 'q' });
+  assert.equal((await ended(b.id)).exitCode, 7);
+  assert.equal((await launch(a.id, b.spec)).phase, 'ended');
+  for (const [r, state] of [[a, first], [b, second]]) assert.deepEqual(marks(r.spec).filter(x => x.startsWith('start ')), [`start ${state.pid}`]);
+  for (const [i, e] of v.events.entries()) if (i) assert.equal(e.seq, v.events[i - 1].seq + 1);
+});
+
+test('attach reports a lost message reply as uncertain', { timeout: 15000 }, async t => {
+  const id = randomUUID();
+  const server = createServer(socket => {
+    createInterface({ input: socket }).on('line', line => {
+      const { request, op } = JSON.parse(line);
+      if (op === 'attach') socket.write(JSON.stringify({ v: 1, run: id, request, result: { control: true } }) + '\n');
+      else socket.end();
+    });
+  });
+  server.listen(location(id).socket);
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const viewer = spawn(process.execPath, [cli, 'attach', id, '--control'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  t.after(() => viewer.kill());
+  const lines = createInterface({ input: viewer.stdout })[Symbol.asyncIterator]();
+  assert.equal(JSON.parse((await lines.next()).value).control, true);
+  viewer.stdin.write(JSON.stringify({ request: 7, op: 'message', args: { id: randomUUID(), text: 'close' } }) + '\n');
+  const reply = JSON.parse((await lines.next()).value);
+  assert.equal(reply.request, 7);
+  assert.equal(reply.uncertain, true);
+});
+
+test('lost launch reply, concurrent retry and missing message receipt', { timeout: 35000 }, async t => {
+  const { id, spec } = run(t);
+  const prompt = join(root, 'prompt with spaces');
+  writeFileSync(prompt, 'x'.repeat(100000));
+  spec.argv.push(prompt);
+  const caller = spawn(process.execPath, [cli, 'launch', id], { stdio: ['pipe', 'ignore', 'inherit'] });
+  const closed = once(caller, 'exit');
+  caller.stdin.end(JSON.stringify(spec));
+  await until(() => marks(spec), lines => lines.length > 0);
+  const retries = await Promise.all(Array.from({ length: 5 }, () => launch(id, spec)));
+  assert.equal((await closed)[0], 0);
+  assert.ok(retries.every(state => state.phase === 'started' && state.pid === retries[0].pid));
+  const v = await viewer(t, id, true);
+  await until(() => output(v.events), s => s?.modes.bracketedPasteMode);
+  const message = { id: randomUUID(), text: 'one message' };
+  const lost = v.request('message', message).catch(() => {});
+  v.close();
+  await lost;
+  const next = await viewer(t, id, true);
+  assert.deepEqual(await next.request('message', message), { id: message.id, delivery: 'unconfirmed' });
+  assert.equal((await next.request('message', message)).delivery, 'unconfirmed');
+  await next.request('input', { data: 'p' });
+  const lines = await until(() => marks(spec), lines => lines.includes('prompt 100000'));
+  assert.deepEqual(lines, [`start ${retries[0].pid}`, 'paste one message', 'prompt 100000']);
+  await next.request('input', { data: 'q' });
+  await ended(id);
+});
+
+test('host loss is not exit, does not recreate a claim, and leaves the other run usable', { timeout: 30000 }, async t => {
+  const a = run(t), b = run(t);
+  const [first, second] = await Promise.all([launch(a.id, a.spec), launch(b.id, b.spec)]);
+  await until(() => marks(a.spec), lines => lines.length === 1);
+  const stable = await viewer(t, b.id, true);
+  await until(() => output(stable.events), s => s?.modes.bracketedPasteMode);
+  process.kill(first.hostPid, 'SIGKILL');
+  await until(() => inspect(a.id), state => state.phase === 'outcome-unknown');
+  assert.equal((await launch(a.id, a.spec)).phase, 'outcome-unknown');
+  assert.deepEqual(marks(a.spec), [`start ${first.pid}`]);
+  assert.deepEqual(await inspect(b.id), second);
+  await stable.request('input', { data: 'i' });
+  await until(() => output(stable.events), s => s?.ansi.includes('input-ok'));
+  const wrong = createConnection(location(b.id).socket);
+  wrong.on('error', () => {});
+  wrong.resume();
+  const dropped = once(wrong, 'close');
+  wrong.write(JSON.stringify({ v: 1, run: a.id, request: 1, op: 'stop' }) + '\n');
+  await dropped;
+  assert.deepEqual(await inspect(b.id), second);
+  await stable.request('input', { data: 'q' });
+  await ended(b.id);
+});
+
+test('Retry seals a bare run directory and excludes even a worker that already read the claim', async t => {
+  const { id, spec } = run(t);
+  const target = location(id);
+  assert.equal((await seal(id)).phase, 'unknown-run');
+  mkdirSync(target.dir, { mode: 0o700 });
+  assert.equal((await inspect(id)).phase, 'outcome-unknown');
+  assert.equal(stored(target).phase, 'claimed');
+  const sealed = await seal(id);
+  assert.equal(sealed.phase, 'launch-error');
+  assert.equal(reserve(target.dir, 'worker'), false);
+  const late = spawnSync(process.execPath, [worker, id], { input: JSON.stringify(spec), timeout: 5000 });
+  assert.equal(late.status, 1);
+  assert.deepEqual(await inspect(id), sealed);
+  assert.deepEqual(await launch(id, spec), sealed);
+  assert.deepEqual(await seal(id), sealed);
+  assert.deepEqual(marks(spec), []);
+});
+
+test('a worker that reserves first can still start exactly once after Retry', { timeout: 30000 }, async t => {
+  const { id, spec } = run(t);
+  const target = location(id);
+  assert.ok(claim(target));
+  save(target, { phase: 'claimed' });
+  const child = spawn(process.execPath, [worker, id], { stdio: ['pipe', 'ignore', 'inherit'] });
+  t.after(() => child.stdin.destroy());
+  await until(() => existsSync(join(target.dir, 'worker')), Boolean);
+  assert.equal((await seal(id)).phase, 'outcome-unknown');
+  assert.equal(stored(target).phase, 'claimed');
+  child.stdin.end(JSON.stringify(spec));
+  const started = await until(() => inspect(id), state => state.phase === 'started');
+  assert.deepEqual(await seal(id), started);
+  assert.deepEqual(await launch(id, spec), started);
+  assert.deepEqual(await until(() => marks(spec), lines => lines.length), [`start ${started.pid}`]);
+});
+
+test('unknown address, interrupted claim and known launch error are distinct', async () => {
+  const id = randomUUID();
+  assert.equal((await inspect(id)).phase, 'unknown-run');
+  assert.ok(claim(location(id)));
+  assert.equal((await launch(id, {})).phase, 'outcome-unknown');
+  const bad = randomUUID();
+  assert.equal((await launch(bad, { cwd: root, argv: ['/no/such/executable'] })).phase, 'launch-error');
+  assert.equal((await launch(bad, { cwd: root, argv: [process.execPath] })).phase, 'launch-error');
+  await assert.rejects(inspect('latest'), /UUID/);
+});

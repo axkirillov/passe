@@ -1,0 +1,68 @@
+#!/bin/sh
+set -e
+
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+dir=$(cd "$(dirname "$self")/.." && pwd)
+
+label=com.axkirillov.passe
+plist=$HOME/Library/LaunchAgents/$label.plist
+domain=gui/$(id -u)
+log=/tmp/passe-guard.log
+
+case "${1:-status}" in
+  install)
+    mkdir -p "$(dirname "$plist")"
+    cat > "$plist" <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$label</string>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>ProgramArguments</key>
+  <array><string>$dir/bin/passe</string><string>--guard</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>$log</string>
+  <key>StandardErrorPath</key><string>$log</string>
+</dict>
+</plist>
+XML
+    launchctl bootout "$domain/$label" 2>/dev/null || true
+    launchctl bootstrap "$domain" "$plist"
+    echo "installed $plist"
+    echo "running $dir/bin/passe --guard"
+    echo "log     $log"
+    ;;
+
+  uninstall)
+    launchctl bootout "$domain/$label" 2>/dev/null || true
+    rm -f "$plist"
+    echo "removed $plist — the guard is gone; passe stays up"
+    ;;
+
+  status)
+    if [ -f "$plist" ]; then
+      echo "plist   $plist"
+      launchctl print "$domain/$label" 2>/dev/null |
+        grep -E '^[[:space:]](state|pid|last exit code|program) = ' || echo "        not loaded"
+    else
+      echo "plist   not installed"
+    fi
+    echo "log     $log"
+    tail -n 5 "$log" 2>/dev/null || echo "        nothing yet"
+    ;;
+
+  *)
+    echo "usage: daemon install|uninstall|status" >&2
+    exit 2
+    ;;
+esac

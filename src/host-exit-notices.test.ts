@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { launchedInPane } from "./fixture-records.ts";
+import { lineOf } from "./line.ts";
+import { adapterFor } from "./multiplexer-plugins.ts";
+import { checkRecords } from "./record-check.ts";
+import { hostAddress, type HostState } from "./session-host.ts";
+import { beginLeaving, readRecord, type Intent, type Step } from "./session-record.ts";
+
+const home = mkdtempSync(join(tmpdir(), "passe-host-exit-notices-"));
+process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const host = adapterFor("session-host");
+assert.ok(host.kind === "run");
+const inspect = host.inspect;
+try {
+  const exits = new Map<string, HostState>();
+  host.inspect = pane => exits.get(pane)!;
+  const stopped = (action?: [Intent, Step], phase: "ended" | "launch-error" = "ended") => {
+    const pane = hostAddress(randomUUID());
+    const record = launchedInPane(pane, home);
+    if (action) {
+      const [intent, step] = action;
+      assert.ok(beginLeaving(record.id, { intent, step, by: "window", within: 60_000 }, { cause: intent, by: "window" }).ok);
+    }
+    exits.set(pane, phase === "ended" ? { phase, exitCode: 0 } : { phase, reason: "launch failed" });
+    return record.id;
+  };
+  const snapshot = { processes: { parents: new Map(), args: new Map() }, panes: { live: new Set<string>(), panes: [] } };
+  const scan = () => lineOf({ ...snapshot, args: [] });
+  const gone = () => scan().gone.map(row => row.sessionId).sort();
+  const settle = () => checkRecords({ ...snapshot, line: scan() });
+
+  const closed = stopped(["close", "noted"]);
+  const scheduled = stopped(["schedule", "noted"]);
+  assert.deepEqual(gone(), [], "putting one session in the Bin and scheduling another do not flash Lost on the first scan");
+  const unexpected = stopped();
+  assert.deepEqual(gone(), [unexpected], "an unplanned exit with code zero is still visible");
+  settle();
+  assert.deepEqual([readRecord(closed)?.state, readRecord(scheduled)?.state], ["archived", "parked"]);
+  assert.deepEqual(gone(), [unexpected], "saved exit notices agree with the first scan");
+
+  stopped(["park", "noted"]);
+  stopped(["archive", "noted"]);
+  stopped(["close", "closed"]);
+  const unconfirmed = stopped(["close", "asked"]);
+  const failed = stopped(["schedule", "noted"], "launch-error");
+  const visible = [unexpected, unconfirmed, failed].sort();
+  assert.deepEqual(gone(), visible, "asking to stop is not a confirmed close, and a launch error is not an expected exit");
+  settle();
+  assert.deepEqual(gone(), visible);
+} finally {
+  host.inspect = inspect;
+  rmSync(home, { recursive: true, force: true });
+}

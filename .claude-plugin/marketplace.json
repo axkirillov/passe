@@ -1,0 +1,16 @@
+{
+  "name": "passe",
+  "owner": {
+    "name": "Aleksandr Kirillov"
+  },
+  "metadata": {
+    "description": "Passe's agent plugin: the log and passe skills."
+  },
+  "plugins": [
+    {
+      "name": "passe",
+      "source": "./agent",
+      "description": "Work inside passe: the log and passe skills, and the passe command on the PATH."
+    }
+  ]
+}

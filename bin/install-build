@@ -1,0 +1,71 @@
+#!/bin/sh
+set -eu
+
+repository=axkirillov/passe
+apps="$HOME/Applications"
+app="$apps/Passe.app"
+inside="Contents/Resources/passe"
+label=com.axkirillov.passe
+plist="$HOME/Library/LaunchAgents/$label.plist"
+home="${RELAY_QUEUE_DIR:+$(dirname "$RELAY_QUEUE_DIR")}"
+home="${home:-$HOME/.relay}"
+tag="${1:-}"
+stage=""
+
+say() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*"; }
+giveUp() {
+  say "FAILED — $1"
+  [ -z "$stage" ] || rm -rf "$stage"
+  mkdir -p "$home"
+  doc="$home/install-failed.md"
+  printf '# the passe build was not installed\n\n%s\n\nThe passe you have is untouched.\n' "$1" > "$doc"
+  relay_bin=$(command -v relay || true)
+  [ -n "$relay_bin" ] || relay_bin="$HOME/.local/bin/relay"
+  [ -x "$relay_bin" ] && exec "$relay_bin" "$doc"
+  exit 1
+}
+
+gh=$(command -v gh || true)
+[ -n "$gh" ] || giveUp "the GitHub CLI (gh) is not installed."
+
+if [ -z "$tag" ]; then
+  tag=$("$gh" release view --repo "$repository" --json tagName --jq .tagName) ||
+    giveUp "gh could not read the newest release of $repository."
+fi
+say "installing $tag from $repository"
+
+mkdir -p "$apps"
+stage=$(mktemp -d "$apps/.passe-install.XXXXXX")
+"$gh" release download "$tag" --repo "$repository" --pattern 'Passe-*.zip' --dir "$stage" ||
+  giveUp "gh could not download $tag."
+zip=$(ls "$stage"/Passe-*.zip 2>/dev/null | head -n 1)
+[ -n "$zip" ] || giveUp "release $tag has no Passe-*.zip."
+ditto -x -k "$zip" "$stage/unpacked" || giveUp "the zip of $tag would not unpack."
+[ -x "$stage/unpacked/Passe.app/$inside/bin/passe" ] || giveUp "the zip of $tag holds no Passe.app with bin/passe."
+xattr -dr com.apple.quarantine "$stage/unpacked/Passe.app" 2>/dev/null || true
+
+if [ -e "$app" ]; then
+  mkdir -p "$HOME/.Trash"
+  old="$HOME/.Trash/Passe-$(date +%Y%m%d-%H%M%S).app"
+  mv "$app" "$old"
+  say "moved the old app to $old"
+fi
+mv "$stage/unpacked/Passe.app" "$app"
+touch "$app" "$app/Contents/Info.plist"
+rm -rf "$stage"
+stage=""
+say "installed $app"
+
+passe="$app/$inside/bin/passe"
+mkdir -p "$HOME/.local/bin"
+ln -sfn "$passe" "$HOME/.local/bin/passe"
+say "linked ~/.local/bin/passe to $passe"
+
+guarded=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$plist" 2>/dev/null || true)
+if [ "$guarded" = "$passe" ]; then
+  launchctl kickstart -k "gui/$(id -u)/$label" && say "restarted the guard" || say "the guard did not restart"
+else
+  "$app/$inside/bin/daemon" install
+fi
+
+exec env -u PASSE_TAKEOVER_DETACHED -u ELECTRON_RUN_AS_NODE "$app/$inside/bin/takeover"

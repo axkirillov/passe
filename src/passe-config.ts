@@ -1,0 +1,79 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { validHarnessId } from "./harness-models.ts";
+import { taskHome } from "./paths.ts";
+import { themeName } from "./themes.ts";
+
+export type Schedule = { everySeconds: number; timeoutSeconds: number };
+export type PassConfig = { schedule: Schedule; theme: string; harnesses?: string[] };
+
+export const defaultConfig: PassConfig = {
+  schedule: { everySeconds: 60, timeoutSeconds: 30 },
+  theme: "macchiato",
+};
+
+export function passConfigFile(): string {
+  return join(taskHome(), "passe.json");
+}
+
+export function loadPassConfig(file = passConfigFile()): PassConfig {
+  let text: string;
+  try { text = readFileSync(file, "utf8"); }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return defaultConfig;
+    throw e;
+  }
+  try { return parsePassConfig(JSON.parse(text)); }
+  catch (e) { throw new Error(`${file}: ${e instanceof Error ? e.message : String(e)}`); }
+}
+
+export function parsePassConfig(input: unknown): PassConfig {
+  if (!isRecord(input)) throw new Error("expected an object.");
+  if ("vm" in input || "machines" in input || "route" in input) throw new Error("install the machines plugin and move machines and route to plugins/machines/plugin.json.");
+  const unknown = Object.keys(input).filter((key) => !["schedule", "mergeMethod", "theme", "jira", "harnesses"].includes(key));
+  if (unknown.length) throw new Error(`unknown field ${unknown[0]}.`);
+  const { harnesses } = input;
+  if (harnesses !== undefined && (!Array.isArray(harnesses) || !harnesses.every(validHarnessId) || new Set(harnesses).size !== harnesses.length)) throw new Error("harnesses must be a list of distinct harness IDs.");
+  return {
+    ...(harnesses && { harnesses }),
+    schedule: scheduleOf(input.schedule),
+    theme: themeOf(input.theme),
+  };
+}
+
+export function passConfigProblems(text: string): { text: string }[] {
+  try {
+    parsePassConfig(JSON.parse(text));
+    return [];
+  } catch (e) {
+    return [{ text: `The file is not valid settings for passe: ${e instanceof Error ? e.message : String(e)}` }];
+  }
+}
+
+function themeOf(value: unknown): string {
+  if (value === undefined) return defaultConfig.theme;
+  if (typeof value !== "string" || !themeName.test(value)) throw new Error("theme must be the name of a file in ~/.task/themes, without .yaml.");
+  return value;
+}
+
+function scheduleOf(value: unknown): Schedule {
+  if (value === undefined) return defaultConfig.schedule;
+  if (!isRecord(value)) throw new Error("schedule must be an object.");
+  const odd = Object.keys(value).filter((key) => key !== "everySeconds" && key !== "timeoutSeconds");
+  if (odd.length) throw new Error(`unknown field schedule.${odd[0]}.`);
+  return {
+    everySeconds: seconds(value.everySeconds, "schedule.everySeconds", defaultConfig.schedule.everySeconds),
+    timeoutSeconds: seconds(value.timeoutSeconds, "schedule.timeoutSeconds", defaultConfig.schedule.timeoutSeconds),
+  };
+}
+
+function seconds(value: unknown, name: string, fallback: number): number {
+  if (value === undefined) return fallback;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 1) throw new Error(`${name} must be a number of seconds, at least 1.`);
+  return value;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

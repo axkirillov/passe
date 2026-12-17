@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="design.css">
+<title>workflows</title>
+<style>
+  #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .row[data-fresh] .what { color: var(--accent); }
+  .says { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .says.broken { color: var(--needs); }
+  #trouble { margin-top: 6px; }
+</style>
+</head>
+<body class="over">
+  <div id="scrim" class="scrim"></div>
+  <div id="card" class="card">
+    <div class="head"><span id="label" class="label">workflows</span></div>
+    <input id="find" type="text" spellcheck="false" autocomplete="off" placeholder="a workflow, or a new one's name">
+    <div id="list"></div>
+    <div id="trouble" class="trouble" data-hidden></div>
+    <button id="fix" class="fix" type="button">fix</button>
+    <div class="keys failed">
+      <span class="spacer"><kbd>esc</kbd> back</span>
+    </div>
+    <div class="keys">
+      <span><kbd>↵</kbd> open</span>
+      <span><kbd>↑↓</kbd> move</span>
+      <span class="spacer"><kbd>esc</kbd> close</span>
+    </div>
+  </div>
+  <script src="assets/workflow.js"></script>
+</body>
+</html>

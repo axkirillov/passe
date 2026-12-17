@@ -1,0 +1,160 @@
+import { execFile, execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { controller, type Controller } from "./controller.ts";
+
+import type { AdapterContext, HostEvent, HostState, MultiplexerPlugin } from "../../src/multiplexer-api.ts";
+
+const exec = promisify(execFile);
+const executable = "passe-session-host";
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+export const hostAddress = (id: string, machine?: string) => `session-host/${machine ? `machine/${encodeURIComponent(machine)}` : "local"}/${id}`;
+
+export function hostLocation(address: string): { id: string; machine?: string } {
+  const parts = address.split("/");
+  const id = parts.at(-1)!;
+  if (parts[0] === "session-host" && uuid.test(id)) {
+    if (parts.length === 3 && parts[1] === "local") return { id };
+    if (parts.length === 4 && parts[1] === "machine" && parts[2]) {
+      const machine = decodeURIComponent(parts[2]);
+      if (hostAddress(id, machine) === address) return { id, machine };
+    }
+  }
+  throw new Error("Expected a session-host address with a machine and run UUID.");
+}
+
+export function hostPhaseDetail(state: HostState): string {
+  if (state.phase === "ended") return `exited (code ${state.exitCode}, signal ${state.signal ?? "none"})`;
+  if (state.phase === "launch-error") return `launch failed: ${state.reason ?? "unknown error"}`;
+  return state.phase === "outcome-unknown" || state.phase === "unknown-run" ? `${state.phase}: ${state.reason ?? "no confirmed exit"}` : state.phase;
+}
+
+export function hostDetail(state: HostState): string {
+  const phase = hostPhaseDetail(state);
+  const ready = state.ready ? "readiness reported" : "readiness not reported";
+  if (state.phase === "ended") return `${ready} · ${phase}`;
+  if (state.phase === "started" || state.phase === "ready" || state.phase === "stopping") return `${phase} · ${ready}`;
+  return phase;
+}
+
+export const hostLive = (s: HostState) => ["started", "ready", "stopping"].includes(s.phase) && Number.isSafeInteger(s.pid) && s.pid! > 0;
+
+function createHost({ searchPath, taskHome, machineStateEnv, onMachine, runWords, sessionEnv, unsettingSessionMarkers, withoutSessionMarkers }: AdapterContext) {
+  function allocate(cwd: string): string {
+    const address = hostAddress(randomUUID(), onMachine(cwd)?.machine);
+    if (request("status", address).phase !== "unknown-run") throw new Error(`Could not confirm an unused run UUID at ${address}; nothing was launched.`);
+    return address;
+  }
+
+  function command(op: string, address: string, ...options: string[]): [string, string[]] {
+    const { machine, id } = hostLocation(address);
+    const args = [op, id, ...options];
+    if (!machine) return [executable, args];
+    const boot = op === "status" ? 'm=; b=; read -r m < /etc/machine-id 2>/dev/null; read -r b < /proc/sys/kernel/random/boot_id 2>/dev/null; printf "%s %s\\n" "$m" "$b"; ' : "";
+    const [runner, ...words] = runWords(machine, unsettingSessionMarkers([
+      "sh", "-c", `${boot}export PATH="$HOME/.local/bin:$PATH"; exec passe-session-host "$@"`, executable, ...args,
+    ]));
+    if (!runner) throw new Error(`No runner is configured for ${machine}.`);
+    return [runner, words];
+  }
+
+  function environment(): NodeJS.ProcessEnv {
+    const env = withoutSessionMarkers(process.env);
+    for (const key of ["TMUX", "TMUX_PANE", "ZELLIJ", "ZELLIJ_PANE_ID", "ZELLIJ_SESSION_NAME", "ELECTRON_RUN_AS_NODE"]) delete env[key];
+    return { ...env, PATH: searchPath(), SESSION_HOST_STATE: join(taskHome(), "host-runs") };
+  }
+
+  function response(op: string, address: string, out: string): HostState {
+    if (op !== "status" || !hostLocation(address).machine) return JSON.parse(out);
+    const split = out.indexOf("\n");
+    const [machineId, bootId] = out.slice(0, split).split(" ");
+    const state: HostState = JSON.parse(out.slice(split + 1));
+    return machineId && /^[a-f0-9]{32}$/.test(machineId) && bootId && uuid.test(bootId)
+      ? { ...state, guestBoot: { machineId, bootId } } : state;
+  }
+
+  function failed(op: string, address: string, error: unknown): never {
+    const { machine } = hostLocation(address);
+    const { code, status } = error as { code?: string | number; status?: number };
+    if ((!machine && code === "ENOENT") || status === 127 || code === 127) {
+      throw new Error(`Install passe-session-host on ${machine ?? "the local machine"} and make sure its runner can find it.`);
+    }
+    if (machine) throw new Error(`Could not confirm ${op} on ${machine} for ${address}.`);
+    throw error;
+  }
+
+  function request(op: string, address: string, spec?: object): HostState {
+    const [file, args] = command(op, address);
+    try {
+      const out = execFileSync(file, args, { cwd: "/", env: environment(), input: spec && JSON.stringify(spec), encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: 20_000 });
+      return response(op, address, out);
+    } catch (error) { return failed(op, address, error); }
+  }
+
+  async function inspectAsync(address: string, signal: AbortSignal): Promise<HostState> {
+    const [file, args] = command("status", address);
+    try {
+      const result = exec(file, args, { cwd: "/", env: environment(), encoding: "utf8", signal, killSignal: "SIGKILL" });
+      result.child.stdin?.end();
+      return response("status", address, (await result).stdout);
+    } catch (error) { return failed("status", address, error); }
+  }
+
+  function inspectHost(address: string): HostState {
+    try { return request("status", address); }
+    catch (error) { return { phase: "outcome-unknown", reason: (error as Error).message }; }
+  }
+
+  function sealLaunch(address: string): HostState {
+    const state = request("status", address);
+    return state.phase === "outcome-unknown" ? request("seal", address) : state;
+  }
+
+  function launchHost(address: string, cwd: string, argv: string[], env: Record<string, string>): HostState {
+    const { machine } = hostLocation(address);
+    const at = onMachine(cwd);
+    if (at?.machine !== machine) throw new Error("The run address does not match the worktree machine.");
+    const childEnv = machine ? { ...env, ...sessionEnv(machine), ...machineStateEnv(machine, env) } : env;
+    const state = request("launch", address, { cwd: at?.inside ?? cwd, argv, env: { ...childEnv, PASSE_HOST_ADDRESS: address }, cols: 100, rows: 30 });
+    if (!hostLive(state)) throw new Error(hostDetail(state));
+    return state;
+  }
+
+  function stopHost(address: string): boolean {
+    const before = inspectHost(address);
+    if (before.phase === "ended") return true;
+    if (!hostLive(before)) return false;
+    if (before.phase !== "stopping" && request("stop", address).phase !== "stopping") return false;
+    const until = Date.now() + 1500;
+    do {
+      const state = inspectHost(address);
+      if (state.phase === "ended") return true;
+      if (state.phase !== "stopping") return false;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    } while (Date.now() < until);
+    return false;
+  }
+
+  const viewers = new Map<string, Controller>();
+
+  function attachHost(address: string, event: (e: HostEvent) => void, disconnected: (note: string) => void) {
+    if (viewers.has(address)) throw new Error("This run already has a viewer.");
+    const viewer = controller(command("attach", address, "--control"), environment(), event, note => { forget(); disconnected(note); });
+    function forget() { if (viewers.get(address) === viewer) viewers.delete(address); }
+    viewers.set(address, viewer);
+    return { input: viewer.input, resize: viewer.resize, close() { forget(); viewer.close(); } };
+  }
+
+  async function sendMessage(address: string, text: string) {
+    const viewer = viewers.get(address);
+    if (viewer) return viewer.message(text);
+    const temporary = controller(command("attach", address, "--control"), environment(), () => {}, () => {});
+    try { return await temporary.message(text); }
+    finally { temporary.close(); }
+  }
+
+  return { kind: "run" as const, allocate, inspect: inspectHost, inspectAsync, sealLaunch, launch: launchHost, stop: stopHost, attach: attachHost, sendMessage };
+}
+
+export const multiplexerPlugin = { id: "session-host", version: 1, create: createHost } satisfies MultiplexerPlugin;

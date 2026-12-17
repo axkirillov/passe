@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="design.css">
+<title>passe log pages</title>
+<style>
+  body { overflow: hidden; -webkit-app-region: drag; }
+  #shelf { height: 100%; overflow-y: auto; padding: var(--band) 0 18px; }
+  #head { margin: 0 var(--gutter) 6px; }
+  #book { color: var(--dim); font-size: 11px; margin: 0 var(--gutter) 14px; overflow-wrap: anywhere; }
+  #list { display: flex; flex-direction: column; }
+  .part { -webkit-app-region: no-drag; overflow-wrap: anywhere; }
+  .part.deep { padding-left: 24px; }
+  #quiet { margin: 0; overflow-wrap: anywhere; }
+  #trouble { margin-top: 12px; }
+  .fix { -webkit-app-region: no-drag; }
+</style>
+</head>
+<body>
+  <div id="shelf">
+    <h2 id="head" class="label">pages</h2>
+    <p id="book"></p>
+    <div id="list"></div>
+    <p id="quiet" class="quiet" data-hidden></p>
+    <p id="trouble" class="trouble" data-hidden></p>
+    <button id="fix" class="fix" type="button">fix</button>
+  </div>
+  <script src="assets/log-pages.js"></script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="design.css">
+<title>new task</title>
+<style>
+  #text { min-height: calc(3em + 11px); max-height: 42vh; overflow-y: auto; }
+  .card[data-step="pick"] #text { max-height: 20vh; }
+  #pictures { display: flex; gap: 8px; overflow-x: auto; padding: 0 var(--gutter) 10px; }
+  #pictures:empty, .card:not([data-step="write"]) #pictures, .card[data-missing] #pictures { display: none; }
+  #pictures > div { flex: none; display: flex; align-items: flex-start; background: var(--pane); border-radius: var(--radius-control); }
+  #pictures img { width: 76px; height: clamp(40px, 8vh, 60px); object-fit: contain; border-radius: inherit; }
+  #pictures button { width: 24px; height: 24px; font-size: 17px; color: var(--fg); }
+  #pictures button:hover { color: var(--needs); text-decoration: none; }
+  #pictures button:focus-visible { outline-offset: -2px; }
+  #how { display: flex; align-items: baseline; gap: .75rem; padding: 9px var(--gutter) 0; border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); }
+  .card[data-step="pick"] #how { padding-bottom: 6px; }
+  #how-pick { appearance: none; display: flex; align-items: baseline; gap: .6rem; min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  #how-pick:hover #how-detail { color: var(--said); }
+  #how-pick .mark { flex: 0 0 auto; color: var(--accent); }
+  #how-name { flex: 0 0 auto; font-size: 13px; }
+  #how-detail, #list .says { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #find { display: flex; align-items: baseline; gap: .6rem; min-width: 0; }
+  #query { color: var(--fg); white-space: pre; }
+  #query:empty::before { content: "type to filter"; color: var(--faint); }
+  #query::after { content: ""; display: inline-block; width: 1px; height: 1.1em; margin-left: 1px; vertical-align: text-bottom; background: var(--accent); }
+  #list { flex: 0 1 auto; min-height: 0; max-height: 44vh; overflow-y: auto; overscroll-behavior: contain; margin-bottom: 4px; }
+  #list .group { padding-top: 12px; }
+  #list .group:first-child { padding-top: 4px; }
+  #list .title { display: flex; align-items: baseline; gap: 1rem; }
+  #list .what { flex: 0 0 auto; min-width: var(--name-column); }
+  #list .row[data-screen][data-on] { background: color-mix(in srgb, var(--claim) 18%, transparent); }
+  #list .row:not([data-on], :hover) .tabs [aria-pressed="false"] { display: none; }
+  #list .row:not([data-on], :hover) .tabs [aria-pressed="true"] { padding: 0; background: none; color: var(--dim); }
+  #list .says { font-size: 11px; color: var(--dim); }
+  #list .says.tabs { overflow: visible; }
+  #list .quiet { padding: 6px var(--gutter) 10px; }
+  #trouble { margin-top: 4px; }
+  .remedies { display: flex; justify-content: flex-end; gap: 8px; margin: 6px var(--gutter) 11px; }
+  .remedies > button { margin: 0; }
+  .trouble[data-hidden] + .remedies { display: none; }
+  .card[data-missing] :is(#text, #how, #list, .keys) { display: none; }
+  .card[data-missing] #keys-missing { display: flex; }
+  #keys-missing { display: none; }
+  .remedies .mark { display: none; }
+  .card[data-missing] .remedies .mark { display: inline; margin-right: .5em; color: var(--accent); text-transform: uppercase; }
+  #discard, #discard kbd { color: var(--needs); }
+  .card[data-step="pick"] #text { color: var(--dim); cursor: default; }
+  .card:not([data-step="pick"]) :is(#find, #list, #keys-pick),
+  .card[data-step="pick"] #how-pick,
+  .card:not([data-step="write"]) #keys-write,
+  .card[data-step="inbox"] #how,
+  .card:not([data-efforts]) .effort-key { display: none; }
+  #inbox { max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; margin: 4px 0 8px; }
+  #inbox .title { display: flex; align-items: baseline; gap: .5rem; }
+  #inbox .what { white-space: normal; overflow-wrap: anywhere; }
+  #inbox .inbox-ticket { flex: 0 0 auto; font-size: 11px; }
+
+  #inbox .quiet { padding: 6px var(--gutter) 10px; }
+  #inbox .body { margin-top: 4px; color: var(--said); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .card[data-single][data-listed] #text { position: absolute; opacity: 0; height: 0; min-height: 0; pointer-events: none; }
+  .card[data-single] #keys-move { display: none; }
+  .card:not([data-step="inbox"]) #keys-inbox,
+  .card:not([data-step="inbox"]) #keys-listed,
+  .card[data-step="inbox"][data-listed] #keys-inbox,
+  .card[data-step="inbox"]:not([data-listed]) #keys-listed { display: none; }
+  .card[data-listed] #text { color: var(--dim); }
+</style>
+</head>
+<body class="over">
+  <div id="scrim" class="scrim"></div>
+  <div id="card" class="card" data-step="write">
+    <div class="head"><span class="label" id="label">new task</span><span class="total" id="total"></span></div>
+    <textarea id="text" rows="1" spellcheck="false" placeholder="what needs doing"></textarea>
+    <div id="pictures" aria-live="polite"></div>
+    <div id="inbox" data-hidden></div>
+    <div id="how">
+      <button type="button" id="how-pick" aria-label="how it starts"><span class="mark">⇥</span><span class="chip" id="how-name"></span><span id="how-detail"></span></button>
+      <span id="find"><span id="query"></span></span>
+    </div>
+    <div id="list"></div>
+    <div id="trouble" class="trouble" data-hidden></div>
+    <div class="remedies">
+      <button id="models" class="button" type="button" data-hidden>open models.json</button>
+      <button id="fix" class="fix" type="button">fix</button>
+    </div>
+    <div class="keys" id="keys-write">
+      <span><kbd>↵</kbd> start</span>
+      <span><kbd>⇥</kbd> change</span>
+      <span><kbd>⇧↵</kbd> line</span>
+      <span><kbd>⌘V</kbd> paste picture</span>
+      <span class="spacer" id="cancel"><kbd>esc</kbd> close</span>
+      <span class="spacer" id="discard" data-hidden><kbd>esc</kbd> again to discard</span>
+    </div>
+    <div class="keys" id="keys-pick">
+      <span><kbd>↵</kbd> take</span>
+      <span><kbd>↑↓</kbd> move</span>
+      <span class="effort-key"><kbd>←→</kbd> effort</span>
+      <span class="spacer"><kbd>esc</kbd> back to the text</span>
+    </div>
+    <div class="keys" id="keys-inbox">
+      <span><kbd>↵</kbd> save for later</span>
+      <span><kbd>↓</kbd> the list</span>
+      <span class="spacer"><kbd>esc</kbd> close</span>
+    </div>
+    <div class="keys" id="keys-listed">
+      <span><kbd>↵</kbd> start</span>
+      <span><kbd>e</kbd> edit</span>
+      <span><kbd>⌫</kbd> remove</span>
+      <span id="keys-move"><kbd>↑↓</kbd> move</span>
+      <span class="spacer"><kbd>esc</kbd> close</span>
+    </div>
+    <div class="keys" id="keys-missing">
+      <span class="spacer"><kbd>esc</kbd> close</span>
+    </div>
+  </div>
+  <script src="assets/compose.js"></script>
+</body>
+</html>

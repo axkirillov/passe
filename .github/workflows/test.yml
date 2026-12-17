@@ -1,0 +1,123 @@
+name: test
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  session-host:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["macos-latest", "ubuntu-latest"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: plugins/session-host/host
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: axkirillov/passe-plugins
+          ref: 3ad8bc4fcef517cb8f39c95d65cffcc9c25c2bd0
+          path: fixtures/passe-plugins
+          sparse-checkout: |
+            done
+            machines
+            worktrees
+            line-switcher
+            usage
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: sudo apt-get update && sudo apt-get install -y tmux zsh lsof xvfb
+      - run: pnpm install --frozen-lockfile
+      - name: Install Zellij for the pane adapter contract
+        run: |
+          archive="$RUNNER_TEMP/zellij.tar.gz"
+          curl --fail --location --retry 3 --output "$archive" https://github.com/zellij-org/zellij/releases/download/v0.46.1/zellij-x86_64-unknown-linux-musl.tar.gz
+          echo "1633211357c236053b51d1ae6415c23f7ff71aaae8e087315e499ceca1b17fa4  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          sudo install "$RUNNER_TEMP/zellij" /usr/local/bin/zellij
+      - run: pnpm run check
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install Passe's session host for the backend contract
+        id: host-install
+        run: |
+          host="$PWD/plugins/session-host/host"
+          mkdir -p "$HOME/.local/bin"
+          npm ci --prefix "$host"
+          ln -s "$host/bin/session-host.js" "$HOME/.local/bin/passe-session-host"
+      - run: xvfb-run -a pnpm test
+      - name: Reopen a guest run through its saved machine runner
+        if: ${{ !cancelled() && steps.host-install.outcome == 'success' }}
+        run: xvfb-run -a node src/session-host.contract.test.ts
+        env:
+          PASSE_CONTRACT_GUEST: "1"
+      - name: Reopen a run owned by the original host
+        if: ${{ !cancelled() && steps.host-install.outcome == 'success' }}
+        run: |
+          host="$RUNNER_TEMP/session-host-original"
+          mkdir -p "$host"
+          tar xzf .github/fixtures/session-host-749ed85.tar.gz --strip-components=1 -C "$host"
+          npm ci --prefix "$host"
+          ln -sfn "$host/bin/session-host.js" "$HOME/.local/bin/passe-session-host"
+          xvfb-run -a node src/session-host.contract.test.ts
+
+  package:
+    needs: [test, session-host]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    concurrency:
+      group: package
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node build.mjs
+      - run: .github/package-app.sh out
+      - name: Publish the build
+        shell: bash
+        run: |
+          tag="build-$(printf %.7s "$GITHUB_SHA")"
+          notes="$RUNNER_TEMP/release-notes.md"
+          gh release list --exclude-drafts --exclude-pre-releases --limit 200 --json tagName,publishedAt \
+            --jq 'sort_by(.publishedAt) | reverse[] | .tagName | select(startswith("build-"))' |
+            sh .github/release-notes.sh "$GITHUB_SERVER_URL/$GH_REPO" > "$notes"
+          gh release create "$tag" out/Passe-*.zip --target "$GITHUB_SHA" --latest --title "$tag" --notes-file "$notes"
+      - name: Keep the newest 10 builds
+        run: |
+          gh release list --limit 200 --json tagName,createdAt --jq '[.[] | select(.tagName | startswith("build-"))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |
+            while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done

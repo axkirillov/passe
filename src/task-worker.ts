@@ -1,0 +1,64 @@
+import { parentPort } from "node:worker_threads";
+import { logList, logTexts } from "./log-browser.ts";
+import { relays, relaysSliced, type Relay } from "./relays.ts";
+import { relayText, taskHistory } from "./task-history.ts";
+import type { TaskRead } from "./task-reader.ts";
+import { pricesOrDefault, taskUsage } from "./task-usage.ts";
+import { taskTokens, tokenCounter } from "./token-count.ts";
+
+const counter = tokenCounter();
+
+const signal = new AbortController().signal;
+const pause = () => new Promise<void>(resolve => setImmediate(resolve));
+let warming: Promise<void> | undefined;
+let serving = 0;
+let waitingForIdle: (() => void)[] = [];
+
+async function yieldToReads(): Promise<void> {
+  await pause();
+  while (serving > 0) await new Promise<void>(resolve => waitingForIdle.push(resolve));
+}
+
+function servedFirst(kind: TaskRead["kind"]): boolean {
+  return kind === "list" || kind === "texts";
+}
+
+function warmRelays(): void {
+  warming ??= relaysSliced(yieldToReads).then(() => undefined, () => undefined);
+}
+
+async function rounds(): Promise<Relay[]> {
+  await warming;
+  return relays(undefined, true);
+}
+
+parentPort!.on("message", async ({ id, request }: { id: number; request: TaskRead }) => {
+  if (servedFirst(request.kind)) serving++;
+  try {
+    let value: unknown;
+    switch (request.kind) {
+      case "list": value = await logList(request.owners, signal, request.only); break;
+      case "texts": value = await logTexts(request.ids, signal); break;
+      case "relays": value = await relayText(request.ids, await rounds(), pause); break;
+      case "detail": {
+        const history = taskHistory(request.task, request.sessions);
+        history.tokens = taskTokens(history.sessions, pricesOrDefault().prices, counter);
+        counter.save();
+        value = history;
+        break;
+      }
+      case "usage": value = await taskUsage(counter, yieldToReads); break;
+      case "warm": value = null; break;
+    }
+    parentPort!.postMessage({ id, value });
+    if (request.kind === "list" || request.kind === "warm") warmRelays();
+  } catch (error) {
+    parentPort!.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
+  } finally {
+    if (servedFirst(request.kind) && --serving === 0) {
+      const waiting = waitingForIdle;
+      waitingForIdle = [];
+      for (const resume of waiting) resume();
+    }
+  }
+});

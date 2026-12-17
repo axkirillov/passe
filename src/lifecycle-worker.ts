@@ -1,0 +1,29 @@
+import { parentPort } from "node:worker_threads";
+import { advanceRecorded, endFirstLaunch, openSession, retireRecorded, retireFirstLaunch, retryFirstLaunch } from "./lifecycle.ts";
+import { retryWake } from "./parking.ts";
+import { recoverGuest } from "./guest-recovery.ts";
+import { configureModels } from "./models.ts";
+import { startTask } from "./start-task.ts";
+import { runTask } from "./task.ts";
+import type { LifecycleJob } from "./window-lifecycle.ts";
+
+function run(request: LifecycleJob) {
+  configureModels(request.models);
+  switch (request.kind) {
+    case "recover": return recoverGuest(request.gone, request.automatic);
+    case "start": return runTask(request.task);
+    case "startTask": return startTask(request.start);
+    case "retryWake": return retryWake(request.record, request.pane);
+    case "retireFirst": return retireFirstLaunch(request.first, request.replacement);
+    case "retryFirst": return retryFirstLaunch(request.task, request.record);
+    case "endFirst": return endFirstLaunch(request.task, request.record);
+    case "open": return openSession(request.session);
+    case "retire": return retireRecorded(request.round, request.source, request.target, request.forward);
+    case "advance": return advanceRecorded(request.round, request.index, request.source);
+  }
+}
+
+parentPort!.on("message", async ({ id, request }: { id: number; request: LifecycleJob }) => {
+  try { parentPort!.postMessage({ id, value: await run(request) }); }
+  catch (error) { parentPort!.postMessage({ id, error: error instanceof Error ? error.message : String(error) }); }
+});

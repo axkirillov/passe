@@ -1,0 +1,8 @@
+{
+  "name": "passe",
+  "version": "0.1.0",
+  "description": "Work inside passe: the log, passe and wait skills, and the passe command on the PATH.",
+  "author": {
+    "name": "Aleksandr Kirillov"
+  }
+}

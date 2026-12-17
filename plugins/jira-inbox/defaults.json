@@ -1,0 +1,7 @@
+{
+  "everySeconds": 300,
+  "site": "",
+  "jql": "assignee = currentUser() AND statusCategory != Done AND status NOT IN (\"In Progress\", \"In Review\") AND Flagged is EMPTY ORDER BY updated DESC",
+  "sprintJql": "assignee = currentUser() AND sprint in openSprints() AND statusCategory != Done ORDER BY Rank ASC",
+  "firstJql": "assignee = currentUser() AND statusCategory != Done AND (creator != currentUser() OR (parent is not EMPTY AND issuetype not in subTaskIssueTypes()))"
+}

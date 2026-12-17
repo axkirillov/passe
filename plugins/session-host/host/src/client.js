@@ -1,0 +1,102 @@
+import { spawn } from 'node:child_process';
+import { createConnection } from 'node:net';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { claim, location, offline, reserveWorker, save, stored } from './store.js';
+import { SPEC_LIMIT } from './spec.js';
+import { FRAME_LIMIT, receive, verifyPeer, write } from './wire.js';
+
+const worker = fileURLToPath(new URL('./worker.js', import.meta.url));
+const deadline = 8000;
+
+export function connect(id, { onEvent = () => {}, onClose = () => {} } = {}) {
+  const run = location(id);
+  return new Promise((resolve, reject) => {
+    const socket = createConnection(run.socket);
+    const timer = setTimeout(() => socket.destroy(new Error('Connection timed out')), deadline);
+    const pending = new Map();
+    let next = 0;
+    socket.on('error', reject);
+    socket.once('close', () => {
+      clearTimeout(timer);
+      reject(new Error('Connection closed before the session host connected'));
+      const error = Object.assign(new Error('Connection closed; operation outcome unknown'), { uncertain: true });
+      for (const entry of pending.values()) { clearTimeout(entry.timer); entry.reject(error); }
+      pending.clear();
+      onClose();
+    });
+    socket.once('connect', () => {
+      try { verifyPeer(socket); } catch (error) { socket.destroy(error); return; }
+      clearTimeout(timer);
+      receive(socket, FRAME_LIMIT, frame => {
+        if (frame.v !== 1 || frame.run !== id) throw new Error('Unexpected response address or version');
+        if (frame.event) { onEvent(frame.event); return; }
+        const entry = pending.get(frame.request);
+        if (!entry) throw new Error('Unexpected response');
+        pending.delete(frame.request);
+        clearTimeout(entry.timer);
+        if (frame.error) entry.reject(new Error(frame.error)); else entry.resolve(frame.result);
+      }, error => socket.destroy(error));
+      resolve({
+        close: () => socket.destroy(),
+        request(op, args = {}) {
+          return new Promise((resolve, reject) => {
+            if (socket.destroyed) throw new Error('Connection closed');
+            const request = ++next;
+            const timer = setTimeout(() => socket.destroy(new Error('Request timed out')), deadline);
+            pending.set(request, { resolve, reject, timer });
+            try { write(socket, { v: 1, run: id, request, op, args }); }
+            catch (error) { clearTimeout(timer); pending.delete(request); reject(error); }
+          });
+        }
+      });
+    });
+  });
+}
+
+export async function call(id, op, args) {
+  const client = await connect(id);
+  try { return await client.request(op, args); } finally { client.close(); }
+}
+
+export async function inspect(id) {
+  const run = location(id);
+  try { return await call(id, 'status'); } catch { return offline(stored(run)); }
+}
+
+function failBeforeWorker(run, reason) {
+  if (!reserveWorker(run)) return;
+  const failure = { phase: 'launch-error', reason };
+  save(run, failure);
+  return failure;
+}
+
+export async function seal(id) {
+  return failBeforeWorker(location(id), 'Launch interrupted before the worker started') ?? inspect(id);
+}
+
+export async function launch(id, spec) {
+  const run = location(id);
+  if (stored(run).phase !== 'unknown-run') return inspect(id);
+  const input = JSON.stringify(spec);
+  if (!input || Buffer.byteLength(input) > SPEC_LIMIT) throw new Error('Invalid or oversized spec; pass large prompts via an agent-supported file');
+  if (!claim(run)) return inspect(id);
+  await new Promise(resolve => {
+    const child = spawn(process.execPath, [worker, id], {
+      detached: true, env: { ...process.env, SESSION_HOST_STATE: dirname(run.dir) }, stdio: ['pipe', 'pipe', 'ignore']
+    });
+    const timer = setTimeout(finish, deadline);
+    function finish() {
+      clearTimeout(timer);
+      child.stdout.destroy();
+      child.stdin.destroy();
+      resolve();
+    }
+    child.once('error', () => { failBeforeWorker(run, 'Worker did not start'); finish(); });
+    child.stdin.on('error', () => {});
+    child.stdout.on('error', finish).once('data', finish).once('end', finish);
+    child.stdin.end(input);
+    child.unref();
+  });
+  return inspect(id);
+}

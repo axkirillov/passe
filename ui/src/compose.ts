@@ -1,0 +1,598 @@
+import { intentOf, listingOf, pickingOf } from "./keys.ts";
+import { headingOf, type InboxItem } from "../../src/inbox-item.ts";
+import { pictureLimit, supportedPicture, unsupportedPicture } from "../../src/task-pictures.ts";
+
+import { ago } from "./say.ts";
+import { configureModels, defaultModelId, defaultPick, effortLabel, modelFor } from "../../src/models.ts";
+import { detailOf, kindOf, matching, nameOf, opening, picks, same, settle, steppedEffort, type Flow, type Pick } from "./picks.ts";
+import { isActionKey, markedLabel, offerFix, showAction } from "./fix-line.ts";
+import { hitsOf } from "./hits.ts";
+
+const field = document.getElementById("text") as HTMLTextAreaElement;
+const trouble = document.getElementById("trouble")!;
+offerFix(trouble, "New task (⌘N)", markedLabel);
+const scrim = document.getElementById("scrim")!;
+const card = document.getElementById("card")!;
+const cancelKey = document.getElementById("cancel")!;
+const discardKey = document.getElementById("discard")!;
+const howPick = document.getElementById("how-pick")!;
+const howName = document.getElementById("how-name")!;
+const howDetail = document.getElementById("how-detail")!;
+const queryShown = document.getElementById("query")!;
+const list = document.getElementById("list")!;
+const fix = document.getElementById("fix")!;
+const openModels = document.getElementById("models")!;
+const label = document.getElementById("label")!;
+const total = document.getElementById("total")!;
+const inboxList = document.getElementById("inbox")!;
+const previews = document.getElementById("pictures")!;
+openModels.addEventListener("click", () => passe.task.openModels());
+marked(openModels as HTMLButtonElement, "Open models.json", "o");
+
+type Step = "write" | "pick" | "inbox";
+
+let starting: symbol | null = null;
+let workflows: Flow[] = [];
+let all: Pick[] = picks([]);
+let picked: Pick | null = null;
+let opened: Pick | null = null;
+let byHand = false;
+let proposed = false;
+let shown: Pick[] = [];
+let on = 0;
+let query = "";
+let missing: string | null = null;
+let step: Step = "write";
+let inbox: InboxItem[] = [];
+let at = -1;
+let editing: string | null = null;
+let single: string | null = null;
+let fromInbox: string | null = null;
+const draft = { text: "", pictures: [] as File[] };
+let writing = draft;
+const previewUrls: string[] = [];
+let proposedFor: string | null = null;
+let proposing: Promise<void> | null = null;
+const instants = new Map<string, Promise<string | null>>();
+const suggestions = new Map<string, Promise<string | null>>();
+
+passe.task.onOpen((open) => {
+  configureModels(open.catalog);
+  starting = null;
+  writing = open.inbox ? { text: "", pictures: [] } : draft;
+  field.value = writing.text;
+  drawPictures();
+  workflows = open.workflows;
+  all = picks(workflows);
+  byHand = false;
+  proposed = false;
+  proposedFor = null;
+  proposing = null;
+  instants.clear();
+  suggestions.clear();
+  opened = open.choice ? settle(all, opening(open.choice)) : null;
+  picked = null;
+  if (opened) all = all.map((known) => (same(known, opened!) ? opened! : known));
+  shown = all;
+  on = 0;
+  query = "";
+  if (opened) select(opened);
+  go("write");
+  missing = open.trouble;
+  fromInbox = null;
+  editing = null;
+  inbox = open.inbox?.items ?? [];
+  at = open.inbox?.focus ? inbox.findIndex((item) => item.id === open.inbox!.focus) : -1;
+  single = at >= 0 ? inbox[at]!.id : null;
+  card.toggleAttribute("data-single", Boolean(single));
+  if (open.inbox) go("inbox");
+  drawInbox();
+  card.toggleAttribute("data-missing", Boolean(missing));
+  if (missing) showMissing(missing);
+  else hideTrouble();
+  sayWarned(false);
+  grow();
+  field.focus();
+  if (!open.inbox && !missing) void propose();
+});
+
+passe.task.onWarned(sayWarned);
+
+passe.inbox.onItems((items) => {
+  const on = inbox[at]?.id;
+  inbox = items;
+  if (single && step === "inbox" && !inbox.some((item) => item.id === single)) return passe.task.cancel();
+  if (on) {
+    const still = inbox.findIndex((item) => item.id === on);
+    at = still >= 0 ? still : Math.min(at, inbox.length - 1);
+  }
+  if (editing && !inbox.some((item) => item.id === editing)) editing = null;
+  drawInbox();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (!missing || e.metaKey || e.ctrlKey || e.altKey) return;
+  const intent = intentOf(e);
+  if (intent === "cancel") return passe.task.cancel();
+  const key = e.key.toLowerCase();
+  if (key === "o") openModels.click();
+  else if (isActionKey(key)) fix.click();
+  else return;
+  e.preventDefault();
+});
+
+scrim.addEventListener("mousedown", () => passe.task.cancel());
+
+field.addEventListener("paste", (event) => {
+  const data = event.clipboardData;
+  if (!data || step !== "write" || missing || starting || data.types.includes("text/plain")) return;
+  const files = Array.from(data.files).filter(file => file.type.startsWith("image/"));
+  if (!files.length) return;
+  event.preventDefault();
+  if (!files.every(file => supportedPicture(file.type))) return showTrouble({ why: unsupportedPicture });
+  const why = pictureLimit([...writing.pictures, ...files].map(file => file.size));
+  if (why) return showTrouble({ why });
+  writing.pictures.push(...files);
+  hideTrouble();
+  drawPictures();
+  previews.scrollLeft = previews.scrollWidth;
+});
+
+function drawPictures(): void {
+  for (const url of previewUrls) URL.revokeObjectURL(url);
+  previewUrls.length = 0;
+  previews.replaceChildren(...writing.pictures.map((file, i) => {
+    const item = document.createElement("div");
+    const image = document.createElement("img");
+    image.alt = `Pasted picture ${i + 1}`;
+    image.src = URL.createObjectURL(file);
+    previewUrls.push(image.src);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "action";
+    remove.title = `Remove picture ${i + 1}`;
+    remove.setAttribute("aria-label", remove.title);
+    remove.textContent = "×";
+    remove.addEventListener("click", () => removePicture(i));
+    item.append(image, remove);
+    return item;
+  }));
+}
+
+function removePicture(index: number): void {
+  if (starting) return;
+  writing.pictures.splice(index, 1);
+  drawPictures();
+  hideTrouble();
+  field.focus();
+}
+
+field.addEventListener("input", () => {
+  grow();
+  if (step === "write") writing.text = field.value;
+  if (step === "inbox") passe.inbox.dirty(Boolean(field.value.trim()));
+  else void propose();
+  if (!missing) hideTrouble();
+});
+
+field.addEventListener("mousedown", () => {
+  if (step === "inbox" && single && !editing) return;
+  if (step === "inbox") return land(-1);
+  if (step !== "write") go("write");
+});
+
+howPick.addEventListener("click", () => {
+  if (starting) return;
+  go("pick");
+  field.focus();
+});
+
+field.addEventListener("keydown", (e) => {
+  if (missing) return;
+  if (step === "inbox") return onInbox(e);
+  if (step === "write") return onWriting(e);
+  onPicking(e);
+});
+
+function onWriting(e: KeyboardEvent): void {
+  if (e.key === "Backspace" && !field.value && writing.pictures.length && !e.repeat && !e.isComposing) {
+    e.preventDefault();
+    return removePicture(writing.pictures.length - 1);
+  }
+  const intent = intentOf(e);
+  if (intent === "newline" || intent === "ignore") return;
+  e.preventDefault();
+  if (intent === "cancel") return passe.task.cancel();
+  if (starting) return;
+  if (intent === "hold") return go("pick");
+  void start();
+}
+
+function onPicking(e: KeyboardEvent): void {
+  const picking = pickingOf(e);
+  if (picking === "ignore") return;
+  e.preventDefault();
+  if (picking === "hold") return;
+  if (picking === "back") return go("write");
+  if (picking === "up") return move(on - 1);
+  if (picking === "down") return move(on + 1);
+  if (picking === "erase") return find(query.slice(0, -1));
+  if (picking === "type") return find(query + e.key);
+  const row = shown[on];
+  if (!row) return;
+  if (picking === "take") return take(row);
+  if ("model" in row) retune(steppedEffort(row, picking === "more" ? 1 : -1));
+}
+
+function find(next: string): void {
+  query = next;
+  shown = matching(workflows, all, query);
+  on = 0;
+  drawList();
+}
+
+function move(next: number): void {
+  if (!shown.length) return;
+  on = (next + shown.length) % shown.length;
+  drawList();
+}
+
+function retune(pick: Pick): void {
+  all = all.map((known) => (same(known, pick) ? pick : known));
+  shown = shown.map((known) => (same(known, pick) ? pick : known));
+  drawList();
+}
+
+function take(pick: Pick): void {
+  byHand = true;
+  proposed = false;
+  retune(pick);
+  select(pick);
+  go("write");
+  field.focus();
+}
+
+function onInbox(e: KeyboardEvent): void {
+  if (at < 0) return onInboxField(e);
+  const listing = listingOf(e);
+  if (single && (listing === "write" || listing === "up" || listing === "down")) return e.preventDefault();
+  if (listing === "write") return land(-1);
+  if (listing === "ignore") return;
+  e.preventDefault();
+  if (listing === "up") return land(at - 1);
+  if (listing === "down") return land(at + 1);
+  const item = inbox[at];
+  if (!item) return;
+  if (listing === "start") return startFromInbox(item);
+  if (listing === "edit") return beginEdit(item);
+  void changed(passe.inbox.remove(item.id)).then((ok) => {
+    if (ok && single) passe.task.cancel();
+  });
+}
+
+function onInboxField(e: KeyboardEvent): void {
+  if (e.key === "ArrowDown" && !e.shiftKey && inbox.length && field.selectionStart === field.value.length) {
+    e.preventDefault();
+    return land(0);
+  }
+  const intent = intentOf(e);
+  if (intent === "hold") return e.preventDefault();
+  if (intent !== "accept") return;
+  e.preventDefault();
+  const text = field.value.trim();
+  if (!text) return;
+  const saving = editing;
+  void changed(saving ? passe.inbox.edit(saving, text) : passe.inbox.add(text)).then((ok) => {
+    if (!ok) return;
+    editing = null;
+    field.value = "";
+    passe.inbox.dirty(false);
+    grow();
+    if (single) land(inbox.findIndex((item) => item.id === single));
+    else drawInbox();
+  });
+}
+
+function land(next: number): void {
+  at = Math.max(-1, Math.min(inbox.length - 1, next));
+  if (at < 0) field.focus();
+  drawInbox();
+  const row = inboxList.children[at];
+  if (row instanceof HTMLElement) row.scrollIntoView({ block: "nearest" });
+}
+
+function beginEdit(item: InboxItem): void {
+  editing = item.id;
+  field.value = item.text;
+  passe.inbox.dirty(true);
+  grow();
+  land(-1);
+  field.setSelectionRange(field.value.length, field.value.length);
+}
+
+function startFromInbox(item: InboxItem): void {
+  fromInbox = item.id;
+  editing = null;
+  field.value = item.text;
+  passe.inbox.dirty(true);
+  grow();
+  drawInbox();
+  byHand = false;
+  go("write");
+  void propose();
+}
+
+function remembered(answers: Map<string, Promise<string | null>>, text: string, ask: (text: string) => Promise<string | null>): Promise<string | null> {
+  const known = answers.get(text);
+  if (known) return known;
+  const asking = ask(text).catch(() => {
+    answers.delete(text);
+    return null;
+  });
+  answers.set(text, asking);
+  return asking;
+}
+
+function propose(): Promise<void> {
+  const text = field.value;
+  if (text !== proposedFor) {
+    proposedFor = text;
+    proposing = proposal(text);
+  }
+  return proposing ?? Promise.resolve();
+}
+
+async function proposal(text: string): Promise<void> {
+  if (byHand) return;
+  const settled = remembered(suggestions, text, (asked) => passe.task.suggestWorkflow(asked));
+  offer(text, await remembered(instants, text, (asked) => passe.task.instantWorkflow(asked)));
+  void settled.then((workflow) => offer(text, workflow));
+}
+
+function offer(text: string, workflow: string | null): void {
+  if (byHand || field.value !== text) return drawHow();
+  if (workflow) {
+    proposed = true;
+    return select({ workflow });
+  }
+  if (proposed && opened) {
+    proposed = false;
+    return select(opened);
+  }
+  drawHow();
+}
+
+async function changed(change: Promise<{ ok: true } | { ok: false; why: string }>): Promise<boolean> {
+  const done = await change;
+  if (done.ok) {
+    hideTrouble();
+    return true;
+  }
+  showTrouble({ why: done.why });
+  return false;
+}
+
+function drawInbox(): void {
+  const listing = step === "inbox";
+  label.textContent = listing ? (editing ? "inbox · editing" : single ? "inbox item" : "inbox") : step === "pick" ? "new task · what ↵ starts" : "new task";
+  total.textContent = listing && inbox.length && !single ? String(inbox.length) : "";
+  field.placeholder = listing ? "something for later" : "what needs doing";
+  card.toggleAttribute("data-listed", listing && at >= 0);
+  inboxList.toggleAttribute("data-hidden", !listing);
+  if (!listing) return inboxList.replaceChildren();
+  if (!inbox.length) {
+    const quiet = document.createElement("div");
+    quiet.className = "quiet";
+    quiet.textContent = "nothing saved for later";
+    return inboxList.replaceChildren(quiet);
+  }
+  inboxList.replaceChildren(...inbox.filter((item) => !single || item.id === single).map((item) => {
+    const i = inbox.indexOf(item);
+    const row = document.createElement("div");
+    row.className = "row";
+    row.dataset.inbox = item.id;
+    if (i === at) row.setAttribute("data-on", "");
+    if (item.id === editing) row.setAttribute("data-screen", "");
+    const title = document.createElement("div");
+    title.className = "title";
+    const heading = headingOf(item);
+    if (heading.ticket) {
+      const key = document.createElement("button");
+      key.type = "button";
+      key.className = "action inbox-ticket";
+      key.textContent = heading.ticket.key;
+      key.addEventListener("click", () => passe.inbox.openTicket(item.id));
+      key.addEventListener("dblclick", (e) => e.stopPropagation());
+      title.append(key);
+    }
+    const what = document.createElement("span");
+    what.className = "what";
+    what.textContent = heading.title;
+
+    const age = document.createElement("span");
+    age.className = "age";
+    age.textContent = ago(Date.now() - item.addedAt);
+    title.append(what, age);
+    row.append(title);
+    const rest = single ? item.text.split("\n").slice(1).join("\n").trim() : "";
+    if (rest) {
+      const body = document.createElement("div");
+      body.className = "body";
+      body.textContent = rest;
+      row.append(body);
+    }
+    row.addEventListener("click", () => {
+      land(i);
+      field.focus();
+    });
+    row.addEventListener("dblclick", () => startFromInbox(item));
+    return row;
+  }));
+}
+
+function go(to: Step): void {
+  step = to;
+  card.setAttribute("data-step", to);
+  field.readOnly = to === "pick";
+  if (to === "pick") {
+    query = "";
+    shown = all;
+    on = Math.max(0, picked ? all.findIndex((pick) => same(pick, picked!)) : 0);
+  }
+  drawList();
+  drawInbox();
+}
+
+function drawHow(): void {
+  howName.textContent = picked ? nameOf(picked) : "";
+  howDetail.textContent = starting ? "starting…" : picked ? detailOf(workflows, picked) : "";
+}
+
+function drawList(): void {
+  queryShown.textContent = query;
+  const row = shown[on];
+  card.toggleAttribute("data-efforts", step === "pick" && Boolean(row) && "model" in row!);
+  if (!shown.length) {
+    const quiet = document.createElement("div");
+    quiet.className = "quiet";
+    quiet.textContent = "nothing matches";
+    return list.replaceChildren(quiet);
+  }
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  list.setAttribute("style", `--name-column:${Math.max(...all.map((pick) => nameOf(pick).length))}ch`);
+  const drawn: HTMLElement[] = [];
+  shown.forEach((pick, i) => {
+    if (i === 0 || kindOf(shown[i - 1]!) !== kindOf(pick)) drawn.push(heading(kindOf(pick)));
+    const row = document.createElement("div");
+    row.className = "row";
+    if ("model" in pick) row.dataset.model = pick.model;
+    else if ("alias" in pick) row.dataset.alias = pick.alias;
+    else row.dataset.workflow = pick.workflow;
+    if (i === on) row.setAttribute("data-on", "");
+    if (picked && same(pick, picked)) row.setAttribute("data-screen", "");
+    const title = document.createElement("div");
+    title.className = "title";
+    title.append(marking(nameOf(pick), terms, "what"), "model" in pick ? effortsOf(pick) : marking(detailOf(workflows, pick), terms, "says"));
+    row.append(title);
+    row.addEventListener("click", () => take(pick));
+    drawn.push(row);
+  });
+  list.replaceChildren(...drawn);
+  const lit = drawn.find((row) => row.hasAttribute("data-on"));
+  if (lit) lit.scrollIntoView({ block: "nearest" });
+}
+
+function heading(kind: ReturnType<typeof kindOf>): HTMLElement {
+  const group = document.createElement("div");
+  group.className = "group";
+  group.textContent = kind === "alias" ? "aliases" : kind === "workflow" ? "workflows" : "models";
+  return group;
+}
+
+function marking(text: string, terms: readonly string[], className: string): HTMLElement {
+  const el = document.createElement("span");
+  el.className = className;
+  if (!terms.length) {
+    el.textContent = text;
+    return el;
+  }
+  el.replaceChildren(...hitsOf(text, terms).map((part) => {
+    if (!part.hit) return part.text;
+    const hit = document.createElement("span");
+    hit.className = "hit";
+    hit.textContent = part.text;
+    return hit;
+  }));
+  return el;
+}
+
+function effortsOf(pick: Extract<Pick, { model: string }>): HTMLElement {
+  const says = document.createElement("span");
+  says.className = "says tabs";
+  for (const effort of modelFor(pick.model).efforts) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = effortLabel[effort];
+    button.setAttribute("aria-pressed", String(pick.effort === effort));
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      take({ model: pick.model, effort });
+    });
+    says.append(button);
+  }
+  return says;
+}
+
+function marked(button: HTMLButtonElement, name: string, key: string): void {
+  const mark = document.createElement("span");
+  mark.className = "mark";
+  mark.textContent = key;
+  button.replaceChildren(mark, name);
+}
+
+async function start(): Promise<void> {
+  const text = field.value.trim();
+  if (!picked) return;
+  if (!text && !writing.pictures.length && !("workflow" in picked)) return passe.task.cancel();
+  const attempt = Symbol();
+  starting = attempt;
+  field.readOnly = true;
+  drawHow();
+  try {
+    const [pictures] = await Promise.all([Promise.all(writing.pictures.map(file => file.arrayBuffer())), propose()]);
+    if (starting !== attempt) return;
+    const choice = "model" in picked ? picked : "alias" in picked ? picked.pick : defaultPick(defaultModelId());
+    const result = await passe.task.start(text, choice, "workflow" in picked ? picked.workflow : null, fromInbox, ...pictures);
+    if (starting !== attempt) return;
+    if (result.ok) {
+      writing.text = "";
+      writing.pictures.length = 0;
+      drawPictures();
+      return;
+    }
+    showTrouble(result);
+  } catch (error) {
+    if (starting !== attempt) return;
+    showTrouble({ why: error instanceof Error ? error.message : String(error) });
+  }
+  starting = null;
+  drawHow();
+  go("write");
+}
+
+function select(pick: Pick): void {
+  picked = pick;
+  drawHow();
+}
+
+function showTrouble(result: { why: string; dir?: string }): void {
+  trouble.textContent = result.dir
+    ? `${result.why}\n\nWhat you wrote is kept, in full, at:\n${result.dir}/accepted.md`
+    : result.why;
+  trouble.removeAttribute("data-hidden");
+  showAction(fix);
+  openModels.setAttribute("data-hidden", "");
+  field.focus();
+}
+
+function showMissing(why: string): void {
+  trouble.textContent = why;
+  trouble.removeAttribute("data-hidden");
+  showAction(fix);
+  openModels.removeAttribute("data-hidden");
+}
+
+function hideTrouble(): void {
+  trouble.setAttribute("data-hidden", "");
+  openModels.setAttribute("data-hidden", "");
+}
+
+function sayWarned(warned: boolean): void {
+  cancelKey.toggleAttribute("data-hidden", warned);
+  discardKey.toggleAttribute("data-hidden", !warned);
+}
+
+function grow(): void {
+  field.style.height = "auto";
+  field.style.height = `${field.scrollHeight}px`;
+}

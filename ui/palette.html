@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="design.css">
+<title>palette</title>
+<style>
+  #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .title { display: flex; align-items: baseline; gap: .5rem; }
+  .title .letter { display: inline-block; width: 1.5em; color: var(--accent); text-transform: uppercase; }
+  .says { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .says .none { color: var(--needs); }
+</style>
+</head>
+<body class="over">
+  <div id="scrim" class="scrim"></div>
+  <div id="card" class="card">
+    <div class="head" id="head">
+      <span class="label">command palette</span>
+      <span class="total" id="total"></span>
+    </div>
+    <div id="list"></div>
+    <div id="trouble" class="trouble" data-hidden></div>
+    <button id="fix" class="fix" type="button">fix</button>
+    <div class="keys failed">
+      <span class="spacer"><kbd>esc</kbd> back</span>
+    </div>
+    <div class="keys" id="keys">
+      <span><kbd id="letters"></kbd> or <kbd>↵</kbd> run</span>
+      <span><kbd>↑↓</kbd> move</span>
+      <span class="spacer"></span>
+      <span><kbd>esc</kbd> close</span>
+    </div>
+  </div>
+  <script src="assets/palette.js"></script>
+</body>
+</html>

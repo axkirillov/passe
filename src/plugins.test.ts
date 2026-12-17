@@ -1,0 +1,250 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const home = mkdtempSync(join(tmpdir(), "passe-plugins-"));
+process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const {
+  activityPluginsIn,
+  askCardIn,
+  cliCommandIn,
+  errorActionIn,
+  lineNavigationActionOf,
+  lineNavigationEventOf,
+  lineNavigationIn,
+  lineNavigationKeysOf,
+  lineNavigationStateOf,
+  lineSenderIn,
+  lineSwitcherIn,
+  loadPlugins,
+  offeredOf,
+  pluginsDir,
+  pluginSkillDirs,
+  pluginsStamp,
+} = await import("./plugins.ts");
+
+const dir = pluginsDir();
+const plugin = (name: string, source: string) => {
+  mkdirSync(join(dir, name), { recursive: true });
+  writeFileSync(join(dir, name, "index.ts"), source);
+};
+
+try {
+  assert.equal(dir, join(home, "task", "plugins"));
+  assert.deepEqual(await loadPlugins(), { plugins: [], problems: [] }, "no plugins folder means no plugins");
+  assert.deepEqual(pluginSkillDirs(), []);
+  const none = errorActionIn(await loadPlugins());
+  assert.equal(none.ok, false);
+  assert.match(!none.ok ? none.why : "", /no plugin in .* offers an error action/);
+
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
+  plugin("fixer", `export const errorAction = { label: "fix", key: "f", run: (reports: unknown[], passe: { taskHome: string }) => ({ ok: true, worktree: passe.taskHome, dir: "d", task: String(reports.length), pane: "p" }) };\n`);
+  plugin("quiet", `export const nothing = 1;\n`);
+  plugin(".hidden", `throw new Error("a dot folder is not loaded");\n`);
+  mkdirSync(join(dir, "empty"));
+
+  const loaded = await loadPlugins();
+  assert.deepEqual(loaded.problems, []);
+  assert.deepEqual(loaded.plugins.map((one) => one.name), ["fixer", "quiet"], "folders without index.ts and dot folders are skipped");
+  assert.equal(loaded.plugins[1].errorAction, undefined);
+  const found = errorActionIn(loaded);
+  if (!found.ok) throw new Error(found.why);
+  assert.equal(found.plugin.name, "fixer");
+  assert.equal(found.plugin.dir, join(dir, "fixer"));
+  assert.deepEqual(offeredOf(found.action), { label: "fix", key: "f" });
+  assert.deepEqual(await found.action.run([], { taskHome: "/t", startTask: async () => ({ ok: false, why: "unused" }) }), { ok: true, worktree: "/t", dir: "d", task: "0", pane: "p" });
+  console.log("ok a plugin folder with index.ts is loaded and its error action offered");
+
+  const entry = join(dir, "fixer", "index.ts");
+  writeFileSync(entry, `export const errorAction = { label: "mend", run: () => ({ ok: false, why: "x" }) };\n`);
+  const later = new Date(Date.now() + 5_000);
+  utimesSync(entry, later, later);
+  const edited = errorActionIn(await loadPlugins());
+  if (!edited.ok) throw new Error(edited.why);
+  assert.deepEqual(offeredOf(edited.action), { label: "mend" }, "an edited plugin loads again without a restart");
+  console.log("ok an edited plugin is loaded again");
+
+  plugin("merge", `
+export const cli = { name: "merge", summary: "ask to merge", run: () => 0 };
+export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "Merge?", buttons: [] }), press: () => ({ ok: true }) }) };
+`);
+  mkdirSync(join(dir, "merge", "skills", "merge"), { recursive: true });
+  writeFileSync(join(dir, "merge", "skills", "merge", "SKILL.md"), "# merge\n");
+  mkdirSync(join(dir, "merge", ".claude-plugin"), { recursive: true });
+  writeFileSync(join(dir, "merge", ".claude-plugin", "plugin.json"), JSON.stringify({ name: "merge" }));
+
+  const withMerge = await loadPlugins();
+  assert.deepEqual(withMerge.problems, []);
+  const cli = cliCommandIn(withMerge, "merge");
+  assert.equal(cli.ok, true);
+  if (cli.ok) assert.equal(cli.cli.summary, "ask to merge");
+  const card = askCardIn(withMerge, "merge");
+  assert.equal(card.ok, true);
+  if (card.ok) assert.equal(card.plugin.name, "merge");
+  assert.deepEqual(pluginSkillDirs(), [{
+    name: "merge",
+    pluginDir: join(dir, "merge"),
+    skillsDir: join(dir, "merge", "skills"),
+  }]);
+  console.log("ok a plugin can export cli, askCard, and skills");
+
+  plugin("filters", `export const lineFilters = () => [{ field: "group", label: "Group", foldable: false }];`);
+  assert.deepEqual((await loadPlugins()).plugins.find(p => p.name === "filters")?.lineFilters?.(), [{ field: "group", label: "Group", foldable: false }]);
+  plugin("bad-filters", `export const lineFilters = [];`);
+  assert.match((await loadPlugins()).problems.join("\n"), /lineFilters must be a function/);
+  rmSync(join(dir, "bad-filters"), { recursive: true });
+  rmSync(join(dir, "filters"), { recursive: true });
+
+  plugin("group-action", `export const lineButton = { group: "working", label: "Do it", run: () => ({ ok: true, note: "done" }) };`);
+  assert.equal((await loadPlugins()).plugins.find(p => p.name === "group-action")?.lineButton?.label, "Do it");
+  plugin("bad-button", `export const lineButton = { group: "parked", label: "Do it" };`);
+  const invalidButton = await loadPlugins();
+  assert.match(invalidButton.problems.join("\n"), /lineButton.group/);
+  assert.equal(invalidButton.plugins.find(p => p.name === "bad-button")?.lineButton, undefined);
+  rmSync(join(dir, "bad-button"), { recursive: true });
+
+  plugin("bad-card", `
+export const cli = { name: "BadName", summary: "x", run: () => 0 };
+export const askCard = { kind: "done", open: () => ({}) };
+export const activity = { onPost: "nope" };
+`);
+  plugin("empty-activity", `export const activity = {};\n`);
+  const invalidCard = await loadPlugins();
+  assert.deepEqual(invalidCard.problems, [
+    "plugin bad-card: cli.name must be lowercase letters, digits, and hyphens, starting with a letter.",
+    'plugin bad-card: askCard.kind cannot be "done", which is built into passe.',
+    "plugin bad-card: activity.onPost must be a function.",
+    "plugin empty-activity: activity needs at least one of onReady, onPost, onAction, onDismiss, onErrorHandled, onTaskDone.",
+  ]);
+  rmSync(join(dir, "bad-card"), { recursive: true });
+  rmSync(join(dir, "empty-activity"), { recursive: true });
+  console.log("ok invalid cli names, reserved askCard kinds, and malformed activity exports are reported as problems");
+
+  plugin("ledger-a", `export const activity = { onReady: () => {}, onAction: () => {} };\n`);
+  plugin("ledger-b", `export const activity = { onPost: (u: unknown) => u };\n`);
+  const withActivity = await loadPlugins();
+  assert.deepEqual(withActivity.problems, []);
+  assert.deepEqual(activityPluginsIn(withActivity).map((one) => one.plugin.name), ["ledger-a", "ledger-b"]);
+  rmSync(join(dir, "ledger-a"), { recursive: true });
+  rmSync(join(dir, "ledger-b"), { recursive: true });
+  console.log("ok multiple plugins can export activity hooks");
+
+  plugin("broken", `throw new Error("boom");\n`);
+  plugin("unlabelled", `export const errorAction = { run: () => ({ ok: false, why: "x" }) };\n`);
+  plugin("shouting", `export const errorAction = { label: "go", key: "G", run: () => ({ ok: false, why: "x" }) };\n`);
+  plugin("lazy", `export const errorAction = { label: "go" };\n`);
+  const troubled = await loadPlugins();
+  assert.deepEqual(troubled.problems, [
+    "plugin broken did not load: boom",
+    "plugin lazy: errorAction needs a run function.",
+    "plugin shouting: errorAction's key must be one lowercase letter.",
+    "plugin unlabelled: errorAction needs a label.",
+  ]);
+  assert.deepEqual(troubled.plugins.filter((one) => one.errorAction).map((one) => one.name), ["fixer"], "a plugin with a bad errorAction offers nothing");
+  console.log("ok a plugin that does not load, or offers a bad action, becomes a problem");
+
+  plugin("second", `export const errorAction = { label: "triage", run: () => ({ ok: false, why: "x" }) };\n`);
+  const two = errorActionIn(await loadPlugins());
+  assert.deepEqual(two, { ok: false, why: "more than one plugin offers an error action: fixer, second." });
+  rmSync(join(dir, "fixer"), { recursive: true });
+  rmSync(join(dir, "second"), { recursive: true });
+  const onlyProblems = errorActionIn(await loadPlugins());
+  assert.deepEqual(onlyProblems, { ok: false, why: "plugin broken did not load: boom" }, "with no action, the first problem says why");
+  console.log("ok two plugins offering an error action are refused");
+
+  rmSync(join(dir, "broken"), { recursive: true });
+  rmSync(join(dir, "unlabelled"), { recursive: true });
+  rmSync(join(dir, "shouting"), { recursive: true });
+  rmSync(join(dir, "lazy"), { recursive: true });
+
+  assert.equal(lineSenderIn(await loadPlugins()), undefined);
+  plugin("sender", `export function lineSender(on) {
+    if (!on.document) throw new Error("missing");
+    return { label: on.document, inlineGroup: "relay", extra: () => {} };
+  }`);
+  const sender = lineSenderIn(await loadPlugins())!;
+  assert.deepEqual(sender({ document: "pick" }), { label: "pick", inlineGroup: "relay" });
+  assert.equal(sender({ document: " " }), undefined);
+  assert.equal(sender({}), undefined);
+  plugin("second-sender", `export const lineSender = () => ({ label: "second" });`);
+  const duplicateSenders = await loadPlugins();
+  assert.match(duplicateSenders.problems.join("\n"), /more than one plugin provides lineSender/);
+  assert.equal(lineSenderIn(duplicateSenders), undefined);
+  rmSync(join(dir, "second-sender"), { recursive: true });
+  plugin("bad-sender", `export const lineSender = true;`);
+  assert.deepEqual((await loadPlugins()).problems, ["plugin bad-sender: lineSender must be a function."]);
+  rmSync(join(dir, "bad-sender"), { recursive: true });
+
+  assert.equal(lineSwitcherIn(await loadPlugins()), undefined);
+  plugin("switcher", `export const lineSwitcher = () => [{ label: "Family", models: ["version"] }];`);
+  const switcher = lineSwitcherIn(await loadPlugins());
+  assert.ok(typeof switcher === "function");
+  assert.deepEqual(switcher({ models: [], aliases: [] }), [{ label: "Family", models: ["version"] }]);
+  plugin("second-switcher", `export const lineSwitcher = () => [];`);
+  assert.match(String(lineSwitcherIn(await loadPlugins())), /More than one plugin provides a line switcher/);
+  plugin("bad-switcher", `export const lineSwitcher = true;`);
+  assert.deepEqual((await loadPlugins()).problems, ["plugin bad-switcher: lineSwitcher must be a function."]);
+  rmSync(join(dir, "bad-switcher"), { recursive: true });
+
+  plugin("usage-example", `export const usage = { read() {}, watch() {} };`);
+  assert.ok((await loadPlugins()).plugins.find(p => p.name === "usage-example")?.usage);
+  plugin("bad-usage", `export const usage = { read() {} };`);
+  assert.deepEqual((await loadPlugins()).problems, ["plugin bad-usage: usage needs read and watch functions."]);
+  rmSync(join(dir, "bad-usage"), { recursive: true });
+
+  const noneNav = lineNavigationIn(await loadPlugins());
+  assert.equal(noneNav.ok, false);
+  assert.match(!noneNav.ok ? noneNav.why : "", /no plugin in .* provides line navigation/);
+
+  const stampBefore = pluginsStamp();
+  plugin("line-keys", `
+export const lineNavigation = {
+  chord: (press: { key: string; meta?: boolean }) => !!press.meta && press.key === "f",
+  keys: () => ({ groups: { working: "w" }, rows: { "session:s1": "1" } }),
+  onKey: (event: { key: string }) => event.key === "w" ? { kind: "group", id: "working" } : { kind: "none" },
+};
+`);
+  const stampAfter = pluginsStamp();
+  assert.notEqual(stampAfter, stampBefore, "pluginsStamp changes when a plugin is added");
+
+  const withNav = await loadPlugins();
+  assert.deepEqual(withNav.problems, []);
+  const nav = lineNavigationIn(withNav);
+  assert.equal(nav.ok, true);
+  if (nav.ok) {
+    assert.equal(nav.plugin.name, "line-keys");
+    assert.equal(nav.lineNavigation.chord({ type: "keyDown", key: "f", meta: true }, true), true);
+    assert.deepEqual(nav.lineNavigation.keys({ groups: [], rows: [] }), { groups: { working: "w" }, rows: { "session:s1": "1" } });
+    assert.deepEqual(nav.lineNavigation.onKey({ key: "w", shift: false }, { groups: [], rows: [] }), { kind: "group", id: "working" });
+  }
+
+  plugin("bad-nav", `export const lineNavigation = { chord: () => true };\n`);
+  const badNav = await loadPlugins();
+  assert.deepEqual(badNav.problems, ["plugin bad-nav: lineNavigation needs a keys function."]);
+  rmSync(join(dir, "bad-nav"), { recursive: true });
+
+  plugin("second-nav", `export const lineNavigation = { chord: () => false, keys: () => ({}), onKey: () => ({ kind: "none" }) };\n`);
+  assert.deepEqual(lineNavigationIn(await loadPlugins()), {
+    ok: false,
+    why: "more than one plugin provides line navigation: line-keys, second-nav.",
+  });
+  rmSync(join(dir, "second-nav"), { recursive: true });
+
+  assert.deepEqual(lineNavigationStateOf({ groups: [{ id: "working", title: "working", count: 1, active: true }], rows: [{ key: "session:s1", ended: false }] }), {
+    groups: [{ id: "working", title: "working", count: 1, active: true }],
+    rows: [{ key: "session:s1", ended: false }],
+  });
+  assert.equal(lineNavigationStateOf({ groups: "bad", rows: [] }), undefined);
+  assert.deepEqual(lineNavigationEventOf({ key: "w", shift: false }), { key: "w", shift: false });
+  assert.equal(lineNavigationEventOf({ key: 1, shift: false }), undefined);
+  assert.deepEqual(lineNavigationKeysOf({ groups: { working: "w", empty: "" }, rows: { r1: "1", bad: 2 } }), { groups: { working: "w" }, rows: { r1: "1" } });
+  assert.deepEqual(lineNavigationActionOf({ kind: "group", id: "working", release: true }), { kind: "group", id: "working", release: true });
+  assert.deepEqual(lineNavigationActionOf({ kind: "row", key: "session:s1" }), { kind: "row", key: "session:s1" });
+  assert.deepEqual(lineNavigationActionOf({ kind: "release" }), { kind: "release" });
+  assert.deepEqual(lineNavigationActionOf({ kind: "group", id: "" }), { kind: "none" });
+  console.log("ok lineNavigation plugins load, validate, conflict-check, and sanitize payloads");
+} finally {
+  rmSync(home, { recursive: true, force: true });
+}

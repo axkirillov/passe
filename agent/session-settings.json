@@ -1,0 +1,6 @@
+{
+  "permissions": {
+    "denyInsteadOfPrompting": true,
+    "deny": ["Agent", "Task", "Workflow"]
+  }
+}

@@ -1,0 +1,79 @@
+#!/bin/sh
+set -e
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+dir=$(cd "$(dirname "$self")/.." && pwd)
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+  *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) ;;
+  *) [ -z "${LC_ALL:-}" ] || export LC_ALL=en_US.UTF-8; export LC_CTYPE=en_US.UTF-8 ;;
+esac
+electron="$dir/../../MacOS/Electron"
+[ -x "$electron" ] || electron="$dir/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+[ -x "$electron" ] || electron=$(node -p 'require("electron")' 2>/dev/null)
+
+usage() {
+  cat <<'HELP'
+usage: passe                        the window
+       passe --capture <path>.png   the window, each view written to a PNG, then quit
+       passe --print                the line as text, no window
+       passe --usage                the usage band as text; exit 1 when there is none
+       passe --log [<path>]         this tree's log, or claim <path> for this tree
+       passe --worktrees            every worktree on disk, as text
+       passe --palette              the ⌘P commands, as text
+       passe --time [<path>]        working and idle time for this tree, or for <path>
+       passe --guard                watch the window; start passe or take it over from relay
+       passe handoff --message <file.md> [<worktree>]
+                                      hand this session over, in place or to <worktree>; <file.md> says where to pick up
+       passe move <worktree>        move this session to <worktree>
+       passe open <worktree>        open a session there; --resume <id> and --message <text> apply
+       passe park --message <file.md>
+                                      park this session; <file.md> is the note for whoever opens it next
+       passe park <worktree>        ask that running session to write its note and park
+       passe unpark <worktree>      bring a parked or scheduled session back on the model it was parked on
+       passe schedule '<command>' --waiting-on '<words>' [--every 30m|2h|1d] --message <file.md>
+                                      park this session; bring it back once <command> exits 0
+       passe schedule <worktree>… --at '<time>' | --until '<command>' --waiting-on '<words>' [--every <span>] | --when '<words>'
+                                      give other sessions a wake; running ones write their handoff and stop
+       passe archive --message <file.md>
+                                      archive this session and take its worktree away
+       passe phase done --message <file.md>
+                                      end this workflow phase; passe starts the next one
+       passe workflow retry <task id>
+                                      retry a blocked phase handoff that did not start or become ready
+       passe task retry <task id>   retry an interrupted first launch in its original worktree
+       passe task done --message <file.md>
+                                      ask the user to end this session's task; <file.md> says why it is done
+       passe plugin install <source> [<name>...] | list | update [<name>] | remove <name>
+                                      manage plugins in ~/.task/plugins
+       passe start --repo <path> --create-work-tree <name>
+                                      for a task's expo: start the working session there
+         options: --repo <path> --create-work-tree <name> --agent <harness-or-model>
+       passe expo done --reason "<text>"
+                                      for a task's expo: ask the user to end the task with no session; <text> says why
+       passe inbox [list]           work saved for later; also add <text>, edit <id> <text>, remove <id>, start <id>
+       passe sessions [<state>...]  running, parked, archived and closed sessions, with their tasks
+       passe --help
+HELP
+}
+
+case "$1" in
+  "") exec "$electron" "$dir/dist/passe.cjs" "$@" -ApplePersistenceIgnoreState YES ;;
+  -h|--help) usage ;;
+  pace) printf 'passe: pace is no longer a command\n' >&2; exit 2 ;;
+  takeover) printf 'passe: takeover is no longer a command; Task ▸ Install Update installs the newest build from GitHub\n' >&2; exit 2 ;;
+  done) printf 'passe: done is no longer a command; use passe task done --message <file.md>\n' >&2; exit 2 ;;
+  handoff|move|open|start|park|unpark|schedule|archive|phase|workflow|task|plugin|inbox|sessions|expo) ELECTRON_RUN_AS_NODE=1 exec "$electron" "$dir/dist/session.cjs" "$@" ;;
+  --guard) ELECTRON_RUN_AS_NODE=1 exec "$electron" "$dir/dist/guard.cjs" ;;
+  --print|--log|--worktrees|--palette|--time|--usage) ELECTRON_RUN_AS_NODE=1 exec "$electron" "$dir/dist/passe.cjs" "$@" ;;
+  --capture) exec "$electron" "$dir/dist/passe.cjs" "$@" -ApplePersistenceIgnoreState YES ;;
+  -*) printf 'passe: %s is not a flag — passe --help lists them\n' "$1" >&2; exit 2 ;;
+  */*|.*) exec "$electron" "$dir/dist/passe.cjs" "$@" -ApplePersistenceIgnoreState YES ;;
+  [a-z]*) ELECTRON_RUN_AS_NODE=1 exec "$electron" "$dir/dist/session.cjs" "$@" ;;
+  *) exec "$electron" "$dir/dist/passe.cjs" "$@" -ApplePersistenceIgnoreState YES ;;
+esac

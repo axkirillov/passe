@@ -1,0 +1,17 @@
+{
+  "name": "@axkirillov/passe-session-host",
+  "version": "0.1.0",
+  "description": "A reconnectable Unix pseudoterminal per agent run",
+  "private": true,
+  "type": "module",
+  "exports": "./src/client.js",
+  "bin": { "passe-session-host": "bin/session-host.js" },
+  "engines": { "node": ">=22" },
+  "os": ["linux", "darwin"],
+  "scripts": { "install": "node-gyp rebuild && node src/prepare-pty.js", "test": "node --test test/*.test.js" },
+  "dependencies": {
+    "@gkoreli/ghostty-vt-js": "1.8.1",
+    "node-pty": "1.1.0"
+  },
+  "devDependencies": { "@xterm/headless": "6.0.0" }
+}

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="design.css">
+<title>worktrees</title>
+<style>
+  #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .title { display: flex; align-items: baseline; gap: .5rem; }
+  .where { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .where .sep { color: var(--line); }
+  .where .clean { color: var(--dim); }
+  .where .finished { color: var(--accent); }
+  .where .forgotten, .where .keeps { color: var(--needs); }
+  .where .held { color: var(--working); }
+  .path { margin-top: 4px; font-size: 11px; color: var(--dim); overflow-wrap: anywhere; }
+
+  #panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  #panel .asks { color: var(--fg); font-size: 14px; overflow-wrap: anywhere; }
+  #panel .asks .tree { color: var(--danger); }
+  #panel .loses { margin-top: 10px; }
+  #panel .at { margin-top: 10px; font-size: 11px; color: var(--dim); overflow-wrap: anywhere; }
+  #panel .rule { margin-top: 10px; color: var(--dim); font-size: 11px; }
+  #panel .lot { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
+  #panel .lot .line { color: var(--fg); font-size: 11px; overflow-wrap: anywhere; }
+  #panel .lot .line[data-gone] { color: var(--dim); text-decoration: line-through; }
+  #panel .lot .line[data-stayed] { color: var(--needs); }
+  #panel .lot .line[data-going] { color: var(--fg); }
+  #panel .lot .line .step { color: var(--accent); }
+  #panel .step { margin-top: 10px; color: var(--accent); font-size: 11px; }
+  #panel .moved { margin: 10px 0 0; font-size: 11px; }
+
+  .keys .does kbd { color: var(--danger); }
+</style>
+</head>
+<body class="over">
+  <div id="scrim" class="scrim"></div>
+  <div id="card" class="card">
+    <div class="head" id="head">
+      <span class="label">worktrees</span>
+      <span class="total" id="total"></span>
+    </div>
+    <input id="find" type="text" spellcheck="false" autocomplete="off" placeholder="a repository, a worktree, or a branch">
+    <div id="quiet" class="quiet">reading every worktree on disk.</div>
+    <div id="list" data-hidden></div>
+    <div id="panel" class="lined" data-hidden></div>
+    <div id="trouble" class="trouble" data-hidden></div>
+    <button id="fix" class="fix" type="button">fix</button>
+    <div class="keys" id="keys">
+      <span id="act"><kbd>⌃D</kbd> tear down</span>
+      <span id="all"><kbd>⌃⇧D</kbd> all finished</span>
+      <span id="move"><kbd>↑↓</kbd> move</span>
+      <span class="spacer" id="shown"></span>
+      <span id="back"><kbd>esc</kbd> close</span>
+    </div>
+  </div>
+  <script src="assets/worktrees.js"></script>
+</body>
+</html>

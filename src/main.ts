@@ -1,0 +1,4852 @@
+import { validHarnessId } from "./harness-models.ts";
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, watch, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import {
+  BaseWindow,
+  Menu,
+  clipboard,
+  dialog,
+  Tray,
+  WebContentsView,
+  webContents,
+  app,
+  ipcMain,
+  nativeImage,
+  powerMonitor,
+  screen,
+  shell,
+  systemPreferences,
+  type WebContents,
+} from "electron";
+
+import { agentName, choiceOf, harnessOf, pickOf, type TaskChoice } from "./agent.ts";
+import { taskMenu } from "./app-menu.ts";
+import { ComposeIntake } from "./compose-intake.ts";
+import { passEnv } from "./pass-env.ts";
+import { inServer, serverRestarted, stopServer } from "./tmux-restart.ts";
+import { catalog, editorName, modelPick, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
+import { loadModels, modelsTrouble } from "./model-config.ts";
+import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
+import { checkModels, checkWorkflow, modelListings, probeWith, run } from "./config-check.ts";
+import { askConfigModel, configAskPrompt } from "./config-ask.ts";
+import { asksConfigModel, chordOf } from "./chord.ts";
+import { doneTarget, targetFace } from "./done-target.ts";
+import { doneItems, type DoneHistory } from "./done.ts";
+import type { DoneItem } from "./done-item.ts";
+import { add as addToInbox, edit as editInInbox, list as inboxList, read as inboxItem, remove as removeFromInbox } from "./inbox.ts";
+import { ticketIn } from "./inbox-item.ts";
+import { inboxChecks, inboxContext, orderedInbox, reportSourceError, sourceCache, type Sources } from "./inbox-sources.ts";
+import { takeFromInbox } from "./inbox-take.ts";
+
+import { closesLog } from "./close.ts";
+import { dismissOf } from "./dismiss.ts";
+import { menuBarTitle, plainText, readLineSnapshot, readOldMs, scan, scanAsync, scanKey, stale, type ScanArgs, type Agent, type Line, type LineScan, type Session } from "./line.ts";
+import { refreshQueue } from "./refresh-queue.ts";
+import { front } from "./front.ts";
+import { decideWakes } from "./wake-choices.ts";
+import { wakeDetail } from "./wake-detail.ts";
+import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
+import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
+import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
+import { answerGap, chromeRestarted, cutOff, due, keep, restarted, sessionResumeCommand } from "./restarts.ts";
+import { guestRestarted } from "./session-record.ts";
+import { recordChecker, wentDown } from "./record-check.ts";
+import { abandonStep, beginStep, restartAnswered, restartRecord, restartedRun, restartsWanted, restartWanted, wantRestart } from "./record-steps.ts";
+import { settleLayout } from "./task-layout.ts";
+import { askToMove, remindToHandOff } from "./handoff-watch.ts";
+import { askToScheduleLongWait, parkOnUnansweredRelay } from "./long-wait.ts";
+import { expoSessions, markEnded, markUnrouted, readExpo, stopExpo, verdict, type Ending, type ExpoCandidate, type ObservedExpo } from "./expo.ts";
+import { expoEnder } from "./expo-ender.ts";
+import { roundReader } from "./round-reader.ts";
+import { lineReader } from "./line-reader.ts";
+import { readRefreshSnapshot, type RefreshReading } from "./refresh-reading.ts";
+import type { RoundInventory } from "./round-inventory.ts";
+import { archive as askToArchive, archiveParked, close, discardArchive, emptyBin, settleArchiving, unarchive as unarchiveSession } from "./archive.ts";
+import { read as archivedRecord } from "./archived.ts";
+import { queueReads } from "./queue.ts";
+import { line as queue, readLine as readQueue, type Waiting } from "@axkirillov/relay-contract/queue";
+import { heldForHandoff, movesWaiting, wantMove } from "./border.ts";
+import { inboxDir, taskHome, themesDir } from "./paths.ts";
+import { rehearsing, relayHome } from "@axkirillov/relay-contract/paths";
+import { openSessionRequests } from "./sessions-cli.ts";
+import { loginPath } from "./login-path.ts";
+import { documentOverMs, phase, recordSlow, stallOverMs, timed, watchStalls } from "./slow-log.ts";
+import { linked, taskOf, tilde } from "./about.ts";
+import {
+  logPages as logPagesOf,
+  claim as claimLog,
+  dir as logDir,
+  first as firstLogPage,
+  idOf as logId,
+  open as openLogFile,
+  expoLog,
+  sessionLog,
+  summaryPath as summaryOf,
+  title as logTitle,
+  writtenAt as logWrittenAt,
+} from "./log.ts";
+import { forget as forgetParked, keyOf as parkKeyOf, read as parkedRecord, sameOwner, scheduled as scheduledRecords, unschedule, type Parked } from "./parked.ts";
+import { askToStop, parkCurrentSession, settleParking, unpark as unparkSession, type Stop } from "./parking.ts";
+import { sameParkingSession } from "./parking-target.ts";
+import { checkSchedules, snooze, wake as wakeScheduled } from "./scheduling.ts";
+import { defaultPricesText, pricesProblems, sowPrices } from "./prices.ts";
+import { passConfigProblems, defaultConfig, loadPassConfig, type PassConfig } from "./passe-config.ts";
+import { flip } from "@axkirillov/relay-contract/priority";
+import { prOf, repr } from "./prs.ts";
+import { prLinkReporter } from "./pr-link-report.ts";
+import { harnesses } from "./harness-plugins.ts";
+import { builtCommit, ghRunner, newerBuild, startInstall, startRestart, updateCheckMs, updateOffer, type Newer } from "./app-update.ts";
+import { fseventsdCheckMs, fseventsdFootprint, watchFseventsd } from "./fseventsd-watch.ts";
+import { pluginCodeCheckMs, pluginCodeStamp, pluginsChangedCardId, watchPluginCode } from "./plugin-code-watch.ts";
+import { configuredJiraSite, reticket, ticketOf } from "./tickets.ts";
+import { rename as renameTask, type Renamed } from "./rename.ts";
+import { holdScreen, noteClosed, stillHere } from "@axkirillov/relay-contract/presence";
+import { relaysOwnWindow } from "./presence.ts";
+import type { Log, Owner } from "./logs.ts";
+import { logId as validLogId } from "./log-browser.ts";
+import { taskReader } from "./task-reader.ts";
+import { commands, plainPalette, type CommandId } from "./palette.ts";
+import { taskIdFor, type Conversation, type TaskHistory } from "./task-history.ts";
+import { everyArtifact, markdownFile, opensInChrome, taskOfArtifact, writePreview } from "./artifacts.ts";
+import { requireWorktree } from "./worktree.ts";
+import { confirmLanded, moved, plainWorktrees, treeAt, worktrees, type Pruned, type Tree } from "./worktrees.ts";
+import type { Relay } from "./relays.ts";
+import { relayBin, relayPath } from "./relay-bin.ts";
+import { withoutSessionMarkers } from "./session-markers.ts";
+import { type Ask, askKey, askOf, doneFace, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
+import { dueNudges, nudged, nudgeMessage, type Nudging } from "./idle-nudge.ts";
+import { askCardLayout, hasCommandSubtitle, type Rect, relayChromeHidden, relayChromeShowing, relayTextHeight } from "./ask-card.ts";
+import { forget, restore } from "./restore.ts";
+import { newestTree, reopenConversation, reopenTask } from "./reopen.ts";
+import { stage, type Screen } from "./stage.ts";
+import { acceptComposition } from "./task.ts";
+import { windowLifecycle } from "./window-lifecycle.ts";
+import { instantSuggestion, suggestion } from "./condition.ts";
+import { retryWorkflow, tickWorkflows, transcriptOf, type Result } from "./lifecycle.ts";
+import { promptUpUpdates } from "./prompt-up.ts";
+import { firstLaunchActivity, type FirstLaunch } from "./first-launch.ts";
+import { workflowActivityUpdates, dismissBlocked, type Block } from "./blocked-workflows.ts";
+import { wakeUpdates } from "./wake-launch.ts";
+import { withWorkflows } from "./line-workflows.ts";
+import { choose as chooseWorkflowSettings, finishFinal as finishFinalPhase, finalSettings } from "./workflow-run.ts";
+import { atomic, blank as blankWorkflow, entries as workflowEntries, list as workflowList, fileOf as workflowFile, rename as renameWorkflow, revision as workflowRevision, revisions as workflowRevisions, save as saveWorkflow, settingsOf as workflowSettings, text as workflowText } from "./workflow.ts";
+import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
+import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
+import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";
+import { closeRelays, removeTree, type Closed, type Said, type Torn } from "./teardown.ts";
+import { randomUUID } from "node:crypto";
+import { stableError, type ActivityUpdate } from "./activity.ts";
+import { errorOf, reportsOf, type ErrorReport } from "./error-report.ts";
+import {
+  activityPluginsIn,
+  askCardIn,
+  doneHistoryIn,
+  errorActionIn,
+  lineNavigationActionOf,
+  lineNavigationEventOf,
+  lineNavigationIn,
+  lineNavigationKeysOf,
+  lineNavigationStateOf,
+  lineSenderIn,
+  lineSwitcherIn,
+  loadPlugins,
+  offeredOf,
+  pluginsDir,
+  pluginsStamp,
+  type AskCardActivity,
+  type AskCardContext,
+  type AskCardFace,
+  type AskCardInstance,
+  type AskCardRelayResult,
+  type AskCardResult,
+  type AskCardRunResult,
+  type PluginActivity,
+  type PluginActivityApi,
+  type Plugins,
+  type LineButtonFace,
+  type LineNavigationAction,
+  type LineNavigationKeys,
+  type PluginLineNavigation,
+} from "./plugins.ts";
+import { runLineButton } from "./line-buttons.ts";
+import { readLineFilters, type LineFilter } from "./line-filters.ts";
+import type { Started } from "./start-task.ts";
+import { filedAs, plainTiming, timing } from "./timing.ts";
+import { hostWindows } from "./host-windows.ts";
+import { terminals } from "./terminal.ts";
+import { terminalKey } from "./terminal-keys.ts";
+import { fileEditor, type FileDocument } from "./file-editor.ts";
+import { roundFileContext } from "./linked-files.ts";
+import { focus, killSession, respawn } from "./multiplexer.ts";
+import type { Sent } from "./multiplexer-api.ts";
+import { isHost } from "./session-host.ts";
+import { leftTheLine, pasteLater, receipt, sizeOf, stillWorking, type SendLater } from "./send.ts";
+import { oneSendAtATime } from "./send-turns.ts";
+import { usageMonitor, usageProviderIn, type UsageSection } from "./usage.ts";
+
+function usageContext() {
+  return { taskHome: taskHome(), relayHome: relayHome(), ...Object.assign({}, ...[...harnesses().values()].map(p => p.usageContext?.())), models: () => models };
+}
+
+reloadModels();
+settleTasks();
+
+function settleTasks(): void {
+  for (const problem of settleLayout()) process.stderr.write(`passe: could not move ${problem}\n`);
+}
+
+function reloadModels(): void {
+  const trouble = loadModels();
+  if (trouble) process.stderr.write(`passe: ${trouble}${catalog() ? " Keeping the models already loaded." : ""}\n`);
+}
+
+const settingsSays: Record<Target["kind"], string> = {
+  models: "A saved change takes effect when passe restarts.",
+  passe: "A saved change takes effect at the next check.",
+  prices: "Costs use the saved prices the next time they are shown.",
+  workflow: "New tasks use the saved workflow.",
+  theme: "Saving the theme in use recolours passe at once.",
+};
+
+const pollMs = 120;
+const askCardFitMs = 300;
+const scanMs = 2_000;
+const wakeCheckMs = 5_000;
+const inboxCheckMs = 5_000;
+
+const binCheckMs = 60 * 60 * 1000;
+const sidebar = 380;
+const usageWidth = 340;
+const shelfWidth = 230;
+const readWaitMs = 10_000;
+const acceptWaitMs = 5_000;
+const acceptPollMs = 200;
+const redrawMs = 50;
+const dark = headless() === "on";
+
+if (process.argv.includes("--print")) {
+  const seen = scan();
+  reticket(prCwds(seen));
+  void repr(prCwds(seen)).then(() => {
+    console.log(plainText(withWorkflows(scan())));
+    process.exit(0);
+  });
+} else if (process.argv.includes("--usage")) {
+  void loadPlugins().then(async loaded => {
+    for (const problem of loaded.problems) console.error(`passe: ${problem}`);
+    const provider = usageProviderIn(loaded);
+    if (!provider) throw new Error("No installed plugin provides usage.");
+    const report = await provider.read(usageContext());
+    if (report.text) console.log(report.text);
+    process.exitCode = report.hasValues ? 0 : 1;
+  }).catch(error => { console.error(`passe: ${error.message}`); process.exitCode = 1; });
+} else if (process.argv.includes("--worktrees")) {
+  void worktrees(scan().sessions)
+    .then(confirmLanded)
+    .then((trees) => {
+      console.log(plainWorktrees(trees, Date.now()));
+      process.exit(0);
+    });
+} else {
+  if (process.argv.includes("--log")) {
+    const named = argument("--log");
+    const task = taskOf(process.cwd());
+    const round = expoLog();
+    if (named && !named.startsWith("-")) {
+      const id = logId(resolve(named));
+      if (!id) {
+        process.stderr.write(`passe: ${named} is not a log — ${logDir("<id>")} is the shape of one.\n`);
+        process.exit(2);
+      }
+      if (!linked(task)) {
+        process.stderr.write(`passe: ${tilde(task)} is not a worktree, and a log belongs to a worktree.\n`);
+        process.exit(2);
+      }
+      claimLog(task, id);
+      console.log(logDir(id));
+    } else if (round) {
+      console.log(round);
+    } else if (!linked(task)) {
+      process.stderr.write(`passe: ${tilde(task)} is not a worktree, and a log belongs to a worktree.\n`);
+      process.exit(2);
+    } else {
+      console.log(openLogFile(task));
+    }
+    process.exit(0);
+  }
+
+  if (process.argv.includes("--palette")) {
+    console.log(plainPalette());
+    process.exit(0);
+  }
+
+  if (process.argv.includes("--time")) {
+    const asked = argument("--time");
+    const where = asked && !asked.startsWith("-") ? resolve(asked) : process.cwd();
+    const at = Date.now();
+    console.log(plainTiming(timing(() => at, filedAs(where)), at));
+    process.exit(0);
+  }
+
+  if (process.platform === "darwin") {
+    systemPreferences.registerDefaults({ ApplePersistenceIgnoreState: true });
+    const locale = process.env.LC_ALL || process.env.LC_CTYPE || process.env.LANG || "";
+    if (!/utf-?8/i.test(locale)) {
+      if (process.env.LC_ALL) process.env.LC_ALL = "en_US.UTF-8";
+      process.env.LC_CTYPE = "en_US.UTF-8";
+    }
+  }
+  app.setName("passe");
+
+  if (round() === "refused") {
+    process.stderr.write(
+      "passe: a round with no RELAY_QUEUE_DIR — that is a rehearsal on the human's own queue, holding their presence file and able to start a real session. Point RELAY_QUEUE_DIR somewhere private.\n",
+    );
+    app.exit(2);
+  }
+
+  if (dark) {
+    for (const off of [
+      "disable-background-timer-throttling",
+      "disable-renderer-backgrounding",
+      "disable-backgrounding-occluded-windows",
+    ])
+      app.commandLine.appendSwitch(off);
+  }
+
+  app.setPath("userData", join(relayHome(), "window"));
+
+  for (const event of ["unhandledRejection", "uncaughtException"] as const) {
+    process.on(event, (e: unknown) => {
+      process.stderr.write(`passe: ${event}: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
+    });
+  }
+
+  if (!app.requestSingleInstanceLock()) {
+    process.stderr.write("passe: a window is already up — asked it to come forward\n");
+    app.exit(0);
+  } else {
+    process.env.PATH = loginPath();
+    main();
+  }
+}
+
+function main() {
+  let win: BaseWindow | null = null;
+  let lineView: WebContentsView | null = null;
+  let docView: WebContentsView | null = null;
+  type LiveAskCard = Ask & {
+    url: string;
+    ticketName: string;
+    instance: AskCardInstance | null;
+    loading: boolean;
+    error?: string;
+    face(): AskCardFace;
+  };
+  let askCardView: WebContentsView | null = null;
+  let askCardFor: LiveAskCard | null = null;
+  let shownFace: AskCardFace | null = null;
+  const liveAskCards = new Map<string, LiveAskCard>();
+  let pendingCardJump: { source?: string; ticketName?: string; until: number } | null = null;
+  let relayChrome: { contents: WebContents; key: string } | null = null;
+  let askCardText: number | null = null;
+  let askHeaderHeight: number | null = null;
+  let askCardFitting = false;
+  let askCardFittedAt = 0;
+  const nudging: Nudging = new Map();
+  const inTurn = oneSendAtATime(new Set(), deliverLater);
+  const reminding = new Set<string>();
+  let trackerView: WebContentsView | null = null;
+  let usage: UsageSection[] = [];
+  const limits = usageMonitor(usageContext(), sections => { usage = sections; pushSpend(); });
+  let composeView: WebContentsView | null = null;
+  const composeIntake = new ComposeIntake();
+  const composeFile = join(__dirname, "compose.html");
+  let composing = false;
+  let composeMode: "task" | "inbox" = "task";
+  let composeDirty = false;
+  let warned = false;
+  let booksView: WebContentsView | null = null;
+  let browsing = false;
+  let browsingTask: string | null = null;
+  let browsingDirect = false;
+  let treesView: WebContentsView | null = null;
+  let pruning = false;
+  let treeList: Tree[] | null = null;
+
+  let paletteView: WebContentsView | null = null;
+  let paletting = false;
+  let actionsView: WebContentsView | null = null;
+  let actionsSource: Session | undefined;
+  let menuSource: Session | undefined;
+  const checkingWakes = new Set<string>();
+  const actingOn = new Map<string, Lifecycle>();
+  const wakingKeys = new Set<string>();
+  const updating = new Set<string>();
+  const updateOffers = new Map<string, string>();
+  const offeredHarnessUpdates = new Set<string>();
+  let restartingTmux = false;
+  let buildOffered: Newer | undefined;
+  let buildPosted: string | undefined;
+  let fseventsdPosted = false;
+  const pluginCodeLoaded = pluginCodeStamp(pluginsDir());
+  let pluginsChangedPosted = false;
+  let configComplaint: string | undefined;
+  const loadInboxSources = sourceCache();
+  let inboxSources: Sources = [];
+  const inboxSync = inboxChecks(checkInboxSources);
+
+  let acting = false;
+  let actionsReady = false;
+  const blockedReported = new Map<string, Block>();
+  const unroutedReported = new Set<string>();
+  const firstReported = new Map<string, FirstLaunch>();
+  const recovering = new Set<string>();
+  const wakesReported = new Set<string>();
+  const promptsReported = new Map<string, string>();
+  let activityHooks: { name: string; activity: PluginActivity }[] = [];
+  const pluginActivityApi: PluginActivityApi = {
+    harnessEnabled: id => harnesses().has(id),
+    get taskHome() { return taskHome(); },
+    post: (update) => { trackerView?.webContents.send("line:activity", update); },
+  };
+  function syncActivityPlugins(loaded: Plugins): typeof activityHooks {
+    for (const problem of loaded.problems) process.stderr.write(`passe: ${problem}\n`);
+    activityHooks = activityPluginsIn(loaded).map(({ plugin, activity }) => ({ name: plugin.name, activity }));
+    return activityHooks;
+  }
+  async function reloadActivityPlugins(): Promise<typeof activityHooks> {
+    return syncActivityPlugins(await loadPlugins());
+  }
+  function runActivityHook(name: string, run: () => void) {
+    try { run(); }
+    catch (e) { process.stderr.write(`passe: plugin ${name} activity hook failed: ${e instanceof Error ? e.message : String(e)}\n`); }
+  }
+  for (const event of ["unhandledRejection", "uncaughtException"] as const) {
+    process.on(event, (e: unknown) => {
+      try {
+        const title = "Passe hit an unexpected error";
+        const detail = e instanceof Error ? (e.stack ?? e.message) : String(e);
+        const top = e instanceof Error ? [e.message, e.stack?.split("\n").find((line) => line.trim().startsWith("at ")) ?? ""].join(" ") : detail;
+        post({ id: randomUUID(), state: "attention", title, target: `main process, ${event}`, detail, error: stableError("unexpected", top) });
+      } catch {}
+    });
+  }
+  let waking = false;
+  let wakePending = false;
+  let wakeSent = "";
+  let askView: WebContentsView | null = null;
+  let asking = false;
+  let askReady = false;
+  let askFor: { key: string; text: string } | null = null;
+  let settingsView: WebContentsView | null = null;
+  let settling = false;
+  let settingsReady = false;
+  let readOnTop = false;
+  let workflowView: WebContentsView | null = null;
+  let editing = false;
+  let listing: Kind = "workflow";
+  let theme: Loaded = loadTheme(defaultThemeName);
+  let themeKey: string | undefined;
+  let themeReported: string | undefined;
+  const themed = new Map<WebContents, string>();
+  let checkingWorkflows = false;
+  const stuckLocksPosted = new Set<string>();
+  let handedOff: CommandId | null = null;
+  let books: Log[] | null = null;
+  let taskReads: ReturnType<typeof taskReader> | undefined;
+  const startTaskReads = () => taskReads ??= taskReader(join(__dirname, "task-worker.cjs"));
+  let historyRequest = 0;
+  let booksRequest = 0;
+  let readView: WebContentsView | null = null;
+  let readingRound: Relay | null = null;
+  let readingUrl: string | null = null;
+  let readingPage: (PreviewPage & { dir: string }) | null = null;
+  let readRequest = 0;
+  let readRelay: ChildProcess | null = null;
+  let tray: Tray | null = null;
+  let logPagesView: WebContentsView | null = null;
+  let shelved: string | null = null;
+  let shelfMark = "";
+
+  let showing: string | null = null;
+  let showingTask: string | null = null;
+  let docReady = false;
+  let docAsked: { at: number; queuedAt: number; url: string } | null = null;
+  let showingEmpty = false;
+  let composeReady = false;
+  let booksReady = false;
+  let treesReady = false;
+  let paletteReady = false;
+  let workflowReady = false;
+  let line: Line | null = null;
+  const reportPrLinks = prLinkReporter(join(taskHome(), "pr-links.json"));
+  const closedExpos = new Set<string>();
+  let restartWake: ReturnType<typeof setTimeout> | undefined;
+  const continuationErrors = new Map<string, string>();
+  const askedToScheduleLongWait = new Map<string, number>();
+  const lastSeenOnRelay = new Map<string, number>();
+  const askedToParkOnRelay = new Set<string>();
+  const longWaitErrors = new Map<string, string>();
+  const askedForMove = new Set<string>();
+  const moveErrors = new Map<string, string>();
+  let everShown = false;
+  let up = false;
+  let surfaced = 0;
+  let release: (() => void) | null = null;
+  let quitting = false;
+  let putAwayAt = 0;
+  let asked: string | null = null;
+  let stopStallWatch: (() => void) | undefined;
+  const tickTimed = timed("tick", tick);
+  const refreshTickets = timed("ticket refresh", reticket);
+  const readInboxRequests = timed("inbox requests", openSessionRequests);
+  const waitingReads = queueReads(() => readQueue(), () => tickTimed(), queue());
+  let rowMenuUp = false;
+  let lineKeyed = false;
+  let activeLineNav: PluginLineNavigation | undefined;
+  let lineSender: ReturnType<typeof lineSenderIn>;
+  let lineSwitcher: ReturnType<typeof lineSwitcherIn>;
+  let trackerPluginsStamp: string | undefined;
+  let loadingTrackerPlugins = false;
+  let activeHistory: DoneHistory | undefined;
+  let stopHistoryWatch: (() => void) | undefined;
+  let shownHistory: DoneItem[] = [];
+  let lineButtons: LineButtonFace[] = [];
+  let lineFilters: LineFilter[] = [];
+  let filterSettings: string | undefined;
+  const runningLineButtons = new Set<string>();
+  let movedByHandAt = 0;
+  let beating = false;
+  let lineReading: RefreshReading | undefined;
+  const passeStartedAt = Date.now();
+  const takenAtStart = new Set<string>();
+  let guestRecoveries = Promise.resolve();
+  let readProblem: string | undefined;
+  const inventoryReads = roundReader(join(__dirname, "round-worker.cjs"));
+  const lineScans = lineReader(join(__dirname, "line-worker.cjs"));
+  const recordChecks = recordChecker(join(__dirname, "record-worker.cjs"));
+  const expoEnds = expoEnder(join(__dirname, "expo-worker.cjs"));
+  const build = builtCommit(__dirname);
+  const lifecycle = windowLifecycle(join(__dirname, "lifecycle-worker.cjs"), stale, reading => {
+    if (!quitting && reading.ms > stallOverMs) void recordSlow({ what: "lifecycle", build, ...reading });
+  });
+  const lineReads = refreshQueue({
+    read: (signal) => readRefreshSnapshot(signal, inventoryReads.read, (s) => readLineSnapshot(s, { args: scanArgs, scan: scanLine })),
+    publish: timed("redraw", redraw),
+    timeoutDetail: () => [lineScans.phase(), inventoryReads.busy() && "round inventory"].filter(Boolean).join(", ") || "process or pane snapshot",
+    failed: (error) => {
+      readProblem = "line refresh failed — retrying";
+      process.stderr.write(`passe: ${readProblem}: ${String(error)}\n`);
+      push();
+    },
+  });
+
+  const attachRun = hostWindows(__dirname);
+  const terminal = terminals(__dirname, {
+    window: () => win,
+    cwd: () => (readView ? readingPage?.cwd ?? readingRound?.taskPath : showingTask) ?? homedir(),
+    document: () => readView ?? (docReady && !showingEmpty ? docView : null),
+    layout: () => { if (win) layout(win); },
+    focusDocument: () => (readView ?? docView)?.webContents.focus(),
+    keys: claimKeys,
+  });
+
+  const linkedEditor = fileEditor(__dirname, {
+    window: () => win,
+    document: fileDocument,
+    valid: (document) => {
+      const now = fileDocument(document.view.webContents);
+      return now?.url === document.url && now.source === document.source && now.cwd === document.cwd;
+    },
+    layout: () => { if (win) layout(win); },
+    restore: (document) => {
+      if (quitting) return;
+      if (document.ticket) asked = document.ticket;
+      keepKeys();
+    },
+    keys: claimKeys,
+  });
+
+  function fileDocument(sender: WebContents): FileDocument | null {
+    if (quitting || sender.isDestroyed()) return null;
+    if (readView?.webContents === sender && sender.getURL() === readingUrl) {
+      const dir = readingPage?.dir ?? readingRound?.dir;
+      return dir ? { ...roundFileContext(dir), view: readView, url: readingUrl } : null;
+    }
+    if (sender !== docView?.webContents || !docReady || showingEmpty || sender.getURL() !== showing) return null;
+    const ticket = waitingReads.latest().find(t => t.url === showing);
+    if (!ticket?.source) return null;
+    return { view: docView, url: showing!, source: ticket.source, cwd: ticket.task, ticket: ticket.name };
+  }
+
+  app.whenReady().then(() => {
+    try { sowPrices(); } catch (e) { process.stderr.write(`passe: the prices file could not be written: ${String(e)}\n`); }
+    if (dark) {
+      app.dock?.hide();
+      process.stderr.write("passe: a headless round — no window, no tray, no dock icon, no card. Reports on stdout, commands on stdin.\n");
+    } else {
+      app.dock?.setIcon(join(__dirname, "icon.png"));
+    }
+    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate());
+    release = holdScreen();
+    app.on("web-contents-created", (_event, contents) => {
+      contents.on("dom-ready", () => {
+        if (contents.getURL().startsWith("file://")) void paintTheme(contents);
+      });
+    });
+    useTheme();
+    watchTheme();
+    watchFolder(inboxDir(), sendInbox);
+    ipcMain.on("models:get", (event) => {
+      reloadModels();
+      event.returnValue = catalog();
+    });
+    ipcMain.on("models:open", () => showSettings({ kind: "models" }));
+    create();
+    reportTheme();
+    createTray();
+    setTimeout(() => void startTaskReads().read({ kind: "warm" }).catch(() => {}), 5_000).unref();
+
+    ipcMain.on("line:want", () => push());
+    ipcMain.on("spend:want", () => pushSpend());
+    ipcMain.on("inbox:want", () => sendInbox());
+    ipcMain.handle("inbox:refresh", () => dark ? sendInbox() : inboxSync.refresh());
+    ipcMain.on("done:want", () => sendDone());
+    ipcMain.on("done:open", (_event, id: unknown) => openDoneTask(id));
+    ipcMain.on("done:openLink", (_event, id: unknown) => openDoneLink(id));
+    ipcMain.on("inbox:open", (_event, id: unknown) => compose("inbox", typeof id === "string" ? id : undefined));
+    ipcMain.on("inbox:openTicket", (_event, id: unknown) => openInboxTicket(id));
+
+    ipcMain.handle("inbox:add", async (_event, text: unknown) => changeInbox(() => addToInbox(String(text ?? ""))));
+    ipcMain.handle("inbox:edit", async (_event, id: unknown, text: unknown) => changeInbox(() => editInInbox(String(id), String(text ?? ""))));
+    ipcMain.handle("inbox:remove", async (_event, id: unknown) => changeInbox(() => { removeFromInbox(String(id)); }));
+    ipcMain.on("compose:dirty", (_event, dirty: unknown) => { composeDirty = dirty === true; });
+    ipcMain.on("line:focus", (_event, target: unknown) => {
+      if (typeof target !== "string" || !target) return;
+      if (isHost(target) && ![...line?.sessions ?? [], ...line?.expos ?? []].some(row => row.address === target)) return;
+      focus(target, attachRun);
+    });
+    ipcMain.handle("line:menu", (_event, sessionId: unknown) => typeof sessionId === "string" && sessionId ? menuItems(sessionId) : []);
+    ipcMain.handle("line:act", async (event, sessionId: unknown, act: unknown) => {
+      if (typeof sessionId === "string" && sessionId && typeof act === "string") {
+        return rowAct(sessionId, act as Act, saidTo(event.sender));
+      }
+    });
+    ipcMain.handle("line:rename", async (_event, sessionId: unknown, name: unknown) => {
+      if (typeof sessionId !== "string" || !sessionId || typeof name !== "string") {
+        return { ok: false, why: "That rename did not name a session." };
+      }
+      return renameRow(sessionId, name);
+    });
+    ipcMain.on("line:groupMenuOpened", (event) => {
+      if (event.sender !== lineView?.webContents) return;
+      rowMenuUp = true;
+      keepKeys();
+    });
+    ipcMain.on("line:menuClosed", () => {
+      rowMenuUp = false;
+      keepKeys();
+    });
+    ipcMain.on("clipboard:write", (_event, text: unknown) => {
+      if (typeof text === "string") clipboard.writeText(text);
+    });
+    ipcMain.on("line:release", () => {
+      keyLine(false);
+      keepKeys();
+    });
+    ipcMain.handle("line:button", async (event, id: unknown, group: unknown): Promise<Result> => {
+      if (event.sender !== lineView?.webContents || typeof id !== "string") return { ok: false, why: "Choose an action from a session group’s menu." };
+      if (runningLineButtons.has(id)) return { ok: false, why: "That action is already running." };
+      runningLineButtons.add(id);
+      try {
+        const button = (await loadPlugins()).plugins.find(plugin => plugin.name === id)?.lineButton;
+        if (!button || button.group !== group) return { ok: false, why: "That group action is no longer available." };
+        const sessions = async () => (await sweepLater()).sessions;
+        return await runLineButton(button, sessions, row => parkCurrentSession(row, sendFromClick));
+      } catch (error) {
+        return { ok: false, why: `${id}: ${error instanceof Error ? error.message : String(error)}` };
+      } finally {
+        runningLineButtons.delete(id);
+        refresh();
+      }
+    });
+    ipcMain.on("line:navKeys", (event, state: unknown) => {
+      event.returnValue = lineNavigationKeys(state);
+    });
+    ipcMain.on("line:navPress", (event, press: unknown, state: unknown) => {
+      event.returnValue = lineNavigationPress(press, state);
+    });
+    ipcMain.on("line:restore", (_event, sessionId: unknown) => {
+      if (typeof sessionId === "string" && sessionId) bringBack(sessionId);
+    });
+    ipcMain.on("line:forget", (_event, sessionId: unknown) => {
+      if (typeof sessionId === "string" && sessionId) void forgetOne(sessionId);
+    });
+    ipcMain.handle("parked:unpark", async (_event, key: unknown, choice: unknown) => unparkOne(key, modelPick(choice)));
+    ipcMain.on("parked:forget", (_event, key: unknown) => forgetParkedRow(key));
+    ipcMain.handle("parked:archive", async (_event, key: unknown) => archiveParkedRow(key));
+    ipcMain.handle("scheduled:wake", async (_event, key: unknown) => wakeAside(key));
+    ipcMain.handle("scheduled:park", (_event, key: unknown, agent: unknown, sessionId: unknown) => parkScheduled(key, { agent, sessionId }));
+    ipcMain.on("scheduled:ask", () => openWake(true));
+    ipcMain.on("line:openPr", (_event, sessionId: unknown) => {
+      if (typeof sessionId === "string" && sessionId) void openPr(sessionId);
+    });
+    ipcMain.on("parked:openPr", (_event, key: unknown) => {
+      if (typeof key === "string" && key) openParkedPr(key);
+    });
+    ipcMain.on("line:openTicket", (_event, sessionId: unknown) => {
+      if (typeof sessionId === "string" && sessionId) void openTicket(sessionId);
+    });
+    ipcMain.on("parked:openTicket", (_event, key: unknown) => {
+      if (typeof key === "string" && key) openParkedTicket(key);
+    });
+
+    ipcMain.handle("stray:end", async (_event, sessionId: unknown) => endOne(sessionId));
+    ipcMain.handle("stray:revive", async (_event, sessionId: unknown) => reviveOne(sessionId));
+
+    ipcMain.handle("compose:start", async (event, text: unknown, askedAgent: unknown, askedWorkflow: unknown, fromInbox: unknown, ...pictures: unknown[]) => {
+      const submission = composeIntake.submission(event);
+      if (!submission) return { ok: false, why: "Start the task from the open task window." };
+      reloadModels();
+      const missing = modelsTrouble();
+      if (missing) return { ok: false, why: missing };
+      const agent = askedAgent === undefined ? pickOf() : choiceOf(askedAgent);
+      if (!agent) return { ok: false, why: "choose a supported model and effort." };
+      if (askedWorkflow !== undefined && askedWorkflow !== null && typeof askedWorkflow !== "string") {
+        return { ok: false, why: "a workflow is named by its file." };
+      }
+      if (typeof text !== "string" || (!text.trim() && !pictures.length && !askedWorkflow)) {
+        endCompose();
+        return { ok: true, dir: "" };
+      }
+      const sources = await loadInboxSources();
+      const accepted = await acceptComposition(text, askedWorkflow ? { workflow: askedWorkflow } : agent, submission, pictures);
+      if (!accepted.ok) return accepted;
+      const { changed } = takeFromInbox(text, typeof fromInbox === "string" ? fromInbox : undefined, undefined, sources);
+      if (changed) sendInbox();
+      endCompose();
+      void lifecycle.start(accepted).then(result => {
+        if (!result.ok) postFailure(accepted.dir, "A task did not start");
+      }, error => post({ id: `launch:${accepted.dir}`, state: "attention", title: "Task launch could not be confirmed", target: tilde(accepted.dir), detail: `${String(error)} The request was kept; no second launch was attempted.` }));
+      return { ok: true, dir: accepted.dir };
+    });
+    ipcMain.handle("compose:suggestWorkflow", async (_event, text: unknown) =>
+      typeof text === "string" ? (await suggestion(workflowList(), text)) ?? null : null);
+    ipcMain.handle("compose:instantWorkflow", async (_event, text: unknown) =>
+      typeof text === "string" ? (await instantSuggestion(workflowList(), text)) ?? null : null);
+    ipcMain.on("compose:cancel", () => endCompose());
+    ipcMain.on("compose:models", () => {
+      endCompose();
+      showSettings({ kind: "models" });
+    });
+
+    ipcMain.handle("ask:send", async (_event, text: unknown) =>
+      typeof text === "string" && text.trim() ? sendAsk(text) : (endAsk(), { ok: true }),
+    );
+    ipcMain.on("ask:cancel", () => endAsk());
+
+    ipcMain.handle("settings:save", async (_event, key: unknown, text: unknown) => saveSettings(key, text));
+    ipcMain.handle("settings:rename", async (_event, key: unknown, to: unknown) => renameSettings(key, to));
+    ipcMain.handle("settings:revisions", (event, key: unknown) => workflowRevisions(historyName(event.sender, key)));
+    ipcMain.handle("settings:revision", (event, key: unknown, at: unknown) => workflowRevision(historyName(event.sender, key), at));
+    ipcMain.on("settings:close", () => endSettings());
+
+    ipcMain.handle("workflow:pick", async (_event, kind: unknown, name: unknown, fresh: unknown) => pickListing(kind === "theme" ? "theme" : "workflow", name, fresh === true));
+    ipcMain.on("workflow:close", () => endWorkflows());
+
+    ipcMain.handle("palette:run", async (_event, id: unknown) => runCommand(id));
+    ipcMain.on("palette:close", () => endPalette());
+
+    ipcMain.handle("actions:run", async (_event, sessionId: unknown, act: unknown, offer: unknown) =>
+      runAction(sessionId, act, offer));
+    ipcMain.on("actions:close", () => endActions());
+    ipcMain.handle("actions:decide", (_event, choices: unknown, until: unknown) => {
+      const available = waking ? readyRecords() : [];
+      const result = decideWakes(choices, until, available, key => wakeAside(key, undefined, false), snooze);
+      if (waking) openWake(true);
+      refresh();
+      return result;
+    });
+    ipcMain.handle("actions:wake", async (_event, key: unknown) => wakeAside(key));
+    ipcMain.handle("actions:snooze", async (_event, key: unknown, at: unknown) => announced(snoozeOne(key, at)));
+
+    ipcMain.handle("logPages:show", async (_event, path: unknown) => showLogPage(path));
+
+    ipcMain.handle("worktrees:list", async () => listTrees());
+    ipcMain.handle("worktrees:landed", async () => landedTrees());
+    ipcMain.handle("worktrees:tearDown", async (event, path: unknown) =>
+      backgroundCleanup(path, saidTo(event.sender), said => pruneTree(path, said)));
+    ipcMain.handle("worktrees:finish", async (event, path: unknown) => finishTree(path, saidTo(event.sender)));
+    ipcMain.on("activity:take", (event, id: unknown, secondary: unknown, record: unknown) => {
+      if (event.sender !== trackerView?.webContents || typeof id !== "string") return;
+      const block = blockedReported.get(id);
+      if (block) {
+        if (!secondary && block.retry && record === block.target) retryBlocked(id, block);
+        return;
+      }
+      if (id.startsWith("successor:")) {
+        if (typeof record === "string" && typeof secondary === "boolean") void resolveFirst(id.slice("successor:".length), record, secondary);
+        return;
+      }
+      if (secondary) return;
+      if (updateOffers.has(id)) void runHarnessUpdate(updateOffers.get(id)!, id);
+      else if (id === buildPosted && buildOffered) installBuild(buildOffered);
+      else if (id === pluginsChangedCardId) startRestart();
+      else if (id.startsWith("retry-wake:")) void retryWake(id.slice("retry-wake:".length));
+      else void reloadActivityPlugins().then((plugins) => {
+        for (const { name, activity } of plugins) {
+          if (activity.onAction) runActivityHook(name, () => activity.onAction!(id, pluginActivityApi));
+        }
+      });
+    });
+    ipcMain.on("activity:dismiss", (event, id: unknown) => {
+      if (event.sender !== trackerView?.webContents || typeof id !== "string") return;
+      const block = blockedReported.get(id);
+      if (block) dismissBlocked(block);
+      else void reloadActivityPlugins().then((plugins) => {
+        for (const { name, activity } of plugins) {
+          if (activity.onDismiss) runActivityHook(name, () => activity.onDismiss!(id, pluginActivityApi));
+        }
+      });
+    });
+    ipcMain.on("activity:say", (event, words: unknown, bad: unknown) => {
+      if (event.sender !== lineView?.webContents || typeof words !== "string" || !words) return;
+      if (typeof bad !== "boolean") return;
+      sayActivity(words, bad);
+    });
+    ipcMain.on("worktrees:activity", (event, update: ActivityUpdate) => {
+      if (event.sender !== treesView?.webContents) return;
+      if (!update || typeof update.id !== "string" || typeof update.title !== "string") return;
+      if (!["running", "success", "attention"].includes(update.state)) return;
+      if (update.target !== undefined && typeof update.target !== "string") return;
+      if (update.detail !== undefined && typeof update.detail !== "string") return;
+      post({ ...update, error: stableError("worktrees", `${update.title} ${update.target ?? ""}`) });
+    });
+    ipcMain.on("errors:act", (_event, reports: unknown) => {
+      const asked = reportsOf(reports);
+      if (asked) void actOnErrors(asked);
+    });
+    ipcMain.handle("errors:action", async () => {
+      const loaded = await loadPlugins();
+      syncActivityPlugins(loaded);
+      const found = errorActionIn(loaded);
+      return found.ok ? offeredOf(found.action) : undefined;
+    });
+    ipcMain.on("worktrees:close", (_event, back: unknown) => endPrune(back !== false));
+
+    ipcMain.handle("logs:list", async () => listLogs());
+    ipcMain.handle("logs:texts", async (_event, ids: unknown) => {
+      if (!browsing || !taskReads || !Array.isArray(ids) || ids.length > 16 ||
+          !ids.every(id => validLogId(id) && books?.some(book => book.id === id))) throw new Error("Those tasks are not in the current list.");
+      return taskReads.read({ kind: "texts", ids });
+    });
+    ipcMain.handle("logs:show", async (_event, id: unknown) => showLogAt(id));
+    ipcMain.on("logs:close", () => endBrowse(true));
+    ipcMain.handle("tasks:detail", (_event, id: unknown) => loadHistoryFor(id));
+    ipcMain.handle("tasks:log", async (_event, id: unknown) => {
+      if (!browsingTask || id !== browsingTask) return { drawn: false, why: "no task is open." };
+      return showLogAt(id);
+    });
+    ipcMain.handle("tasks:focus", async (_event, agent: unknown, sessionId: unknown) => {
+      if (!browsingTask) return { drawn: false, why: "no task is open." };
+      const history = await historyFor(browsingTask);
+      const member = history?.sessions.find(session => session.agent === agent && session.sessionId === sessionId && session.address);
+      if (!member?.address) return { drawn: false, why: "that conversation has no live pane." };
+      focus(member.address, attachRun);
+      endBrowse();
+      return { drawn: true };
+    });
+    ipcMain.handle("tasks:read", async (_event, id: unknown) => {
+      if (!browsingTask || typeof id !== "string") return { drawn: false, why: "no task relay was named." };
+      const round = (await historyFor(browsingTask))?.relays.find(round => round.id === id);
+      if (!round) return { drawn: false, why: "that relay does not belong to this task." };
+      const result = await drawRound(round);
+      if (result.drawn) endBrowse();
+      return result;
+    });
+    ipcMain.handle("tasks:artifact", async (_event, name: unknown) => {
+      if (!browsingTask || typeof name !== "string") return { drawn: false, why: "no task artifact was named." };
+      const task = browsingTask;
+      const found = (await historyFor(task))?.artifacts.find(artifact => artifact.name === name);
+      if (!found) return { drawn: false, why: "that file is not in this task's artifacts any more." };
+      const result = await openArtifact(found.path, task);
+      if (result.drawn) endBrowse();
+      return result;
+    });
+    ipcMain.handle("artifacts:list", async () => {
+      if (!browsing) return [];
+      return everyArtifact(() => new Promise<void>(done => setImmediate(done)));
+    });
+    ipcMain.handle("usage:list", async () => {
+      if (!browsing || !taskReads) throw new Error("The task browser is closed.");
+      return taskReads.read({ kind: "usage" });
+    });
+    ipcMain.handle("artifacts:open", async (_event, path: unknown) => {
+      if (!browsing || typeof path !== "string") return { drawn: false, why: "no artifact was named." };
+      const task = taskOfArtifact(path);
+      if (!task) return { drawn: false, why: "that file is not in any task's artifacts any more." };
+      const result = await openArtifact(path, task);
+      if (result.drawn) endBrowse();
+      return result;
+    });
+    ipcMain.on("tasks:back", () => backToTasks());
+    ipcMain.on("document:slow-input", (_event, name: unknown, ms: unknown) => {
+      if (typeof name === "string" && typeof ms === "number" && ms > stallOverMs) void recordSlow({ what: "input", event: name, ms: Math.round(ms) });
+    });
+    ipcMain.handle("tasks:restore", async (_event, key: unknown, choice: unknown) => {
+      if (!browsingTask || !(await historyFor(browsingTask))?.sessions.some(session => session.archived === key)) {
+        return { ok: false, why: "that conversation is not archived in this task." };
+      }
+      return restoreArchived(key, modelPick(choice));
+    });
+    ipcMain.handle("tasks:reopen", async (_event, id: unknown, choice: unknown) => reopenBrowsed(id, modelPick(choice)));
+    ipcMain.handle("tasks:open", async (_event, agent: unknown, sessionId: unknown) => openConversation(agent, sessionId));
+    ipcMain.handle("tasks:wake", async (_event, agent: unknown, sessionId: unknown) => {
+      const row = await browsedConversation(agent, sessionId);
+      if (!row?.schedule) return { ok: false, why: "that conversation is not available to wake in this task. Refresh to see its current state." };
+      const done = wakeAside(row.schedule.key, row);
+      if (done.ok) endBrowse();
+      return done;
+    });
+    ipcMain.handle("tasks:park", async (_event, agent: unknown, sessionId: unknown) => {
+      const row = await browsedConversation(agent, sessionId);
+      if (!row?.schedule) return { ok: false, why: "that conversation is not scheduled in this task. Refresh to see its current state." };
+      return parkScheduled(row.schedule.key, row);
+    });
+    ipcMain.handle("tasks:forget", async (_event, key: unknown) => {
+      if (!browsingTask || !(await historyFor(browsingTask))?.sessions.some(session => session.archived === key)) {
+        return { ok: false, why: "that conversation is not archived in this task." };
+      }
+      return forgetArchived(key);
+    });
+    ipcMain.handle("logs:relays", async () => relayTextFor());
+    ipcMain.handle("parked:task", async (_event, key: unknown) => openParkedTask(key));
+    ipcMain.handle("parked:log", async (_event, key: unknown) => openParkedLog(key));
+    ipcMain.on("askCard:headerHeight", (event, height: unknown) => {
+      if (event.sender !== askCardView?.webContents || typeof height !== "number" || !Number.isSafeInteger(height) || height < 0 || height === askHeaderHeight) return;
+      askHeaderHeight = height;
+      if (win && hasCommandSubtitle(shownFace)) layout(win);
+    });
+    ipcMain.handle("askCard:press", async (_event, buttonId: unknown) => pressAskCard(buttonId));
+
+
+    stopStallWatch = watchStalls(__filename, build);
+    void reloadActivityPlugins();
+    setInterval(tickTimed, pollMs);
+    setInterval(() => void beat(), scanMs);
+    if (!dark) setInterval(() => void checkWakes(), wakeCheckMs);
+    if (!dark) {
+      void inboxSync.poll();
+      setInterval(inboxSync.poll, inboxCheckMs);
+    }
+
+    if (!dark) for (const p of updatable()) setInterval(() => void checkHarness(p.model.id), p.updates!.every);
+    if (!dark) setInterval(() => void checkBuild(), updateCheckMs);
+    if (!dark) setInterval(checkPluginCode, pluginCodeCheckMs);
+    if (!dark) {
+      void checkFseventsd();
+      setInterval(() => void checkFseventsd(), fseventsdCheckMs);
+    }
+    if (!dark) {
+      void sweepBin();
+      setInterval(() => void sweepBin(), binCheckMs);
+    }
+    tick();
+    void refreshTrackerPlugins();
+    void lineReads.request();
+
+    const capture = argument("--capture");
+    if (capture && dark)
+      process.stderr.write("passe: --capture wants a window on screen and a headless round has none — pick one.\n");
+    else if (capture) captureWhenScanned(capture);
+
+    if (round() === "on") openChannel();
+  });
+
+  const drop = () => {
+    stopStallWatch?.();
+    stopStallWatch = undefined;
+    lineReads.stop();
+    limits.dispose();
+    inventoryReads.stop();
+    lineScans.stop();
+    recordChecks.stop();
+    expoEnds.stop();
+    lifecycle.stop();
+    taskReads?.stop();
+    release?.();
+    endRead();
+  };
+  let goingDown = false;
+  powerMonitor.on("shutdown", () => {
+    goingDown = true;
+  });
+  app.on("before-quit", (event) => {
+    if (!goingDown && linkedEditor.active()) {
+      event.preventDefault();
+      linkedEditor.focus();
+      void linkedEditor.back();
+      return;
+    }
+    quitting = true;
+    terminal.dispose();
+  });
+
+  app.on("will-quit", drop);
+  process.on("exit", drop);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    process.on(sig, () => {
+      quitting = true;
+      linkedEditor.dispose();
+      terminal.dispose();
+      shut();
+      drop();
+      app.exit(0);
+    });
+  }
+
+  function shut() {
+    putAwayAt = Date.now();
+    noteClosed(showing);
+  }
+
+  app.on("window-all-closed", () => {
+    if (quitting) return;
+    app.exit(1);
+  });
+
+  app.on("activate", () => surface());
+  app.on("second-instance", (_event, argv) => {
+    if (relaysOwnWindow(argv)) {
+      stillHere();
+      process.stderr.write(
+        "passe: relay went to put a window of its own up — this window's heartbeat had gone quiet for ten seconds. Touched the presence file rather than coming forward.\n",
+      );
+      return;
+    }
+    process.stderr.write("passe: a second pass was started — coming forward.\n");
+    surface();
+  });
+
+
+  function tick() {
+    if (quitting || linkedEditor.active()) return;
+    if (askCardFor && Date.now() - askCardFittedAt >= askCardFitMs) {
+      askCardFittedAt = Date.now();
+      void fitAskCard();
+    }
+    phase("fit");
+
+    waitingReads.request();
+    const waiting = waitingReads.latest();
+    phase("queue");
+    shelve();
+    phase("shelve");
+    const chosen = front(waiting, putAwayAt, asked);
+    asked = chosen.asked;
+    const head = chosen.head;
+    if (!head) showEmpty();
+    else if (head.url && head.url !== showing) show(head.url, head.task, head.at);
+    phase("show");
+    syncAskCard(waiting);
+    phase("askCard");
+  }
+
+  function showEmpty() {
+    if (showingEmpty || !win || !docView) return;
+    showing = null;
+    showingTask = null;
+    showingEmpty = true;
+    docReady = false;
+    void docView.webContents.loadFile(join(__dirname, "empty.html"));
+    layout(win);
+    if (!everShown) raise();
+    refresh();
+  }
+
+
+  function onScreen(): Screen {
+    const primary = screen.getPrimaryDisplay();
+    if (!rehearsing()) return primary;
+    if (dark) {
+      const room = stage(screen.getAllDisplays(), primary.id) ?? primary;
+      process.stderr.write(`passe: a headless round — nothing opens; sized as ${room.label} would give it.\n`);
+      return room;
+    }
+    const other = stage(screen.getAllDisplays(), primary.id);
+    if (!other) {
+      process.stderr.write(
+        `passe: a rehearsal, but ${primary.label} is the only screen there is — this window is about to land on top of whatever is on it.\n`,
+      );
+      return primary;
+    }
+    process.stderr.write(`passe: a rehearsal, so this window opens on ${other.label} rather than ${primary.label}.\n`);
+    return other;
+  }
+
+  function create() {
+    const { workArea } = onScreen();
+
+    const w = new BaseWindow({
+      x: workArea.x,
+      y: workArea.y,
+      width: workArea.width,
+      height: workArea.height,
+      minWidth: 1_000,
+      show: false,
+      backgroundColor: theme.colours.crust,
+      titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
+      title: "passe",
+    });
+
+    lineView = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    lineView.webContents.loadFile(join(__dirname, "line.html"));
+    lineView.webContents.on("focus", keepKeys);
+    lineView.webContents.on("blur", () => {
+      if (movedByHand()) keyLine(false);
+      else if (lineKeyed) setImmediate(keepKeys);
+    });
+    claimKeys(lineView);
+
+    docView = makeDocView();
+    askCardView = makeAskCardView();
+    trackerView = makeTrackerView();
+    logPagesView = makeLogPagesView();
+
+    w.contentView.addChildView(lineView);
+    w.contentView.addChildView(askCardView);
+    w.contentView.addChildView(docView);
+    w.contentView.addChildView(trackerView);
+    w.contentView.addChildView(logPagesView);
+    w.on("resize", () => layout(w));
+    w.on("focus", keepKeys);
+    w.on("blur", closeRowMenu);
+    layout(w);
+
+    w.on("close", (event) => {
+      if (quitting) return;
+      event.preventDefault();
+      if (linkedEditor.active()) {
+        linkedEditor.focus();
+        void linkedEditor.back();
+        return;
+      }
+      shut();
+      putAway();
+    });
+
+    w.on("closed", () => {
+      win = null;
+    });
+
+    win = w;
+  }
+
+  function makeTrackerView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    view.webContents.loadFile(join(__dirname, "tracker.html"));
+    watchResponsive(view, "line");
+    view.webContents.on("did-finish-load", () => {
+      blockedReported.clear();
+      firstReported.clear();
+      wakesReported.clear();
+      promptsReported.clear();
+      themeReported = undefined;
+      reportTheme();
+      void reloadActivityPlugins().then((plugins) => {
+        for (const { name, activity } of plugins) {
+          if (activity.onReady) runActivityHook(name, () => activity.onReady!(pluginActivityApi));
+        }
+      });
+    });
+    if (!dark) view.webContents.once("did-finish-load", () => updatable().forEach(p => void checkHarness(p.model.id)));
+    if (!dark) view.webContents.on("did-finish-load", () => {
+      buildPosted = undefined;
+      void checkBuild();
+    });
+    view.webContents.on("focus", leaveLine);
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the usage panel would not load (${code} ${description})\n`);
+    });
+    claimKeys(view);
+    return view;
+  }
+
+  function makeAskCardView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        transparent: true,
+      },
+    });
+    view.setBackgroundColor("#00000000");
+    view.webContents.loadFile(join(__dirname, "ask-card.html"));
+    view.webContents.on("focus", leaveLine);
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the ask card would not load (${code} ${description})\n`);
+    });
+    view.setVisible(false);
+    claimKeys(view);
+    return view;
+  }
+
+  function askOnScreen(waiting: readonly Waiting[]): (Ask & { url: string; ticketName: string }) | null {
+    if (!showing || showingEmpty) return null;
+    const ticket = waiting.find((t) => t.url === showing);
+    const ask = askOf(ticket?.source);
+    return ticket && ask ? { ...ask, url: showing, ticketName: ticket.name } : null;
+  }
+
+  function openDoneCard(ask: Ask & { url: string }): AskCardInstance {
+    const data = readAskData(ask.file);
+    let recordId = data && typeof data === "object" && "recordId" in data && typeof data.recordId === "string" ? data.recordId : undefined;
+    const expo = !recordId && expoSessions().get(ask.sessionId);
+    const target = (sessions: readonly Session[]) => {
+      if (!recordId) {
+        const owners = sessions.filter(row => row.sessionId === ask.sessionId && row.relay?.source === ask.file);
+        if (owners.length === 1) recordId = owners[0]!.recordId;
+      }
+      return doneTarget(ask.sessionId, recordId, sessions);
+    };
+    let busy = false;
+    return {
+      face: () => expo ? doneFace() : targetFace(target(line?.sessions ?? [])),
+      press: async (buttonId) => {
+        if (busy) return { ok: true };
+        if (buttonId === "not-done") return sendBackAsk(ask.file);
+        if (expo && buttonId === "done") return endExpoFromCard(expo.dir, ask.file);
+        busy = true;
+        try {
+          const next = target((await sweepLater()).sessions);
+          if (askCardFor?.url !== ask.url) return { ok: false, why: "That card is no longer on screen." };
+          if (!("session" in next) || targetFace(next).buttons[0]?.id !== buttonId) {
+            showAskFace();
+            return { ok: true };
+          }
+          return await endFromDoneCard(next.session, ask, () => {
+            const current = target(line?.sessions ?? []);
+            return current.kind === "moving" || current.kind === "successor" && current.session.recordId !== next.session.recordId;
+          });
+        } finally { busy = false; }
+      },
+    };
+  }
+
+  function syncAskCard(waiting: readonly Waiting[] = waitingReads.latest()) {
+    if (pendingCardJump) {
+      if (Date.now() > pendingCardJump.until) {
+        pendingCardJump = null;
+      } else {
+        const target = pendingCardJump.source
+          ? waiting.find((t) => t.source === pendingCardJump!.source)
+          : pendingCardJump.ticketName
+            ? waiting.find((t) => t.name === pendingCardJump!.ticketName)
+            : undefined;
+        if (target?.url) {
+          pendingCardJump = null;
+          asked = target.name;
+          if (target.url !== showing) show(target.url, target.task, target.at);
+        }
+      }
+    }
+    const activeUrls = new Set(waiting.map((t) => t.url).filter((url): url is string => !!url));
+    for (const [url, card] of liveAskCards) {
+      if (!activeUrls.has(url)) {
+        try { card.instance?.dispose?.(); } catch {}
+        liveAskCards.delete(url);
+      }
+    }
+    const now = askOnScreen(waiting);
+    if (now?.url === askCardFor?.url) {
+      if (now?.kind === "done") showAskFace();
+      return;
+    }
+    const leavingPrompt = !!shownFace?.prompt;
+    shownFace = null;
+    let next: LiveAskCard | null = null;
+    if (now) {
+      next = liveAskCards.get(now.url) ?? null;
+      if (!next) {
+        const instance = now.kind === "done" ? openDoneCard(now) : null;
+        const created: LiveAskCard = {
+          ...now,
+          instance,
+          loading: now.kind !== "done",
+          face() {
+            if (created.instance) return created.instance.face();
+            return {
+              heading: created.error ? created.kind : "Loading…",
+              buttons: [{ id: "send-back", label: "Send back" }],
+              ...(created.error && { trouble: created.error }),
+            };
+          },
+        };
+        liveAskCards.set(now.url, created);
+        next = created;
+        if (now.kind !== "done") void mountPluginAskCard(created);
+      }
+    }
+    askCardFor = next;
+    askCardText = null;
+    if (askCardFor) showAskFace();
+    if (!now) void showRelayChrome();
+    if (win) layout(win);
+    if (leavingPrompt && win) keepKeys();
+  }
+
+  async function drawnSession(sessionId: string): Promise<Session | undefined> {
+    const drawn = line?.sessions.find((s) => s.sessionId === sessionId);
+    if (drawn) return drawn;
+    await lineReads.request();
+    return line?.sessions.find((s) => s.sessionId === sessionId);
+  }
+
+  async function mountPluginAskCard(card: LiveAskCard) {
+    try {
+      const found = askCardIn(await loadPlugins(), card.kind);
+      if (!liveAskCards.has(card.url)) return;
+      if (!found.ok) {
+        card.loading = false;
+        card.error = found.why;
+        if (askCardFor === card) showAskFace();
+        return;
+      }
+      const ctx: AskCardContext = {
+        sessionId: card.sessionId,
+        file: card.file,
+        data: readAskData(card.file),
+        taskHome: taskHome(),
+        session: async () => {
+          const foundSession = await drawnSession(card.sessionId);
+          return foundSession
+            ? {
+                sessionId: foundSession.sessionId,
+                cwd: foundSession.cwd,
+                worktree: foundSession.worktree,
+                ...(foundSession.named && { named: foundSession.named }),
+              }
+            : undefined;
+        },
+        update: (override) => {
+          if (askCardFor === card) showAskFace(override);
+        },
+        decline: () => sendBackAsk(card.file),
+        complete: (run, activity) => completeAskCard(card, run, activity),
+        openUrl: (url) => {
+          if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+        },
+        openRelay: (options) => openCardRelay(card, options),
+        replyAndClose: (text) => replyAndCloseAskCard(card, text),
+      };
+      card.instance = found.askCard.open(ctx);
+      card.loading = false;
+      if (askCardFor === card) showAskFace();
+    } catch (e) {
+      if (!liveAskCards.has(card.url)) return;
+      card.loading = false;
+      card.error = e instanceof Error ? e.message : String(e);
+      if (askCardFor === card) showAskFace();
+    }
+  }
+
+  function showAskFace(override?: AskCardFace) {
+    const face = override ?? askCardFor?.face() ?? null;
+    if (!face || !askCardView || (askCardFor?.kind === "done" && JSON.stringify(face) === JSON.stringify(shownFace))) return;
+    const headerChanged = hasCommandSubtitle(shownFace) !== hasCommandSubtitle(face);
+    const promptChanged = !!shownFace?.prompt !== !!face.prompt;
+    shownFace = face;
+    whenLoaded(askCardView, () => askCardView?.webContents.send("askCard:set", face));
+    if ((headerChanged || promptChanged) && win) layout(win);
+    if (promptChanged && win) keepKeys();
+  }
+
+  async function fitAskCard() {
+    const contents = docView?.webContents;
+    if (!askCardFor || shownFace?.prompt || !contents || contents.isDestroyed() || askCardFitting) return;
+    askCardFitting = true;
+    try {
+      if ((await contents.executeJavaScript(relayChromeShowing)) === true) {
+        relayChrome = { contents, key: await contents.insertCSS(relayChromeHidden) };
+      }
+      const height: unknown = await contents.executeJavaScript(relayTextHeight);
+      const measured = typeof height === "number" && Number.isFinite(height) ? height : null;
+      if (measured !== askCardText) {
+        askCardText = measured;
+        if (win) layout(win);
+      }
+    } catch {
+    } finally {
+      askCardFitting = false;
+    }
+  }
+
+  async function showRelayChrome() {
+    const hidden = relayChrome;
+    relayChrome = null;
+    askCardText = null;
+    if (hidden && !hidden.contents.isDestroyed()) await hidden.contents.removeInsertedCSS(hidden.key).catch(() => {});
+  }
+
+  async function sendBackAsk(file: string): Promise<AskCardResult> {
+    if (!docView || docView.webContents.isDestroyed()) return { ok: false, why: "the document is gone." };
+    try {
+      markDeclined(file);
+      await docView.webContents.executeJavaScript(`document.getElementById("accept")?.click()`);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, why: `could not send the document: ${String(e)}` };
+    }
+  }
+
+  async function acceptAskRelay(url: string, file: string): Promise<AskCardResult> {
+    let body = "";
+    try {
+      body = readFileSync(file, "utf8");
+    } catch {}
+    try {
+      const response = await fetch(new URL("/accept", url), {
+        method: "POST",
+        headers: { "content-type": "text/plain; charset=utf-8" },
+        body,
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (response.ok || response.status === 409) return { ok: true };
+      return { ok: false, why: `the document did not accept (${response.status}).` };
+    } catch (e) {
+      return { ok: false, why: `the document could not be closed: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+
+  async function replyAndCloseAskCard(card: LiveAskCard, text: string): Promise<AskCardResult> {
+    writeReply(card.file, text);
+    const accepted = await acceptAskRelay(card.url, card.file);
+    if (!accepted.ok) {
+      takeReply(card.file);
+      return accepted;
+    }
+    return { ok: true };
+  }
+
+  const relayUnchanged = "no changes — the human accepted the document as written";
+
+  function openCardRelay(
+    card: LiveAskCard,
+    options: { content: string; name?: string; cwd?: string },
+  ): Promise<AskCardRelayResult> {
+    const bin = relayBin();
+    if ("why" in bin) return Promise.resolve({ error: bin.why });
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "passe-card-relay-")));
+    const safeName = basename(options.name || "document.md").replace(/[^a-zA-Z0-9._-]/g, "-") || "document.md";
+    const file = join(dir, safeName.endsWith(".md") ? safeName : `${safeName}.md`);
+    writeFileSync(file, options.content);
+    const cwd = options.cwd && existsSync(options.cwd) ? options.cwd : dir;
+    const env = withoutSessionMarkers(toolEnv());
+    let child: ChildProcess;
+    try {
+      child = spawn(bin.path, [file], { cwd, stdio: ["ignore", "pipe", "pipe"], env });
+    } catch (e) {
+      rmSync(dir, { recursive: true, force: true });
+      return Promise.resolve({ error: `\`${bin.path} ${file}\` would not start: ${e instanceof Error ? e.message : String(e)}` });
+    }
+    pendingCardJump = { source: file, until: Date.now() + 15_000 };
+    return new Promise((done) => {
+      let out = "";
+      let err = "";
+      child.stdout?.setEncoding("utf8").on("data", (chunk: string) => { out += chunk; });
+      child.stderr?.setEncoding("utf8").on("data", (chunk: string) => { err += chunk; });
+      child.once("error", (e) => {
+        if (pendingCardJump?.source === file) pendingCardJump = null;
+        rmSync(dir, { recursive: true, force: true });
+        done({ error: `\`${bin.path} ${file}\` failed: ${e.message}` });
+      });
+      child.once("close", (code) => {
+        if (pendingCardJump?.source === file) pendingCardJump = null;
+        rmSync(dir, { recursive: true, force: true });
+        if (code === 0) {
+          const trimmed = out.trim();
+          if (trimmed && trimmed !== relayUnchanged) {
+            return done({ edited: true, diff: out });
+          }
+        }
+        if (code !== 0 && code !== 1) {
+          return done({ error: err.trim() || `relay exited ${code}.` });
+        }
+        if (liveAskCards.has(card.url)) {
+          pendingCardJump = { ticketName: card.ticketName, until: Date.now() + 5_000 };
+          syncAskCard();
+        }
+        done({ edited: false });
+      });
+    });
+  }
+
+  async function completeAskCard(
+    card: LiveAskCard,
+    run: () => Promise<AskCardRunResult>,
+    activity: AskCardActivity,
+  ): Promise<AskCardResult> {
+    const found = (await sweepLater()).sessions.find((s) => s.sessionId === card.sessionId);
+    markWorking(card.file);
+    const id = randomUUID();
+    const target = found ? (found.named ?? found.worktree) : card.sessionId;
+    post({ id, state: "running", title: activity.title, detail: activity.detail, target });
+    void Promise.resolve()
+      .then(run)
+      .catch((e): AskCardRunResult => ({ ok: false, why: e instanceof Error ? e.message : String(e) }))
+      .then((result) => {
+        post(
+          result.ok
+            ? { id, state: "success", title: activity.doneTitle, detail: result.note.split("\n")[0] ?? "", target }
+            : { id, state: "running", title: "", gone: true },
+        );
+        refresh();
+        writeResult(card.file, result);
+      });
+    const accepted = await acceptAskRelay(card.url, card.file);
+    if (!accepted.ok) return { ok: false, why: `Running in the background. ${accepted.why}` };
+    return { ok: true };
+  }
+
+  async function endExpoFromCard(dir: string, file: string) {
+    const found = readExpo(dir);
+    if (!found) return { ok: false as const, why: "that task's expo is not there any more." };
+    let reason: string;
+    try { reason = markEnded(dir); }
+    catch (e) { return { ok: false as const, why: `the task could not be ended: ${e instanceof Error ? e.message : String(e)}` }; }
+    try { if (docView && !docView.webContents.isDestroyed()) await docView.webContents.executeJavaScript(`document.getElementById("accept")?.click()`); }
+    catch {}
+    endExpoLater(found);
+    post({ id: `ended:${dir}`, state: "success", title: "The expo ended the task", target: tilde(dir), detail: reason });
+    refresh();
+    return { ok: true as const };
+  }
+
+  async function pressAskCard(buttonId: unknown): Promise<AskCardResult> {
+    if (typeof buttonId !== "string" || !buttonId) return { ok: false, why: "no button was named." };
+    if (!askCardFor) return { ok: false, why: "no ask is on screen." };
+    if (!askCardFor.instance) {
+      if (buttonId === "send-back") return sendBackAsk(askCardFor.file);
+      return { ok: false, why: askCardFor.error ?? "the card is still loading." };
+    }
+    try {
+      return await askCardFor.instance.press(buttonId);
+    } catch (e) {
+      return { ok: false, why: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  function nudgeIdle(sessions: readonly Session[]) {
+    if (dark) return;
+    for (const session of dueNudges(sessions, nudging, Date.now())) {
+      void inTurn(session.sessionId, async (send) => {
+        if ((await send(session, nudgeMessage(session))).ok) nudged(nudging, session);
+      }, "the idle nudge");
+    }
+  }
+
+  function makeLogPagesView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    view.webContents.loadFile(join(__dirname, "log-pages.html"));
+    view.webContents.on("focus", leaveLine);
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the pages panel would not load (${code} ${description})\n`);
+    });
+    view.setVisible(false);
+    claimKeys(view);
+    return view;
+  }
+
+  function makeDocView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: { preload: join(__dirname, "document-preload.cjs"), contextIsolation: true, nodeIntegration: false },
+    });
+    view.webContents.on("did-finish-load", () => {
+      docReady = true;
+      noteDocumentLoaded();
+    });
+    watchResponsive(view, "document");
+    view.webContents.on("focus", () => { terminal.leave(); leaveLine(); });
+    view.webContents.on("destroyed", () => {
+      if (!quitting) dismissed();
+    });
+    view.webContents.on("did-fail-load", (_e, code, description, url) => {
+      process.stderr.write(`passe: the document pane would not load ${url} (${code} ${description})\n`);
+    });
+    claimKeys(view);
+    return view;
+  }
+
+  function noteDocumentLoaded() {
+    if (!docAsked) return;
+    const now = Date.now();
+    const loadMs = now - docAsked.at;
+    if (loadMs > documentOverMs) void recordSlow({ what: "document", loadMs, queuedMs: now - docAsked.queuedAt, url: docAsked.url });
+    docAsked = null;
+  }
+
+  function dismissed() {
+    const gone = waitingReads.latest().find((t) => t.url === showing);
+    if (gone) {
+      waitingReads.forget(gone.name);
+      try {
+        process.kill(gone.pid, "SIGTERM");
+      } catch {}
+    }
+    showing = null;
+    showingTask = null;
+    showingEmpty = false;
+    if (!win) return;
+    const dead = docView;
+    docView = makeDocView();
+    win.contentView.addChildView(docView);
+    if (dead) {
+      try {
+        win.contentView.removeChildView(dead);
+      } catch {}
+    }
+    layout(win);
+    raiseOverlay();
+    keepKeys();
+    tick();
+  }
+
+  function placeAskCard(w: BaseWindow, card: Rect) {
+    if (!askCardView || !docView) return;
+    const { width, height } = w.getContentBounds();
+    askCardView.setBounds({ x: 0, y: 0, width, height });
+    const children = w.contentView.children;
+    if (children.at(-2) !== askCardView || children.at(-1) !== docView) {
+      const typing = docView.webContents.isFocused();
+      for (const view of [askCardView, docView]) {
+        try {
+          w.contentView.removeChildView(view);
+          w.contentView.addChildView(view);
+        } catch {}
+      }
+      if (typing) docView.webContents.focus();
+    }
+    whenLoaded(askCardView, () => askCardView?.webContents.send("askCard:place", card));
+  }
+
+  function layout(w: BaseWindow) {
+    const { width, height } = w.getContentBounds();
+    const shelf = shelved ? shelfWidth : 0;
+    const documentWidth = width - usageWidth - shelf - sidebar;
+    trackerView?.setBounds({ x: 0, y: 0, width: usageWidth, height });
+    logPagesView?.setBounds({ x: usageWidth, y: 0, width: shelf, height });
+    logPagesView?.setVisible(shelf > 0);
+    const covered = composing || browsing || pruning || paletting || acting || settling || asking || editing;
+    const documentBounds = { x: usageWidth + shelf, y: 0, width: documentWidth, height };
+    linkedEditor.sync(documentBounds, covered);
+    const terminalHeight = terminal.sync(documentBounds, covered || linkedEditor.active());
+    const carded = !!askCardFor && !covered && !readView && !linkedEditor.active();
+    const prompt = carded && !!shownFace?.prompt;
+    const documentArea = { x: usageWidth + shelf, y: 0, width: documentWidth, height: height - terminalHeight };
+    const fitted = carded ? askCardLayout({ width, height }, askCardText, hasCommandSubtitle(shownFace) ? askHeaderHeight : null) : null;
+    askCardView?.setVisible(carded);
+    docView?.setVisible(!prompt);
+    if (fitted) placeAskCard(w, fitted.card);
+    if (!linkedEditor.active()) docView?.setBounds(fitted ? fitted.text : documentArea);
+    lineView?.setBounds({ x: width - sidebar, y: 0, width: sidebar, height });
+    if (composing) composeView?.setBounds({ x: 0, y: 0, width, height });
+    if (browsing) booksView?.setBounds({ x: 0, y: 0, width, height });
+    if (pruning) treesView?.setBounds({ x: 0, y: 0, width, height });
+    if (paletting) paletteView?.setBounds({ x: 0, y: 0, width, height });
+    if (acting) actionsView?.setBounds({ x: 0, y: 0, width, height });
+    if (settling) settingsView?.setBounds({ x: 0, y: 0, width, height });
+    if (asking) askView?.setBounds({ x: 0, y: 0, width, height });
+    if (editing) workflowView?.setBounds({ x: 0, y: 0, width, height });
+    if (readView) readView.setBounds({ x: usageWidth + shelf, y: 0, width: documentWidth, height: height - terminalHeight });
+  }
+
+
+  function compose(mode: "task" | "inbox" = "task", focus?: string) {
+    if (!win || quitting) return;
+    reloadModels();
+    const trouble = modelsTrouble();
+    const choice = trouble ? null : pickOf();
+    closeRowMenu();
+    endWorkflows();
+    endBrowse();
+    endActions();
+    if (!composeView) composeView = makeComposeView();
+    if (!composing) {
+      composing = true;
+      win.contentView.addChildView(composeView);
+      layout(win);
+    }
+    if (!windowUp()) raise();
+    warn(false);
+    composeMode = mode;
+    composeIntake.open(composeView.webContents, pathToFileURL(composeFile).href, mode);
+    composeDirty = false;
+    const workflows = workflowList().map((w) => ({ name: w.name, phases: w.phases }));
+    const inbox = mode === "inbox" ? { items: listedInbox(), focus: focus && inboxItem(focus) ? focus : null } : null;
+    whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox }));
+    composeView.webContents.focus();
+  }
+
+  function endCompose() {
+    if (!composing) return;
+    composing = false;
+    composeIntake.close();
+    warn(false);
+    if (win && composeView) {
+      try {
+        win.contentView.removeChildView(composeView);
+      } catch {}
+    }
+    afterOverlay();
+  }
+
+  function listedInbox() {
+    return orderedInbox(inboxList(), inboxSources, inboxContext());
+  }
+
+  function sendInbox() {
+    const items = listedInbox();
+    trackerView?.webContents.send("inbox:items", items);
+    if (composing) composeView?.webContents.send("inbox:items", items);
+  }
+
+  function changeInbox(change: () => unknown): { ok: true } | { ok: false; why: string } {
+    try {
+      change();
+    } catch (e) {
+      return { ok: false, why: e instanceof Error ? e.message : String(e) };
+    }
+    sendInbox();
+    return { ok: true };
+  }
+
+  function useDoneHistory(history: DoneHistory | undefined) {
+    if (history === activeHistory) return;
+    stopHistoryWatch?.();
+    stopHistoryWatch = undefined;
+    activeHistory = history;
+    try {
+      const dir = history?.directory?.(taskHome());
+      if (dir) stopHistoryWatch = watchFolder(dir, sendDone);
+    } catch (e) { process.stderr.write(`passe: could not watch completion history: ${String(e)}\n`); }
+    sendDone();
+  }
+
+  function sendDone() {
+    shownHistory = doneItems(activeHistory, taskHome());
+    trackerView?.webContents.send("done:items", activeHistory ? shownHistory : null);
+  }
+
+  function openDoneTask(id: unknown) {
+    const item = shownHistory.find(row => row.id === id);
+    const opened = openTask(item?.task);
+    if (!opened.ok) post({ id: randomUUID(), state: "attention", title: "Task unavailable", detail: opened.why, error: stableError("task-unavailable", opened.why) });
+  }
+
+  function openDoneLink(id: unknown) {
+    const url = shownHistory.find(row => row.id === id)?.link?.url;
+    if (url) void shell.openExternal(url);
+  }
+
+  function openInboxTicket(id: unknown) {
+    const item = typeof id === "string" ? inboxItem(id) : undefined;
+    const ticket = item && ticketIn(item, configuredJiraSite());
+    if (ticket) void shell.openExternal(ticket.url);
+  }
+
+
+  function watchFolder(dir: string, changed: () => void) {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      mkdirSync(dir, { recursive: true });
+      const watcher = watch(dir, (_event, file) => {
+        if (typeof file !== "string" || !file.endsWith(".json")) return;
+        clearTimeout(timer);
+        timer = setTimeout(changed, 150);
+      }).on("error", () => {});
+      return () => { clearTimeout(timer); watcher.close(); };
+    } catch (e) { process.stderr.write(`passe: ${tilde(dir)} is not watched: ${String(e)}\n`); }
+  }
+
+  function warn(on: boolean) {
+    if (warned === on) return;
+    warned = on;
+    composeView?.webContents.send("compose:warn", on);
+  }
+
+
+  function editListing(kind: Kind) {
+    if (!win || quitting) return;
+    if (editing && listing === kind) { workflowView?.webContents.focus(); return; }
+    closeRowMenu();
+    endCompose();
+    endBrowse();
+    endPalette();
+    endActions();
+    listing = kind;
+    if (!workflowView) workflowView = makeWorkflowView();
+    if (!editing) {
+      editing = true;
+      win.contentView.addChildView(workflowView);
+      layout(win);
+    }
+    if (!windowUp()) raise();
+    const page = { kind, entries: listed(kind) };
+    whenLoaded(workflowView, () => workflowView?.webContents.send("workflow:open", page));
+    workflowView.webContents.focus();
+  }
+
+  function listed(kind: Kind) {
+    if (kind === "workflow") {
+      reloadModels();
+      return listedWorkflows(workflowEntries());
+    }
+    try { sowThemes(); } catch {}
+    return themeEntries().map((e) => ({
+      name: e.name,
+      ...(e.why ? { why: e.why } : { says: e.name === themeKey ? "in use" : e.title ?? "" }),
+    }));
+  }
+
+  function endWorkflows() {
+    if (!editing) return;
+    editing = false;
+    if (win && workflowView) {
+      try {
+        win.contentView.removeChildView(workflowView);
+      } catch {}
+    }
+    afterOverlay();
+  }
+
+  function pickListing(kind: Kind, name: unknown, fresh: boolean): Read {
+    if (typeof name !== "string") return { drawn: false, why: `no ${kind} was named.` };
+    if (kind === "theme") return pickTheme(name, fresh);
+    reloadModels();
+    const workflows = workflowEntries();
+    let body: string | undefined;
+    let problems: Problem[] | undefined;
+    if (fresh) {
+      const named = freshName(workflows, name);
+      if ("why" in named) return { drawn: false, why: named.why };
+      body = blankWorkflow();
+    } else {
+      const entry = workflows.find((w) => w.name === name);
+      if (!entry) return { drawn: false, why: `there is no workflow called ${name}.` };
+      if (entry.why) {
+        const read = workflowText(name);
+        if ("why" in read) return { drawn: false, why: read.why };
+        body = read.text;
+        problems = [{ text: `The file is not a valid workflow: ${entry.why}` }];
+      }
+    }
+    return openSettings({ kind: "workflow", name }, problems, body);
+  }
+
+  function pickTheme(name: string, fresh: boolean): Read {
+    const themes = themeEntries();
+    if (fresh) {
+      const named = freshName(themes, name, "theme");
+      if ("why" in named) return { drawn: false, why: named.why };
+      return openSettings({ kind: "theme", name }, undefined, themeText(named.name));
+    }
+    const entry = themes.find((t) => t.name === name);
+    if (!entry) return { drawn: false, why: `there is no theme called ${name}.` };
+    return openSettings({ kind: "theme", name }, entry.why ? [{ text: `The file is not a valid theme: ${entry.why}` }] : undefined);
+  }
+
+  function useTheme() {
+    try { sowThemes(); } catch (e) { process.stderr.write(`passe: ${tilde(themesDir())} could not be written: ${String(e)}\n`); }
+    let name = defaultThemeName;
+    let trouble: string | undefined;
+    try { name = loadPassConfig().theme; }
+    catch (e) { trouble = e instanceof Error ? e.message : String(e); }
+    const loaded = trouble ? { ...loadTheme(defaultThemeName), trouble } : loadTheme(name);
+    themeKey = loaded.trouble ? undefined : name;
+    const changed = loaded.css !== theme.css;
+    theme = loaded;
+    win?.setBackgroundColor(theme.colours.crust);
+    settingsView?.setBackgroundColor(theme.colours.crust);
+    if (changed) for (const contents of webContents.getAllWebContents()) if (contents.getURL().startsWith("file://")) void paintTheme(contents);
+    reportTheme();
+  }
+
+  async function paintTheme(contents: WebContents) {
+    try {
+      const key = await contents.insertCSS(theme.css);
+      const old = themed.get(contents);
+      themed.set(contents, key);
+      if (old) await contents.removeInsertedCSS(old).catch(() => {});
+      await contents.executeJavaScript('window.dispatchEvent(new Event("passe:theme"))');
+    } catch {}
+  }
+
+  function reportTheme() {
+    if (!theme.trouble) {
+      if (themeReported !== undefined) post({ id: "theme-trouble", state: "attention", title: "", gone: true });
+      themeReported = undefined;
+      return;
+    }
+    if (!win || themeReported === theme.trouble) return;
+    process.stderr.write(`passe: ${theme.trouble} Using Macchiato.\n`);
+    themeReported = theme.trouble;
+    post({
+      id: "theme-trouble",
+      state: "attention",
+      title: "Passe is using Macchiato",
+      target: "Theme",
+      error: "theme",
+      detail: `${theme.trouble}\n\nThe theme will apply as soon as the file is fixed.`,
+    });
+  }
+
+  function watchTheme() {
+    let timer: NodeJS.Timeout | undefined;
+    const soon = () => {
+      clearTimeout(timer);
+      timer = setTimeout(useTheme, 150);
+    };
+    for (const [dir, wanted] of [[taskHome(), (f: string) => f === "passe.json"], [themesDir(), (f: string) => f.endsWith(".yaml")]] as const) {
+      try {
+        watch(dir, (_event, file) => { if (typeof file === "string" && wanted(file)) soon(); }).on("error", () => {});
+      } catch (e) { process.stderr.write(`passe: ${tilde(dir)} is not watched for theme changes: ${String(e)}\n`); }
+    }
+  }
+
+  function makeWorkflowView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        transparent: true,
+      },
+    });
+    view.setBackgroundColor("#00000000");
+    view.webContents.loadFile(join(__dirname, "workflow.html"));
+    view.webContents.on("did-finish-load", () => {
+      workflowReady = true;
+    });
+    view.webContents.on("before-input-event", (event, input) => {
+      if (input.type === "keyDown" && input.key === "Escape") {
+        event.preventDefault();
+        endWorkflows();
+      }
+    });
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the workflow list would not load (${code} ${description})\n`);
+      endWorkflows();
+    });
+    claimKeys(view);
+    return view;
+  }
+
+
+  async function restoreArchived(key: unknown, choice: ModelPick | null): Promise<Result> {
+    if (typeof key !== "string" || !key) return { ok: false, why: "no archived session was named." };
+    if (!choice) return { ok: false, why: "choose a supported model and effort." };
+    const record = archivedRecord(key);
+    if (!record) return { ok: false, why: "that session is not archived any more." };
+    const done = await unarchiveSession(record, choice, lifecycle.open);
+    if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
+    if (done.ok) endBrowse();
+    refresh();
+    return done;
+  }
+
+  const reopening = new Set<string>();
+
+  async function reopenBrowsed(id: unknown, choice: ModelPick | null): Promise<Result> {
+    if (!browsingTask || id !== browsingTask) return { ok: false, why: "no task is open." };
+    if (!choice) return { ok: false, why: "choose a supported model and effort." };
+    const history = await historyFor(id);
+    if (!history) return { ok: false, why: "that task is not in the list any more." };
+    const tree = newestTree(history)?.cwd;
+    const name = tree ? basename(tree) : id;
+    const words = { title: "Reopening", failed: "It was not reopened", doing: `Putting ${name} back and opening a new session in it…` };
+    return behindTasks(history, tree, words, () => reopenTask(history, choice, undefined, lifecycle.open));
+  }
+
+  async function openConversation(agent: unknown, sessionId: unknown): Promise<Result> {
+    if (!browsingTask) return { ok: false, why: "no task is open." };
+    if (!validHarnessId(agent) || typeof sessionId !== "string" || !sessionId) return { ok: false, why: "no conversation was named." };
+    const history = await historyFor(browsingTask);
+    if (!history) return { ok: false, why: "that task is not in the list any more." };
+    const row = history.sessions.find(session => session.agent === agent && session.sessionId === sessionId);
+    if (!row) return { ok: false, why: "that conversation is not in this task." };
+    const tree = row.worktrees.at(-1);
+    const name = tree ? basename(tree) : history.id;
+    const words = { title: "Opening", failed: "It was not opened", doing: `Opening a new ${agent} session in ${name} from ${sessionId.slice(0, 8)}…` };
+    return behindTasks(history, tree, words, () => reopenConversation(history, { agent, sessionId }, undefined, lifecycle.open));
+  }
+
+  function behindTasks(history: TaskHistory, tree: string | undefined, words: { title: string; failed: string; doing: string }, work: () => Promise<Result>): Result {
+    const name = tree ? basename(tree) : history.id;
+    if (reopening.has(history.id)) return { ok: true, note: `Already ${words.title.toLowerCase()} ${name}.` };
+    reopening.add(history.id);
+    endBrowse();
+    const activity = randomUUID();
+    const tell = (state: ActivityUpdate["state"], title: string, detail: string) =>
+      post({ id: activity, state, title, detail, error: `${words.title.toLowerCase()}:${history.id}`, ...(tree ? { target: tree } : {}) });
+    tell("running", words.title, words.doing);
+    void work()
+      .then((done) => {
+        if (!done.ok) {
+          process.stderr.write(`passe: ${done.why}\n`);
+          return tell("attention", words.failed, done.why);
+        }
+        tell("success", words.title, done.note);
+        trackerView?.webContents.send("line:say", done.note);
+      })
+      .catch((e: unknown) => tell("attention", words.failed, e instanceof Error ? e.message : String(e)))
+      .finally(() => {
+        reopening.delete(history.id);
+        refresh();
+      });
+    return { ok: true, note: `${words.title} ${name}…` };
+  }
+
+  async function forgetArchived(key: unknown): Promise<Result> {
+    if (typeof key !== "string" || !key) return { ok: false, why: "no archived session was named." };
+    const record = archivedRecord(key);
+    if (!record) return { ok: false, why: "that session is no longer archived." };
+    try { await discardArchive(record, path => shell.trashItem(path)); }
+    catch (error) { return { ok: false, why: `The archive was not forgotten: ${error instanceof Error ? error.message : error}` }; }
+    return { ok: true, note: `${record.worktree} is forgotten.` };
+  }
+
+
+  function openPalette() {
+    if (!win || quitting) return;
+    closeRowMenu();
+    endCompose();
+    endWorkflows();
+    endBrowse();
+    endPrune();
+    endActions();
+    handedOff = null;
+    if (!paletteView) paletteView = makePaletteView();
+    if (!paletting) {
+      paletting = true;
+      win.contentView.addChildView(paletteView);
+      layout(win);
+    }
+    if (!windowUp()) raise();
+    whenLoaded(paletteView, () => paletteView?.webContents.send("palette:open", { commands }));
+    paletteView.webContents.focus();
+  }
+
+  function endPalette() {
+    if (!paletting) return;
+    paletting = false;
+    if (win && paletteView) {
+      try {
+        win.contentView.removeChildView(paletteView);
+      } catch {}
+    }
+    afterOverlay();
+  }
+
+  function makePaletteView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        transparent: true,
+      },
+    });
+    view.setBackgroundColor("#00000000");
+    view.webContents.loadFile(join(__dirname, "palette.html"));
+    view.webContents.on("did-finish-load", () => {
+      paletteReady = true;
+    });
+    view.webContents.on("before-input-event", (event, input) => {
+      if (input.type === "keyDown" && input.key === "Escape") {
+        event.preventDefault();
+        endPalette();
+      }
+    });
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the palette would not load (${code} ${description})\n`);
+      endPalette();
+    });
+    claimKeys(view);
+    return view;
+  }
+
+  function post(update: ActivityUpdate) {
+    let current: ActivityUpdate = update;
+    for (const { name, activity } of activityHooks) {
+      if (!activity.onPost) continue;
+      let next: ActivityUpdate | null | undefined;
+      try { next = activity.onPost(current, pluginActivityApi); }
+      catch (e) {
+        process.stderr.write(`passe: plugin ${name} activity.onPost failed: ${e instanceof Error ? e.message : String(e)}\n`);
+        continue;
+      }
+      if (next === null) return;
+      if (next !== undefined) current = next;
+    }
+    trackerView?.webContents.send("line:activity", current);
+  }
+
+  function postFailure(dir: string, title: string) {
+    unroutedReported.add(dir);
+    post({ id: `failed:${dir}`, state: "attention", title, target: tilde(dir), detail: failedDetail(dir), error: `failed:${dir}` });
+  }
+
+  async function retryWake(record: string) {
+    const wake = line?.failedWakes?.find(one => one.record === record);
+    if (!wake || !wakesReported.has(record) || wakingKeys.has(wake.key)) return;
+    wakingKeys.add(wake.key);
+    const id = `retry-wake:${record}`;
+    try {
+      const result = await lifecycle.retryWake(record, wake.pane);
+      if (result.ok) {
+        wakesReported.delete(record);
+        post({ id, state: "success", title: "Waking", target: wake.worktree, detail: result.note });
+      } else if (wakesReported.has(record)) {
+        post({ id, state: "attention", title: "It was not woken", target: wake.worktree, detail: result.why, action: "Retry", exclusiveAction: true, error: `wake:${wake.key}` });
+      }
+    } finally {
+      wakingKeys.delete(wake.key);
+      refresh();
+    }
+  }
+
+  async function resolveFirst(pane: string, record: string, end: boolean) {
+    const first = firstReported.get(pane);
+    if (!first || first.record !== record || recovering.has(pane) || (end && first.exited)) return;
+    if (!line?.firstLaunches?.some(one => one.pane === pane && one.record === record)) return;
+    recovering.add(pane);
+    try {
+      let result: Result;
+      if (first.exited) {
+        if (!first.replacement) return;
+        const { response } = await dialog.showMessageBox({
+          type: "warning", buttons: ["Cancel", "Retire"], defaultId: 0, cancelId: 0,
+          message: "Retire this failed launch?",
+          detail: `${first.replacement} completed the same request. Passe will keep the failure history, move ${first.cwd} to Trash and remove its merged local branch.`,
+        });
+        if (response !== 1 || firstReported.get(pane) !== first) return;
+        const retired = await lifecycle.retireFirst(first, first.replacement);
+        result = retired;
+        if (retired.ok) {
+          try { await shell.trashItem(retired.trash); }
+          catch {
+            post({ id: `trash:${pane}`, state: "attention", title: "Launch retired, but Trash was unavailable", detail: `The checkout is at ${retired.trash}.` });
+          }
+        }
+      } else result = await (end ? lifecycle.endFirst : lifecycle.retryFirst)(first.task, record);
+      if (firstReported.get(pane) !== first) return;
+      if (result.ok) firstReported.delete(pane);
+      post(result.ok
+        ? { id: `successor:${pane}`, state: "success", title: first.exited ? "Launch retired" : end ? "Task ended without retry" : "Task started", target: tilde(first.cwd), detail: result.note }
+        : firstLaunchActivity(first, `${result.why}\n${first.detail}`));
+    } finally {
+      recovering.delete(pane);
+      refresh();
+    }
+  }
+
+  function retryBlocked(id: string, block: Block) {
+    const { round, target, detail } = block;
+    const retried = retryWorkflow(round, undefined, target);
+    if (retried.ok) blockedReported.delete(id);
+    post(retried.ok
+      ? { id, state: "success", title: "Workflow retried", target: tilde(round), detail: retried.note }
+      : { id, state: "attention", title: "Retry failed", target: tilde(round), detail: `${retried.why}\n${detail}`,
+          error: id.startsWith("successor:") ? id : `workflow-retry:${round}`, action: "Retry", actionRecord: target, exclusiveAction: id.startsWith("successor:") });
+    refresh();
+  }
+
+  function updatable() {
+    return [...harnesses().values()].filter(p => p.updates && models.some(m => m.agent === p.model.id));
+  }
+
+  async function runHarnessUpdate(agent: string, id: string = randomUUID()) {
+    const updates = harnesses().get(agent)?.updates;
+    if (!updates || updating.has(agent)) return;
+    updating.add(agent);
+    updateOffers.delete(id);
+    post({ id, state: "running", title: updates.label });
+    try {
+      const done = await updates.run(toolEnv());
+      if (done.ok) post({ id, state: "success", title: `${agent} is updated`, detail: done.detail });
+      else post({ id, state: "attention", title: `${agent} did not update`, detail: done.why, error: agent + "-update" });
+    } finally { updating.delete(agent); }
+  }
+
+  async function checkHarness(agent: string) {
+    if (updating.has(agent) || !models.some(m => m.agent === agent)) return;
+    const offer = await harnesses().get(agent)?.updates?.check(toolEnv());
+    if (!offer || updating.has(agent) || offeredHarnessUpdates.has(offer.id)) return;
+    offeredHarnessUpdates.add(offer.id);
+    updateOffers.set(offer.id, agent);
+    post(offer);
+  }
+
+  async function checkBuild(): Promise<Newer | undefined> {
+    const newer = await newerBuild(ghRunner, builtCommit(__dirname));
+    const update = newer && updateOffer(newer);
+    buildOffered = newer;
+    if (update?.id === buildPosted) return newer;
+    if (buildPosted) post({ id: buildPosted, state: "offer", title: "", gone: true });
+    buildPosted = update?.id;
+    if (update) post(update);
+    return newer;
+  }
+
+  async function installUpdate() {
+    if (!builtCommit(__dirname)) return post({ id: "build-unknown", state: "attention", title: "This passe has no build commit", detail: "Install a build from GitHub with bin/install-build.", error: "build-unknown" });
+    const newer = buildOffered ?? await checkBuild();
+    if (newer) installBuild(newer);
+    else post({ id: "build-current", state: "success", title: "passe is up to date" });
+  }
+
+  function installBuild(build: Newer) {
+    if (buildPosted) post({ id: buildPosted, state: "offer", title: "", gone: true });
+    buildPosted = undefined;
+    buildOffered = undefined;
+    post({ id: `install-${build.tag}`, state: "running", title: "Installing passe", detail: build.tag });
+    startInstall(build.tag);
+  }
+
+  function checkPluginCode() {
+    const watched = watchPluginCode(pluginCodeLoaded, pluginCodeStamp(pluginsDir()), pluginsChangedPosted);
+    pluginsChangedPosted = watched.posted;
+    if (watched.update) post(watched.update);
+  }
+
+  async function checkFseventsd() {
+    const watched = watchFseventsd(fseventsdPosted, await fseventsdFootprint());
+    fseventsdPosted = watched.posted;
+    if (watched.update) post(watched.update);
+  }
+
+  async function actOnErrors(reports: ErrorReport[]) {
+    reloadModels();
+    const id = randomUUID();
+    const target = reports.length === 1 ? reports[0].title : `${reports.length} failures`;
+    const loaded = await loadPlugins();
+    syncActivityPlugins(loaded);
+    const found = errorActionIn(loaded);
+    if (!found.ok) return post({ id, state: "attention", title: "No error action", target, detail: found.why, error: "error-action-missing" });
+    const { plugin, action } = found;
+    post({ id, state: "running", title: `Starting ${action.label}`, target, detail: `Plugin ${plugin.name}…` });
+    let done: Started;
+    try { done = await action.run(reports, { taskHome: taskHome(), startTask: lifecycle.startTask }); }
+    catch (e) { done = { ok: false, why: e instanceof Error ? e.message : String(e) }; }
+    if (!done?.ok) return post({ id, state: "attention", title: `${action.label} did not start`, target, detail: done?.why ?? `plugin ${plugin.name} returned no session.`, error: "error-action-start" });
+    post({ id, state: "success", title: `${action.label} started`, target, detail: tilde(done.worktree) });
+    for (const report of reports) if (report.item) post({ id: report.item, state: "attention", title: "", gone: true });
+    const handled = {
+      reports: reports.map((report) => ({ ...report, error: errorOf(report) })),
+      task: done.task,
+      worktree: done.worktree,
+      dir: done.dir,
+      pane: done.pane,
+    };
+    for (const { name, activity } of activityHooks) {
+      if (activity.onErrorHandled) runActivityHook(name, () => activity.onErrorHandled!(handled, pluginActivityApi));
+    }
+  }
+
+  async function openActions(step?: Step, sessionId?: string, selected?: Session) {
+    if (!win || quitting) return;
+    const session = selected ?? (sessionId ? (await sweepLater()).sessions.find((s) => s.sessionId === sessionId) : await sessionOnScreen());
+    const card = session ? cardOf(session) : undefined;
+    if (!card || !win || quitting) return;
+    if (waking) wakePending = true;
+    waking = false;
+    wakeSent = "";
+    actionsSource = session;
+    showActions((view) => view.webContents.send("actions:open", card satisfies Card, step));
+  }
+
+  function showActions(send: (view: WebContentsView) => void) {
+    if (!win) return;
+    closeRowMenu();
+    endCompose();
+    endPalette();
+    if (!actionsView) actionsView = makeActionsView();
+    if (!acting) {
+      acting = true;
+      win.contentView.addChildView(actionsView);
+      layout(win);
+    }
+    if (!windowUp()) raise();
+    const view = actionsView;
+    whenLoaded(view, () => send(view));
+    view.webContents.focus();
+  }
+
+  function readyRecords() {
+    const occupied = occupiedParkKeys(line);
+    return (line?.scheduled ?? []).filter(one => {
+      if (line?.failedWakes?.some(wake => wake.key === one.key)) return false;
+      if (one.readyAt === undefined || occupied.has(one.key) || wakingKeys.has(one.key)) return false;
+      const current = parkedRecord(one.key);
+      return current?.wake && current.parkedAt !== undefined && current.mode === "park" && current.readyAt === one.readyAt && current.sessionId === one.sessionId && current.agent === one.agent;
+    });
+  }
+
+  function openWake(asked = false) {
+    if (!win || quitting) return;
+    const ready = readyOf(readyRecords(), wakeDetail);
+    if (ready.length === 0) {
+      wakePending = false;
+      if (waking) endActions();
+      return;
+    }
+    if (waking) return sendReady(ready, { asked, fresh: false });
+    if (!asked && overlayUp()) {
+      wakePending = true;
+      return;
+    }
+    wakePending = false;
+    waking = true;
+    wakeSent = "";
+    showActions(() => sendReady(ready, { asked, fresh: true }));
+  }
+
+  function sendReady(ready: Ready[], how: { asked: boolean; fresh: boolean }) {
+    const text = JSON.stringify(ready);
+    if (text === wakeSent && !how.asked) return;
+    wakeSent = text;
+    actionsView?.webContents.send("actions:ready", ready, how);
+  }
+
+  function overlayUp(): boolean {
+    return asking || paletting || acting || editing || composing || browsing || pruning || settling || rowMenuUp;
+  }
+
+  function announced(done: Result): Result {
+    if (done.ok) trackerView?.webContents.send("line:say", done.note);
+    return done;
+  }
+
+  function endActions() {
+    if (!acting) return;
+    acting = false;
+    actionsSource = undefined;
+    waking = false;
+    wakeSent = "";
+    if (win && actionsView) {
+      try {
+        win.contentView.removeChildView(actionsView);
+      } catch {}
+    }
+    afterOverlay();
+  }
+
+  function makeActionsView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        transparent: true,
+      },
+    });
+    view.setBackgroundColor("#00000000");
+    view.webContents.loadFile(join(__dirname, "actions.html"));
+    view.webContents.on("did-finish-load", () => {
+      actionsReady = true;
+    });
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the session actions would not load (${code} ${description})\n`);
+      endActions();
+    });
+    claimKeys(view);
+    return view;
+  }
+
+  async function sessionOnScreen(): Promise<Session | undefined> {
+    const hidden = () => readView ? !logOnScreen() : !showing || showingEmpty || settling || editing || browsing || pruning || asking;
+    if (hidden()) return undefined;
+    const sessions = (await sweepLater()).sessions;
+    if (hidden()) return undefined;
+    if (readingPage?.log) {
+      const { id, owner } = readingPage.log;
+      return sessions.find(s => s.sessionId === owner) ?? sessions.find(s => logOfSession(s) === id);
+    }
+    return sessions.find(s => s.relay?.onScreen);
+  }
+
+  function logOfSession(session: Session): string | null {
+    try {
+      return logId(sessionLog(session));
+    } catch {
+      return null;
+    }
+  }
+
+  async function runAction(sessionId: unknown, act: unknown, offer?: unknown) {
+    if (typeof sessionId !== "string" || !sessionId) return { ok: false as const, why: "no session was named." };
+    if (act !== "park" && act !== "snooze" && act !== "schedule" && act !== "archive" && act !== "done" && act !== "close") {
+      return { ok: false as const, why: "that is not one of the session's actions." };
+    }
+    if (act === "snooze" && (typeof offer !== "number" || !Number.isFinite(offer) || offer <= Date.now())) return { ok: false as const, why: "choose a time that has not passed yet." };
+    if (act === "schedule" && (typeof offer !== "string" || !offer.trim())) return { ok: false as const, why: "write what the session should wait for." };
+    const selected = (act === "snooze" || act === "park" || act === "schedule") && actionsSource?.sessionId === sessionId ? actionsSource : undefined;
+    const found = selected ?? (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    if (!found) return { ok: false as const, why: "that session is not there any more." };
+    const already = actingOn.get(sessionId);
+    if (already) return { ok: false as const, why: `${found.worktree}: ${underway[already].toLowerCase()} is still running.` };
+    endActions();
+    void actAside(found, act, offer as number | string | undefined);
+    return { ok: true as const };
+  }
+
+  async function actAside(session: Session, act: Lifecycle, offer?: number | string) {
+    const id = randomUUID();
+    const target = session.named ?? session.worktree;
+    const tell = (state: ActivityUpdate["state"], title: string, detail: string) => post({ id, state, title, detail, target, error: `${act}:${session.cwd}` });
+    actingOn.set(session.sessionId, act);
+    tell("running", underway[act], "Starting…");
+    try {
+      await redrawn();
+      const stop: Stop | undefined = act === "snooze" ? { how: "snooze", at: offer as number }
+        : act === "schedule" ? { how: "schedule", condition: offer as string } : act === "park" ? { how: "park" } : undefined;
+      const done = stop ? await parkRow(session.sessionId, stop, session)
+        : await rowAct(session.sessionId, act, (step) => tell("running", underway[act], step));
+      if (done && !done.ok) return tell("attention", notDone(act, done), done.why);
+      const note = done && "note" in done ? done.note : undefined;
+      tell("success", underway[act], note ?? "Finished.");
+      if (note) trackerView?.webContents.send("line:say", note);
+    } catch (e) {
+      tell("attention", notDone(act), e instanceof Error ? e.message : String(e));
+    } finally {
+      actingOn.delete(session.sessionId);
+    }
+  }
+
+  function runCommand(id: unknown): Read {
+    if (typeof id !== "string") return { drawn: false, why: "no command was named." };
+    if (id !== "tasks" && id !== "worktrees" && id !== "artifacts") return { drawn: false, why: `there is no command called \`${id}\`.` };
+    endPalette();
+    handedOff = id;
+    if (id === "tasks") browse();
+    else if (id === "artifacts") browse(null, "artifacts");
+    else prune();
+    return { drawn: true };
+  }
+
+  function backToPalette(): boolean {
+    if (!handedOff) return false;
+    handedOff = null;
+    openPalette();
+    return true;
+  }
+
+  function browse(task: string | null = null, mode: "tasks" | "artifacts" | "usage" = "tasks") {
+    if (!win || quitting) return;
+    readRequest++;
+    endWorkflows();
+    closeRowMenu();
+    endCompose();
+    endPrune();
+    reloadModels();
+    if (!booksView) booksView = makeBooksView();
+    if (!browsing) {
+      browsing = true;
+      win.contentView.addChildView(booksView);
+      layout(win);
+    }
+    if (!windowUp()) raise();
+    browsingTask = task;
+    books = null;
+    startTaskReads();
+    historyRequest++;
+    const request = ++booksRequest;
+    browsingDirect = !!task;
+    whenLoaded(booksView, () => {
+      if (browsing && request === booksRequest) booksView?.webContents.send("logs:open", { task, mode, catalog: catalog() });
+    });
+    booksView.webContents.focus();
+  }
+
+  function endBrowse(back = false) {
+    if (!browsing) return;
+    readRequest++;
+    browsing = false;
+    browsingTask = null;
+    books = null;
+    booksRequest++;
+    historyRequest++;
+    browsingDirect = false;
+    booksView?.webContents.send("logs:closed");
+    if (win && booksView) {
+      try {
+        win.contentView.removeChildView(booksView);
+      } catch {}
+    }
+    if (back && backToPalette()) return;
+    afterOverlay();
+  }
+
+  function makeBooksView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        transparent: true,
+      },
+    });
+    view.setBackgroundColor("#00000000");
+    view.webContents.loadFile(join(__dirname, "logs.html"));
+    view.webContents.on("did-finish-load", () => {
+      booksReady = true;
+    });
+
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the logs card would not load (${code} ${description})\n`);
+      endBrowse();
+    });
+    claimKeys(view);
+    return view;
+  }
+
+  function prune() {
+    if (!win || quitting) return;
+    endWorkflows();
+    closeRowMenu();
+    endCompose();
+    endBrowse();
+    if (!treesView) treesView = makeTreesView();
+    if (!pruning) {
+      pruning = true;
+      win.contentView.addChildView(treesView);
+      layout(win);
+    }
+    if (!windowUp()) raise();
+    whenLoaded(treesView, () => treesView?.webContents.send("worktrees:open"));
+    treesView.webContents.focus();
+  }
+
+  function endPrune(back = false) {
+    if (!pruning) return;
+    pruning = false;
+    if (win && treesView) {
+      try {
+        win.contentView.removeChildView(treesView);
+      } catch {}
+    }
+    if (back && backToPalette()) return;
+    afterOverlay();
+  }
+
+  function makeTreesView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        transparent: true,
+      },
+    });
+    view.setBackgroundColor("#00000000");
+    view.webContents.loadFile(join(__dirname, "worktrees.html"));
+    view.webContents.on("did-finish-load", () => {
+      treesReady = true;
+    });
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the worktrees card would not load (${code} ${description})\n`);
+      endPrune();
+    });
+    claimKeys(view);
+    return view;
+  }
+
+  async function listTrees(): Promise<Tree[]> {
+    treeList = await worktrees((line ?? await sweepLater()).sessions);
+    return treeList;
+  }
+
+  async function landedTrees(): Promise<Tree[]> {
+    const marked = new Map((await confirmLanded(treeList ?? [])).map((t) => [t.path, t] as const));
+    treeList = (treeList ?? []).map((t) => {
+      const mark = marked.get(t.path);
+      return mark && mark.head === t.head && mark.landed !== t.landed ? mark : t;
+    });
+    return treeList;
+  }
+
+  async function backgroundCleanup<T extends Pruned>(path: unknown, said: Said, work: (report: Said) => Promise<T>): Promise<T | Torn> {
+    const target = typeof path === "string" ? path.split("/").filter(Boolean).slice(-2).join(" / ") : "Worktree";
+    const id = randomUUID();
+    const tell = (state: ActivityUpdate["state"], title: string, detail: string) =>
+      post({ id, state, title, detail, target, error: `worktree-cleanup:${typeof path === "string" ? path : ""}` });
+    tell("running", "Cleaning up worktree", "Starting…");
+    try {
+      const done = await work(step => {
+        said(step);
+        tell("running", "Cleaning up worktree", step);
+      });
+      if ("changed" in done) tell("attention", "Worktree kept", "Changed since confirmation. Reopen Worktrees to review it. Nothing was removed.");
+      else if (!done.ok) tell("attention", "Cleanup needs attention", done.why);
+      else tell(done.note ? "attention" : "success", "Worktree removed", done.note ?? "The worktree is gone.");
+      return done;
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      tell("attention", "Cleanup failed", why);
+      return { ok: false, why };
+    }
+  }
+
+  async function finishTree(path: unknown, said: Said): Promise<Torn> {
+    if (typeof path !== "string" || !path) return { ok: false, why: "no worktree was named." };
+    const was = treeList?.find((t) => t.path === path);
+    if (!was) return { ok: false, why: "it is not in the list any more." };
+    try {
+      requireWorktree(path);
+    } catch (e) {
+      return { ok: false, why: e instanceof Error ? e.message : String(e) };
+    }
+    said("checking it is still finished");
+    const now = await treeAt(path, (await sweepLater()).sessions);
+    if (!now) return { ok: false, why: "it is not there any more." };
+    if (moved(was, now) || !now.finished) {
+      treeList = treeList?.map((t) => (t.path === path ? now : t)) ?? null;
+      return { ok: false, why: "it changed since the list was read." };
+    }
+    const done = await removeTree(path, undefined, false, false, true, said);
+    if (!done.ok) process.stderr.write(`passe: ${path} was not torn down: ${done.why}\n`);
+    else treeList = treeList?.filter((t) => t.path !== path) ?? null;
+    refresh();
+    return done;
+  }
+
+  async function pruneTree(path: unknown, said: Said): Promise<Pruned> {
+    if (typeof path !== "string" || !path) return { ok: false, why: "no worktree was named." };
+    const was = treeList?.find((t) => t.path === path);
+    if (!was) return { ok: false, why: "that worktree is not in the list any more." };
+    try {
+      requireWorktree(path);
+    } catch (e) {
+      return { ok: false, why: e instanceof Error ? e.message : String(e) };
+    }
+    said("reading the worktree");
+    const seen = await sweepLater();
+    const now = await treeAt(path, seen.sessions);
+    if (!now) return { ok: false, why: `${path} is not there any more.` };
+    if (moved(was, now)) {
+      treeList = treeList?.map((t) => (t.path === path ? now : t)) ?? null;
+      return { changed: now };
+    }
+    const session = now.session
+      ? seen.sessions.find((s) => s.sessionId === now.session)
+      : undefined;
+    const done = await removeTree(path, session, true, false, now.landed === "history" || now.landed === "github", said);
+    if (!done.ok) process.stderr.write(`passe: ${path} was not torn down: ${done.why}\n`);
+    else treeList = treeList?.filter((t) => t.path !== path) ?? null;
+    refresh();
+    return done;
+  }
+
+  function backToTasks() {
+    if (browsingDirect) return endBrowse();
+    historyRequest++;
+    browsingTask = null;
+    booksView?.webContents.send("tasks:back");
+  }
+
+  function openTask(id: string | undefined): Result {
+    if (!id) return { ok: false, why: "no task log belongs to this session." };
+    browse(id);
+    return { ok: true, note: "" };
+  }
+
+  function openParkedTask(key: unknown): Result {
+    const record = typeof key === "string" && key ? parkedRecord(key) : undefined;
+    if (!record) return { ok: false, why: "that session is not parked any more." };
+    return openTask(parkedTaskId(record));
+  }
+
+  async function openParkedLog(key: unknown): Promise<Result> {
+    const record = typeof key === "string" && key ? parkedRecord(key) : undefined;
+    if (!record) return { ok: false, why: "that session is not parked any more." };
+    const id = parkedTaskId(record);
+    const path = id ? firstLogPage(id) : undefined;
+    if (!id || !path) return { ok: false, why: `${record.worktree} has no log with pages.` };
+    const raised = await openPage({ source: path, log: { id }, cwd: existsSync(record.cwd) ? record.cwd : undefined });
+    return raised.drawn ? { ok: true, note: "" } : { ok: false, why: raised.why };
+  }
+
+  function parkedTaskId(record: { cwd: string; log?: string }): string | undefined {
+    return (record.log ? logId(record.log) : null) ?? taskIdFor(record);
+  }
+
+  async function relayTextFor(): Promise<Record<string, string>> {
+    if (!browsing || !books || !taskReads) throw new Error("The task browser is closed.");
+    return taskReads.read({ kind: "relays", ids: books.map(book => book.id) });
+  }
+
+  async function loadHistoryFor(id: unknown): Promise<(TaskHistory & { log: Log }) | null> {
+    const reader = taskReads;
+    if (!browsing || !reader || !validLogId(id) ||
+        !(books?.some(book => book.id === id) || browsingDirect && browsingTask === id)) return null;
+    const request = ++historyRequest;
+    browsingTask = id;
+    let book = books?.find(book => book.id === id);
+    if (!book) {
+      [book] = await reader.read({ kind: "list", owners: line ? owners(line) : [], only: id });
+      if (!browsing || request !== historyRequest) return null;
+      if (!book) throw new Error("This task's log is missing or has no pages. Its saved Done entry has not been removed.");
+      books = [book];
+    }
+    const found = await reader.read({ kind: "detail", task: id, sessions: line?.sessions ?? [] });
+    if (!browsing || request !== historyRequest) return null;
+    return { ...found, log: book };
+  }
+
+  async function browsedConversation(agent: unknown, sessionId: unknown) {
+    const history = browsingTask ? await historyFor(browsingTask) : null;
+    return history?.sessions.find(one => one.agent === agent && one.sessionId === sessionId);
+  }
+
+  async function historyFor(id: unknown): Promise<TaskHistory | null> {
+    const reader = taskReads;
+    if (!browsing || !reader || typeof id !== "string" || !books?.some(book => book.id === id)) return null;
+    const request = historyRequest;
+    const history = await reader.read({ kind: "detail", task: id, sessions: line?.sessions ?? [] });
+    return browsing && request === historyRequest ? history : null;
+  }
+
+  async function listLogs(): Promise<Log[]> {
+    const reader = taskReads;
+    if (!browsing || !reader) throw new Error("The task browser is closed.");
+    const request = ++booksRequest;
+    const found = await reader.read({ kind: "list", owners: line ? owners(line) : [] });
+    if (!browsing || request !== booksRequest) throw new Error("The task list changed.");
+    books = found;
+    return found;
+  }
+
+
+  async function drawRound(one: Relay): Promise<Read> {
+    if (linkedEditor.active()) return { drawn: false, why: "Return from Neovim before opening another document." };
+    if (!win || quitting) return { drawn: false, why: "there is no window to draw it in." };
+    const request = ++readRequest;
+    return drawServed(await serveRound(one), request, one);
+  }
+
+  async function openArtifact(path: string, task: string): Promise<Read> {
+    if (opensInChrome(path)) {
+      readRequest++;
+      return openInChrome(path);
+    }
+    const book = markdownFile(path) ? books?.find(b => b.id === task) : undefined;
+    return openPage({ source: path, cwd: book && !book.gone ? book.cwd : undefined });
+  }
+
+  async function openPage(page: PreviewPage, request = ++readRequest): Promise<Read> {
+    if (linkedEditor.active()) return { drawn: false, why: "Return from Neovim before opening another document." };
+    if (!win || quitting) return { drawn: false, why: "there is no window to draw it in." };
+    let dir: string | undefined;
+    try {
+      dir = mkdtempSync(join(tmpdir(), "passe-preview-"));
+      writePreview(page.source, join(dir, "sent.md"));
+      writeFileSync(join(dir, "meta.json"), JSON.stringify({ source: page.source, cwd: page.cwd }));
+      return drawServed(await serveRead(dir), request, null, { ...page, dir });
+    } catch (e) {
+      return { drawn: false, why: `${tilde(page.source)} could not be opened: ${e instanceof Error ? e.message : String(e)}` };
+    } finally {
+      if (dir && readingPage?.dir !== dir) rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  function openInChrome(path: string): Promise<Read> {
+    return new Promise(done => {
+      const child = spawn("/usr/bin/open", ["-a", "Google Chrome", path], { stdio: ["ignore", "ignore", "pipe"] });
+      let said = "";
+      child.stderr!.on("data", chunk => { said += chunk; });
+      child.on("error", e => done({ drawn: false, why: `Chrome could not be asked to open ${tilde(path)}: ${e.message}` }));
+      child.on("close", code => done(code === 0 ? { drawn: true } : { drawn: false, why: `Chrome could not open ${tilde(path)}: ${said.trim() || `open exited ${code}`}` }));
+    });
+  }
+
+  function drawServed(served: Served, request: number, one: Relay | null, page: typeof readingPage = null): Read {
+    if ("why" in served) return { drawn: false, why: served.why };
+    if (request !== readRequest || !win || quitting || linkedEditor.active()) {
+      stopRelay(served.child);
+      return { drawn: false, why: "The document is no longer selected." };
+    }
+    endRead();
+    readRelay = served.child;
+    readingRound = one;
+    readingPage = page;
+    readingUrl = served.url;
+    readOnTop = true;
+    readView = makeReadView(served.url);
+    win.contentView.addChildView(readView);
+    layout(win);
+    keepKeys();
+    return { drawn: true };
+  }
+
+  function makeReadView(url: string): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: { preload: join(__dirname, "document-preload.cjs"), contextIsolation: true, nodeIntegration: false },
+    });
+    view.webContents.on("focus", () => { terminal.leave(); leaveLine(); });
+    view.webContents.on("destroyed", () => {
+      if (!quitting && readView === view) endRead();
+    });
+    view.webContents.on("before-input-event", (event, input) => {
+      if (input.type !== "keyDown" || input.key !== "Escape") return;
+      if (rowMenuUp || readView !== view) return;
+      event.preventDefault();
+      endRead();
+    });
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the round would not load ${url} (${code} ${description})\n`);
+      if (readView === view) endRead();
+    });
+    claimKeys(view);
+    void view.webContents.loadURL(url);
+    return view;
+  }
+
+  function endRead() {
+    if (linkedEditor.active() && !quitting) return;
+    readRequest++;
+    const view = readView;
+    const child = readRelay;
+    if (!view && !child) return;
+    readView = null;
+    readingRound = null;
+    readingUrl = null;
+    readRelay = null;
+    if (child) stopRelay(child);
+    if (readingPage) rmSync(readingPage.dir, { recursive: true, force: true });
+    readingPage = null;
+    if (view) {
+      if (win && !win.isDestroyed()) {
+        try {
+          win.contentView.removeChildView(view);
+        } catch {}
+      }
+      if (view.webContents && !view.webContents.isDestroyed()) view.webContents.close();
+    }
+    if (quitting || !win || win.isDestroyed()) return;
+    layout(win);
+    keepKeys();
+  }
+
+  function whenLoaded(view: WebContentsView, then: () => void) {
+    if (!view.webContents.isLoading()) return then();
+    view.webContents.once("did-finish-load", then);
+  }
+
+  function raiseOverlay() {
+    const over = asking
+      ? askView
+      : paletting
+      ? paletteView
+      : acting
+      ? actionsView
+      : editing
+        ? workflowView
+        : composing
+          ? composeView
+          : browsing
+                ? booksView
+                : pruning
+                  ? treesView
+                  : null;
+    if (!win || (!over && !readView && !settling)) return;
+    const settings = settling ? settingsView : null;
+    for (const view of readOnTop ? [settings, readView, linkedEditor.view(), over] : [readView, settings, linkedEditor.view(), over]) {
+      if (!view) continue;
+      try {
+        win.contentView.removeChildView(view);
+        win.contentView.addChildView(view);
+      } catch {}
+    }
+    layout(win);
+    keepKeys();
+  }
+
+  function afterOverlay() {
+    if (win) layout(win);
+    keepKeys();
+  }
+
+  function keepKeys() {
+    if (asking) askView?.webContents.focus();
+    else if (paletting) paletteView?.webContents.focus();
+    else if (acting) actionsView?.webContents.focus();
+    else if (editing) workflowView?.webContents.focus();
+    else if (composing) composeView?.webContents.focus();
+    else if (browsing) booksView?.webContents.focus();
+    else if (pruning) treesView?.webContents.focus();
+    else if (settling && !(readView && readOnTop)) settingsView?.webContents.focus();
+    else if (rowMenuUp || lineKeyed) lineView?.webContents.focus();
+    else if (linkedEditor.focus()) return;
+    else if (readView) readView.webContents.focus();
+    else if (askCardFor && shownFace?.prompt) askCardView?.webContents.focus();
+    else if (!terminal.focus()) docView?.webContents.focus();
+  }
+
+
+  function logOnScreen(): boolean {
+    return !!readingPage?.log && !linkedEditor.active() && !asking && !paletting && !acting && !composing && !editing && !browsing && !pruning && !(settling && !readOnTop);
+  }
+
+  async function openLog(sessionId: string) {
+    const request = ++readRequest;
+    try {
+      const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+      if (quitting || request !== readRequest || !session) return;
+      const id = logId(sessionLog(session));
+      const path = id && firstLogPage(id);
+      if (!id || !path) {
+        process.stderr.write(`passe: ${session.worktree}'s log lists no pages.\n`);
+        return;
+      }
+      const raised = await openPage({ source: path, cwd: session.cwd, log: { id, owner: sessionId } }, request);
+      if (!raised.drawn && request === readRequest) process.stderr.write(`passe: ${raised.why}\n`);
+    } catch (e) {
+      if (request === readRequest && !quitting) process.stderr.write(`passe: ${e instanceof Error ? e.message : String(e)}\n`);
+    }
+  }
+
+  async function showLogAt(id: unknown): Promise<Read> {
+    if (typeof id !== "string" || !id) return { drawn: false, why: "no log was named." };
+    const one = books?.find((b) => b.id === id);
+    if (!one) return { drawn: false, why: "that log is not in the list any more." };
+    const entry = firstLogPage(id);
+    if (!entry) return { drawn: false, why: "that log lists no pages any more." };
+    const result = await openPage({ source: entry, cwd: one.cwd && existsSync(one.cwd) ? one.cwd : undefined, log: { id, owner: one.session } });
+    if (result.drawn) endBrowse();
+    return result;
+  }
+
+  async function showLogPage(path: unknown): Promise<Read> {
+    if (!readingPage?.log) return { drawn: false, why: "no log is open to turn a page of." };
+    if (typeof path !== "string" || !logPagesOf(readingPage.log.id).some(c => c.path === path)) {
+      return { drawn: false, why: "that page is not in the summary any more." };
+    }
+    return openPage({ source: path, cwd: readingPage.cwd, log: readingPage.log });
+  }
+
+  function shelve() {
+    const page = logOnScreen() ? readingPage : null;
+    const path = page?.source ?? null;
+    const id = page?.log?.id;
+    const mark = id ? `${path}\u0000${logWrittenAt(summaryOf(id))}` : "";
+    if (mark === shelfMark) return;
+    const widthChanged = (shelved === null) !== (path === null);
+    shelfMark = mark;
+    shelved = path;
+    if (widthChanged && win) layout(win);
+    paintLogPages();
+  }
+
+  function paintLogPages() {
+    const view = logPagesView;
+    if (!view || view.webContents.isDestroyed()) return;
+    const id = shelved ? readingPage?.log?.id : null;
+    const page = {
+      title: id ? (logTitle(id) ?? id) : null,
+      at: shelved,
+      logPages: id ? logPagesOf(id).map((c) => ({ title: c.title, depth: c.depth, path: c.path })) : [],
+    };
+    whenLoaded(view, () => {
+      if (!view.webContents.isDestroyed()) view.webContents.send("logPages:set", page);
+    });
+  }
+
+  function transcriptEnd(session: Session): { transcript: string | undefined; from: number } {
+    let transcript: string | undefined;
+    try {
+      transcript = transcriptOf(session);
+    } catch {}
+    return { transcript, from: transcript ? sizeOf(transcript) : 0 };
+  }
+
+  function noPane(session: Session): Sent {
+    return { ok: false, why: `${session.worktree} has no pane to send to.` };
+  }
+
+  function sendFromClick(session: Session, text: string): Promise<Sent> {
+    return deliverLater(session, text, "a message from passe");
+  }
+
+  async function deliverLater(session: Session, text: string, what: string): Promise<Sent> {
+    if (!session.address) return noPane(session);
+    const { transcript, from } = transcriptEnd(session);
+    const sent = await pasteLater(session.address, text);
+    if (sent.ok) void confirmReceipt(session, transcript, from, text, what);
+    return sent;
+  }
+
+  async function confirmReceipt(session: Session, transcript: string | undefined, from: number, text: string, what: string) {
+    const busy = () => stillWorking(freshLine()?.sessions.find((s) => s.sessionId === session.sessionId));
+    if (transcript && await receipt({ file: transcript, from, text }, busy)) return;
+    if (leftTheLine(freshLine()?.sessions, session.sessionId)) return;
+    process.stderr.write(
+      `passe: no receipt from ${session.worktree} (pid ${session.pid}) for ${what}; transcript ${transcript ?? "none"} from byte ${from}; first line: ${text.split("\n")[0]}\n`,
+    );
+    post({
+      id: randomUUID(),
+      state: "attention",
+      title: `${session.worktree} did not show ${what}`,
+      detail: transcript
+        ? `Passe pasted it into the session, but it is not in the transcript. Go to the session to see whether it is waiting in the input box.\n\n${text}`
+        : `Passe pasted it into the session, but found no transcript to check it against.\n\n${text}`,
+      target: session.worktree,
+      ...(session.address ? { pane: session.address } : {}),
+    });
+  }
+
+  function savedConfig(target: Target): string | null {
+    if (target.kind === "workflow") {
+      const read = workflowText(target.name);
+      return "text" in read ? read.text : null;
+    }
+    try {
+      return readFileSync(configFile(target), "utf8");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      if (target.kind === "theme") return null;
+      if (target.kind === "prices") return defaultPricesText();
+      return target.kind === "passe" ? JSON.stringify(defaultConfig, null, 2) + "\n" : readFileSync(join(__dirname, "..", "models.example.json"), "utf8");
+    }
+  }
+
+  function openSettings(target: Target, problems?: Problem[], body?: string): Read {
+    if (!win || quitting) return { drawn: false, why: "the window is closing." };
+    let text: string;
+    try {
+      text = body ?? savedConfig(target) ?? "";
+    } catch (e) {
+      return { drawn: false, why: `${tilde(configFile(target))} could not be read: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    const file = {
+      key: keyOf(target),
+      title: titleOf(target),
+      path: tilde(configFile(target, target.kind === "workflow" ? workflowFile(target.name) : undefined)),
+      lang: langOf(target),
+      ...(target.kind === "workflow" ? { workflow: target.name } : {}),
+      says: settingsSays[target.kind],
+      body: text,
+      editor: editorName(),
+      ...(problems?.length ? { problems } : {}),
+    };
+    readOnTop = false;
+    closeRowMenu();
+    endPalette();
+    endActions();
+    endWorkflows();
+    endBrowse();
+    endPrune();
+    if (!settingsView) settingsView = makeSettingsView();
+    if (!settling) {
+      settling = true;
+      win.contentView.addChildView(settingsView);
+    }
+    if (!windowUp()) raise();
+    whenLoaded(settingsView, () => settingsView?.webContents.send("settings:open", file));
+    raiseOverlay();
+    return { drawn: true };
+  }
+
+  function showSettings(target: Target) {
+    const r = openSettings(target);
+    if (!r.drawn) process.stderr.write(`passe: the settings could not be opened: ${r.why}\n`);
+    return r;
+  }
+
+  function endSettings() {
+    if (!settling) return;
+    settling = false;
+    endAsk();
+    if (win && settingsView) {
+      try {
+        win.contentView.removeChildView(settingsView);
+      } catch {}
+    }
+    afterOverlay();
+  }
+
+  async function saveSettings(key: unknown, text: unknown): Promise<{ ok: true; unchanged?: boolean } | { ok: false; problems: Problem[] }> {
+    const target = targetOf(key);
+    if (!target || typeof text !== "string") return { ok: false, problems: [{ text: "Passe does not know this file." }] };
+    let saved: string | null;
+    try {
+      saved = savedConfig(target);
+    } catch (e) {
+      return { ok: false, problems: [{ text: `${tilde(configFile(target))} could not be read: ${e instanceof Error ? e.message : String(e)}` }] };
+    }
+    if (saved !== null && text.trimEnd() === saved.trimEnd()) return { ok: true, unchanged: true };
+    const problems = await checkConfig(target, text, saved);
+    if (problems.length) return { ok: false, problems };
+    const kept = keepConfig(target, text);
+    if (!kept.ok) return { ok: false, problems: [{ text: kept.why }] };
+    return { ok: true };
+  }
+
+  function renameSettings(key: unknown, to: unknown): { ok: true; key: string; title: string; path: string; workflow: string } | { ok: false; why: string } {
+    const target = targetOf(key);
+    if (target?.kind !== "workflow" || typeof to !== "string") return { ok: false, why: "Passe does not know this file." };
+    const renamed = { kind: "workflow" as const, name: to.trim() };
+    const moved = renameWorkflow(target.name, renamed.name);
+    if (!moved.ok) return moved;
+    if (askFor?.key === key) endAsk();
+    return { ok: true, key: keyOf(renamed), title: titleOf(renamed), path: tilde(moved.file), workflow: renamed.name };
+  }
+
+  function historyName(sender: WebContents, key: unknown): string {
+    const target = targetOf(key);
+    if (!settling || sender !== settingsView?.webContents || target?.kind !== "workflow") throw new Error("Open a workflow to see its history.");
+    return target.name;
+  }
+
+  function checkConfig(target: Target, body: string, saved: string | null) {
+    const probe = probeWith(toolEnv());
+    if (target.kind === "passe") return Promise.resolve(passConfigProblems(body));
+    if (target.kind === "theme") return Promise.resolve(themeProblems(body));
+    if (target.kind === "prices") return Promise.resolve(pricesProblems(body));
+    if (target.kind === "models") return checkModels(body, saved, probe);
+    reloadModels();
+    return checkWorkflow(body, saved, probe);
+  }
+
+  function keepConfig(target: Target, body: string): { ok: true } | { ok: false; why: string } {
+    if (target.kind === "workflow") {
+      const saved = saveWorkflow(target.name, body);
+      return saved.ok ? { ok: true } : saved;
+    }
+    try {
+      atomic(configFile(target), body.endsWith("\n") ? body : body + "\n");
+      if (target.kind === "models") {
+        reloadModels();
+        limits.modelsChanged();
+      }
+      if (target.kind === "passe" || target.kind === "theme") useTheme();
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, why: `${tilde(configFile(target))} could not be written: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+
+  async function openAsk() {
+    if (!win || quitting || !settling) return;
+    const top = (await inView(settingsView, "window.settingsTop()")) as { key?: unknown; text?: unknown } | null;
+    const target = targetOf(top?.key);
+    if (!target || typeof top?.text !== "string" || !settling || !win || quitting) return;
+    askFor = { key: keyOf(target), text: top.text };
+    closeRowMenu();
+    if (!askView) askView = makeAskView();
+    if (!asking) {
+      asking = true;
+      win.contentView.addChildView(askView);
+      layout(win);
+    }
+    if (!windowUp()) raise();
+    const title = titleOf(target).toLowerCase();
+    whenLoaded(askView, () => askView?.webContents.send("ask:open", { title, editor: editorName() }));
+    askView.webContents.focus();
+  }
+
+  function endAsk() {
+    if (!asking) return;
+    asking = false;
+    askFor = null;
+    if (win && askView) {
+      try {
+        win.contentView.removeChildView(askView);
+      } catch {}
+    }
+    afterOverlay();
+  }
+
+  async function sendAsk(request: string): Promise<{ ok: true } | { ok: false; why: string }> {
+    const was = askFor;
+    const target = targetOf(was?.key);
+    if (!was || !target) return { ok: false, why: "the file this was for has closed." };
+    const env = toolEnv();
+    const listed = await modelListings(env);
+    const prompt = configAskPrompt(target, request, was.text, listed, JSON.stringify(catalog(), (key, value) => key === "profiles" ? undefined : value, 2));
+    const asked = await askConfigModel(target, prompt, env);
+    if (!asked.ok) return asked;
+    const gone = { ok: false as const, why: `the file was closed while ${editorName()} was answering.` };
+    if (askFor !== was || !(await stillOpen(was.key))) return gone;
+    let saved: string | null = null;
+    try {
+      saved = savedConfig(target);
+    } catch {}
+    const problems = await checkConfig(target, asked.body, saved);
+    if (askFor !== was || !(await stillOpen(was.key))) return gone;
+    settingsView?.webContents.send("settings:asked", { key: was.key, body: asked.body, request, problems, editor: editorName() });
+    endAsk();
+    return { ok: true };
+  }
+
+  async function stillOpen(key: string): Promise<boolean> {
+    return settling && (await inView(settingsView, `window.settingsHas(${JSON.stringify(key)})`)) === true;
+  }
+
+  function makeAskView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        transparent: true,
+      },
+    });
+    view.setBackgroundColor("#00000000");
+    view.webContents.loadFile(join(__dirname, "ask.html"));
+    view.webContents.on("did-finish-load", () => {
+      askReady = true;
+    });
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the ask popup would not load (${code} ${description})\n`);
+      endAsk();
+    });
+    claimKeys(view);
+    return view;
+  }
+
+  function makeSettingsView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    view.setBackgroundColor(theme.colours.crust);
+    view.webContents.loadFile(join(__dirname, "settings.html"));
+    view.webContents.on("did-finish-load", () => {
+      settingsReady = true;
+    });
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the settings editor would not load (${code} ${description})\n`);
+      endSettings();
+    });
+    claimKeys(view);
+    return view;
+  }
+
+  function makeComposeView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        transparent: true,
+      },
+    });
+    view.setBackgroundColor("#00000000");
+    view.webContents.loadFile(composeFile);
+    view.webContents.on("did-finish-load", () => {
+      composeReady = true;
+    });
+    view.webContents.on("before-input-event", (event, input) => {
+      if (composeMode === "task") return;
+      if (!composeDirty && input.type === "keyDown" && input.key === "Escape") {
+        event.preventDefault();
+        if (!input.isAutoRepeat) endCompose();
+        return;
+      }
+      switch (dismissOf(input, warned)) {
+        case "arm":
+          event.preventDefault();
+          return warn(true);
+        case "close":
+          event.preventDefault();
+          return endCompose();
+        case "hold":
+          return event.preventDefault();
+        case "reset":
+          return warn(false);
+      }
+    });
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the overlay would not load (${code} ${description})\n`);
+      endCompose();
+    });
+    claimKeys(view);
+    return view;
+  }
+
+  function claimKeys(view: WebContentsView) {
+    view.webContents.on("before-mouse-event", (_event, mouse) => {
+      if (mouse.type === "mouseDown" && view !== lineView) movedByHandAt = Date.now();
+    });
+    view.webContents.on("before-input-event", (event, input) => {
+      if (input.type === "keyDown" && (input.meta || input.control)) movedByHandAt = Date.now();
+      if (input.type !== "keyDown" || input.alt) return;
+      if (linkedEditor.owns(view)) {
+        if ((input.meta || (process.platform !== "darwin" && input.control)) && input.key.toLowerCase() === "w") {
+          event.preventDefault();
+          void linkedEditor.back();
+        }
+        return;
+      }
+      const terminalAction = terminalKey(input, terminal.owns(view));
+      if (terminalAction === "swap") {
+        event.preventDefault();
+        if (!composing && !browsing && !pruning && !paletting && !acting && !settling && !asking && !editing && !linkedEditor.active()) terminal.swap(view);
+        return;
+      }
+      if (terminalAction === "close") {
+        event.preventDefault();
+        terminal.close(view);
+        return;
+      }
+      const askButton = askCardFor && !rowMenuUp && (view === docView || view === askCardView) ? askKey((shownFace ?? askCardFor.face()).buttons, input) : undefined;
+      if (askButton === "hold") return event.preventDefault();
+      if (askButton) {
+        event.preventDefault();
+        return void pressAskCard(askButton);
+      }
+      if (input.key === "Escape") {
+        if (!rowMenuUp || composing || view === lineView) return;
+        event.preventDefault();
+        return closeRowMenu();
+      }
+      if (asksConfigModel(input) && view === settingsView && keyed() === settingsView) {
+        event.preventDefault();
+        return void openAsk();
+      }
+      if (closesLog(input)) {
+        if (!logOnScreen()) return;
+        event.preventDefault();
+        return endRead();
+      }
+      const opens = chordOf(input, process.platform === "darwin");
+      if (opens !== "through") {
+        event.preventDefault();
+        if (opens === "compose") compose();
+        else if (opens === "inbox") compose("inbox");
+        else if (opens === "actions") void openActions();
+        else openPalette();
+        return;
+      }
+      if (!overlayUp() && matchesLineNavChord(input)) {
+        event.preventDefault();
+        keyLine(true);
+        keepKeys();
+      }
+    });
+  }
+
+  function show(url: string, task?: string, queuedAt = Date.now()) {
+    const dry = showingEmpty;
+    showing = url;
+    docAsked = { at: Date.now(), queuedAt, url };
+    showingTask = task ?? null;
+    showingEmpty = false;
+    docReady = false;
+    if (!win || !docView) return;
+    void docView.webContents.loadURL(url);
+    layout(win);
+    if (windowUp() && !dry) keepKeys();
+    else {
+      if (dry) process.stderr.write("passe: the queue had run dry — coming forward with the first document back.\n");
+      surface();
+    }
+    refresh();
+  }
+
+  function windowUp(): boolean {
+    if (!win) return false;
+    return dark ? up : win.isVisible() && !win.isMinimized();
+  }
+
+  function raise() {
+    if (!win) return;
+    everShown = true;
+    up = true;
+    if (dark) return;
+    win.showInactive();
+  }
+
+  function takeFront() {
+    if (!win) return;
+    everShown = true;
+    up = true;
+    if (dark) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    app.focus({ steal: true });
+  }
+
+  function putAway() {
+    up = false;
+    win?.hide();
+  }
+
+  function surface() {
+    if (!win) return;
+    surfaced++;
+    if (rehearsing() && !passEnv("STEAL")) {
+      raise();
+      keepKeys();
+      return;
+    }
+    takeFront();
+    keepKeys();
+  }
+
+
+  function park(w: BaseWindow | null) {
+    w?.hide();
+  }
+
+  function unpark(w: BaseWindow | null) {
+    if (!w || !win || w.isVisible()) return;
+    w.setParentWindow(null);
+    w.showInactive();
+    w.moveAbove(win.getMediaSourceId());
+    w.setParentWindow(win);
+  }
+
+
+
+
+  async function sweepAsync(): Promise<Line> {
+    return withWorkflows(await scanAsync(showing));
+  }
+
+  async function sweepLater(): Promise<Line> {
+    if (await lineReads.request(true)) {
+      const seen = freshLine();
+      if (seen) return seen;
+    }
+    return sweepAsync();
+  }
+
+  async function beat() {
+    if (quitting) return;
+    void refreshTrackerPlugins();
+    if (readProblem || line && Date.now() - line.scannedAt > readOldMs) push();
+    if (beating) return;
+    beating = true;
+    let seen: Line | undefined;
+    try {
+      if (!await lineReads.request()) return;
+      seen = freshLine();
+      if (!seen) return;
+      refreshTickets(prCwds(seen));
+      void repr(prCwds(seen));
+    } finally {
+      beating = false;
+    }
+    if (checkingWorkflows) return;
+    checkingWorkflows = true;
+    try {
+      const results = await tickWorkflows(seen.sessions, undefined, () => freshLine() === seen, lineReading!.inventory.workflows, lineReading!.startedAt, lifecycle.transitions);
+      for (const result of results) {
+        if (result.stuck) {
+          const lock = `${result.stuck.round}@${result.stuck.since}`;
+          if (stuckLocksPosted.has(lock)) continue;
+          stuckLocksPosted.add(lock);
+          post({ id: `failed:${result.stuck.round}`, state: "attention", title: "A workflow lock is stuck", target: tilde(result.stuck.round), detail: result.ok ? result.note : result.why, error: `workflow-lock:${result.stuck.round}` });
+        }
+        process.stderr.write(`passe: ${result.ok ? result.note : result.why}\n`);
+      }
+      if (results.some((result) => !result.stuck)) refresh();
+    } finally { checkingWorkflows = false; }
+  }
+
+  function freshLine(): Line | undefined {
+    return !quitting && !readProblem && line && lineReading?.current() ? line : undefined;
+  }
+
+  function refresh() {
+    stale();
+    void lineReads.request(true);
+  }
+
+  async function scanLine(input: LineScan, signal?: AbortSignal): Promise<Line> {
+    const line = await lineScans.scan(input, signal);
+    void recordChecks.check({ line, processes: input.processes, panes: input.panes });
+    return line;
+  }
+
+  function scanArgs(): ScanArgs {
+    return [showing];
+  }
+
+  function redraw(reading: RefreshReading, followUp: boolean): boolean {
+    if (quitting) return true;
+    if (!reading.current()) return false;
+    const args = scanArgs();
+    if (reading.scanned && reading.scanned.key !== scanKey(args)) return false;
+    const seen = withWorkflows(reading.scanned?.line ?? reading.scan(...args), reading.inventory.workflows);
+    phase("scan");
+    if (!reading.current()) return false;
+    if ((!followUp && settle(seen, reading.current, reading.inventory)) || !reading.current()) {
+      stale();
+      return false;
+    }
+    line = seen;
+    lineReading = reading;
+    readProblem = undefined;
+    push();
+    void reportPrLinks(seen);
+    phase("push");
+    for (const { round } of line.firstLaunches ?? []) {
+      if (unroutedReported.delete(round)) post({ id: `failed:${round}`, state: "attention", title: "", gone: true });
+    }
+    for (const update of workflowActivityUpdates(reading.inventory.workflows, line.firstLaunches ?? [], blockedReported, firstReported, tilde, reading.inventory.replacements)) post(update);
+    for (const update of wakeUpdates(line.failedWakes ?? [], wakesReported)) post(update);
+    for (const update of promptUpUpdates(line.sessions, promptsReported)) post(update);
+    syncAskCard();
+    phase("askCard");
+    nudgeIdle([...line.sessions, ...(line.expos ?? [])]);
+    if (waking || wakePending) openWake();
+    phase("nudge");
+    if (!reading.current()) return false;
+    tray?.setTitle(menuBarTitle(line));
+    const wentDownWithMachine = dark ? [] : line.gone.filter((gone) => gone.record && !takenAtStart.has(gone.record) && ((gone.went === wentDown && (gone.lostAt ?? 0) >= passeStartedAt) || (gone.went === guestRestarted && !gone.why)));
+    if (wentDownWithMachine.length > 0) {
+      for (const gone of wentDownWithMachine) takenAtStart.add(gone.record!);
+      process.stderr.write(`passe: ${wentDownWithMachine.length} session${wentDownWithMachine.length === 1 ? " was" : "s were"} open when the machine went down.\n`);
+      queueMicrotask(() => {
+        if (freshLine()) void bringBackAll(new Set(wentDownWithMachine.map((gone) => gone.sessionId)));
+        else for (const gone of wentDownWithMachine) takenAtStart.delete(gone.record!);
+      });
+    }
+    return true;
+  }
+
+  function settle(seen: Line, current: () => boolean, inventory: RoundInventory): boolean {
+    failUnroutedRounds(inventory.expos, current, inventory.workflows);
+    closeRoutedExpos(inventory.routedExpos);
+    phase("rounds");
+    if (!current()) return true;
+    askForMoves(seen);
+    phase("moves");
+    if (!current()) return true;
+    remindToHandOffAll(seen);
+    phase("handOffs");
+    if (!current()) return true;
+    scheduleLongWaits(seen);
+    phase("caches");
+    if (!current()) return true;
+    const parkings = settleParking({ sessions: seen.sessions });
+    phase("parking");
+    for (const result of parkings) process.stderr.write(`passe: ${result.ok ? result.note : result.why}\n`);
+    if (parkings.length > 0 || !current()) return true;
+    let moved = false;
+    void settleArchiving({ sessions: seen.sessions, current }).then((results) => {
+      if (results.length === 0) return;
+      for (const result of results) process.stderr.write(`passe: ${result.ok ? result.note : result.why}\n`);
+      refresh();
+    });
+    if (!current()) return true;
+    const now = Date.now();
+    for (const wanted of restartsWanted()) {
+      if (!current()) return true;
+      const session = seen.sessions.find((s) => s.sessionId === wanted.harnessId);
+      if (!session) continue;
+      if (!session.address) {
+        abandonStep(session, `lost its pane before it could restart at ${wanted.want.label}`, {}, ["restart"]);
+        process.stderr.write(`passe: ${session.worktree} lost its pane before it could restart at ${wanted.want.label}.\n`);
+        continue;
+      }
+      const next = keep(wanted, session.relay !== undefined, now);
+      if (!due(next, now)) {
+        if (next.answered !== undefined && wanted.answered === undefined) restartAnswered(wanted.id, next.answered);
+        if (next.answered !== undefined) wakeForRestart(next.answered + answerGap - now);
+        continue;
+      }
+      if (restartNow(session, next.want, true)) moved = true;
+    }
+    return moved;
+  }
+
+  function wakeForRestart(delay: number) {
+    if (restartWake) return;
+    restartWake = setTimeout(() => {
+      restartWake = undefined;
+      refresh();
+    }, Math.max(0, delay));
+  }
+
+  function closeRoutedExpos(expos: readonly ExpoCandidate[]): void {
+    for (const found of expos) {
+      if (closedExpos.has(found.sessionId)) continue;
+      closedExpos.add(found.sessionId);
+      endExpoLater(found);
+    }
+  }
+
+  function endExpoLater(ending: Ending): void {
+    void expoEnds.end(ending).catch((e) => process.stderr.write(`passe: the expo at ${tilde(ending.cwd)} could not be ended: ${String(e)}\n`));
+  }
+
+  function failUnroutedRounds(expos: readonly ObservedExpo[], current: () => boolean, workflows: RoundInventory["workflows"] = []): void {
+    for (const candidate of expos) {
+      if (!current()) return;
+      const { dir } = candidate;
+      try {
+        const found = verdict(candidate);
+        if (found === "running") continue;
+        if (!current()) return;
+        if (found === "overdue") stopExpo(candidate);
+        markUnrouted(dir, found);
+        endExpoLater({ cwd: candidate.cwd, address: candidate.address });
+      } catch (e) {
+        process.stderr.write(`passe: ${tilde(dir)} could not be marked unrouted: ${String(e)}\n`);
+        continue;
+      }
+      process.stderr.write(`passe: ${tilde(dir)} was never routed — see its failed.md.\n`);
+      if (!workflows.some(run => run.round === dir && run.status === "blocked" && run.pending?.target)) postFailure(dir, "A task was never routed");
+    }
+  }
+
+  function sendFromRedraw(session: Session, errors: Map<string, string>, failed: (why: string) => string, act: (send: SendLater) => Promise<unknown>): void {
+    void inTurn(session.sessionId, act)?.then(
+      () => void errors.delete(session.sessionId),
+      (e) => {
+        const why = String(e);
+        if (errors.get(session.sessionId) !== why) process.stderr.write(`passe: ${failed(why)}\n`);
+        errors.set(session.sessionId, why);
+      },
+    );
+  }
+
+  function askForMoves(seen: Line): void {
+    const waiting = movesWaiting(seen.sessions);
+    for (const session of waiting) {
+      sendFromRedraw(session, moveErrors, (why) => `${session.worktree} could not be asked to hand off: ${why}`,
+        (send) => askToMove(session, askedForMove, send));
+    }
+    const ids = new Set(waiting.map((session) => session.sessionId));
+    for (const sessionId of [...askedForMove]) if (!ids.has(sessionId)) askedForMove.delete(sessionId);
+    for (const sessionId of [...moveErrors.keys()]) if (!ids.has(sessionId)) moveErrors.delete(sessionId);
+  }
+
+  function remindToHandOffAll(seen: Line): void {
+    for (const session of seen.sessions) {
+      sendFromRedraw(session, continuationErrors, (why) => `handoff reminder for ${session.worktree}: ${why}`, async (send) => {
+        if (reminding.has(session.sessionId)) return;
+        reminding.add(session.sessionId);
+        try {
+          await remindToHandOff(session, send);
+        } finally {
+          reminding.delete(session.sessionId);
+        }
+      });
+    }
+  }
+
+  function scheduleLongWaits(seen: Line): void {
+    for (const session of seen.sessions) {
+      sendFromRedraw(session, longWaitErrors, (why) => `asking ${session.worktree} to schedule its wait: ${why}`, async (send) => {
+        await askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, send);
+        await parkOnUnansweredRelay(session, askedToParkOnRelay, send);
+      });
+    }
+  }
+
+  async function taskIdOf(sessionId: string): Promise<string | undefined> {
+    const session = await drawnSession(sessionId);
+    return session ? taskIdFor(session) : undefined;
+  }
+
+  function menuItems(sessionId: string): Item[] {
+    rowMenuUp = true;
+    keepKeys();
+    menuSource = line?.sessions.find((s) => s.sessionId === sessionId);
+    if (!menuSource) return line?.expos?.some((s) => s.sessionId === sessionId) ? expoItems() : [];
+    if (typeof lineSwitcher === "function") reloadModels();
+    return rowItems(menuSource, menuSource.pendingRestart, lineSwitcher);
+  }
+
+  async function closeExpo(sessionId: string) {
+    const expo = (await sweepLater()).expos?.find((s) => s.sessionId === sessionId);
+    if (expo?.address) killSession(expo.address);
+    else if (expo) stopExpo(expo);
+    refresh();
+  }
+
+  async function rowAct(sessionId: string, act: Act, said?: Said) {
+    rowMenuUp = false;
+    keepKeys();
+    if (act === "task") return openTask(await taskIdOf(sessionId));
+    if (act === "log") return openLog(sessionId);
+    if (act === "show") return showDocument(sessionId);
+    if (act === "pr") return openPr(sessionId);
+    if (act === "ticket") return openTicket(sessionId);
+    if (act === "first") return putFirst(sessionId);
+    if (act === "models") {
+      showSettings({ kind: "models" });
+      return;
+    }
+    const pick = pickFromAct(act);
+    if (pick) return moveRow(sessionId, pick);
+    if (act === "revive") return reviveOne(sessionId);
+    const selected = menuSource?.sessionId === sessionId ? menuSource : undefined;
+    menuSource = undefined;
+    if (act === "park") return parkRow(sessionId, { how: "park" }, selected);
+    if (act === "snooze" || act === "schedule") return openActions(act, sessionId, selected);
+    if (act === "archive") return archiveRow(sessionId);
+    if (act === "done") return doneRow(sessionId, said);
+    if (act === "close") return closeRow(sessionId);
+    if (act === "closeExpo") return closeExpo(sessionId);
+    return chooseRestart(sessionId, act);
+  }
+
+  async function moveRow(sessionId: string, target: TaskChoice) {
+    const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    if (!session) return refresh();
+    const wish = wantMove(session, target);
+    if (wish.kind === "no") {
+      refresh();
+      return { ok: false as const, why: wish.why };
+    }
+    if (wish.kind === "cancel") {
+      forgetMove(session);
+      refresh();
+      return { ok: true as const, note: `${session.worktree} stays on ${agentName(session.agent)}.` };
+    }
+    abandonStep(session, `a move to ${agentName(target)} replaced the restart`, {}, ["restart"]);
+    const begun = beginStep(session, "move", { detail: { target }, cause: `move to ${agentName(target)} asked` });
+    if (!begun.ok) {
+      refresh();
+      return { ok: false as const, why: `${session.worktree} cannot move now: ${begun.why}` };
+    }
+    refresh();
+    return {
+      ok: true as const,
+      note: heldForHandoff(session)
+        ? `${session.worktree} moves to ${agentName(target)} once you answer its relay.`
+        : `${session.worktree} moves to ${agentName(target)} once it runs passe handoff.`,
+    };
+  }
+
+  async function chooseRestart(sessionId: string, act: Act) {
+    stale();
+    const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    const want = restartFor(act, session);
+    if (!want) return refresh();
+    if (!session?.address) {
+      process.stderr.write("passe: that row has no pane to restart.\n");
+      return refresh();
+    }
+    const next = withRestart(restartWanted(session), want);
+    if (!next) {
+      abandonStep(session, "the restart was taken back", {}, ["restart"]);
+      return refresh();
+    }
+    if (!sessionResumeCommand(session, next.flag)) {
+      process.stderr.write(`passe: ${session.worktree} has no transcript to resume at ${want.label}.\n`);
+      return refresh();
+    }
+    forgetMove(session);
+    if (session.relay) wantRestart(session, next);
+    else restartNow(session, next, false);
+    refresh();
+  }
+
+  function restartNow(session: Session, want: Restart, afterRelay: boolean): boolean {
+    const message = cutOff(session, afterRelay) ? (want.chrome ? chromeRestarted : restarted) : undefined;
+    if (!relaunch(session, want, message)) return false;
+    if (session.workflow && want.choice) keepChoice(session, want.choice);
+    return true;
+  }
+
+  function forgetMove(session: Session) {
+    if (session.moving) abandonStep(session, "the move was taken back", {}, ["move"]);
+    askedForMove.delete(session.sessionId);
+    moveErrors.delete(session.sessionId);
+  }
+
+  function keepChoice(session: Session, choice: ModelPick) {
+    try { chooseWorkflowSettings(session, { agent: session.agent, flags: pickFlags(choice) }); }
+    catch (e) { process.stderr.write(`passe: ${session.worktree} restarted, but its workflow did not keep ${choice.model} ${choice.effort}: ${String(e)}\n`); }
+  }
+
+  function relaunch(session: Session, want: Restart, message: string | undefined): boolean {
+    if (!session.address) return false;
+    const record = restartRecord(session, want);
+    const resumed = sessionResumeCommand(session, want.flag, message, undefined, record);
+    if (!resumed) {
+      abandonStep(session, `lost the transcript it would restart at ${want.label}`, {}, ["restart"]);
+      process.stderr.write(`passe: ${session.worktree} lost the transcript it would restart at ${want.label}.\n`);
+      return false;
+    }
+    const sent = respawn(session.address, resumed, session.cwd);
+    if (sent.ok) {
+      restartedRun(record, session, want);
+      return true;
+    }
+    abandonStep(session, `would not restart at ${want.label}: ${sent.why}`, {}, ["restart"]);
+    process.stderr.write(`passe: ${session.worktree} would not restart at ${want.label}: ${sent.why}\n`);
+    return false;
+  }
+
+  async function showDocument(sessionId: string) {
+    const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    const queued = session?.relay?.queued;
+    if (!queued) {
+      process.stderr.write(
+        "passe: that document was answered while the menu was open — nothing to bring forward.\n",
+      );
+      return;
+    }
+    endRead();
+    asked = queued;
+  }
+
+  async function openPr(sessionId: string) {
+    const session = await drawnSession(sessionId);
+    const url = session ? prOf(taskOf(session.cwd))?.url : undefined;
+    if (!url) {
+      process.stderr.write("passe: that row has no pull request to open any more.\n");
+      return refresh();
+    }
+    void shell.openExternal(url);
+  }
+
+  function openParkedPr(key: string) {
+    const record = parkedRecord(key);
+    const url = record ? prOf(taskOf(record.cwd))?.url : undefined;
+    if (!url) {
+      process.stderr.write("passe: that parked row has no pull request to open any more.\n");
+      return refresh();
+    }
+    void shell.openExternal(url);
+  }
+
+  async function openTicket(sessionId: string) {
+    const session = await drawnSession(sessionId);
+    const url = session ? ticketOf(taskOf(session.cwd))?.url : undefined;
+    if (!url) {
+      process.stderr.write("passe: that row has no ticket to open any more.\n");
+      return refresh();
+    }
+    void shell.openExternal(url);
+  }
+
+  function openParkedTicket(key: string) {
+    const record = parkedRecord(key);
+    const url = record ? ticketOf(taskOf(record.cwd))?.url : undefined;
+    if (!url) {
+      process.stderr.write("passe: that parked row has no ticket to open any more.\n");
+      return refresh();
+    }
+    void shell.openExternal(url);
+  }
+
+  function closeRowMenu() {
+    const wasOpen = rowMenuUp;
+    rowMenuUp = false;
+    lineView?.webContents.send("line:menuClose");
+    if (wasOpen) keepKeys();
+  }
+
+  async function refreshTrackerPlugins(): Promise<void> {
+    if (loadingTrackerPlugins) return;
+    loadingTrackerPlugins = true;
+    try {
+      const stamp = `${pluginsStamp()}:${filterSettings ? statSync(filterSettings, { throwIfNoEntry: false })?.mtimeMs : ""}`;
+      if (stamp === trackerPluginsStamp) return;
+      const loaded = await loadPlugins();
+      if (!dark && !quitting) {
+        try { limits.use(usageProviderIn(loaded)); }
+        catch (error) { limits.dispose(); console.error(`passe: ${error}`); }
+      }
+      const found = lineNavigationIn(loaded);
+      activeLineNav = found.ok ? found.lineNavigation : undefined;
+      lineSender = lineSenderIn(loaded);
+      lineSwitcher = lineSwitcherIn(loaded);
+      const providers = loaded.plugins.filter(plugin => plugin.lineFilters);
+      const filters = providers.length === 1 ? providers[0] : undefined;
+      filterSettings = filters ? join(filters.dir, "plugin.json") : undefined;
+      try { lineFilters = filters ? readLineFilters(filters.lineFilters!()) : []; }
+      catch (error) {
+        lineFilters = [];
+        post({ id: "line-filters", title: "Line filters unavailable", state: "attention", detail: String(error) });
+      }
+      useDoneHistory(doneHistoryIn(loaded));
+      lineButtons = loaded.plugins.flatMap(({ name, lineButton }) => lineButton ? [{ id: name, label: lineButton.label, group: lineButton.group }] : []);
+      trackerPluginsStamp = stamp;
+      push();
+    } finally {
+      loadingTrackerPlugins = false;
+      if (!activeLineNav && lineKeyed) {
+        keyLine(false);
+        keepKeys();
+      }
+    }
+  }
+
+  function matchesLineNavChord(input: Electron.Input): boolean {
+    if (!activeLineNav) return false;
+    try {
+      return activeLineNav.chord(input, process.platform === "darwin") === true;
+    } catch {
+      return false;
+    }
+  }
+
+  function lineNavigationKeys(rawState: unknown): LineNavigationKeys {
+    if (!activeLineNav) return {};
+    const state = lineNavigationStateOf(rawState);
+    if (!state) return {};
+    try {
+      return lineNavigationKeysOf(activeLineNav.keys(state));
+    } catch {
+      return {};
+    }
+  }
+
+  function lineNavigationPress(rawEvent: unknown, rawState: unknown): LineNavigationAction {
+    if (!activeLineNav) return { kind: "none" };
+    const event = lineNavigationEventOf(rawEvent);
+    const state = lineNavigationStateOf(rawState);
+    if (!event || !state) return { kind: "none" };
+    try {
+      return lineNavigationActionOf(activeLineNav.onKey(event, state));
+    } catch {
+      return { kind: "none" };
+    }
+  }
+
+  function keyLine(on: boolean) {
+    if (lineKeyed === on) return;
+    lineKeyed = on;
+    lineView?.webContents.send("line:keys", on);
+  }
+
+  function movedByHand(): boolean {
+    return Date.now() - movedByHandAt < 300 || asking || paletting || acting || editing || composing || browsing || pruning || settling;
+  }
+
+  function leaveLine() {
+    if ((rowMenuUp || lineKeyed) && !movedByHand()) return keepKeys();
+    if (rowMenuUp) closeRowMenu();
+    else keepKeys();
+  }
+
+  async function renameRow(sessionId: string, name: string): Promise<Renamed> {
+    rowMenuUp = false;
+    keepKeys();
+    const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    if (!session) {
+      refresh();
+      return { ok: false, why: "That session is gone." };
+    }
+    let named: string | undefined;
+    try {
+      named = renameTask(taskOf(session.cwd), name);
+    } catch (e) {
+      return { ok: false, why: `${session.worktree} could not be renamed: ${String(e)}` };
+    }
+    refresh();
+    return { ok: true, named };
+  }
+
+  async function putFirst(sessionId: string) {
+    const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    if (!session) return refresh();
+    try {
+      flip(taskOf(session.cwd));
+    } catch (e) {
+      process.stderr.write(`passe: ${session.worktree} could not be marked: ${String(e)}\n`);
+    }
+    refresh();
+  }
+
+  function restoreOne(gone: Line["gone"][number], automatic: boolean, message?: string) {
+    if (gone.went !== guestRestarted) return restore(gone, lifecycle.open, message);
+    const result = guestRecoveries.then(() => lifecycle.recover(gone, automatic));
+    guestRecoveries = result.then(done => {
+      if (!done.ok) post({ id: `guest-recovery:${gone.record}`, state: "attention", title: "Guest recovery needs attention", target: gone.worktree, detail: done.why });
+    }).catch(error => process.stderr.write(`passe: guest recovery: ${error}\n`)).then(() => {});
+    return result;
+  }
+
+  async function bringBack(sessionId: string) {
+    const gone = (await sweepLater()).gone.find((g) => g.sessionId === sessionId);
+    if (!gone) return refresh();
+    const done = await restoreOne(gone, false);
+    if (!done.ok) process.stderr.write(`passe: ${gone.worktree} could not be re-opened: ${done.why}\n`);
+    refresh();
+  }
+
+  async function bringBackAll(only?: ReadonlySet<string>, message?: string): Promise<string[]> {
+    const missed: string[] = [];
+    for (const gone of (await sweepLater()).gone.filter((one) => !only || only.has(one.sessionId))) {
+      const done = await restoreOne(gone, true, message);
+      if (done.ok) continue;
+      missed.push(`${gone.worktree}: ${done.why}`);
+      process.stderr.write(`passe: ${gone.worktree} could not be re-opened: ${done.why}\n`);
+    }
+    refresh();
+    return missed;
+  }
+
+  async function restartTmux() {
+    if (restartingTmux) return;
+    const taken = inServer((await sweepLater()).sessions);
+    const sessions = taken.length === 1 ? "1 agent session" : `${taken.length} agent sessions`;
+    const { response } = await dialog.showMessageBox({
+      type: "warning",
+      message: "Restart the tmux server?",
+      detail: `Every tmux session ends now, mid-turn or not. Passe starts a new server and reopens ${sessions} in the same conversation, each told it was restarted. Other tmux sessions are not reopened.`,
+      buttons: ["Restart", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (response !== 0 || restartingTmux) return;
+    restartingTmux = true;
+    const id = randomUUID();
+    try {
+      post({ id, state: "running", title: "Restarting tmux", detail: "Stopping the server…" });
+      const down = await stopServer(taken);
+      refresh();
+      if (!down.ok) return post({ id, state: "attention", title: "tmux was not restarted", detail: down.why, error: "tmux-restart" });
+      post({ id, state: "running", title: "Restarting tmux", detail: `Reopening ${sessions}…` });
+      const missed = await bringBackAll(new Set(down.taken), serverRestarted);
+      if (missed.length === 0) post({ id, state: "success", title: "tmux is restarted", detail: `${sessions} reopened.` });
+      else post({ id, state: "attention", title: "tmux is restarted", detail: `Not reopened, still under WAS OPEN:\n${missed.join("\n")}`, error: "tmux-restart" });
+    } finally {
+      restartingTmux = false;
+    }
+  }
+
+  async function forgetOne(sessionId: string) {
+    const gone = (await sweepLater()).gone.find((g) => g.sessionId === sessionId);
+    if (gone) forget(gone);
+    refresh();
+  }
+
+
+  async function parkRow(sessionId: string, stop: Stop, selected?: Session) {
+    const sessions = async () => (await sweepLater()).sessions;
+    const found = (await sessions()).find(s => selected ? sameParkingSession(s, selected) : s.sessionId === sessionId);
+    const source = found && selected?.recordId ? { ...found, recordId: selected.recordId } : found ?? selected;
+    if (!source) return { ok: false as const, why: "that session is not there any more." };
+    const done = await askToStop(source, stop, sendFromClick, { sessions, missing: !found, acceptOriginal: acceptOnScreen });
+    if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
+    refresh();
+    return done;
+  }
+
+  async function archiveRow(sessionId: string) {
+    const found = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    if (!found) {
+      refresh();
+      return { ok: false as const, why: "that session is not there any more." };
+    }
+    if (found.parking || found.archiving) return { ok: true as const, note: `${found.worktree} is already being ${found.archiving ? "archived" : "parked"}.` };
+    const session = await acceptOnScreen(found);
+    const done = await askToArchive(session, sendFromClick);
+    if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
+    refresh();
+    return done;
+  }
+
+  function sayActivity(words: string, bad: boolean) {
+    post({
+      id: randomUUID(), title: bad ? "Needs attention" : "Done",
+      state: bad ? "attention" : "success", detail: words, error: stableError("notice", words),
+    });
+  }
+
+  async function doneRow(sessionId: string, said: Said = () => {}) {
+    const found = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    if (!found) {
+      refresh();
+      return { ok: false as const, why: "that session is not there any more." };
+    }
+    if (found.relay) said("accepting its relay");
+    let session = await acceptOnScreen(found);
+    if (session.relay) {
+      said("closing its relay without a reply");
+      if (!closeRelays(session.cwd, taskOf(session.cwd), session)) return { ok: false as const, why: `${found.worktree}'s relay would not close, so the session was left open.` };
+      session = await relayEnded(session);
+    }
+    if (session.relay) return { ok: false as const, why: `${found.worktree}'s relay did not close, so the session was left open.` };
+    let keepsHistory: boolean;
+    try {
+      keepsHistory = (finishFinalPhase(found) ?? workflowSettings(found.workflow?.name)).keepsHistory;
+    } catch (e) {
+      return { ok: false as const, why: `${found.worktree}'s workflow did not finish, so the session was left open: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    said(keepsHistory ? "archiving" : "closing");
+    const task = taskIdFor(found);
+    const ended = keepsHistory ? await archiveRow(sessionId) : await closeRow(sessionId);
+    if (!ended.ok) return ended;
+    await recordDone(found, task);
+    return ended;
+  }
+
+  async function recordDone(found: Session, task: ReturnType<typeof taskIdFor>) {
+    try {
+      const loaded = await loadPlugins();
+      for (const { name, activity } of syncActivityPlugins(loaded)) {
+        if (task && activity.onTaskDone) runActivityHook(name, () => activity.onTaskDone!({ task }, pluginActivityApi));
+      }
+      const history = doneHistoryIn(loaded);
+      history?.record({ session: found, task: task ?? undefined, doneAt: Date.now() }, taskHome());
+      if (history && history === activeHistory && !stopHistoryWatch) sendDone();
+    } catch (e) {
+      process.stderr.write(`passe: session finished but its completion hook failed: ${String(e)}\n`);
+    }
+  }
+
+  async function endFromDoneCard(found: Session, ask: Ask & { url: string }, moved: () => boolean): Promise<AskCardResult> {
+    if (found.relay && (!found.relay.onlyDoneAsk || found.relay.source !== ask.file)) return { ok: false, why: "Answer the session’s other relay before ending this task." };
+    const session = { ...found, relay: undefined };
+    const task = taskIdFor(found);
+    const keepsHistory = (finalSettings(found) ?? workflowSettings(found.workflow?.name)).keepsHistory;
+    const id = randomUUID();
+    const target = found.named ?? found.worktree;
+    let claimed = false;
+    const beforeEnd = async () => {
+      claimed = true;
+      if (askCardFor?.url !== ask.url || showing !== ask.url || !docView) throw new Error("That card is no longer on screen.");
+      if (!await docView.webContents.executeJavaScript(`(() => { const accept = document.getElementById("accept"); if (!accept) return false; accept.click(); return true; })()`)) throw new Error("The Done card could not be accepted.");
+      if (found.relay && (await relayEnded(found)).relay) throw new Error("The Done card is still open; the session was left running.");
+      finishFinalPhase(found);
+      post({ id, state: "running", title: underway.done, target, detail: keepsHistory ? "archiving" : "closing" });
+    };
+    const ended = keepsHistory ? await askToArchive(session, sendFromClick, false, beforeEnd) : await close(session, sendFromClick, { beforeEnd });
+    refresh();
+    if (!ended.ok) {
+      if (!claimed && moved()) { showAskFace(); return { ok: true }; }
+      post({ id, state: "attention", title: notDone("done", ended), target, detail: ended.why, error: `done:${found.cwd}` });
+      return ended;
+    }
+    await recordDone(found, task);
+    post({ id, state: "success", title: underway.done, target, detail: ended.note });
+    return { ok: true };
+  }
+
+  async function acceptOnScreen(session: Session): Promise<Session> {
+    if (readView || linkedEditor.active() || !session.relay?.onScreen || !docView || docView.webContents.isDestroyed()) return session;
+    try {
+      await docView.webContents.executeJavaScript(`document.getElementById("accept")?.click()`);
+    } catch {
+      return session;
+    }
+    return relayEnded(session);
+  }
+
+  async function relayEnded(session: Session): Promise<Session> {
+    for (let waited = 0; waited < acceptWaitMs; waited += acceptPollMs) {
+      await new Promise((wake) => setTimeout(wake, acceptPollMs));
+      const now = (await sweepLater()).sessions.find((s) => s.sessionId === session.sessionId);
+      if (!now) return session;
+      if (!now.relay) return now;
+    }
+    return session;
+  }
+
+  async function unparkOne(key: unknown, choice: ModelPick | null): Promise<Result> {
+    if (typeof key !== "string" || !key) return { ok: false, why: "no parked session was named." };
+    if (!choice) return { ok: false, why: "choose a supported model and effort." };
+    const record = parkedRecord(key);
+    if (!record) {
+      refresh();
+      return { ok: false, why: "that session is not parked any more." };
+    }
+    const done = await unparkSession(record, choice, lifecycle.open);
+    if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
+    refresh();
+    return done;
+  }
+
+  async function archiveParkedRow(key: unknown): Promise<Result> {
+    const record = typeof key === "string" && key ? parkedRecord(key) : undefined;
+    if (!record) {
+      refresh();
+      return { ok: false, why: "that session is not parked any more." };
+    }
+    const done = await archiveParked(record).catch(error => ({ ok: false as const, why: String(error) }));
+    if (!done.ok) {
+      process.stderr.write(`passe: ${done.why}\n`);
+      post({ id: randomUUID(), state: "attention", title: "Session was not archived", target: record.worktree, detail: done.why, error: `archive:${record.key}` });
+    }
+    refresh();
+    return done;
+  }
+
+  function scheduledSession(key: unknown, who?: { agent: unknown; sessionId: unknown }): Parked | undefined {
+    const record = typeof key === "string" && key ? parkedRecord(key) : undefined;
+    if (!record?.wake || record.parkedAt === undefined || record.mode !== "park" || occupiedParkKeys(line).has(record.key)) return;
+    if (who && (record.agent !== who.agent || record.sessionId !== who.sessionId)) return;
+    return record;
+  }
+
+  function parkScheduled(key: unknown, who: { agent: unknown; sessionId: unknown }): Result {
+    const record = scheduledSession(key, who);
+    if (!record) return { ok: false, why: "that session is no longer scheduled." };
+    if (wakingKeys.has(record.key)) return { ok: false, why: `${record.worktree} is already waking.` };
+    if (!unschedule(record.key)) return { ok: false, why: "that session is no longer scheduled." };
+    if (waking || wakePending) openWake();
+    refresh();
+    return { ok: true, note: `${record.worktree} is parked.` };
+  }
+
+  async function wakeOne(selected: Parked): Promise<Result> {
+    const record = scheduledSession(selected.key, selected);
+    if (!record || !sameOwner(record, selected) || record.askedAt !== selected.askedAt) {
+      refresh();
+      return { ok: false, why: "that session is no longer available to wake." };
+    }
+    const done = await wakeScheduled(record, lifecycle.open);
+    if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
+    refresh();
+    return done;
+  }
+
+  function wakeAside(key: unknown, who?: Conversation, updateCard = true): Result {
+    const record = scheduledSession(key, who);
+    if (!record) {
+      refresh();
+      return { ok: false, why: "that session is no longer available to wake." };
+    }
+    if (wakingKeys.has(record.key)) return { ok: true, note: `${record.worktree} is already waking.` };
+    wakingKeys.add(record.key);
+    if (updateCard) openWake();
+    const id = randomUUID();
+    const tell = (state: ActivityUpdate["state"], title: string, detail: string) => post({ id, state, title, detail, target: record.worktree, error: `wake:${record.key}` });
+    tell("running", "Waking", "Opening a new session from the log and its note…");
+    void redrawn()
+      .then(() => wakeOne(record))
+      .then((done) => {
+        if (!done.ok && "failedWake" in done) return post({ id, state: "attention", title: "", gone: true });
+        if (!done.ok) return tell("attention", "It was not woken", done.why);
+        tell("success", "Waking", done.note);
+        trackerView?.webContents.send("line:say", done.note);
+      })
+      .catch((e: unknown) => tell("attention", "It was not woken", e instanceof Error ? e.message : String(e)))
+      .finally(() => {
+        wakingKeys.delete(record.key);
+        openWake();
+      });
+    return { ok: true, note: `${record.worktree} is waking.` };
+  }
+
+  function redrawn(): Promise<void> {
+    return new Promise((done) => setTimeout(done, redrawMs));
+  }
+
+  function snoozeOne(key: unknown, at: unknown): Result {
+    if (typeof key !== "string" || !key) return { ok: false, why: "no scheduled session was named." };
+    if (typeof at !== "number" || !Number.isFinite(at) || at <= Date.now()) return { ok: false, why: "choose a time that has not passed yet." };
+    const done = snooze(key, at);
+    refresh();
+    return done;
+  }
+
+  function passSettings(): PassConfig {
+    try { return loadPassConfig(); }
+    catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      if (why !== configComplaint) process.stderr.write(`passe: ${why} — checking on the defaults.\n`);
+      configComplaint = why;
+      return defaultConfig;
+    }
+  }
+
+  function occupiedParkKeys(current: Line | null): Set<string> {
+    return new Set((current?.sessions ?? []).map((session) => parkKeyOf(session.cwd)));
+  }
+
+  async function checkWakes() {
+    if (!line) return;
+    const { schedule } = passSettings();
+    const occupied = occupiedParkKeys(line);
+    const records = scheduledRecords().filter((one) => !occupied.has(one.key));
+    if (records.length === 0) return;
+    const woke = await checkSchedules(
+      { now: Date.now(), everyMs: schedule.everySeconds * 1000, timeoutMs: schedule.timeoutSeconds * 1000, busy: checkingWakes, records });
+    const stillOccupied = occupiedParkKeys(line);
+    const ready = woke.filter((one) => !stillOccupied.has(one.key));
+    if (ready.length === 0) return;
+    for (const one of ready) process.stderr.write(`passe: ${one.worktree} is ready to wake.\n`);
+    const answered = ready.filter((one) => one.wake && "relay" in one.wake);
+    for (const one of answered) wakeAside(one.key);
+    if (answered.length < ready.length) wakePending = true;
+    refresh();
+  }
+
+  async function checkInboxSources(manual: boolean) {
+    const sources = await loadInboxSources();
+    if (manual || sources !== inboxSources) { inboxSources = sources; sendInbox(); }
+    const seen = line;
+    if (!seen) {
+      if (manual && sources.some(source => source.sync)) throw new Error("Inbox sources are not ready yet.");
+      return;
+    }
+    let requests: string[] | undefined;
+    const context = { ...inboxContext(), manual, openRequests: () => (requests ??= readInboxRequests(seen)).slice() };
+    let failed = false;
+    await Promise.all(sources.map(async ({ name, sync }) => {
+      try { if (await sync?.(context)) sendInbox(); }
+      catch (e) { failed = true; reportSourceError(name, e); }
+    }));
+    if (manual && failed) throw new Error("Could not refresh all inbox sources.");
+  }
+
+
+  function forgetParkedRow(key: unknown) {
+
+    if (typeof key === "string" && key) forgetParked(key);
+    refresh();
+  }
+
+  async function closeRow(sessionId: string): Promise<Closed> {
+    const found = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    if (!found) {
+      refresh();
+      return { ok: false, why: "that session is not there any more." };
+    }
+    if (found.bucket === "noWindow") {
+      refresh();
+      return { ok: false, why: `${found.worktree} has no pane — nothing was closed.` };
+    }
+    const waiting = waitingFor(found);
+    if (waiting) return { ok: false, why: `${found.worktree} is not closed: ${waiting}` };
+    const session = await acceptOnScreen(found);
+    const done = await close(session, sendFromClick);
+    if (!done.ok) process.stderr.write(`passe: ${session.worktree} was not closed: ${done.why}\n`);
+    refresh();
+    return done;
+  }
+
+  async function sweepBin() {
+    try {
+      const gone = await emptyBin(Date.now(), path => shell.trashItem(path));
+      if (gone.length) process.stderr.write(`passe: the bin let go of ${gone.join(", ")}\n`);
+    } catch (e) {
+      process.stderr.write(`passe: the bin was not emptied: ${e instanceof Error ? e.message : String(e)}\n`);
+    }
+  }
+
+  async function endOne(sessionId: unknown): Promise<Ended> {
+    if (typeof sessionId !== "string" || !sessionId) return { ok: false, why: "no session was named." };
+    const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    if (!session) {
+      refresh();
+      return { ok: false, why: "that session is not there any more." };
+    }
+    if (session.bucket !== "noWindow") {
+      refresh();
+      return { ok: false, why: `${session.worktree} has a pane again — nothing was ended.` };
+    }
+    const done = await endStray(session);
+    if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
+    refresh();
+    return done;
+  }
+
+  async function reviveOne(sessionId: unknown): Promise<Brought> {
+    if (typeof sessionId !== "string" || !sessionId) return { ok: false, why: "no session was named." };
+    const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    if (!session) {
+      refresh();
+      return { ok: false, why: "that session is not there any more." };
+    }
+    if (session.bucket !== "noWindow") {
+      refresh();
+      return { ok: false, why: `${session.worktree} has a pane again — nothing was done.` };
+    }
+    const done = await reviveStray(session);
+    if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
+    refresh();
+    return done;
+  }
+
+  function push() {
+    const age = line ? Date.now() - line.scannedAt : undefined;
+    const payload: Line = line
+      ? { ...line, readAge: age !== undefined && (readProblem || age > readOldMs) ? Math.max(1, age) : undefined, readProblem }
+      : { sessions: [], gone: [], parked: [], scheduled: [], scannedAt: Date.now(), loading: true, readProblem };
+    const sender = payload.onScreen && lineSender?.(payload.onScreen);
+    lineView?.webContents.send("line", { ...payload, lineButtons, lineFilters, sender });
+  }
+
+  function pushSpend() {
+    trackerView?.webContents.send("spend", usage);
+  }
+
+  function createTray() {
+    if (process.platform !== "darwin") return;
+    if (dark) return;
+    tray = new Tray(nativeImage.createEmpty());
+    tray.setToolTip("passe");
+    tray.on("click", () => (windowUp() && app.isActive?.() ? putAway() : surface()));
+  }
+
+
+  let said: string | null = null;
+
+  function openChannel() {
+    setInterval(tell, 150);
+    void tell();
+
+    process.stdin.setEncoding("utf8");
+    let held = "";
+    process.stdin.on("data", (chunk: string) => {
+      held += chunk;
+      const lines = held.split("\n");
+      held = lines.pop() ?? "";
+      for (const l of lines) obey(l);
+    });
+    process.stdin.on("end", () => {
+      quitting = true;
+      app.exit(0);
+    });
+  }
+
+  function obey(l: string) {
+    const c = commandOf(l);
+    if (!c) return;
+    switch (c.do) {
+      case "compose":
+        compose();
+        break;
+      case "logs":
+        browse();
+        break;
+      case "worktrees":
+        prune();
+        break;
+      case "palette":
+        openPalette();
+        break;
+      case "workflows":
+        editListing("workflow");
+        break;
+      case "themes":
+        editListing("theme");
+        break;
+      case "models": {
+        const r = openSettings({ kind: "models" });
+        if (!r.drawn) process.stdout.write(`MODELS ${JSON.stringify(r)}\n`);
+        break;
+      }
+      case "run":
+        void (async () => {
+          const r = runCommand(c.id);
+          process.stdout.write(`RUN ${c.id} ${JSON.stringify(r)}\n`);
+        })();
+        break;
+      case "esc":
+        keyed()?.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+        break;
+      case "shut":
+        keyed()?.webContents.sendInputEvent({ type: "keyDown", keyCode: "o", modifiers: ["control"] });
+        break;
+      case "press":
+        keyed()?.webContents.sendInputEvent({
+          type: "keyDown",
+          keyCode: c.keyCode,
+          modifiers: c.modifiers as Electron.KeyboardInputEvent["modifiers"],
+        });
+        break;
+      case "type":
+        void inView(composeView, `(() => {
+          const f = document.getElementById('text');
+          if (!f) return 'no field';
+          f.focus();
+          f.value = ${JSON.stringify(c.text)};
+          f.setSelectionRange(f.value.length, f.value.length);
+          return 'ok';
+        })()`);
+        break;
+      case "caret":
+        void inView(composeView, `(() => {
+          const f = document.getElementById('text');
+          if (!f) return 'no field';
+          f.setSelectionRange(${c.at}, ${c.at});
+          return 'ok';
+        })()`);
+        break;
+      case "state":
+        said = null;
+        void tell();
+        break;
+      case "ask": {
+        const v = viewNamed(c.view);
+        void (async () => {
+          const r = await inView(v, c.js);
+          process.stdout.write(`ASK ${c.view} ${JSON.stringify(r)}\n`);
+        })();
+        break;
+      }
+      case "focus": {
+        const v = viewNamed(c.view);
+        v?.webContents.focus();
+        process.stdout.write(`FOCUS ${c.view} ${v ? "given" : "null"}\n`);
+        break;
+      }
+      case "menu":
+        void (async () => {
+          const r = await inView(lineView, `(() => {
+            const rows = [...document.querySelectorAll('[data-session]')];
+            const want = ${JSON.stringify(c.row)};
+            const el = /^[0-9]+$/.test(want) ? rows[Number(want)] : rows.find((r) => r.dataset.session === want);
+            if (!el) return 'no row ' + want + ' among ' + rows.length;
+            el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+            return el.dataset.session;
+          })()`);
+          process.stdout.write(`MENU ${JSON.stringify(r)}\n`);
+        })();
+        break;
+      case "quit":
+        quitting = true;
+        linkedEditor.dispose();
+        terminal.dispose();
+        app.exit(0);
+        break;
+      case "unknown":
+        process.stderr.write(`passe: a headless round said \`${c.said}\`, which is not a command here.\n`);
+        break;
+    }
+  }
+
+  function viewNamed(name: string): WebContentsView | null {
+    return (
+      {
+        doc: docView,
+        askCard: askCardView,
+        compose: composeView,
+        logs: booksView,
+        worktrees: treesView,
+        logPages: logPagesView,
+        palette: paletteView,
+        actions: actionsView,
+        workflow: workflowView,
+        ask: askView,
+        settings: settingsView,
+        read: readView,
+        line: lineView,
+        tracker: trackerView,
+        terminal: terminal.view(),
+        editor: linkedEditor.view(),
+      }[name] ?? null
+    );
+  }
+
+  function keyed(): WebContentsView | null {
+    if (asking) return askView;
+    if (paletting) return paletteView;
+    if (acting) return actionsView;
+    if (editing) return workflowView;
+    if (composing) return composeView;
+    if (browsing) return booksView;
+    if (pruning) return treesView;
+    if (settling && !(readView && readOnTop)) return settingsView;
+    if (rowMenuUp || lineKeyed) return lineView;
+    if (linkedEditor.view()) return linkedEditor.view();
+    if (readView) return readView;
+    if (askCardFor && shownFace?.prompt) return askCardView;
+    return terminal.held() ?? docView;
+  }
+
+  async function inView(view: WebContentsView | null, js: string): Promise<unknown> {
+    if (!view) return null;
+    try {
+      return await view.webContents.executeJavaScript(js);
+    } catch {
+      return null;
+    }
+  }
+
+  async function seen(view: WebContentsView | null): Promise<Seen | undefined> {
+    const got = await inView(
+      view,
+      `(() => {
+        const el = document.activeElement;
+        const f = document.getElementById('text');
+        return {
+          keys: document.hasFocus(),
+          at: !el ? 'none' : (el.id || String(el.className || '').slice(0, 22) || el.tagName),
+          caret: f && f.selectionStart != null ? f.selectionStart : null,
+        };
+      })()`,
+    );
+    return (got as Seen | null) ?? undefined;
+  }
+
+  function named(url: string): string {
+    try {
+      const u = new URL(url);
+      return u.pathname.split("/").filter(Boolean).pop() ?? u.host;
+    } catch {
+      return url;
+    }
+  }
+
+  async function tell() {
+    const views: Reading["views"] = {};
+    for (const [name, view] of [
+      ["doc", docView],
+      ["compose", composeView],
+      ["logs", booksView],
+      ["worktrees", treesView],
+      ["palette", paletteView],
+      ["actions", actionsView],
+      ["workflow", workflowView],
+      ["ask", askView],
+      ["settings", settingsView],
+      ["read", readView],
+      ["line", lineView],
+      ["terminal", terminal.view()],
+      ["editor", linkedEditor.view()],
+    ] as const) {
+      const s = await seen(view);
+      if (s) views[name] = s;
+    }
+    const reading: Reading = {
+      showing: showing ? named(showing) : null,
+      composing,
+      armed: warned,
+      browsing,
+      pruning,
+      paletting,
+      acting,
+      asking,
+      settling,
+      editing,
+      reading: readingRound?.id ?? null,
+      up: windowUp(),
+      surfaced,
+      views,
+    };
+    const spoke = speak(reading, said);
+    if (!spoke) return;
+    said = spoke.kept;
+    process.stdout.write(`${spoke.line}\n`);
+  }
+
+
+  function captureWhenScanned(path: string, attempt = 0) {
+    const ready = asking
+      ? line && askReady
+      : editing
+      ? line && workflowReady
+      : composing
+      ? line && composeReady
+          : browsing
+            ? line && booksReady
+            : pruning
+              ? line && treesReady
+              : paletting
+              ? line && paletteReady
+              : acting
+              ? line && actionsReady
+              : settling
+              ? line && settingsReady
+              : line && docReady && !showingEmpty;
+    if (!ready && attempt < 40) {
+      setTimeout(() => captureWhenScanned(path, attempt + 1), 250);
+      return;
+    }
+    setTimeout(async () => {
+      for (const [page, file] of [
+        [lineView?.webContents, path],
+        [docView?.webContents, path.replace(/(\.png)?$/, "-doc.png")],
+        [trackerView?.webContents, path.replace(/(\.png)?$/, "-band.png")],
+        [composing ? composeView?.webContents : null, path.replace(/(\.png)?$/, "-compose.png")],
+        [browsing ? booksView?.webContents : null, path.replace(/(\.png)?$/, "-logs.png")],
+        [pruning ? treesView?.webContents : null, path.replace(/(\.png)?$/, "-worktrees.png")],
+        [paletting ? paletteView?.webContents : null, path.replace(/(\.png)?$/, "-palette.png")],
+        [acting ? actionsView?.webContents : null, path.replace(/(\.png)?$/, "-actions.png")],
+        [editing ? workflowView?.webContents : null, path.replace(/(\.png)?$/, "-workflow.png")],
+        [settling ? settingsView?.webContents : null, path.replace(/(\.png)?$/, "-settings.png")],
+        [asking ? askView?.webContents : null, path.replace(/(\.png)?$/, "-ask.png")],
+        [readView?.webContents, path.replace(/(\.png)?$/, "-read.png")],
+      ] as const) {
+        if (page) await snap(page, file);
+      }
+      app.quit();
+    }, 900);
+  }
+
+  function saidTo(page: WebContents): Said {
+    return (step) => {
+      if (!page.isDestroyed()) page.send("teardown:step", step);
+    };
+  }
+
+  async function snap(page: WebContents, file: string, attempt = 0): Promise<void> {
+    try {
+      writeFileSync(file, (await page.capturePage()).toPNG());
+    } catch (e) {
+      if (attempt < 12) {
+        await new Promise((done) => setTimeout(done, 400));
+        return snap(page, file, attempt + 1);
+      }
+      process.stderr.write(`passe: ${file} not written: ${e instanceof Error ? e.message : String(e)}\n`);
+    }
+  }
+}
+
+function createMenu(
+  newTask: () => void,
+  inbox: () => void,
+  palette: () => void,
+  workflows: () => void,
+  themes: () => void,
+  models: () => void,
+  prices: () => void,
+  usage: () => void,
+  settings: () => void,
+  updates: { label: string; click: () => void }[],
+  restartTmux: () => void,
+  installUpdate: () => void,
+) {
+  if (process.platform !== "darwin") return Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { role: "appMenu" },
+      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, models, prices, usage, settings, updates, restartTmux, installUpdate }) },
+      {
+        label: "Edit",
+        submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
+      },
+      { label: "View", submenu: [{ role: "reload", accelerator: "" }, { role: "toggleDevTools" }] },
+      { label: "Window", submenu: [{ role: "zoom" }, { type: "separator" }, { role: "front" }] },
+    ]),
+  );
+}
+
+function prCwds(line: Line): string[] {
+  return [...line.sessions, ...line.parked, ...line.scheduled].map((one) => one.cwd);
+}
+
+function owners(line: Line): Owner[] {
+  return line.sessions.map((s) => ({ sessionId: s.sessionId, task: taskOf(s.cwd) }));
+}
+
+function watchResponsive(view: WebContentsView, name: string): void {
+  let since = 0;
+  view.webContents.on("unresponsive", () => {
+    since = Date.now();
+    void recordSlow({ what: "unresponsive", view: name });
+  });
+  view.webContents.on("responsive", () => {
+    if (since) void recordSlow({ what: "unresponsive", view: name, ms: Date.now() - since });
+    since = 0;
+  });
+}
+
+function argument(flag: string): string | undefined {
+  const at = process.argv.indexOf(flag);
+  return at >= 0 ? process.argv[at + 1] : undefined;
+}
+
+type PreviewPage = { source: string; cwd?: string; log?: { id: string; owner?: string } };
+
+type Read = { drawn: true } | { drawn: false; why: string };
+
+type Served = { url: string; child: ChildProcess } | { why: string };
+
+function serveRound(r: Relay): Promise<Served> {
+  return serveRead(r.id);
+}
+
+function serveRead(named: string): Promise<Served> {
+  const bin = relayBin();
+  if ("why" in bin) return Promise.resolve(bin);
+  const env = withoutSessionMarkers(toolEnv());
+
+  let child: ChildProcess;
+  try {
+    child = spawn(bin.path, ["--read", named], {
+      cwd: homedir(),
+      stdio: ["ignore", "pipe", "pipe"],
+      env,
+    });
+  } catch (e) {
+    return Promise.resolve({ why: `\`${bin.path} --read ${named}\` would not start: ${e instanceof Error ? e.message : String(e)}` });
+  }
+
+  return new Promise<Served>((done) => {
+    let out = "";
+    let err = "";
+    let settled = false;
+    const settle = (s: Served) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if ("why" in s) stopRelay(child);
+      done(s);
+    };
+    const timer = setTimeout(
+      () => settle({ why: `relay did not serve ${named} within ${readWaitMs / 1000} seconds.` }),
+      readWaitMs,
+    );
+    child.stdout?.on("data", (chunk: Buffer) => {
+      out += chunk.toString();
+      const at = out.indexOf("\n");
+      if (at >= 0) settle({ url: out.slice(0, at).trim(), child });
+    });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      err += chunk.toString();
+    });
+    child.once("error", (e) => settle({ why: `\`${bin.path} --read ${named}\` would not start: ${e.message}` }));
+    child.once("exit", (code, signal) =>
+      settle({ why: lastLine(err) || `relay left ${named} unserved (${signal ?? `exit ${code}`}).` }),
+    );
+  });
+}
+
+function stopRelay(child: ChildProcess) {
+  try {
+    child.kill("SIGTERM");
+  } catch {}
+}
+
+function failedDetail(dir: string): string {
+  const path = join(dir, "failed.md");
+  try { return readFileSync(path, "utf8").replace(/^# .*\n+/, "").trim(); }
+  catch (e) { return `${tilde(path)} could not be read: ${e instanceof Error ? e.message : String(e)}`; }
+}
+
+function toolEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, PATH: relayPath() };
+}
+
+function lastLine(text: string): string {
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return lines[lines.length - 1] ?? "";
+}

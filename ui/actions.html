@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="design.css">
+<title>session actions</title>
+<style>
+  #title { color: var(--title); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #meta { padding: 0 var(--gutter) 10px; margin-bottom: 6px; font-size: 11px; color: var(--dim); border-bottom: 1px solid var(--line); }
+  #note { padding: 4px var(--gutter) 8px; }
+  #question { padding: 4px var(--gutter); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; }
+  #path { padding: 0 var(--gutter) 10px; font-size: 11px; color: var(--dim); overflow-wrap: anywhere; }
+  #when { margin: 6px var(--gutter) 0; }
+  #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .row .letter { display: inline-block; width: 1.5em; color: var(--accent); text-transform: uppercase; }
+  .row.danger .what { color: var(--danger); }
+  .row .says { display: block; font-size: 11px; color: var(--dim); }
+  #card[data-picker] { --gutter: 20px; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Liberation Sans", system-ui, sans-serif; color-scheme: dark; }
+  [data-picker] .head { align-items: baseline; padding-bottom: 3px; }
+  [data-picker] #title { font-size: 19px; line-height: 1.25; white-space: normal; }
+  [data-picker] #label { order: 1; margin-left: auto; color: var(--said); font: inherit; font-size: 12px; letter-spacing: normal; text-transform: none; }
+  [data-picker] #meta { margin: 0; padding-bottom: 13px; font-size: 13px; color: var(--said); }
+  #picks { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+  .pick { --check: 18px; --gap: 12px; padding: 10px var(--gutter) 8px; overflow-wrap: anywhere; }
+  .pick + .pick { border-top: 1px solid var(--line); }
+  .pick:has(input:checked) { background: color-mix(in srgb, var(--wake) 5%, var(--surface)); box-shadow: inset 3px 0 var(--wake); }
+  .pick label { display: grid; grid-template-columns: var(--check) minmax(0, 1fr); column-gap: var(--gap); align-items: start; cursor: pointer; }
+  .pick input { grid-row: span 2; width: var(--check); height: var(--check); margin: 2px 0 0; accent-color: var(--wake); cursor: inherit; }
+  .pick-title { font-size: 15px; font-weight: 600; color: var(--title); }
+  .pick-reason { margin-top: 2px; color: var(--fg); }
+  .pick details { margin: 2px 0 0 calc(var(--check) + var(--gap)); font-size: 13px; color: var(--said); }
+  .pick summary { cursor: pointer; width: fit-content; padding: 3px 2px 3px 0; font-size: 12px; }
+  .pick summary:hover { color: var(--title); }
+  .pick details p { margin: 5px 0; user-select: text; white-space: pre-wrap; }
+  .pick .context { font: 12px/1.5 var(--family); }
+  #decision { flex-wrap: wrap; align-items: end; gap: 8px 16px; border-top: 1px solid var(--line); padding: 12px var(--gutter) 0; }
+  #card:not([data-failed]) #decision { display: flex; }
+  .snooze-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; flex: 1 1 260px; min-width: 0; font-size: 13px; }
+  #preset, #until { max-width: 100%; min-height: 32px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--pane); color: var(--title); padding: 4px 8px; font: inherit; }
+  #until { width: 11em; }
+  #time-error { flex-basis: 100%; color: var(--needs); }
+  #apply { margin-left: auto; min-height: 34px; padding: 5px 14px; border: 0; background: var(--wake); color: var(--crust); font: inherit; font-weight: 600; }
+  #apply:hover:not(:disabled) { background: var(--text); }
+  [data-picker] :is(input, select, summary, #apply):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [data-picker] .keys { color: var(--said); }
+  @media (max-width: 600px) {
+    #card[data-picker] { width: 94%; --gutter: 14px; }
+    #apply { flex-basis: 100%; }
+  }
+  #trouble { margin-top: 6px; }
+</style>
+</head>
+<body class="over">
+  <div id="scrim" class="scrim"></div>
+  <div id="card" class="card" role="dialog" aria-labelledby="title">
+    <div class="head">
+      <span class="label" id="label">session</span>
+      <span id="title"></span>
+    </div>
+    <div id="meta"></div>
+    <div id="note" class="warning" data-hidden></div>
+    <div id="question" data-hidden></div>
+    <div id="path" data-hidden></div>
+    <div id="list" role="menu"></div>
+    <div id="picks" role="group" aria-label="Sessions to wake" data-hidden></div>
+    <div id="decision" data-hidden>
+      <div class="snooze-controls">
+        <label for="preset">Snooze unchecked until</label>
+        <select id="preset">
+          <option value="tomorrow">Tomorrow, 09:00</option>
+          <option value="custom">Custom time…</option>
+        </select>
+        <input id="until" class="field" type="text" aria-label="Custom snooze time" aria-describedby="time-error" placeholder="2h or thu 09:00" autocomplete="off" spellcheck="false" data-hidden>
+        <span id="time-error" role="status" data-hidden></span>
+      </div>
+      <button id="apply" class="button" type="button"></button>
+    </div>
+    <input id="when" class="field" type="text" placeholder="or type a time: 14:30, 2h, thu 09:00, 2026-10-07 09:00" aria-label="Snooze until" autocomplete="off" spellcheck="false" data-hidden>
+    <div id="trouble" class="trouble" role="status" data-hidden></div>
+    <button id="fix" class="fix" type="button">fix</button>
+    <div class="keys failed">
+      <span class="spacer"><kbd>esc</kbd> back</span>
+    </div>
+    <div class="keys">
+      <span id="run"></span>
+      <span><kbd>↑↓</kbd> move</span>
+      <span class="spacer"></span>
+      <span id="esc-keys"><kbd>esc</kbd> <span id="esc">close</span></span>
+    </div>
+  </div>
+  <script src="assets/actions.js"></script>
+</body>
+</html>
