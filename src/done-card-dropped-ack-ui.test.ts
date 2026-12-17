@@ -30,27 +30,31 @@ const { scan } = await import("./line.ts");
 const { openSession } = await import("./lifecycle.ts");
 const { archiveMessage } = await import("./archive.ts");
 const { binned } = await import("./archived.ts");
+const { all: archivedRecords } = await import("./archived.ts");
 const { allRecords } = await import("./session-record.ts");
+const W = await import("./workflow-run.ts");
+const { snapshot } = await import("./workflow.ts");
 const { inspectHost, stopHost } = await import("./session-host.ts");
-const { taskHome } = await import("./paths.ts");
+const { roundDir, taskHome } = await import("./paths.ts");
 mkdirSync(taskHome(), { recursive: true });
 copyFileSync("models.example.json", join(taskHome(), "models.json"));
 
+const kept = "archive-kept";
 const bin = join(home, ".local/bin");
 mkdirSync(bin, { recursive: true });
-const dropped = join(home, "dropped-request.json");
+const dropped = join(home, "dropped-requests.jsonl");
 const proxy = join(home, "host-proxy.mjs");
 writeFileSync(proxy, `import { spawn } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const host = spawn(${JSON.stringify(realHost)}, process.argv.slice(2), { stdio: ["pipe", "pipe", "inherit"] });
-let drop;
+const drops = new Set();
 createInterface({ input: process.stdin }).on("line", line => {
   try {
     const frame = JSON.parse(line);
-    if (frame.op === "message" && String(frame.args?.text).startsWith("This session is being") && !existsSync(${JSON.stringify(dropped)})) {
-      writeFileSync(${JSON.stringify(dropped)}, line);
-      drop = frame.request;
+    if (frame.op === "message" && String(frame.args?.text).startsWith("This session is being")) {
+      appendFileSync(${JSON.stringify(dropped)}, line + "\\n");
+      drops.add(frame.request);
     }
   } catch {}
   host.stdin.write(line + "\\n");
@@ -58,8 +62,8 @@ createInterface({ input: process.stdin }).on("line", line => {
 createInterface({ input: host.stdout }).on("line", line => {
   try {
     const frame = JSON.parse(line);
-    if (drop !== undefined && frame.request === drop) {
-      drop = undefined;
+    if (drops.has(frame.request)) {
+      drops.delete(frame.request);
       process.stdout.write(JSON.stringify({ request: frame.request, error: "Connection closed; operation outcome unknown", uncertain: true }) + "\\n");
       return;
     }
@@ -83,9 +87,16 @@ fs.mkdirSync(path.dirname(transcript), { recursive: true });
 fs.appendFileSync(transcript, JSON.stringify({ message: { role: 'user', content: process.argv.at(-1) } }) + '\\n');
 process.stdin.setRawMode(true);
 process.stdout.write('\\x1b[?1049h\\x1b[?2004hCHILD=' + process.pid + '\\r\\n');
+let pasted = '';
 process.stdin.on('data', data => {
   fs.appendFileSync(path.join(dir, 'input.bin'), data);
   process.stdout.write('INPUT=' + data.toString() + '\\r\\n');
+  pasted += data.toString();
+  const end = pasted.indexOf('\\x1b[201~');
+  if (end < 0) return;
+  const text = pasted.slice(pasted.indexOf('\\x1b[200~') + 6, end);
+  pasted = pasted.slice(end + 6);
+  if (path.basename(process.cwd()) === ${JSON.stringify(kept)}) fs.appendFileSync(transcript, JSON.stringify({ message: { role: 'user', content: text } }) + '\\n');
 });
 setTimeout(async () => {
   const { writeReport } = await import(${JSON.stringify(new URL("../agent/hooks/session-report.mjs", import.meta.url).href)});
@@ -107,25 +118,44 @@ export const doneHistory = {
 const completions = () => existsSync(history) ? readFileSync(history, "utf8").trim().split("\n").filter(Boolean) : [];
 
 const repo = join(home, "repo");
-const tree = join(home, "work");
+const tree = join(home, "close-binned");
+const keptTree = join(home, kept);
 const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
 mkdirSync(repo);
 git("init", "-b", "main");
 git("-c", "user.name=fixture", "-c", "user.email=fixture@localhost", "commit", "--allow-empty", "-m", "seed");
 git("worktree", "add", "--detach", tree, "HEAD");
+git("worktree", "add", "-b", kept, keptTree, "HEAD");
 
 const io = {
   backend: () => "session-host", validate: (path: string) => path, sessions: () => scan().sessions,
   tmux: () => assert.fail("host routed through tmux"), received: () => assert.fail("unexpected delivery receipt"),
   cont: () => assert.fail("host signalled by saved pid"), inPane: () => "running", sleep: () => pause(50), timeout: 10_000,
 } as unknown as Parameters<typeof openSession>[1];
-const opened = await openSession({ cwd: tree, agent: "claude" }, io);
-assert.ok(opened.ok, JSON.stringify(opened));
-const row = opened.session;
-const address = row.address!;
-const run = address.split("/").at(-1)!;
-const input = join(taskHome(), "sessions", row.recordId!, "input.bin");
+async function open(cwd: string) {
+  const opened = await openSession({ cwd, agent: "claude" }, io);
+  assert.ok(opened.ok, JSON.stringify(opened));
+  const session = opened.session;
+  const address = session.address!;
+  return { session, address, run: address.split("/").at(-1)!, input: join(taskHome(), "sessions", session.recordId!, "input.bin") };
+}
+const closing = await open(tree);
+const keeping = await open(keptTree);
+const row = closing.session;
+const { address, input } = closing;
+const flows = join(home, "flows");
+mkdirSync(flows);
+writeFileSync(join(flows, "kept.yaml"), "keepsHistory: true\nphases:\n  - name: only\n    agent: claude\n    model: opus\n    effort: medium\n    instruction: Do the task.\n");
+const round = roundDir("20261217-120000-archive-kept");
+mkdirSync(round, { recursive: true });
+writeFileSync(join(round, "accepted.md"), "keep the history\n");
+const workflow = W.create(round, join(home, "kept-log"), snapshot("kept", flows));
+workflow.owner = W.identity(keeping.session);
+workflow.status = "completed";
+W.persist(workflow);
 const closePaste = `\x1b[200~${archiveMessage(true)}\x1b[201~\r`;
+const archivePaste = `\x1b[200~${archiveMessage(false)}\x1b[201~\r`;
+const droppedCount = () => existsSync(dropped) ? readFileSync(dropped, "utf8").trim().split("\n").filter(Boolean).length : 0;
 const relay = standInRelay(home);
 
 const electron = createRequire(import.meta.url)("electron") as string;
@@ -137,8 +167,8 @@ let output = "";
 let errors = "";
 child.stdout.setEncoding("utf8").on("data", chunk => { output += chunk; });
 child.stderr.setEncoding("utf8").on("data", chunk => { errors += chunk; });
-async function wait(read: () => boolean | Promise<boolean>, what: string) {
-  const end = Date.now() + 30_000;
+async function wait(read: () => boolean | Promise<boolean>, what: string, ms = 30_000) {
+  const end = Date.now() + ms;
   while (Date.now() < end && child.exitCode === null) {
     if (await read()) return;
     await pause(50);
@@ -154,10 +184,10 @@ async function ask(view: string, js: string): Promise<unknown> {
 }
 const activity = async (state: string) => await ask("tracker", `Array.from(document.querySelectorAll(".activity-item.${state}"), e => e.textContent)`) as string[];
 
-function asSession(...args: string[]) {
+function asSession(on: { run: string; address: string }, ...args: string[]) {
   const { PASSE_SESSION: _session, PASSE_SESSION_DIR: _dir, RELAY_SESSION: _relay, TMUX: _tmux, TMUX_PANE: _pane, ...inherited } = process.env;
   const cli = spawn("bin/passe", args, {
-    env: { ...inherited, HOME: home, RELAY_QUEUE_DIR: queue, RELAY_BIN: relay, SESSION_HOST_RUN: run, PASSE_HOST_ADDRESS: address },
+    env: { ...inherited, HOME: home, RELAY_QUEUE_DIR: queue, RELAY_BIN: relay, SESSION_HOST_RUN: on.run, PASSE_HOST_ADDRESS: on.address },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let said = "";
@@ -166,42 +196,83 @@ function asSession(...args: string[]) {
   return once(cli, "close").then(([code]) => ({ code: code as number | null, said }));
 }
 
-try {
-  const reason = join(home, "done.md");
+async function clickDone(on: { run: string; address: string }) {
+  const reason = join(home, `done-${on.run}.md`);
   writeFileSync(reason, "The change landed and CI is green.\n");
-  const cli = asSession("task", "done", "--message", reason);
+  const cli = asSession(on, "task", "done", "--message", reason);
   await wait(async () => await ask("askCard", 'document.getElementById("heading")?.textContent ?? ""') === "Task done?", "the Done card");
   await wait(async () => await ask("askCard", '(() => { const b = document.querySelector("#buttons [data-tone=primary]"); return !!b && !b.disabled; })()') === true, "an enabled Done button");
+  const before = droppedCount();
   await ask("askCard", '(document.querySelector("#buttons [data-tone=primary]").click(), true)');
-  await wait(() => existsSync(dropped), "the dropped reply to the close paste");
-  await wait(async () => (await activity("attention")).some(text => text.includes("Waiting for the handoff note")), "Activity waiting for the handoff note");
-  await wait(() => existsSync(input) && readFileSync(input, "utf8") === closePaste, "the close paste in the session");
-  await Promise.race([cli, pause(20_000, undefined, { ref: false })]);
-  assert.deepEqual(completions(), [], "no Done history before the session closes");
-  assert.equal(inspectHost(address).phase, "ready", "the session stays open until its note arrives");
-  console.log("ok   a lost reply to the Done card's close paste leaves the task waiting for its handoff note");
-
-  const note = join(home, "note.md");
+  await wait(() => droppedCount() > before, "the dropped reply to the Done card's request");
+  return cli;
+}
+async function writeNote(on: { run: string; address: string }) {
+  const note = join(home, `note-${on.run}.md`);
   writeFileSync(note, "Done: the change landed.\n");
-  const archived = await asSession("archive", "--message", note);
+  const archived = await asSession(on, "archive", "--message", note);
   assert.equal(archived.code, 0, archived.said);
+}
+const about = (target: string, texts: string[]) => texts.filter(text => text.includes(target));
+
+try {
+  const keptCli = await clickDone(keeping);
+  await wait(() => existsSync(keeping.input) && readFileSync(keeping.input, "utf8") === archivePaste, "the archive paste in the kept session");
+  await wait(async () => about(kept, await activity("running")).some(text => text.includes("received the request")), "Activity showing the request arrived");
+  const watchedUntil = Date.now() + 2_000;
+  while (Date.now() < watchedUntil) {
+    assert.deepEqual(about(kept, await activity("attention")), [], "no Fix while the transcript shows the request and the note is pending");
+    await pause(200);
+  }
+  await Promise.race([keptCli, pause(20_000, undefined, { ref: false })]);
+  assert.deepEqual(completions(), [], "no Done history before the note arrives");
+  assert.equal(inspectHost(keeping.address).phase, "ready", "the session stays open until its note arrives");
+  console.log("ok   a lost reply to an archive request the session received shows progress without Fix");
+
+  await writeNote(keeping);
+  await wait(() => archivedRecords().some(one => one.sessionId === keeping.session.sessionId), "the archived session");
+  await wait(() => completions().length > 0, "the Done history entry for the archive");
+  await wait(async () => about(kept, await activity("success")).some(text => text.includes("Ending the task")), "Activity success for the archive");
+  await pause(3_000);
+  const keptRecords = archivedRecords().filter(one => one.sessionId === keeping.session.sessionId);
+  assert.equal(keptRecords.length, 1, "the session is archived once");
+  assert.equal(binned().some(one => one.sessionId === keeping.session.sessionId), false, "a workflow that keeps history archives instead of binning");
+  assert.equal(readFileSync(keeping.input, "utf8"), archivePaste, "no second paste and no handoff message reach the session");
+  assert.equal(completions().length, 1, "exactly one Done history entry");
+  assert.equal(JSON.parse(completions()[0]!).id, keeping.session.sessionId);
+  assert.equal(inspectHost(keeping.address).phase, "ended");
+  assert.deepEqual(about(kept, [...await activity("attention"), ...await activity("running")]), [], "Activity no longer waits for the archive");
+  console.log("ok   the late note archives the session once with one Done entry that matches Activity");
+
+  const cli = await clickDone(closing);
+  await wait(() => existsSync(input) && readFileSync(input, "utf8") === closePaste, "the close paste in the session");
+  await wait(async () => about("close-binned", await activity("running")).some(text => text.includes("Checking the session's transcript")), "Activity checking the transcript");
+  await wait(async () => about("close-binned", await activity("attention")).some(text => text.includes("Waiting for the handoff note") && text.includes("not in the session's transcript")), "Activity offering Fix once the transcript lacks the request", 45_000);
+  await Promise.race([cli, pause(20_000, undefined, { ref: false })]);
+  assert.equal(completions().length, 1, "no Done history before the session closes");
+  assert.equal(inspectHost(address).phase, "ready", "the session stays open until its note arrives");
+  console.log("ok   a lost reply to a close paste the transcript does not show stays actionable");
+
+  await writeNote(closing);
   await wait(() => binned().some(one => one.sessionId === row.sessionId), "the worktree in the bin");
-  await wait(() => completions().length > 0, "the Done history entry");
-  await wait(async () => (await activity("success")).some(text => text.includes("Ending the task")), "Activity success");
+  await wait(() => completions().length > 1, "the Done history entry for the close");
+  await wait(async () => about("close-binned", await activity("success")).some(text => text.includes("Ending the task")), "Activity success for the close");
   await pause(3_000);
   assert.equal(binned().filter(one => one.sessionId === row.sessionId).length, 1, "the session is closed once");
   assert.equal(readFileSync(input, "utf8"), closePaste, "no second paste and no handoff message reach the session");
-  assert.equal(allRecords().length, 1, "no successor session was started");
-  assert.equal(completions().length, 1, "exactly one Done history entry");
-  assert.equal(JSON.parse(completions()[0]!).id, row.sessionId);
+  assert.equal(allRecords().length, 2, "no successor session was started");
+  assert.equal(completions().length, 2, "one Done history entry per task");
+  assert.equal(JSON.parse(completions()[1]!).id, row.sessionId);
   assert.equal(existsSync(tree), false);
   assert.equal(inspectHost(address).phase, "ended");
-  assert.equal((await activity("attention")).some(text => text.includes("Waiting for the handoff note") || text.includes("The task was not ended")), false, "Activity no longer waits");
+  assert.equal(about("close-binned", await activity("attention")).some(text => text.includes("Waiting for the handoff note") || text.includes("The task was not ended")), false, "Activity no longer waits");
   console.log("ok   the late note closes the session once, starts no handoff, and writes one Done entry that matches Activity");
 } finally {
   child.stdin.end("quit\n");
   if (child.exitCode === null) await Promise.race([once(child, "exit"), pause(3000, undefined, { ref: false })]);
   if (child.exitCode === null) child.kill();
-  try { if (inspectHost(address).phase !== "ended") stopHost(address); } catch {}
+  for (const one of [address, keeping.address]) {
+    try { if (inspectHost(one).phase !== "ended") stopHost(one); } catch {}
+  }
   rmSync(home, { recursive: true, force: true });
 }

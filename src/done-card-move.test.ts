@@ -45,7 +45,7 @@ const openCard = runInNewContext(js, {
   finalSettings: () => { if (race) move(); return { keepsHistory: true }; },
   finishFinalPhase: (row: Session) => effects.push(`finish:${row.pid}`),
   docView: { webContents: { executeJavaScript: () => { effects.push("accept"); return true; } } },
-  askToArchive: archive, sendFromClick: async (row: Session) => { effects.push(`send:${row.pid}`); return { ok: true }; },
+  askToArchive: archive, sendFromClickWatching: () => async (row: Session) => { effects.push(`send:${row.pid}`); return { ok: true }; },
   notDone, underway, post: (update: ActivityUpdate) => effects.push(update.state),
   recordDone: (row: Session) => effects.push(`record:${row.pid}`),
   closeRelays: () => true, taskOf: () => "task", queue: () => [], acceptWaitMs: 0, acceptPollMs: 0, setTimeout,
