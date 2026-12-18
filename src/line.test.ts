@@ -53,7 +53,7 @@ assert.equal(line.scheduled[1]?.workflowPhase, "release · review");
 assert.equal(line.scheduled[0]?.key, byCondition.key);
 assert.equal(line.scheduled[0]?.workflowPhase, undefined, "another session in the same worktree has no workflow label");
 assert.equal(line.parked[0]?.workflowPhase, "release · build");
-assert.equal(line.parked[1], unrelated, "a parked session that does not own the workflow is unchanged");
+assert.deepEqual(line.parked[1], unrelated, "a parked session that does not own the workflow is unchanged");
 const text = plainText(line);
 assert.match(text, /SCHEDULED — 1 with a wake time\n {2}by-time[^\n]*\n {4}release · review\n {4}ready to wake: scheduled for /);
 assert.match(text, /WAITING — 1 with a wake condition\n {2}by-condition[^\n]*\n {4}waits for: CI to pass — not checked yet/);

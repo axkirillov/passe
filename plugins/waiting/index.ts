@@ -8,6 +8,7 @@ import { rowWait, stalledCheck, waitLine, wakeGroup } from "./times.ts";
 import type { Parked } from "../../src/parked.ts";
 import type { PluginCli } from "../../src/plugins.ts";
 import type { PluginWaiting } from "../../src/waiting-api.ts";
+import { waitingSettings } from "../../src/waiting-settings.ts";
 
 function historyLabel(record: Parked): string {
   const summary = rowWait(record);
@@ -22,7 +23,7 @@ export const waiting: PluginWaiting = {
   groupOf: (record: Pick<Parked, "wake">): string | undefined => wakeGroup(record.wake),
   printLine: waitLine,
   rowText: rowWait,
-  stalledText: (record, now) => stalledCheck(record, now),
+  stalledText: (record, now) => stalledCheck(record, now, waitingSettings().everySeconds * 1000),
   historyLabel,
   startsAtOnce: (record: Parked): boolean => !!record.wake && "relay" in record.wake,
   askToWait,

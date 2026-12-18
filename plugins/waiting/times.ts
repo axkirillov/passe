@@ -1,6 +1,5 @@
 import type { Parked } from "../../src/parked.ts";
 import { ago, when } from "../../src/when.ts";
-import { waitingSettings } from "../../src/waiting-settings.ts";
 
 export { ago, when };
 
@@ -106,7 +105,7 @@ export function rowWait(one: Pick<Parked, "wake" | "readyAt">): string {
 
 const missedChecksBeforeStalled = 3;
 
-export function stalledCheck(one: Pick<Parked, "wake" | "checkedAt" | "readyAt" | "parkedAt">, now: number, everyMs = waitingSettings().everySeconds * 1000): string | undefined {
+export function stalledCheck(one: Pick<Parked, "wake" | "checkedAt" | "readyAt" | "parkedAt">, now: number, everyMs: number): string | undefined {
   if (!one.wake || !("command" in one.wake) || one.readyAt !== undefined) return undefined;
   const since = one.checkedAt ?? one.parkedAt;
   if (since === undefined || now - since <= missedChecksBeforeStalled * (one.wake.everyMs ?? everyMs)) return undefined;
