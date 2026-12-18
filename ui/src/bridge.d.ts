@@ -296,6 +296,9 @@ declare const passe: {
     act(reports: ErrorReport | ErrorReport[]): void;
     action(): Promise<OfferedAction | undefined>;
   };
+  pane: {
+    show(shown: boolean): void;
+  };
   logPages: {
     onSet(handler: (page: Shelf) => void): void;
     show(path: string): Promise<Read>;
