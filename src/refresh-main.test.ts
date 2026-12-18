@@ -10,6 +10,7 @@ import { refreshQueue } from "./refresh-queue.ts";
 import { scanKey } from "./line.ts";
 import { guestRestarted } from "./session-record.ts";
 import { workflowActivityUpdates } from "./blocked-workflows.ts";
+import type { WorkflowActivity } from "./workflows-api.ts";
 import { wakeUpdates } from "./wake-launch.ts";
 import { roundDir } from "./paths.ts";
 import { wentDown } from "./record-check.ts";
@@ -55,13 +56,16 @@ function fixture() {
     scanKey, slowHostChanges, recordSlow: async () => {},
     readRefreshSnapshot: (signal: AbortSignal) => new Promise<RefreshReading>((resolve, reject) => reads.push({ resolve, reject, signal, epoch, started: now })),
     stale: () => { epoch++; },
-    withWorkflows: (seen: Line, runs?: RefreshReading["inventory"]["workflows"]) => { if (runs) displayedWorkflows.push(runs); return seen; },
-    blockedReported: new Map(), firstReported: new Map(), unroutedReported: new Set(), tilde: (path: string) => path,
+    withRunner: (_runner: unknown, seen: Line, runs?: RefreshReading["inventory"]["workflows"]) => { if (runs) displayedWorkflows.push(runs); return seen; },
+    runner: {}, flows: {}, firstReported: new Map(), unroutedReported: new Set(), tilde: (path: string) => path,
     wakesReported: new Set(), wakeUpdates,
-    workflowActivityUpdates: (...args: Parameters<typeof workflowActivityUpdates>) => {
-      reportedWorkflows.push(args[0]);
-      return workflowActivityUpdates(...args);
-    },
+    guarded: (_runner: unknown, hook: string, fallback: unknown, call: (workflows: unknown) => unknown) => hook !== "activity" ? fallback : call({
+      activity: (input: WorkflowActivity) => {
+        reportedWorkflows.push(input.runs);
+        return workflowActivityUpdates(input.runs, input.launches, new Map(), input.first, (path: string) => path, input.replacements, input.resumable);
+      },
+    }),
+    firstLaunchUpdates: () => [],
     post: (update: { id: string }) => posted.push(update.id),
     promptsReported: new Map(), promptUpUpdates: () => [], trackerView: null,
     settle: (_seen: Line, _current: unknown, inventory: RefreshReading["inventory"]) => { settled++; settledExpos.push(inventory.expos); return onSettle?.() ?? false; },
