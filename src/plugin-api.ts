@@ -232,6 +232,44 @@ export type PanelApi = {
 };
 export type PanelMount = (element: HTMLElement, api: PanelApi) => void | (() => void);
 
+export type PluginPage = {
+  send(channel: string, data?: unknown): void;
+  on(channel: string, handler: (data: unknown) => unknown): void;
+  focus(): void;
+  close(): void;
+  onClose(handler: () => void): void;
+};
+
+export type PluginTerminalOptions = { cwd?: string; title?: string };
+export type PluginTerminal = {
+  onExit(handler: (code: number) => void): void;
+  close(): void;
+};
+
+export type SettingsProblem = { text: string };
+export type SettingsAction = { id: string; label: string };
+export type SettingsFile = {
+  key: string;
+  title: string;
+  path: string;
+  lang: "json" | "yaml";
+  says: string;
+  body: string;
+  name?: string;
+  actions: SettingsAction[];
+  problems?: SettingsProblem[];
+};
+export type Saved = { ok: true; unchanged?: boolean } | { ok: false; problems: SettingsProblem[] };
+
+export type SettingsEditorApi = {
+  save(key: string, text: string): Promise<Saved>;
+  act(key: string, action: string, input?: unknown): Promise<unknown>;
+  page(file: string): PluginPage;
+  terminal(command: string, args: string[], options?: PluginTerminalOptions): PluginTerminal;
+};
+
+export type SettingsEditor = { open(file: SettingsFile, passe: SettingsEditorApi): void };
+
 export type SettingsCheck = (value: unknown) => readonly string[] | Promise<readonly string[]>;
 
 export type WorktreeReady = { worktree: string; main: string; machine?: string; how: "created" | "restored" | "rebuilt" };
@@ -280,6 +318,7 @@ export type PluginModule = {
   pane?: PluginPane;
   panel?: PluginPanel;
   checkSettings?: SettingsCheck;
+  settingsEditor?: SettingsEditor;
 };
 
 export type ExpoTask = {

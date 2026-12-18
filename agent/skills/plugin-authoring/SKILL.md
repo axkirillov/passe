@@ -91,6 +91,7 @@ lists them all:
 | `pane` | `PluginPane` | an HTML page in a pane beside the document; where it goes is the `pane` entry in `plugin.json` | one per plugin |
 | `panel` | `PluginPanel` | a tab in the left column, drawn by `panel.ts`; `serve` runs in passe and talks to it | one per ID; an installed one with `activity`, `inbox` or `done` replaces that default |
 | `checkSettings` | `SettingsCheck` | checks `plugin.json` beyond what `settings.schema.json` can say; returns a list of problems | one per plugin |
+| `settingsEditor` | `SettingsEditor` | the editor every settings file opens in; `open(file, passe)` gets `save`, `act`, `page` and `terminal` | one, replaces the shipped editor |
 
 Where the table says one, two installed plugins offering it is an error that names both.
 

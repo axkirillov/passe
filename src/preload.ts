@@ -307,26 +307,6 @@ contextBridge.exposeInMainWorld("passe", {
       ipcRenderer.send("workflow:close");
     },
   },
-  settings: {
-    onOpen(handler: (file: unknown) => void) {
-      ipcRenderer.on("settings:open", (_event, file: unknown) => handler(file));
-    },
-    save(key: string, text: string) {
-      return ipcRenderer.invoke("settings:save", key, text);
-    },
-    rename(key: string, to: string) {
-      return ipcRenderer.invoke("settings:rename", key, to);
-    },
-    revisions(key: string) {
-      return ipcRenderer.invoke("settings:revisions", key);
-    },
-    revision(key: string, at: number) {
-      return ipcRenderer.invoke("settings:revision", key, at);
-    },
-    close() {
-      ipcRenderer.send("settings:close");
-    },
-  },
   askCard: {
     onSet(handler: (face: AskCardFace) => void) {
       ipcRenderer.on("askCard:set", (_event, face) => handler(face));
