@@ -6,6 +6,7 @@ import type {
   ActivityUpdate, AskCardContext, Completion, ErrorReport, ExpoContext, ExpoTask, InboxContext, Launch,
   LineNavigationState, LineSwitcher, LineView, Model, OnScreen, PluginActivityApi, PluginLineNavigation, PluginApi, PluginCliApi, PluginSession, Started, UsageContext,
 } from "./plugin-api.ts";
+import { folderSettingsProblems } from "./plugin-settings.ts";
 
 export type Finding = { ok: boolean; what: string; detail: string };
 export type Call = { from: string; call: string; args: unknown[] };
@@ -199,7 +200,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
     if (plugin?.activity) {
       const activity = plugin.activity;
       const note = record("activity");
-      const api: PluginActivityApi = { taskHome: home_, harnessEnabled: id => { note("harnessEnabled", id); return true; }, post: update => note("post", update) };
+      const api: PluginActivityApi = { taskHome: home_, harnessEnabled: id => { note("harnessEnabled", id); return true; }, post: update => note("post", update), settingsProblems: dir => { note("settingsProblems", dir); return folderSettingsProblems(dir); } };
       if (activity.onReady) await run("activity.onReady", () => activity.onReady!(api));
       if (activity.onPost) await run("activity.onPost", () => {
         const out = activity.onPost!({ ...sampleUpdate }, api);
@@ -421,6 +422,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       });
     }
 
+    if (plugin?.settingsEditor) pass("settingsEditor", "settingsEditor has an open function; check does not open a file, since that shows a page or a terminal.");
     if (plugin?.composeCard) pass("composeCard", `${plugin.composeCard.page} exists.`);
     if (plugin?.skillsDir) pass("skills", `${plugin.skillsDir} is passed to sessions.`);
     if (plugin && !findings.some(one => one.what !== "folder")) fail("exports", "index.ts exports no capability passe knows.");

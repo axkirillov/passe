@@ -40,9 +40,9 @@ export async function showHistory(file: SettingsFile, draft: string, apply: (tex
   historyPanel.showModal();
   const { key } = file;
   const current = (id: number) => historyPanel.open && request === id;
-  const read = async (value: string) => value ? (await passe.settings.revision(key, Number(value))).replace(/\r\n?/g, "\n") : draft;
+  const read = async (value: string) => value ? ((await passePage.invoke("act", { key, action: "revision", input: Number(value) })) as string).replace(/\r\n?/g, "\n") : draft;
   function failed(id: number, error: unknown) {
-    if (current(id)) changes.replaceChildren(line(`Could not read workflow history: ${error instanceof Error ? error.message : error}`, "warning"));
+    if (current(id)) changes.replaceChildren(line(`Could not read the history: ${error instanceof Error ? error.message : error}`, "warning"));
   }
 
   async function preview(initial = false): Promise<void> {
@@ -70,9 +70,9 @@ export async function showHistory(file: SettingsFile, draft: string, apply: (tex
 
   const id = ++request;
   try {
-    const times = await passe.settings.revisions(key);
+    const times = (await passePage.invoke("act", { key, action: "revisions" })) as number[];
     if (!current(id)) return;
-    if (!times.length) return changes.replaceChildren(line("No revisions yet. Save a change to start this workflow’s history.", "message"));
+    if (!times.length) return changes.replaceChildren(line("No revisions yet. Save a change to start this file’s history.", "message"));
     const labels = times.map((at, i) => `v${times.length - i} · ${date.format(at)}`);
     from.replaceChildren(new Option("Editor text", ""), ...labels.map((label, i) => new Option(label, String(times[i]))));
     to.replaceChildren(...labels.map((label, i) => new Option(label, String(times[i]))));

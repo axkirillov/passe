@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -61,6 +61,31 @@ try {
   assert.equal(JSON.parse(readFileSync(join(pluginsDir(), "fixer", "plugin.json"), "utf8")).model, "user-model", "updating preserves existing plugin.json settings");
   assert.match(readFileSync(join(pluginsDir(), "fixer", "index.ts"), "utf8"), /label: "mend"/);
   console.log("ok updating a local plugin refreshes code and keeps plugin.json");
+
+  const schema = { type: "object", additionalProperties: false, properties: { model: { type: "string" }, drivers: { type: "object" } } };
+  writeFileSync(join(repo, "fixer", "settings.schema.json"), JSON.stringify(schema));
+  writeFileSync(join(pluginsDir(), "fixer", "plugin.json"), JSON.stringify({ model: "user-model", drivers: {} }));
+  updatePlugins("fixer");
+  writeFileSync(join(repo, "fixer", "settings.schema.json"), JSON.stringify({ ...schema, properties: { model: { type: "string" } } }));
+  writeFileSync(join(repo, "fixer", "index.ts"), `export const errorAction = { label: "patch", key: "f", run: () => ({ ok: false, why: "x" }) };\n`);
+  assert.throws(() => updatePlugins("fixer"), /kept plugin\.json of "fixer" does not fit the new build: .*drivers.*unchanged/);
+  assert.match(readFileSync(join(pluginsDir(), "fixer", "index.ts"), "utf8"), /label: "mend"/, "a misfit keeps the old build");
+  assert.equal(readdirSync(pluginsDir()).some((entry) => entry.startsWith(".installing-")), false);
+  writeFileSync(join(pluginsDir(), "fixer", "plugin.json"), JSON.stringify({ model: "user-model" }));
+  updatePlugins("fixer");
+  assert.match(readFileSync(join(pluginsDir(), "fixer", "index.ts"), "utf8"), /label: "patch"/);
+  console.log("ok an update whose new settings schema rejects the kept plugin.json keeps the old build");
+
+  writeFileSync(join(pluginsDir(), "fixer", "index.ts"), `export const errorAction = { label: "local", key: "f", run: () => ({ ok: false, why: "x" }) };\n`);
+  writeFileSync(join(pluginsDir(), "fixer", "extra.ts"), "export {};\n");
+  assert.throws(() => updatePlugins("fixer"), /"fixer" was edited in place \(extra\.ts, index\.ts\).*--force/);
+  assert.match(readFileSync(join(pluginsDir(), "fixer", "index.ts"), "utf8"), /label: "local"/);
+  updatePlugins("fixer", { force: true });
+  assert.match(readFileSync(join(pluginsDir(), "fixer", "index.ts"), "utf8"), /label: "patch"/);
+  assert.equal(existsSync(join(pluginsDir(), "fixer", "extra.ts")), false);
+  writeFileSync(join(pluginsDir(), "fixer", "plugin.json"), JSON.stringify({ model: "other-model" }));
+  updatePlugins("fixer");
+  console.log("ok an update refuses to replace files edited in place unless forced, and settings edits do not count");
 
   const listed = await listInstalledPlugins();
   assert.deepEqual(listed.problems, []);

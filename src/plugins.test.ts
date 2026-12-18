@@ -27,6 +27,7 @@ const {
   pluginsDir,
   pluginSkillDirs,
   pluginsStamp,
+  settingsEditorIn,
   keyed,
 } = await import("./plugins.ts");
 
@@ -267,7 +268,7 @@ export const activity = { onPost: "nope" };
 };`);
   const mine = lineIn(await loadPlugins());
   assert.equal(mine.plugin.name, "my-line");
-  assert.deepEqual(lineGroupsOf(mine.line.groups({ sessions: [], gone: [], parked: [], scheduled: [], scannedAt: 0 })), [{ id: "all", title: "all", empty: "nothing", rows: [{ kind: "session", id: "s1" }] }]);
+  assert.deepEqual(lineGroupsOf(mine.line.groups({ sessions: [], gone: [], parked: [], scheduled: [] })), [{ id: "all", title: "all", empty: "nothing", rows: [{ kind: "session", id: "s1" }] }]);
   assert.deepEqual(senderOf(mine.line, { document: "pick" }), { label: "pick", inlineGroup: "all" });
   assert.equal(senderOf(mine.line, { document: " " }), undefined);
   assert.equal(senderOf(mine.line, {}), undefined);
@@ -314,6 +315,22 @@ export const activity = { onPost: "nope" };
   assert.deepEqual(lineNavigationActionOf({ kind: "release" }), { kind: "release" });
   assert.deepEqual(lineNavigationActionOf({ kind: "group", id: "" }), { kind: "none" });
   console.log("ok the plugin stamp follows settings, and line navigation payloads are sanitized");
+
+  const shipped = { name: "settings-editor", dir: "/app/plugins/settings-editor", settingsEditor: { open() {} } };
+  const fallback = settingsEditorIn(await loadPlugins(), shipped);
+  assert.equal(fallback.ok && fallback.plugin.name, "settings-editor", "passe uses its own settings editor when no plugin offers one");
+  assert.deepEqual(settingsEditorIn(await loadPlugins()), { ok: false, why: `no plugin in ${pluginsDir()} provides a settings editor.` });
+  plugin("nvim-settings", `export const settingsEditor = { open() {} };`);
+  const installed = settingsEditorIn(await loadPlugins(), shipped);
+  assert.equal(installed.ok && installed.plugin.name, "nvim-settings", "an installed settings editor replaces passe's");
+  plugin("other-settings", `export const settingsEditor = { open() {} };`);
+  assert.deepEqual(settingsEditorIn(await loadPlugins(), shipped), { ok: false, why: "more than one plugin provides the settings editor: nvim-settings, other-settings." });
+  rmSync(join(dir, "other-settings"), { recursive: true });
+  plugin("broken-settings", `export const settingsEditor = { show() {} };`);
+  assert.match((await loadPlugins()).problems.join("\n"), /plugin broken-settings: settingsEditor needs an open function/);
+  rmSync(join(dir, "broken-settings"), { recursive: true });
+  rmSync(join(dir, "nvim-settings"), { recursive: true });
+  console.log("ok passe ships a settings editor that one installed plugin replaces");
 } finally {
   rmSync(home, { recursive: true, force: true });
 }

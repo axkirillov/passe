@@ -137,7 +137,10 @@ import { withWorkflows } from "./line-workflows.ts";
 import { choose as chooseWorkflowSettings, finishFinal as finishFinalPhase, finalSettings } from "./workflow-run.ts";
 import { atomic, blank as blankWorkflow, entries as workflowEntries, list as workflowList, fileOf as workflowFile, rename as renameWorkflow, revision as workflowRevision, revisions as workflowRevisions, save as saveWorkflow, settingsOf as workflowSettings, text as workflowText } from "./workflow.ts";
 import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
-import { bundledSettings, editablePlugins, settingsProblems, type EditablePlugin } from "./plugin-settings.ts";
+import { bundledSettings, editablePlugins, folderSettingsProblems, settingsProblems, type EditablePlugin } from "./plugin-settings.ts";
+import { pluginSurfaces } from "./plugin-surface.ts";
+import type { SettingsEditorApi, SettingsFile } from "./plugin-api.ts";
+import { settingsEditor as bundledSettingsEditor } from "../plugins/settings-editor/index.ts";
 import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
 import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";
 import { closeRelays, removeTree, type Said, type Torn } from "./teardown.ts";
@@ -148,6 +151,7 @@ import {
   activityPluginsIn,
   askCardIn,
   bundledAskCards,
+  settingsEditorIn,
   idleCheckIn,
   doneHistoryIn,
   keyed as withKeys,
@@ -437,6 +441,7 @@ function main() {
     harnessEnabled: id => harnesses().has(id),
     get taskHome() { return taskHome(); },
     post: (update) => { trackerView?.webContents.send("line:activity", update); },
+    settingsProblems: dir => folderSettingsProblems(dir),
   };
   function syncActivityPlugins(loaded: Plugins): typeof activityHooks {
     for (const problem of loaded.problems) process.stderr.write(`passe: ${problem}\n`);
@@ -575,6 +580,14 @@ function main() {
     layout: () => { if (win) layout(win); },
     focusDocument: () => (readView ?? docView)?.webContents.focus(),
     keys: claimKeys,
+  });
+
+  const shownSurfaces: WebContentsView[] = [];
+  const surfaces = pluginSurfaces(__dirname, {
+    show: showSurface,
+    hide: hideSurface,
+    keys: claimKeys,
+    background: () => theme.colours.crust,
   });
 
   const linkedEditor = fileEditor(__dirname, {
@@ -768,12 +781,6 @@ function main() {
       endCompose();
       showSettings({ kind: "models" });
     });
-
-    ipcMain.handle("settings:save", async (_event, key: unknown, text: unknown) => saveSettings(key, text));
-    ipcMain.handle("settings:rename", async (_event, key: unknown, to: unknown) => renameSettings(key, to));
-    ipcMain.handle("settings:revisions", (event, key: unknown) => workflowRevisions(historyName(event.sender, key)));
-    ipcMain.handle("settings:revision", (event, key: unknown, at: unknown) => workflowRevision(historyName(event.sender, key), at));
-    ipcMain.on("settings:close", () => endSettings());
 
     ipcMain.handle("workflow:pick", async (_event, kind: unknown, name: unknown, fresh: unknown) => pickListing(kind === "theme" || kind === "plugin" ? kind : "workflow", name, fresh === true));
     ipcMain.on("workflow:close", () => endWorkflows());
@@ -1020,6 +1027,7 @@ function main() {
     }
     quitting = true;
     terminal.dispose();
+    surfaces.dispose();
   });
 
   app.on("will-quit", drop);
@@ -1029,6 +1037,7 @@ function main() {
       quitting = true;
       linkedEditor.dispose();
       terminal.dispose();
+      surfaces.dispose();
       shut();
       drop();
       app.exit(0);
@@ -2013,7 +2022,7 @@ function main() {
     afterOverlay();
   }
 
-  function pickListing(kind: Kind, name: unknown, fresh: boolean): Read {
+  async function pickListing(kind: Kind, name: unknown, fresh: boolean): Promise<Read> {
     if (typeof name !== "string") return { drawn: false, why: `no ${kind} was named.` };
     if (kind === "theme") return pickTheme(name, fresh);
     if (kind === "plugin") return openSettings({ kind: "plugin", name });
@@ -2038,7 +2047,7 @@ function main() {
     return openSettings({ kind: "workflow", name }, problems, body);
   }
 
-  function pickTheme(name: string, fresh: boolean): Read {
+  async function pickTheme(name: string, fresh: boolean): Promise<Read> {
     const themes = themeEntries();
     if (fresh) {
       const named = freshName(themes, name, "theme");
@@ -3252,7 +3261,7 @@ function main() {
     }
   }
 
-  function openSettings(target: Target, problems?: Problem[], body?: string): Read {
+  async function openSettings(target: Target, problems?: Problem[], body?: string): Promise<Read> {
     if (!win || quitting) return { drawn: false, why: "the window is closing." };
     let text: string;
     try {
@@ -3260,16 +3269,63 @@ function main() {
     } catch (e) {
       return { drawn: false, why: `${tilde(configFile(target))} could not be read: ${e instanceof Error ? e.message : String(e)}` };
     }
-    const file = {
+    const file: SettingsFile = {
       key: keyOf(target),
       title: titleOf(target),
       path: tilde(configFile(target, target.kind === "workflow" ? workflowFile(target.name) : undefined)),
       lang: langOf(target),
-      ...(target.kind === "workflow" ? { workflow: target.name } : {}),
+      ...(target.kind === "workflow" ? { name: target.name } : {}),
+      actions: target.kind === "workflow" ? [{ id: "rename", label: "Rename" }, { id: "history", label: "History" }] : [],
       says: settingsSays[target.kind],
       body: text,
       ...(problems?.length ? { problems } : {}),
     };
+    const found = settingsEditorIn(await loadPlugins(), { name: "settings-editor", dir: join(__dirname, "plugins", "settings-editor"), settingsEditor: bundledSettingsEditor });
+    if (!found.ok) return noSettingsEditor(found.why);
+    const dir = found.plugin.dir;
+    const api: SettingsEditorApi = {
+      save: (key, saved) => saveSettings(key, saved),
+      act: async (key, action, input) => actOnSettings(key, action, input),
+      page: (page) => surfaces.page(dir, page),
+      terminal: (command, args, options) => surfaces.terminal(command, args, options),
+    };
+    try {
+      await found.editor.open(file, api);
+    } catch (e) {
+      return noSettingsEditor(`plugin ${found.plugin.name} could not open ${file.title}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    return { drawn: true };
+  }
+
+  function noSettingsEditor(why: string): Read {
+    post({ id: "settings-editor", state: "attention", title: "The settings editor did not open", detail: why });
+    return { drawn: false, why };
+  }
+
+  function showSettings(target: Target) {
+    void openSettings(target).then((r) => {
+      if (!r.drawn) process.stderr.write(`passe: the settings could not be opened: ${r.why}\n`);
+    });
+  }
+
+  function showSurface(view: WebContentsView) {
+    if (!win || quitting) return;
+    const at = shownSurfaces.indexOf(view);
+    if (at >= 0) shownSurfaces.splice(at, 1);
+    shownSurfaces.push(view);
+    if (settingsView !== view) {
+      if (settling && settingsView) {
+        try {
+          win.contentView.removeChildView(settingsView);
+        } catch {}
+      }
+      settling = false;
+      settingsView = view;
+      settingsReady = !view.webContents.isLoading();
+      view.webContents.once("did-finish-load", () => {
+        if (settingsView === view) settingsReady = true;
+      });
+    }
     readOnTop = false;
     closeRowMenu();
     endPalette();
@@ -3277,21 +3333,23 @@ function main() {
     endWorkflows();
     endBrowse();
     endPrune();
-    if (!settingsView) settingsView = makeSettingsView();
     if (!settling) {
       settling = true;
-      win.contentView.addChildView(settingsView);
+      win.contentView.addChildView(view);
     }
     if (!windowUp()) raise();
-    whenLoaded(settingsView, () => settingsView?.webContents.send("settings:open", file));
     raiseOverlay();
-    return { drawn: true };
   }
 
-  function showSettings(target: Target) {
-    const r = openSettings(target);
-    if (!r.drawn) process.stderr.write(`passe: the settings could not be opened: ${r.why}\n`);
-    return r;
+  function hideSurface(view: WebContentsView) {
+    const at = shownSurfaces.indexOf(view);
+    if (at >= 0) shownSurfaces.splice(at, 1);
+    if (view !== settingsView) return;
+    endSettings();
+    settingsView = null;
+    settingsReady = false;
+    const under = shownSurfaces.at(-1);
+    if (under) showSurface(under);
   }
 
   function endSettings() {
@@ -3322,18 +3380,25 @@ function main() {
     return { ok: true };
   }
 
-  function renameSettings(key: unknown, to: unknown): { ok: true; key: string; title: string; path: string; workflow: string } | { ok: false; why: string } {
+  function actOnSettings(key: unknown, action: unknown, input: unknown): unknown {
+    if (action === "rename") return renameSettings(key, input);
+    if (action === "revisions") return workflowRevisions(historyName(key));
+    if (action === "revision") return workflowRevision(historyName(key), input);
+    throw new Error(`Passe has no settings action called ${String(action)}.`);
+  }
+
+  function renameSettings(key: unknown, to: unknown): { ok: true; key: string; title: string; path: string; name: string } | { ok: false; why: string } {
     const target = targetOf(key);
     if (target?.kind !== "workflow" || typeof to !== "string") return { ok: false, why: "Passe does not know this file." };
     const renamed = { kind: "workflow" as const, name: to.trim() };
     const moved = renameWorkflow(target.name, renamed.name);
     if (!moved.ok) return moved;
-    return { ok: true, key: keyOf(renamed), title: titleOf(renamed), path: tilde(moved.file), workflow: renamed.name };
+    return { ok: true, key: keyOf(renamed), title: titleOf(renamed), path: tilde(moved.file), name: renamed.name };
   }
 
-  function historyName(sender: WebContents, key: unknown): string {
+  function historyName(key: unknown): string {
     const target = targetOf(key);
-    if (!settling || sender !== settingsView?.webContents || target?.kind !== "workflow") throw new Error("Open a workflow to see its history.");
+    if (target?.kind !== "workflow") throw new Error("Only a workflow has a history.");
     return target.name;
   }
 
@@ -3371,27 +3436,6 @@ function main() {
     } catch (e) {
       return { ok: false, why: `${tilde(configFile(target))} could not be written: ${e instanceof Error ? e.message : String(e)}` };
     }
-  }
-
-  function makeSettingsView(): WebContentsView {
-    const view = new WebContentsView({
-      webPreferences: {
-        preload: join(__dirname, "preload.cjs"),
-        contextIsolation: true,
-        nodeIntegration: false,
-      },
-    });
-    view.setBackgroundColor(theme.colours.crust);
-    view.webContents.loadFile(join(__dirname, "settings.html"));
-    view.webContents.on("did-finish-load", () => {
-      settingsReady = true;
-    });
-    view.webContents.on("did-fail-load", (_e, code, description) => {
-      process.stderr.write(`passe: the settings editor would not load (${code} ${description})\n`);
-      endSettings();
-    });
-    claimKeys(view);
-    return view;
   }
 
   function makeComposeView(page: string): WebContentsView {
@@ -4695,11 +4739,11 @@ function main() {
       case "plugins":
         void editListing("plugin");
         break;
-      case "models": {
-        const r = openSettings({ kind: "models" });
-        if (!r.drawn) process.stdout.write(`MODELS ${JSON.stringify(r)}\n`);
+      case "models":
+        void openSettings({ kind: "models" }).then((r) => {
+          if (!r.drawn) process.stdout.write(`MODELS ${JSON.stringify(r)}\n`);
+        });
         break;
-      }
       case "run":
         void (async () => {
           const r = runCommand(c.id);
@@ -4772,6 +4816,7 @@ function main() {
         quitting = true;
         linkedEditor.dispose();
         terminal.dispose();
+        surfaces.dispose();
         app.exit(0);
         break;
       case "unknown":

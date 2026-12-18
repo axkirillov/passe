@@ -5,8 +5,8 @@ import { EditorState } from "@codemirror/state";
 import { drawSelection, EditorView, highlightSpecialChars, keymap, lineNumbers } from "@codemirror/view";
 import { getCM, Vim, vim } from "@replit/codemirror-vim";
 
-import { codeHighlight, theme } from "./theme.ts";
-import { historyPanel, showHistory } from "./workflow-history.ts";
+import { codeHighlight, theme } from "../../../ui/src/theme.ts";
+import { historyPanel, showHistory } from "./history.ts";
 
 type Open = SettingsFile & { state: EditorState };
 
@@ -77,13 +77,17 @@ function draw() {
   nameEl.textContent = file.title;
   nameEl.toggleAttribute("data-hidden", renaming === file);
   renameToEl.toggleAttribute("data-hidden", renaming !== file);
-  renameEl.toggleAttribute("data-hidden", !file.workflow || renaming === file);
-  historyEl.toggleAttribute("data-hidden", !file.workflow || renaming === file);
+  renameEl.toggleAttribute("data-hidden", !offers(file, "rename") || renaming === file);
+  historyEl.toggleAttribute("data-hidden", !offers(file, "history") || renaming === file);
   pathEl.textContent = file.path;
   saysEl.textContent = file.says;
   const under = stack.slice(0, -1).reverse().map((f) => f.title);
   underEl.textContent = under.length ? `under it: ${under.join(", ")}` : "";
   if (!popup) refocus();
+}
+
+function offers(file: SettingsFile, action: string): boolean {
+  return file.actions.some((a) => a.id === action);
 }
 
 function refocus() {
@@ -94,7 +98,7 @@ function refocus() {
 
 function openHistory() {
   const file = top();
-  if (!file?.workflow || popup || renaming || historyPanel.open) return;
+  if (!file || !offers(file, "history") || popup || renaming || historyPanel.open) return;
   const original = view.state.doc;
   void showHistory(file, original.toString(), (text) => {
     if (top() !== file || view.state.doc !== original) return;
@@ -105,10 +109,10 @@ function openHistory() {
 
 function startRename() {
   const file = top();
-  if (!file?.workflow || popup) return;
+  if (!file || !offers(file, "rename") || popup) return;
   keep();
   renaming = file;
-  renameToEl.value = file.workflow;
+  renameToEl.value = file.name ?? "";
   draw();
   renameToEl.select();
 }
@@ -121,13 +125,13 @@ function endRename() {
 
 async function commitRename() {
   const file = renaming;
-  if (!file?.workflow || renameBusy || popup) return;
+  if (!file || !offers(file, "rename") || renameBusy || popup) return;
   const to = renameToEl.value.trim();
-  if (to === file.workflow) return endRename();
+  if (to === file.name) return endRename();
   renameBusy = true;
   let renamed: RenamedFile;
   try {
-    renamed = await passe.settings.rename(file.key, to);
+    renamed = (await passePage.invoke("act", { key: file.key, action: "rename", input: to })) as RenamedFile;
   } catch (e) {
     renamed = { ok: false, why: `Passe did not answer: ${e instanceof Error ? e.message : String(e)}` };
   }
@@ -138,7 +142,7 @@ async function commitRename() {
     overlay({ mark: "!", title: `${file.title}: not renamed`, problems: [{ text: renamed.why }], tone: "error", note: "↵ or esc goes back." });
     return;
   }
-  Object.assign(file, { key: renamed.key, title: renamed.title, path: renamed.path, workflow: renamed.workflow });
+  Object.assign(file, { key: renamed.key, title: renamed.title, path: renamed.path, name: renamed.name });
   endRename();
 }
 
@@ -157,7 +161,7 @@ function close(key: string) {
   if (gone === renaming) renaming = null;
   if (stack.length) return draw();
   hide();
-  passe.settings.close();
+  passePage.send("close");
 }
 
 function overlay(o: { mark: string; title: string; note: string; tone?: "ok" | "error" | "wait"; problems?: Problem[] }) {
@@ -201,7 +205,7 @@ async function save() {
   overlay({ mark: "…", title: "checking…", note: file.path, tone: "wait" });
   let saved: Saved;
   try {
-    saved = await passe.settings.save(file.key, file.state.doc.toString());
+    saved = (await passePage.invoke("save", { key: file.key, text: file.state.doc.toString() })) as Saved;
   } catch (e) {
     saved = { ok: false, problems: [{ text: `Passe did not answer: ${e instanceof Error ? e.message : String(e)}` }] };
   }
@@ -262,7 +266,8 @@ renameToEl.addEventListener("blur", () => {
   if (renaming && !renameBusy && !popup && document.hasFocus()) endRename();
 });
 
-passe.settings.onOpen((file) => {
+passePage.on("open", (data) => {
+  const file = data as SettingsFile;
   const open = stack.find((f) => f.key === file.key);
   if (open) return raise(open);
   const fresh: Open = { ...file, state: stateOf(file) };
