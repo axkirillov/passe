@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: axkirillov/passe-plugins
-          ref: 3ad8bc4fcef517cb8f39c95d65cffcc9c25c2bd0
+          ref: b2a44c2e5862e9fce387d515705acd5f26db32ca
           path: fixtures/passe-plugins
           sparse-checkout: |
             done

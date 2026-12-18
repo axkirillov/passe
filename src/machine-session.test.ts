@@ -10,6 +10,9 @@ const machine = join(home, "OrbStack", "box");
 mkdirSync(join(machine, "home", "me"), { recursive: true });
 mkdirSync(join(machine, "etc"));
 writeFileSync(join(machine, "etc", "machine-id"), "abc\n");
+const jailFiles = join(home, "OrbStack", "jail");
+mkdirSync(join(jailFiles, "etc"), { recursive: true });
+writeFileSync(join(jailFiles, "etc", "machine-id"), "def\n");
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 mkdirSync(process.env.RELAY_QUEUE_DIR);
 const box = join(home, "box");
@@ -24,7 +27,10 @@ process.stderr.write(ran.stderr.split(root).join(""));
 process.exit(ran.status ?? 1);
 `, { mode: 0o755 });
 writeFileSync(installMachineFixture(join(home, "task")), JSON.stringify({
-  machines: { box: { run: [box], files: machine, shared: ["/Users"], env: { ORBENV: "PASSE_SESSION:PASSE_SESSION_DIR:RELAY_SESSION" } } },
+  machines: {
+    box: { run: [box], files: machine, shared: ["/Users"], env: { ORBENV: "PASSE_SESSION:PASSE_SESSION_DIR:RELAY_SESSION" } },
+    jail: { run: [box], files: jailFiles, shared: ["/Users"], launch: ["/usr/local/bin/jail", "--"] },
+  },
 }));
 
 const { paneCommand } = await import("./agent-launch.ts");
@@ -52,6 +58,9 @@ try {
   assert.ok(macCommand.startsWith("'exec' 'env' '-u'"), macCommand);
   assert.match(macCommand, /'PASSE_PI_STATE_DIR=\/Users\/me\/\.pi\/agent\/passe-state' /);
   assert.doesNotMatch(macCommand, /ORBENV/);
+  const jailed = paneCommand(spec, onMac("jail", "/home/me/w"));
+  assert.match(jailed, /'\/usr\/local\/bin\/jail' '--' 'claude' '--session-id' 'abc'$/, "a machine's launch command goes in front of the agent");
+  assert.equal(agentUnder(11, "claude", new Map([[11, 1]]), new Map([[11, `${box} sh -c cd "$1" && shift && exec "$@" sh /home/me/w env -u CLAUDECODE /usr/local/bin/jail -- claude`]])), true, "a pane started through the launch command still counts as its agent");
 
   const enter = (cwd: string) => `${box} sh -c cd "$1" && shift && exec "$@" sh ${cwd}`;
   const boxArgs = (agent: string) => `${enter("/home/me/w")} env -u CLAUDECODE PASSE_TASK_ROUND= ${agent} --plugin-dir /Users/me/agent`;
