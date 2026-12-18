@@ -803,7 +803,7 @@ export function retryWorkflow(round: string, io: Runtime = runtime, expectedAddr
     if (run.status !== "blocked" || (!p && !next) || p?.ready) return { ok: false, why: `workflow ${run.name} has no stuck handoff to retry; it is ${run.status}.` };
     if (!existsSync(join(run.round, "worktree"))) return { ok: false, why: `workflow ${run.name} never started its first session; inspect the task before starting it again.` };
     const sessions = io.sessions();
-    const owner = sessions.find((s) => workflows.matches(s, run.owner));
+    const owner = sessions.find((s) => workflows.matches(s, run.owner)) ?? onlySessionAfterHostOwner(run, sessions);
     if (!owner) return { ok: false, why: `the session that owns workflow ${run.name} is not running; nothing was retried.` };
     if (!p) {
       if (!owner.address || leftPaneOf(owner) || sessions.some(s => s !== owner && s.cwd === owner.cwd)) return { ok: false, why: "Cannot confirm the owner is the only session in the worktree; nothing was retried." };
@@ -826,6 +826,16 @@ export function retryWorkflow(round: string, io: Runtime = runtime, expectedAddr
     return { ok: true, note: `workflow ${run.name}: the stuck handoff was cleared; ${moving}.` };
   } catch (e) { return { ok: false, why: error(e) }; }
   finally { release(); }
+}
+
+function onlySessionAfterHostOwner(run: workflows.Run, sessions: Session[]): Session | undefined {
+  const previous = run.owner;
+  if (!previous?.address || !isHost(previous.address)) return undefined;
+  const inWorktree = sessions.filter(s => s.cwd === previous.cwd);
+  const [only] = inWorktree;
+  if (inWorktree.length !== 1 || only.agent !== previous.agent || !only.address || only.address === run.pending?.target || only.status === "starting" || leftPaneOf(only)) return undefined;
+  const state = inspectHost(previous.address);
+  return state.phase === "ended" || state.phase === "launch-error" ? only : undefined;
 }
 
 function stuckWindow(p: workflows.Pending, io: Runtime): string | undefined {
