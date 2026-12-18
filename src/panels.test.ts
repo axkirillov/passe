@@ -48,7 +48,7 @@ try {
   const url = compilePanel(source, out);
   const code = readFileSync(fileURLToPath(url), "utf8");
   assert.doesNotMatch(code, /HTMLElement|type Api/);
-  assert.match(code, /export function mount\(element, api\)/);
+  assert.match(code, /export function mount\(element\s*, api\s*\)/);
   assert.equal(compilePanel(source, out), url, "the same source gives the same file");
   writeFileSync(source, "export function mount(element: HTMLElement): void { element.textContent = 'changed'; }\n");
   assert.notEqual(compilePanel(source, out), url, "a changed source gives a new file, so the window loads it fresh");
