@@ -2,7 +2,7 @@ import { validHarnessId } from "./harness-models.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, watch, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -116,7 +116,7 @@ import { logId as validLogId } from "./log-browser.ts";
 import { taskReader } from "./task-reader.ts";
 import { commands, plainPalette, type CommandId } from "./palette.ts";
 import { taskIdFor, type Conversation, type TaskHistory } from "./task-history.ts";
-import { everyArtifact, markdownFile, opensInChrome, taskOfArtifact, writePreview } from "./artifacts.ts";
+import { artifactPage, everyArtifact, markdownFile, opensInChrome, taskOfArtifact } from "./artifacts.ts";
 import { requireWorktree } from "./worktree.ts";
 import { confirmLanded, moved, plainWorktrees, treeAt, worktrees, type Pruned, type Tree } from "./worktrees.ts";
 import type { Relay } from "./relays.ts";
@@ -477,7 +477,7 @@ function main() {
   let readView: WebContentsView | null = null;
   let readingRound: Relay | null = null;
   let readingUrl: string | null = null;
-  let readingPage: (PreviewPage & { dir: string }) | null = null;
+  let readingPage: PreviewPage | null = null;
   let readRequest = 0;
   let readRelay: ChildProcess | null = null;
   let tray: Tray | null = null;
@@ -588,8 +588,8 @@ function main() {
   function fileDocument(sender: WebContents): FileDocument | null {
     if (quitting || sender.isDestroyed()) return null;
     if (readView?.webContents === sender && sender.getURL() === readingUrl) {
-      const dir = readingPage?.dir ?? readingRound?.dir;
-      return dir ? { ...roundFileContext(dir), view: readView, url: readingUrl } : null;
+      if (readingPage) return { source: readingPage.source, ...(readingPage.cwd ? { cwd: readingPage.cwd } : {}), view: readView, url: readingUrl };
+      return readingRound ? { ...roundFileContext(readingRound.dir), view: readView, url: readingUrl } : null;
     }
     if (sender !== docView?.webContents || !docReady || showingEmpty || sender.getURL() !== showing) return null;
     const ticket = waitingReads.latest().find(t => t.url === showing);
@@ -630,6 +630,10 @@ function main() {
     setTimeout(() => void startTaskReads().read({ kind: "warm" }).catch(() => {}), 5_000).unref();
 
     ipcMain.on("line:want", () => push());
+    ipcMain.handle("reader:page", (event) => readerPage(event.sender));
+    ipcMain.on("reader:open-url", (event, url: unknown) => {
+      if (event.sender === readView?.webContents && typeof url === "string" && /^https?:\/\//.test(url)) void shell.openExternal(url);
+    });
     ipcMain.on("spend:want", () => pushSpend());
     ipcMain.on("inbox:want", () => sendInbox());
     ipcMain.handle("inbox:refresh", () => dark ? sendInbox() : inboxSync.refresh());
@@ -2875,30 +2879,30 @@ function main() {
   async function openPage(page: PreviewPage, request = ++readRequest): Promise<Read> {
     if (linkedEditor.active()) return { drawn: false, why: "Return from Neovim before opening another document." };
     if (!win || quitting) return { drawn: false, why: "there is no window to draw it in." };
-    let dir: string | undefined;
+    if (request !== readRequest) return { drawn: false, why: "The document is no longer selected." };
+    if (!existsSync(page.source)) return { drawn: false, why: `${tilde(page.source)} is gone.` };
+    endRead();
+    readingPage = page;
+    readingUrl = pathToFileURL(join(__dirname, "reader.html")).href;
+    readOnTop = true;
+    readView = makeReadView(readingUrl, "reader-preload.cjs");
+    win.contentView.addChildView(readView);
+    layout(win);
+    keepKeys();
+    return { drawn: true };
+  }
+
+  function readerPage(sender: WebContents): { markdown: string; base: string } | { why: string } {
+    const page = readingPage;
+    if (!page || readView?.webContents !== sender) return { why: "This page is no longer open." };
     try {
-      dir = mkdtempSync(join(tmpdir(), "passe-preview-"));
-      writePreview(page.source, join(dir, "sent.md"));
-      writeFileSync(join(dir, "meta.json"), JSON.stringify({ source: page.source, cwd: page.cwd }));
-      return drawServed(await serveRead(dir), request, null, { ...page, dir });
+      return { markdown: markdownFile(page.source) ? readFileSync(page.source, "utf8") : artifactPage(page.source), base: statSync(page.source).isDirectory() ? page.source : dirname(page.source) };
     } catch (e) {
-      return { drawn: false, why: `${tilde(page.source)} could not be opened: ${e instanceof Error ? e.message : String(e)}` };
-    } finally {
-      if (dir && readingPage?.dir !== dir) rmSync(dir, { recursive: true, force: true });
+      return { why: `${tilde(page.source)} could not be read: ${e instanceof Error ? e.message : String(e)}` };
     }
   }
 
-  function openInChrome(path: string): Promise<Read> {
-    return new Promise(done => {
-      const child = spawn("/usr/bin/open", ["-a", "Google Chrome", path], { stdio: ["ignore", "ignore", "pipe"] });
-      let said = "";
-      child.stderr!.on("data", chunk => { said += chunk; });
-      child.on("error", e => done({ drawn: false, why: `Chrome could not be asked to open ${tilde(path)}: ${e.message}` }));
-      child.on("close", code => done(code === 0 ? { drawn: true } : { drawn: false, why: `Chrome could not open ${tilde(path)}: ${said.trim() || `open exited ${code}`}` }));
-    });
-  }
-
-  function drawServed(served: Served, request: number, one: Relay | null, page: typeof readingPage = null): Read {
+  function drawServed(served: Served, request: number, one: Relay): Read {
     if ("why" in served) return { drawn: false, why: served.why };
     if (request !== readRequest || !win || quitting || linkedEditor.active()) {
       stopRelay(served.child);
@@ -2907,7 +2911,6 @@ function main() {
     endRead();
     readRelay = served.child;
     readingRound = one;
-    readingPage = page;
     readingUrl = served.url;
     readOnTop = true;
     readView = makeReadView(served.url);
@@ -2917,9 +2920,9 @@ function main() {
     return { drawn: true };
   }
 
-  function makeReadView(url: string): WebContentsView {
+  function makeReadView(url: string, preload = "document-preload.cjs"): WebContentsView {
     const view = new WebContentsView({
-      webPreferences: { preload: join(__dirname, "document-preload.cjs"), contextIsolation: true, nodeIntegration: false },
+      webPreferences: { preload: join(__dirname, preload), contextIsolation: true, nodeIntegration: false },
     });
     view.webContents.on("focus", () => { terminal.leave(); leaveLine(); });
     view.webContents.on("destroyed", () => {
@@ -2951,7 +2954,6 @@ function main() {
     readingUrl = null;
     readRelay = null;
     if (child) stopRelay(child);
-    if (readingPage) rmSync(readingPage.dir, { recursive: true, force: true });
     readingPage = null;
     if (view) {
       if (win && !win.isDestroyed()) {

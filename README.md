@@ -1303,8 +1303,8 @@ the file nor sends a reply to the session.
 **An `.html` or `.htm` file opens in Google Chrome**, with its styles and scripts, as the page it
 was written to be. If Chrome cannot open it, the card says why.
 
-**Any other file gets a read-only page.** Passe writes a Markdown page for it in a temporary
-folder and serves it with `relay --read`. An image is shown as an image. Other text is shown in a code block; over
+**Any other file gets a read-only page.** Passe makes a Markdown page for it and shows it in its
+own reader. An image is shown as an image. Other text is shown in a code block; over
 1 MB, only the first 1 MB. A file with a NUL byte in its first 8 KB, and no image extension, gets
 a page that says passe cannot show it. On a task's page, a folder is one row, and `↵` on it
 opens a page that lists its files. `src/artifacts.ts` holds the listing, the page and the check
@@ -1372,9 +1372,11 @@ rest of the time. The page you are reading carries the blue left edge the on-scr
 does. Click another page to read it. The panel follows changes to the summary, so a page
 the session adds while you are reading appears without a keypress.
 
-**The log is read-only.** Passe opens a snapshot of the page with `relay --read`. Code blocks,
-tables, images and diagrams render as usual. Where a worktree is available, shell blocks
-keep that working directory. Opening a page does not create a request in the reply queue.
+**The log is read-only.** Passe draws the page in its own reader (`ui/reader.html`), with or
+without relay. Headings, lists, tables, code blocks, images and links render; diagrams and runnable
+shell blocks show as code. A link to a file opens it the way a document's file link does, and a web
+link opens in the browser. The reader reads the file each time it opens, so it never keeps a copy.
+Opening a page does not create a request in the reply queue.
 
 **Three ways in.** `Log` in a row's right-click menu is any row's. It sits under **Open**,
 beside `Task`, on live, parked and scheduled rows alike: reading what a session is doing does not cost you the
@@ -1422,7 +1424,7 @@ Everything a task has lives in `~/.task/tasks/<id>/`:
 
 Not artifacts: pages, code in the repository, relay rounds, transcripts and passe's own
 records. Every handoff prompt names the artifacts folder. The task's **Artifacts** section shows the three newest
-artifacts, and `↵` opens a file in relay, as `⌘P → artifacts` does. For longer lists, **Show all N artifacts** expands the
+artifacts, and `↵` opens a file in the reader, as `⌘P → artifacts` does. For longer lists, **Show all N artifacts** expands the
 rest; **Show fewer artifacts** collapses them again. Click the control or select it with `↑↓` and
 press `↵`. Selection stays on the control, so `↓` reaches the first older artifact after expanding
 and `Tab` switches to the next section. Hidden files are skipped by keyboard navigation.
@@ -2576,8 +2578,7 @@ Opening a live row's log also reads fresh process and pane snapshots asynchronou
 An invalidated reading is retried rather than used to choose a log. A newer log,
 page, document or task-history selection cancels the pending lookup, as do closing the
 log and quitting. Failed reads abort their unfinished subprocesses. Other session actions
-keep their synchronous validation. Relay starts a read-only viewer for each page without
-waiting for a queue poll.
+keep their synchronous validation. The reader draws each page without waiting for a queue poll.
 
 Startup, action-triggered display refreshes and scheduled line reads share an asynchronous
 queue. Process and pane commands run in parallel. Same-turn requests coalesce; requests during
