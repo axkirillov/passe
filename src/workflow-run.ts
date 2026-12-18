@@ -29,6 +29,7 @@ export type Run = {
   status: "routing" | "running" | "advancing" | "blocked" | "parked" | "completed";
   owner?: Identity; pending?: Pending; why?: string; orphaned?: number; blockedBeforeLaunch?: true;
   retiring?: Identity;
+  retireAfterTurn?: true;
   chosen?: Choice & { index: number };
   next?: number; skipped?: string[];
 };
@@ -314,6 +315,7 @@ function completeRun(run: Run, skipFrom = run.index + 1): void {
   delete run.why;
   delete run.orphaned;
   delete run.retiring;
+  delete run.retireAfterTurn;
   run.status = "completed";
   persist(run);
 }
@@ -410,18 +412,26 @@ export function ready(run: Run, session: Session): void {
   persist(run);
 }
 
-export function settled(run: Run, leftOpen?: Identity): void {
+export function settled(run: Run, leftOpen?: Identity, afterTurn = false): void {
   if (!run.pending?.ready) throw new Error("the successor has not been committed.");
   delete run.pending;
   delete run.why;
   delete run.orphaned;
+  delete run.retireAfterTurn;
   if (leftOpen) run.retiring = identity(leftOpen);
+  if (leftOpen && afterTurn) run.retireAfterTurn = true;
   run.status = "running";
+  persist(run);
+}
+
+export function turnEnded(run: Run): void {
+  delete run.retireAfterTurn;
   persist(run);
 }
 
 export function retired(run: Run): void {
   delete run.retiring;
+  delete run.retireAfterTurn;
   persist(run);
 }
 

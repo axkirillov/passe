@@ -696,8 +696,9 @@ its goal, the original task, the shared log and prior transcript references. The
 log, writes a short message for the next phase to a markdown file, and runs
 `passe phase done --message <file.md>` as its final action. The session decides when its phase is
 done and which phase comes next; the phase prompt tells it not to ask the user. The command saves the message, marks
-the phase done, and at once starts the next fresh session using the phase configuration, hands it
-the message and closes the finished session. If the session has a relay window open, the phase is
+the phase done, and at once starts the next fresh session using the phase configuration and hands it
+the message. Once the successor is ready the command exits 0, and passe's loop closes the finished
+session when it ends its turn, so a foreground run is never killed by its own session closing. If the session has a relay window open, the phase is
 still marked done and passe's loop starts the next phase once the window is answered and the
 session ends its turn. Running `phase done` again on a phase that is already done succeeds; with
 `--next` it changes which phase comes next. A context handoff (`passe handoff --message <file.md>`)
