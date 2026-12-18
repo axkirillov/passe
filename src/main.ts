@@ -50,6 +50,7 @@ import { menuBarTitle, plainText, readLineSnapshot, readOldMs, scan, scanAsync, 
 import { refreshQueue } from "./refresh-queue.ts";
 import { front } from "./front.ts";
 import { waiting, type StopAsk } from "./waiting.ts";
+import { initWaiting } from "./waiting-load.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
 import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
@@ -149,7 +150,6 @@ import {
   askCardIn,
   bundledAskCards,
   idleCheckIn,
-  initWaiting,
   doneHistoryIn,
   keyed as withKeys,
   errorActionIn,

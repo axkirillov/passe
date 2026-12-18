@@ -4,7 +4,6 @@ import { pathToFileURL } from "node:url";
 
 import { askCard as doneCard } from "../plugins/done-card/index.ts";
 import doneCardSettings from "../plugins/done-card/plugin.json" with { type: "json" };
-import { cli as bundledScheduleCli, waiting as bundledWaiting } from "../plugins/waiting/index.ts";
 import { composeCard as bundledComposeCard } from "../plugins/compose/index.ts";
 import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
 import { pane as activityPane } from "../plugins/activity/index.ts";
@@ -15,7 +14,7 @@ import { pane as linePane } from "../plugins/line/index.ts";
 import lineSettings from "../plugins/line/plugin.json" with { type: "json" };
 
 import type { ActivityUpdate } from "./activity.ts";
-import { useWaiting, waiting as currentWaiting, waitingOf, waitingSettingsFile, type PluginWaiting } from "./waiting.ts";
+import { waitingOf, type PluginWaiting } from "./waiting-api.ts";
 import type { Chord } from "./chord.ts";
 import { doneHistoryOf, type DoneHistory } from "./done.ts";
 import type { ErrorReport } from "./error-report.ts";
@@ -689,26 +688,4 @@ export function pluginSkillDirs(dir = pluginsDir()): PluginSkillDir[] {
 
 export function offeredOf(action: ErrorAction): OfferedAction {
   return { label: action.label, ...(action.key && { key: action.key }) };
-}
-
-export async function initWaiting(loaded?: Plugins): Promise<Plugins> {
-  const plugins = loaded ?? await loadPlugins();
-  useWaiting(installedWaitingIn(plugins));
-  return plugins;
-}
-
-export function waitingCliIn(loaded: Plugins, name: string): { ok: true; cli: PluginCli } | { ok: false; why: string } {
-  const found = cliCommandIn(loaded, name);
-  if (found.ok) return found;
-  if (loaded.plugins.some(plugin => plugin.cli?.name === name)) return found;
-  const using = currentWaiting();
-  if (using === bundledWaiting && bundledScheduleCli.name === name) return { ok: true, cli: bundledScheduleCli };
-  if (!using) return { ok: false, why: `waiting is turned off in ${waitingSettingsFile()}, so there is no "passe ${name}".` };
-  return { ok: false, why: `the installed waiting plugin does not provide "passe ${name}".` };
-}
-
-export function readyWaiting(): Promise<void> {
-  return initWaiting().then(() => undefined, (error: unknown) => {
-    process.stderr.write(`passe: the waiting plugin did not load: ${error instanceof Error ? error.message : String(error)}\n`);
-  });
 }

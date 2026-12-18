@@ -7,7 +7,7 @@ import { scheduleFromCli } from "./cli.ts";
 import { rowWait, waitLine, wakeGroup } from "./times.ts";
 import type { Parked } from "../../src/parked.ts";
 import type { PluginCli } from "../../src/plugins.ts";
-import type { PluginWaiting } from "../../src/waiting.ts";
+import type { PluginWaiting } from "../../src/waiting-api.ts";
 
 function historyLabel(record: Parked): string {
   const summary = rowWait(record);

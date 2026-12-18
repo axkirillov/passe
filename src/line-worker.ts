@@ -2,7 +2,7 @@ import { parentPort } from "node:worker_threads";
 
 import { workerLine, type LineScan } from "./line.ts";
 import { configureModels, type Catalog } from "./models.ts";
-import { readyWaiting } from "./plugins.ts";
+import { readyWaiting } from "./waiting-load.ts";
 
 const waitingReady = readyWaiting();
 

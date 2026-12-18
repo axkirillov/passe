@@ -5,7 +5,7 @@ import { askThisToStop, askToStop, type WaitStop } from "../../src/parking.ts";
 import type { ParkingLookup } from "../../src/parking-target.ts";
 import { outcomeOf } from "../../src/relays.ts";
 import type { SendLater } from "../../src/send.ts";
-import type { WaitAsk } from "../../src/waiting.ts";
+import type { WaitAsk } from "../../src/waiting-api.ts";
 import { waitingFor, when } from "./times.ts";
 
 const wakeNote = 'Start the note with “Why wake: ” and one sentence on what happens if the work waits and what needs checking when it resumes.';

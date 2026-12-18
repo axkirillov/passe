@@ -5,7 +5,7 @@ import { relayText, taskHistory } from "./task-history.ts";
 import type { TaskRead } from "./task-reader.ts";
 import { pricesOrDefault, taskUsage } from "./task-usage.ts";
 import { taskTokens, tokenCounter } from "./token-count.ts";
-import { readyWaiting } from "./plugins.ts";
+import { readyWaiting } from "./waiting-load.ts";
 
 const waitingReady = readyWaiting();
 

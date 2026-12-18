@@ -6,7 +6,7 @@ import { configureModels } from "./models.ts";
 import { startTask } from "./start-task.ts";
 import { runTask } from "./task.ts";
 import type { LifecycleJob } from "./window-lifecycle.ts";
-import { readyWaiting } from "./plugins.ts";
+import { readyWaiting } from "./waiting-load.ts";
 
 const waitingReady = readyWaiting();
 

@@ -6,8 +6,10 @@ import { join } from "node:path";
 const home = mkdtempSync(join(tmpdir(), "passe-waiting-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { waiting: bundled, cli: bundledCli } = await import("../plugins/waiting/index.ts");
-const { useWaiting, waiting, waitingOf, waitingSettingsFile } = await import("./waiting.ts");
-const { installedWaitingIn, loadPlugins, waitingCliIn } = await import("./plugins.ts");
+const { useWaiting, waiting, waitingSettingsFile } = await import("./waiting.ts");
+const { waitingOf } = await import("./waiting-api.ts");
+const { installedWaitingIn, loadPlugins } = await import("./plugins.ts");
+const { waitingCliIn } = await import("./waiting-load.ts");
 type Plugins = Awaited<ReturnType<typeof loadPlugins>>;
 
 const settings = waitingSettingsFile();
