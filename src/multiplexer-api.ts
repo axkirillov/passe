@@ -31,6 +31,8 @@ export type HostState = {
   pid?: number; ready?: boolean; exitCode?: number; signal?: number | null; reason?: string; stop?: string;
   launch?: LaunchTrace;
 };
+export type HostSupport = { state: "current" } | { state: "outdated"; why: string } | { state: "unreachable"; why: string };
+export type HostUpdate = { ok: true } | { ok: false; why: string };
 export type HostScreen = { cols: number; rows: number; ansi: string };
 export type HostEvent = { seq: number; type: "snapshot" | "state" | "screen"; screen?: HostScreen; state?: HostState };
 export type Viewer = { close(): void; input(data: string): void; resize(cols: number, rows: number): void };
@@ -44,6 +46,8 @@ export type RunAdapter = {
   launch(address: string, cwd: string, argv: string[], env: Record<string, string>): HostState;
   stop(address: string): boolean;
   attach(address: string, event: (e: HostEvent) => void, disconnected: (note: string) => void): Viewer;
+  hostSupport?(machine: string): Promise<HostSupport>;
+  updateHost?(machine: string, source: string, release: string): Promise<HostUpdate>;
 };
 export type Paste = { steps: string[][]; run: Runner; runLater: (args: string[]) => Promise<string> };
 export type PaneAdapter = {

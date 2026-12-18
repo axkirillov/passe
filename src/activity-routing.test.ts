@@ -21,6 +21,7 @@ const tracker = { send: (channel: string, update: unknown) => sent.push([channel
 const sent: any[][] = [];
 const hookEvents: string[] = [];
 const updates: [string, string][] = [];
+const guestUpdates: string[] = [];
 const resolutions: string[] = [];
 let restarts = 0;
 const retries: string[] = [];
@@ -51,6 +52,8 @@ const vmApi = runInNewContext(ts.transpileModule(listeners.join(";\n") + ";\n({ 
   blockedReported,
   dismissBlocked: () => {},
   runHarnessUpdate: (agent: string, id: string) => updates.push([agent, id]),
+  guestHostPrefix: "guest-host:",
+  updateGuestHost: (machine: string) => guestUpdates.push(machine),
   installBuild: () => {},
   pluginsChangedCardId: "plugins-changed",
   startRestart: () => { restarts++; },
@@ -136,6 +139,9 @@ const dismiss = handlers.get("activity:dismiss")!;
 take({ sender: line }, "update:local");
 take({ sender: tracker }, "update:local");
 assert.deepEqual(updates, [["local", "update:local"]]);
+take({ sender: line }, "guest-host:passe-linux");
+take({ sender: tracker }, "guest-host:passe-linux");
+assert.deepEqual(guestUpdates, ["passe-linux"], "only the tracker's Update updates a guest host");
 take({ sender: line }, "plugins-changed");
 assert.equal(restarts, 0, "only the tracker can restart passe");
 take({ sender: tracker }, "plugins-changed");

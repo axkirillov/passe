@@ -24,7 +24,7 @@ mkdir -p "$HOME/.local/bin"
 ln -s "$PWD/bin/session-host.js" "$HOME/.local/bin/passe-session-host"
 ```
 
-Keep `~/.local/bin` on PATH. The link command does not overwrite an existing installation. If you already have the standalone host from `axkirillov/passe-session-host`, it can continue serving existing runs. Do not remove its checkout or state while those runs are live.
+Keep `~/.local/bin` on PATH. The link command does not overwrite an existing installation. Once per Passe build, Passe asks each guest that runs session-host sessions whether its host records launch traces. If it does not, Activity shows **Update passe-session-host on** the guest. **Update** sends the host sources shipped with this Passe into the guest, installs them under `~/.local/share/passe/session-host/<build>` beside the old copy, reuses its `node_modules` when the native inputs match and otherwise runs `npm ci`, then points `~/.local/bin/passe-session-host` at the new copy. Running sessions keep the old copy. Passe does not replace a `passe-session-host` that is not a symbolic link. If you already have the standalone host from `axkirillov/passe-session-host`, it can continue serving existing runs. Do not remove its checkout or state while those runs are live.
 
 ## Connecting to a session
 
