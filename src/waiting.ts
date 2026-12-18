@@ -8,7 +8,7 @@ import type { Result } from "./lifecycle.ts";
 import type { Session } from "./line.ts";
 import type { Parked } from "./parked.ts";
 import type { ParkingLookup } from "./parking-target.ts";
-import { pluginsDir } from "./paths.ts";
+import { taskHome } from "./paths.ts";
 import { schemaProblems, userSettings } from "./plugin-settings.ts";
 import type { SendLater } from "./send.ts";
 
@@ -50,6 +50,10 @@ export function waitingOf(value: unknown): PluginWaiting | string | undefined {
   const validGroups = Array.isArray(groups) && groups.every(group => group && typeof group === "object" && typeof group.id === "string" && group.id && typeof group.print === "string");
   if (!validGroups) return "waiting.groups must be a list of { id, print }.";
   return value as PluginWaiting;
+}
+
+function pluginsDir(): string {
+  return join(taskHome(), "plugins");
 }
 
 export function waitingSettingsFile(dir = pluginsDir()): string {
