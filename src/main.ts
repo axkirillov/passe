@@ -146,7 +146,7 @@ import {
   askCardIn,
   bundledAskCards,
   doneHistoryIn,
-  keyed,
+  keyed as withKeys,
   errorActionIn,
   lineNavigationActionOf,
   lineNavigationEventOf,
@@ -1284,7 +1284,7 @@ function main() {
           instance: null,
           loading: true,
           face() {
-            if (created.instance) return keyed(created.instance.face(), created.keys);
+            if (created.instance) return withKeys(created.instance.face(), created.keys);
             return {
               heading: created.error ? created.kind : "Loading…",
               buttons: [{ id: "send-back", label: "Send back" }],
@@ -1341,7 +1341,7 @@ function main() {
             : undefined;
         },
         update: (override) => {
-          if (askCardFor === card) showAskFace(override && keyed(override, card.keys));
+          if (askCardFor === card) showAskFace(override && withKeys(override, card.keys));
         },
         decline: () => sendBackAsk(card.file),
         complete: (run, activity) => completeAskCard(card, run, activity),
