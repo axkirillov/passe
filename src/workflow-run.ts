@@ -4,6 +4,8 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { isHost } from "./session-host.ts";
+import { allRecords, type SessionRecord } from "./session-record.ts";
+import { wokenOwner } from "./workflow-heir.ts";
 import type { Session } from "./line.ts";
 import { saveMessage } from "./continuation.ts";
 import { claimed, roundFor } from "./log.ts";
@@ -278,7 +280,7 @@ export function finalSettings(source: Session) {
   return run && readWithSettings(run.round)?.settings;
 }
 
-export function finishFinal(source: Identity) {
+export function finishFinal(source: Identity, records: () => readonly SessionRecord[] = allRecords) {
   const found = forSession(source as Session);
   if (!found) return undefined;
   if (found.status === "completed" || found.status === "routing") return readWithSettings(found.round)?.settings;
@@ -287,7 +289,7 @@ export function finishFinal(source: Identity) {
     const saved = readWithSettings(found.round);
     if (!saved) return undefined;
     const { run, settings } = saved;
-    if (run.status === "completed" || run.status === "routing" || !matches(source, run.owner)) return settings;
+    if (run.status === "completed" || run.status === "routing" || !ownsOrInherits(source as Session, run.owner, records)) return settings;
     if (!completed(run)) {
       mkdirSync(latchDir(run), { recursive: true });
       writeFileSync(latch(run), "", { flag: "wx" });
@@ -295,6 +297,10 @@ export function finishFinal(source: Identity) {
     completeRun(run);
     return settings;
   } finally { release(); }
+}
+
+function ownsOrInherits(source: Session, owner: Owner | undefined, records: () => readonly SessionRecord[]): boolean {
+  return matches(source, owner) || (source.recordId !== undefined && wokenOwner(owner, [source], records()) === source);
 }
 
 export function skipAllPhases(run: Run): void {
