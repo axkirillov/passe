@@ -15,6 +15,7 @@ import lineSettings from "../plugins/line/plugin.json" with { type: "json" };
 
 import { doneHistoryOf } from "./done.ts";
 import { paneSettingsOf, type FramePane } from "./frame.ts";
+import { settingsEditorOf } from "./settings-editor-api.ts";
 import { taskHome } from "./paths.ts";
 import { readSchema, schemaProblems, userSettings } from "./plugin-settings.ts";
 import { actionKeysOf, type ActionKeys } from "./keymap.ts";
@@ -24,7 +25,7 @@ import {
   type LineSwitcher, type LineNavigationAction, type LineNavigationGroup, type LineNavigationKeyEvent, type LineNavigationKeys,
   type LineNavigationRow, type LineNavigationState, type OnScreen, type PaneSettings, type PluginActivity, type PluginAskCard,
   type PluginCli, type PluginComposeCard, type PluginIdleCheck, type PluginLineNavigation, type PluginPane, type PluginSkillDir,
-  type SettingsCheck, type UsageProvider,
+  type SettingsCheck, type SettingsEditor, type UsageProvider,
 } from "./plugin-api.ts";
 export type {
   ActivityUpdate, AskCardActivity, AskCardButton, AskCardContext, AskCardFace, AskCardInstance, AskCardPrompt, AskCardRelayResult,
@@ -70,6 +71,7 @@ export type Plugin = {
   usage?: UsageProvider;
   idleCheck?: PluginIdleCheck;
   settings?: { schema: object; check?: SettingsCheck };
+  settingsEditor?: SettingsEditor;
   skillsDir?: string;
 };
 export type Plugins = { plugins: Plugin[]; problems: string[] };
@@ -376,6 +378,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       if (typeof activity === "string") problems.push(`plugin ${name}: ${activity}`);
       if (typeof lineNavigation === "string") problems.push(`plugin ${name}: ${lineNavigation}`);
       const settings = settingsOf(pluginDir, module.checkSettings);
+      const settingsEditor = settingsEditorOf(module.settingsEditor);
+      if (typeof settingsEditor === "string") problems.push(`plugin ${name}: ${settingsEditor}`);
       if (typeof settings === "string") problems.push(`plugin ${name}: ${settings}`);
       const keys = askCard && typeof askCard !== "string" ? settingsKeys(pluginDir) : undefined;
       if (typeof keys === "string") problems.push(`plugin ${name}: ${keys}`);
@@ -402,6 +406,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(validUsage && { usage: usage as UsageProvider }),
         ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
         ...(settings && typeof settings !== "string" && { settings }),
+        ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),
         ...(skillsDir && { skillsDir }),
       });
     } catch (e) {
@@ -458,6 +463,14 @@ export function idleCheckIn(loaded: Plugins): { plugin: Plugin; idleCheck: Plugi
   const offering = loaded.plugins.filter(plugin => plugin.idleCheck);
   if (offering.length !== 1) return undefined;
   return { plugin: offering[0], idleCheck: offering[0].idleCheck! };
+}
+
+export function settingsEditorIn(loaded: Plugins, bundled?: Plugin): { ok: true; plugin: Plugin; editor: SettingsEditor } | { ok: false; why: string } {
+  const offering = loaded.plugins.filter((plugin) => plugin.settingsEditor);
+  if (offering.length > 1) return { ok: false, why: `more than one plugin provides the settings editor: ${offering.map((plugin) => plugin.name).join(", ")}.` };
+  const chosen = offering[0] ?? (bundled?.settingsEditor ? bundled : undefined);
+  if (!chosen) return { ok: false, why: `no plugin in ${pluginsDir()} provides a settings editor.` };
+  return { ok: true, plugin: chosen, editor: chosen.settingsEditor! };
 }
 
 export function askCardIn(loaded: Plugins, kind: string, bundled: readonly Plugin[] = []): { ok: true; plugin: Plugin; askCard: PluginAskCard } | { ok: false; why: string } {

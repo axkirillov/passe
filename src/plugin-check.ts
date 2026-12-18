@@ -418,6 +418,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       });
     }
 
+    if (plugin?.settingsEditor) pass("settingsEditor", "settingsEditor has an open function; check does not open a file, since that shows a page or a terminal.");
     if (plugin?.composeCard) pass("composeCard", `${plugin.composeCard.page} exists.`);
     if (plugin?.skillsDir) pass("skills", `${plugin.skillsDir} is passed to sessions.`);
     if (plugin && !findings.some(one => one.what !== "folder")) fail("exports", "index.ts exports no capability passe knows.");

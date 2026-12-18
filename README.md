@@ -679,7 +679,7 @@ revision. This includes the original file on the first edit and changes made out
 Renaming a workflow in the editor moves its history with it. Unchanged and rejected saves add
 nothing. This history is independent of `keepsHistory`, which controls task archival.
 
-**The settings editor** is passe's own full-window editor for `~/.task/workflows/*.yaml`,
+**The settings editor** is a full-window editor for `~/.task/workflows/*.yaml`,
 `~/.task/models.json`, themes, and the settings of any plugin with a schema (see
 [Settings and their schema](#settings-and-their-schema)). It is CodeMirror with vim keys and relay's colours, and it opens over
 whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup says
@@ -688,6 +688,12 @@ back to the file. Every save runs every check, and any problem blocks it, includ
 that could not run (pi failing to list its models, Claude Code not answering). `:q` closes the file without
 saving; Esc does not. Opening a second file puts it on top of the first; saving or closing the
 top one shows the one under it, with its edits.
+
+The editor is a default plugin, [settings-editor](plugins/settings-editor/index.ts), and an
+installed plugin that exports `settingsEditor` replaces it (see `settingsEditor` under
+[Plugins](#plugins)). Passe keeps the list of settings files, reads them, checks them and saves
+them; the plugin only draws the editing screen. With no editor, the menu items that open a file
+say so under Activity.
 
 Workflows live in `~/.task/workflows/*.yaml` (also `.yml`). Passe ships none: an empty library
 stays empty until you add one. A new workflow made in the settings editor starts as one `work`
@@ -1234,10 +1240,39 @@ is asked. Passe still decides which rows can be asked and asks each session once
 
 13. **`pane`**: `{ page }` puts a page in the window beside the document. See [Panes](#panes).
 
+14. **`settingsEditor`**: `{ open(file, passe) }` edits one settings file. Passe calls `open`
+   every time a menu item or a picker opens a file, even while an earlier file is still open.
+   `file` has `key`, `title`, `path`, `lang` (`json` or `yaml`), `says` (a short note), `body`,
+   any `problems` (`[{ text }]`) found before it opened, `actions` (extra buttons such as
+   `{ id: "rename", label: "Rename" }`) and, for a workflow, its `name`. `passe` offers:
+
+   - `save(key, text)` checks the text with every check for that file and saves it if all pass.
+     It returns `{ ok: true }` (with `unchanged: true` when nothing changed) or
+     `{ ok: false, problems }`.
+   - `act(key, action, input)` runs a file's extra action. Workflows offer `rename` (input: the
+     new name; returns `{ ok, key, title, path, name }` or `{ ok: false, why }`), `revisions`
+     (returns the saved times, newest first) and `revision` (input: one of those times; returns
+     that text). The `history` button stands for `revisions` and `revision`.
+   - `page(file)` shows an `.html` file from the plugin's folder over the window and returns the
+     page: `send(channel, data)`, `on(channel, handler)` (the handler's return value, or the
+     promise's, answers the page), `focus()`, `close()` and `onClose(handler)`. Inside the page,
+     `window.passePage` has `send(channel, data)`, `invoke(channel, data)` (a promise of the
+     plugin's answer) and `on(channel, handler)`. Channels are lowercase letters, digits, colons
+     and hyphens. Passe does not build the page; it may load `passe-ui://app/design.css` and
+     other files from passe's UI folder, as the ⌘N card does.
+   - `terminal(command, args, { cwd, title })` runs a program in a terminal over the window,
+     such as `nvim`. It returns `onExit(handler)` and `close()`; the terminal closes when the
+     program exits. Edit a copy of the file, not `file.path`, then pass its text to `save`, so
+     passe checks it before it reaches the real file.
+
+   Passe ships [settings-editor](plugins/settings-editor/index.ts), CodeMirror with vim keys,
+   and uses it when no installed plugin offers an editor. With two, no file opens and Activity
+   names both.
+
 **`inboxSource`**: a source can export any of `sync(context)`, `priority(context, items)` and `take(context, text)`. The context includes `taskHome` and an `inbox` with `list()`, `add(text, timestampMs)`, `rewrite(id, text)` and `remove(id)`. In windowed mode, Passe calls `sync` periodically, with `openRequests()` for running or parked tasks. The source controls its own polling interval and returns whether the list changed. When the user clicks **refresh**, `context.manual` is true: skip the polling delay, but still respect the source’s enabled setting. `priority` returns IDs to pin in order. `take` runs on an accepted task start from the composer or `passe inbox start`; it returns whether it removed an item.
 
-Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind, or
-the ⌘N card.
+Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind,
+the ⌘N card, or the settings editor.
 With two, or with a plugin that does not load or offers a malformed export, passe reports the
 problem.
 
@@ -1317,7 +1352,8 @@ hooks, the line hooks, `usage`, `inboxSource`, `doneHistory`, and the `worktree-
 reports where the pane goes, or why the loader refuses it: a page that does not exist or a bad
 `pane` entry in `plugin.json`. With a `settings.schema.json` it checks `plugin.json` against the
 schema and then runs `checkSettings` on it, which passe itself does only when you save in the
-settings editor. Calls the plugin makes
+settings editor. A `settingsEditor` is only checked for its `open` function, because opening a
+file would show a page or a terminal. Calls the plugin makes
 to passe, such as `startTask`, `ask`, `complete` or `post`, are recorded and printed, and none of
 them run. The plugin's own code does run, so a hook that calls another program will call it.
 `--data` gives the ask card its `data`. A hook that does not settle within ten seconds fails. The

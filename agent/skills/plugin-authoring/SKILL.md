@@ -89,6 +89,7 @@ lists them all:
 | `composeCard` | `PluginComposeCard` | an HTML page that replaces the ⌘N card | one |
 | `pane` | `PluginPane` | an HTML page in a pane beside the document; where it goes is the `pane` entry in `plugin.json` | one per plugin |
 | `checkSettings` | `SettingsCheck` | checks `plugin.json` beyond what `settings.schema.json` can say; returns a list of problems | one per plugin |
+| `settingsEditor` | `SettingsEditor` | the editor every settings file opens in; `open(file, passe)` gets `save`, `act`, `page` and `terminal` | one, replaces the shipped editor |
 
 Where the table says one, two installed plugins offering it is an error that names both.
 
