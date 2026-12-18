@@ -425,12 +425,19 @@ try {
   assert.equal(timeout.state().status, "blocked");
   assert.equal(timeout.sessions().length, 1);
   assert.equal(existsSync(join(timeout.round, "worktree")), false);
+  const failures = ["failed.md", "handoff-failed"];
+  for (const name of failures) writeFileSync(join(timeout.round, name), name);
   await timeout.tick();
+  for (const name of failures) assert.equal(readFileSync(join(timeout.round, name), "utf8"), name);
   assert.equal(timeout.spawns().length, 1);
   timeout.setReady(true);
   const recovered = await timeout.tick();
   assert.ok(recovered.every((r) => r.ok));
   assert.equal(timeout.state().status, "running");
+  for (const name of failures) {
+    assert.equal(existsSync(join(timeout.round, name)), false);
+    assert.equal(readFileSync(join(timeout.round, "retried", name), "utf8"), name);
+  }
   assert.equal(timeout.sessions().length, 1);
   assert.equal(readFileSync(join(timeout.round, "worktree"), "utf8").trim(), timeout.cwd, "recovery records where the expo's session went");
   assert.equal(handoffSuccessor(recoveringExpo()), timeout.current().sessionId, "recovery also records the handoff before closing the expo");

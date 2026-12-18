@@ -585,7 +585,6 @@ async function launchFirst(round: string, io: Runtime, prepare: (run?: workflows
     }
     if (run) workflows.ready(run, result.session);
     publishExpoRoute(round, expo, cwd, result.session);
-    archiveLaunchFailure(round);
     endSession(taskId, expo);
     if (run) workflows.settled(run);
     return { ok: true, note: `${result.session.worktree} started on ${result.session.agent}.` };
@@ -846,6 +845,7 @@ function publishExpoRoute(round: string, expo: workflows.Identity, cwd: string, 
   writeFileSync(join(round, "session"), sessionOf(target.address!) + "\n");
   recordExpoHandoff(expo, target.sessionId);
   writeFileSync(join(round, "worktree"), cwd + "\n");
+  archiveLaunchFailure(round);
 }
 
 function error(e: unknown): string {
