@@ -1166,6 +1166,10 @@ export const errorAction = {
 
 The `line-filters` plugin reads `~/.task/plugins/line-filters/plugin.json`. List `group`, `phase`, `workflow`, `status`, `harness` and `model` in display order. `always` starts a field on; `foldable` starts it off. Either can be toggled. `inactive` and omitted fields have no chip. For example, `{"group":"always","phase":"foldable"}` shows Group and Phase in the Filters row and initially filters by Group alone. The stock configuration shows Group only. Changes apply on refresh and plugin updates preserve this file.
 
+**`idleCheck`**: `{ nudge(session, passe) }` decides what an idle row is asked and after how long.
+One plugin may provide it; passe ships [idle-check](plugins/idle-check/README.md) and uses it unless
+an installed plugin replaces it. Passe still decides which rows can be asked and asks each session once.
+
 9. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 
 10. **`worktree-hook.ts`**: a file beside `index.ts` exporting `worktreeReady(event)`. Passe loads
@@ -1899,8 +1903,9 @@ also has another relay waiting. The card needs a live session to end the task.
 Every session that is not on a workflow is told in its first prompt to write why the task is done
 into a markdown file and run `passe task done --message <file.md>` in the background once it is finished.
 
-A session should not sit idle with its task half done. When a row started by passe has been **Idle**
-for 20 seconds, passe pastes this in, once for the life of the session:
+A session should not sit idle with its task half done. The [idle-check](plugins/idle-check/README.md)
+plugin, which passe ships, asks it: when a row started by passe has been **Idle** for 20 seconds,
+passe pastes this in, once for the life of the session:
 
 > You are idle, and a session should not be idle until its task is finished. If it is finished,
 > write why into a markdown file and run passe task done --message <file.md> in the background, as you would run
@@ -1908,7 +1913,12 @@ for 20 seconds, passe pastes this in, once for the life of the session:
 
 A row in the middle of a workflow phase gets a nudge of its own: finish the phase and run
 `passe phase done --message <file.md>`, or carry on, or ask through relay. A row whose workflow has
-completed gets the nudge above. A row waiting on its relay window is not nudged, and the window
+completed gets the nudge above. The wait, both messages, and whether the check runs at all are
+settings in `~/.task/plugins/idle-check/plugin.json`; an installed plugin that exports `idleCheck`
+replaces it. An expo whose Done card closed without confirmation is reminded after 20 seconds
+whatever the settings say, because that reminder belongs to the expo.
+
+A row waiting on its relay window is not nudged, and the window
 does not earn it another nudge. Sessions passe did not start (origin `found`, or not yet recorded),
 rows whose workflow is routing, advancing, blocked or parked, and rows being parked, scheduled,
 archived, restarted, moved or handed off, are not nudged.
