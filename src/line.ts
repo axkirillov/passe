@@ -3,7 +3,8 @@ import { promisify } from "node:util";
 
 import { agentName, type Agent, type TaskChoice } from "./agent.ts";
 import { unreadAnswers } from "./answers.ts";
-import { askerOf, documentName, line as queue, type Waiting } from "@axkirillov/relay-contract/queue";
+import { askerOf, documentName } from "@axkirillov/relay-contract/queue";
+import { waiting as queue, type Waiting } from "./waiting.ts";
 import { askOf } from "./ask.ts";
 import { idleDetail, relayDetail } from "./line-detail.ts";
 import { settledParks, type Parked, type Stalled } from "./parked.ts";

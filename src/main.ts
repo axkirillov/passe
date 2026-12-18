@@ -73,7 +73,7 @@ import { archive as askToArchive, archiveMessage, archiveParked, askToEndAgain, 
 import type { EndsTask } from "./parked.ts";
 import { read as archivedRecord } from "./archived.ts";
 import { queueReads } from "./queue.ts";
-import { line as queue, readLine as readQueue, type Waiting } from "@axkirillov/relay-contract/queue";
+import { readWaiting as readQueue, waiting as queue, type Waiting } from "./waiting.ts";
 import { heldForHandoff, movesWaiting, wantMove } from "./border.ts";
 import { inboxDir, taskHome, themesDir } from "./paths.ts";
 import { rehearsing, relayHome } from "@axkirillov/relay-contract/paths";
@@ -124,7 +124,8 @@ import { relayBin, relayPath } from "./relay-bin.ts";
 import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
-import { askCardLayout, hasCommandSubtitle, type Rect, relayChromeHidden, relayChromeShowing, relayTextHeight } from "./ask-card.ts";
+import { askCardLayout, hasCommandSubtitle, type Rect } from "./ask-card.ts";
+import { cardName, cardText, closeCard } from "./cards.ts";
 import { forget, restore } from "./restore.ts";
 import { newestTree, reopenConversation, reopenTask } from "./reopen.ts";
 import { stage, type Screen } from "./stage.ts";
@@ -362,7 +363,6 @@ function main() {
   let shownFace: AskCardFace | null = null;
   const liveAskCards = new Map<string, LiveAskCard>();
   let pendingCardJump: { source?: string; ticketName?: string; until: number } | null = null;
-  let relayChrome: { contents: WebContents; key: string } | null = null;
   let askCardText: number | null = null;
   let askHeaderHeight: number | null = null;
   let askCardFitting = false;
@@ -631,6 +631,10 @@ function main() {
 
     ipcMain.on("line:want", () => push());
     ipcMain.handle("reader:page", (event) => readerPage(event.sender));
+    ipcMain.handle("card:text", (event, name: unknown) => {
+      if (event.sender !== docView?.webContents || typeof name !== "string" || cardName(event.sender.getURL()) !== name) return undefined;
+      return cardText(name);
+    });
     ipcMain.on("reader:open-url", (event, url: unknown) => {
       if (event.sender === readView?.webContents && typeof url === "string" && /^https?:\/\//.test(url)) void shell.openExternal(url);
     });
@@ -1325,7 +1329,6 @@ function main() {
     askCardFor = next;
     askCardText = null;
     if (askCardFor) showAskFace();
-    if (!now) void showRelayChrome();
     if (win) layout(win);
     if (leavingPrompt && win) keepKeys();
   }
@@ -1407,10 +1410,7 @@ function main() {
     if (!askCardFor || shownFace?.prompt || !contents || contents.isDestroyed() || askCardFitting) return;
     askCardFitting = true;
     try {
-      if ((await contents.executeJavaScript(relayChromeShowing)) === true) {
-        relayChrome = { contents, key: await contents.insertCSS(relayChromeHidden) };
-      }
-      const height: unknown = await contents.executeJavaScript(relayTextHeight);
+      const height: unknown = await contents.executeJavaScript("window.cardTextHeight?.()");
       const measured = typeof height === "number" && Number.isFinite(height) ? height : null;
       if (measured !== askCardText) {
         askCardText = measured;
@@ -1422,62 +1422,43 @@ function main() {
     }
   }
 
-  async function showRelayChrome() {
-    const hidden = relayChrome;
-    relayChrome = null;
-    askCardText = null;
-    if (hidden && !hidden.contents.isDestroyed()) await hidden.contents.removeInsertedCSS(hidden.key).catch(() => {});
-  }
-
-  async function sendBackAsk(file: string): Promise<AskCardResult> {
-    if (!docView || docView.webContents.isDestroyed()) return { ok: false, why: "the document is gone." };
+  async function shownCardText(file: string): Promise<string | undefined> {
+    const contents = docView?.webContents;
+    if (!askCardFor || askCardFor.file !== file || !contents || contents.isDestroyed()) return undefined;
     try {
-      markDeclined(file);
-      await docView.webContents.executeJavaScript(`document.getElementById("accept")?.click()`);
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, why: `could not send the document: ${String(e)}` };
-    }
-  }
-
-  async function acceptAskRelay(url: string, file: string): Promise<AskCardResult> {
-    let body = "";
-    try {
-      body = readFileSync(file, "utf8");
-    } catch {}
-    try {
-      const response = await fetch(new URL("/accept", url), {
-        method: "POST",
-        headers: { "content-type": "text/plain; charset=utf-8" },
-        body,
-        signal: AbortSignal.timeout(5_000),
-      });
-      if (response.ok || response.status === 409) return { ok: true };
-      return { ok: false, why: `the document did not accept (${response.status}).` };
-    } catch (e) {
-      return { ok: false, why: `the document could not be closed: ${e instanceof Error ? e.message : String(e)}` };
-    }
-  }
-
-  async function askCardDocumentText(card: LiveAskCard): Promise<string | undefined> {
-    if (askCardFor !== card || !docView || docView.webContents.isDestroyed()) return undefined;
-    try {
-      const text: unknown = await docView.webContents.executeJavaScript(`window.relayText?.()`);
+      const text: unknown = await contents.executeJavaScript("window.cardText?.()");
       return typeof text === "string" ? text : undefined;
     } catch {
       return undefined;
     }
   }
 
+  async function answerCard(file: string, edits = true): Promise<AskCardResult> {
+    try {
+      closeCard(file, edits ? await shownCardText(file) : undefined);
+      waitingReads.request();
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, why: `the card could not be closed: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+
+  async function sendBackAsk(file: string): Promise<AskCardResult> {
+    markDeclined(file);
+    return answerCard(file);
+  }
+
+  async function askCardDocumentText(card: LiveAskCard): Promise<string | undefined> {
+    return askCardFor === card ? shownCardText(card.file) : undefined;
+  }
+
   async function replyAndCloseAskCard(card: LiveAskCard, text: string): Promise<AskCardResult> {
     writeReply(card.file, text);
-    const accepted = await acceptAskRelay(card.url, card.file);
-    if (!accepted.ok) {
-      takeReply(card.file);
-      return accepted;
-    }
-    return { ok: true };
+    const answered = await answerCard(card.file, false);
+    if (!answered.ok) takeReply(card.file);
+    return answered;
   }
+
 
   const relayUnchanged = "no changes — the human accepted the document as written";
 
@@ -1554,8 +1535,8 @@ function main() {
         refresh();
         writeResult(card.file, result);
       });
-    const accepted = await acceptAskRelay(card.url, card.file);
-    if (!accepted.ok) return { ok: false, why: `Running in the background. ${accepted.why}` };
+    const answered = await answerCard(card.file, false);
+    if (!answered.ok) return { ok: false, why: `Running in the background. ${answered.why}` };
     return { ok: true };
   }
 
@@ -1565,8 +1546,7 @@ function main() {
     let reason: string;
     try { reason = markEnded(dir); }
     catch (e) { return { ok: false as const, why: `the task could not be ended: ${e instanceof Error ? e.message : String(e)}` }; }
-    try { if (docView && !docView.webContents.isDestroyed()) await docView.webContents.executeJavaScript(`document.getElementById("accept")?.click()`); }
-    catch {}
+    await answerCard(file, false);
     endExpoLater(found);
     post({ id: `ended:${dir}`, state: "success", title: "The expo ended the task", target: tilde(dir), detail: reason });
     refresh();
@@ -4238,7 +4218,8 @@ function main() {
     const beforeEnd = async () => {
       claimed = true;
       if (askCardFor?.url !== ask.url || showing !== ask.url || !docView) throw new Error("That card is no longer on screen.");
-      if (!await docView.webContents.executeJavaScript(`(() => { const accept = document.getElementById("accept"); if (!accept) return false; accept.click(); return true; })()`)) throw new Error("The Done card could not be accepted.");
+      const answered = await answerCard(ask.file, false);
+      if (!answered.ok) throw new Error(`The Done card could not be accepted: ${answered.why}`);
       closeRelays(found.cwd, taskOf(found.cwd), found, ask.file);
       if (!await askLeftQueue(ask.file)) throw new Error("The Done card is still open; the session was left running.");
       finishFinalPhase(found);
@@ -4269,6 +4250,10 @@ function main() {
 
   async function acceptOnScreen(session: Session): Promise<Session> {
     if (readView || linkedEditor.active() || !session.relay?.onScreen || !docView || docView.webContents.isDestroyed()) return session;
+    if (cardName(showing) && askCardFor) {
+      if (!(await answerCard(askCardFor.file)).ok) return session;
+      return relayEnded(session);
+    }
     try {
       await docView.webContents.executeJavaScript(`document.getElementById("accept")?.click()`);
     } catch {

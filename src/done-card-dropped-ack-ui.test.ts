@@ -7,7 +7,6 @@ import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import { standInRelay } from "./fixture-relay.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP Done card dropped reply: Electron needs a display");
@@ -156,7 +155,6 @@ W.persist(workflow);
 const closePaste = `\x1b[200~${archiveMessage(true)}\x1b[201~\r`;
 const archivePaste = `\x1b[200~${archiveMessage(false)}\x1b[201~\r`;
 const droppedCount = () => existsSync(dropped) ? readFileSync(dropped, "utf8").trim().split("\n").filter(Boolean).length : 0;
-const relay = standInRelay(home);
 
 const electron = createRequire(import.meta.url)("electron") as string;
 const child = spawn(electron, ["dist/passe.cjs"], {
@@ -187,7 +185,7 @@ const activity = async (state: string) => await ask("tracker", `Array.from(docum
 function asSession(on: { run: string; address: string }, ...args: string[]) {
   const { PASSE_SESSION: _session, PASSE_SESSION_DIR: _dir, RELAY_SESSION: _relay, TMUX: _tmux, TMUX_PANE: _pane, ...inherited } = process.env;
   const cli = spawn("bin/passe", args, {
-    env: { ...inherited, HOME: home, RELAY_QUEUE_DIR: queue, RELAY_BIN: relay, SESSION_HOST_RUN: on.run, PASSE_HOST_ADDRESS: on.address },
+    env: { ...inherited, HOME: home, RELAY_QUEUE_DIR: queue, RELAY_BIN: "/nonexistent/relay", SESSION_HOST_RUN: on.run, PASSE_HOST_ADDRESS: on.address },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let said = "";

@@ -67,7 +67,7 @@ await build({
   logLevel: "info",
 });
 
-for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "actions", "tracker", "activity-panel", "log-pages", "workflow", "settings", "ask-card", "reader"]) {
+for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "actions", "tracker", "activity-panel", "log-pages", "workflow", "settings", "ask-card", "reader", "card"]) {
   await build({
     entryPoints: [`ui/src/${name}.ts`],
     bundle: true,
@@ -116,6 +116,7 @@ for (const page of [
   "settings.html",
   "ask-card.html",
   "reader.html",
+  "card.html",
   "design.css",
 ])
   copyFileSync(`ui/${page}`, `dist/${page}`);

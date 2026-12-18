@@ -8,7 +8,6 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import { standInRelay } from "./fixture-relay.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP expo Done card UI: Electron needs a display");
@@ -31,8 +30,6 @@ mkdirSync(round, { recursive: true });
 mkdirSync(tree);
 writeFileSync(join(round, "accepted.md"), "# PROJ-7206 Remove the legacy API\n\nMove the ticket once it is live.\n");
 writeFileSync(join(round, "expo.json"), JSON.stringify({ pid: process.pid, sessionId, started: Date.now(), cwd: tree, agent: "claude" }) + "\n");
-
-const relay = standInRelay(home);
 
 const electron = createRequire(import.meta.url)("electron") as string;
 const child = spawn(electron, ["dist/passe.cjs"], {
@@ -65,7 +62,7 @@ const inRound = (name: string) => existsSync(join(round, name));
 function expoDone(reason: string) {
   const { PASSE_SESSION: _session, PASSE_SESSION_DIR: _dir, RELAY_SESSION: _relay, ...inherited } = process.env;
   const cli = spawn("bin/passe", ["expo", "done", "--reason", reason], {
-    env: { ...inherited, HOME: home, RELAY_QUEUE_DIR: queue, RELAY_BIN: relay, PASSE_TASK_ROUND: round },
+    env: { ...inherited, HOME: home, RELAY_QUEUE_DIR: queue, RELAY_BIN: "/nonexistent/relay", PASSE_TASK_ROUND: round },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let said = "";
@@ -78,7 +75,7 @@ function expoDone(reason: string) {
 
 async function cardShowing(reason: string) {
   await wait(async () => await card('document.getElementById("heading").textContent') === "Task done?", "the Done card");
-  await wait(async () => String(await doc('document.getElementById("text")?.value ?? ""')).includes(reason), "the card's document");
+  await wait(async () => String(await doc("window.cardText?.() ?? \"\"")).includes(reason), "the card's text");
   assert.deepEqual(await card('Array.from(document.querySelectorAll("#buttons button .label"), b => b.textContent)'), ["Done", "Not yet"]);
 }
 
@@ -87,10 +84,12 @@ try {
   const question = "Then the ticket should be moved to won't do?";
   const first = expoDone(doubt);
   await cardShowing(doubt);
-  assert.equal(await doc(`(() => { const text = document.getElementById("text"); text.value += ${JSON.stringify(question + "\n")}; document.getElementById("accept").click(); return true; })()`), true);
+  assert.equal(await doc(`(() => { const content = document.querySelector(".cm-content"); content.focus(); const range = document.createRange(); range.selectNodeContents(content); range.collapse(false); const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range); return document.execCommand("insertText", false, ${JSON.stringify(question + "\n")}); })()`), true);
+  await wait(async () => String(await doc("window.cardText()")).includes(question), "the edit in the card's text");
+  await card('(Array.from(document.querySelectorAll("#buttons button")).find(b => b.querySelector(".label")?.textContent === "Not yet").click(), true)');
   const asked = await first.exit;
   assert.equal(asked.code, 0, asked.complaint);
-  assert.match(asked.said, /^--- a\/answer\.md$/m);
+  assert.match(asked.said, /^--- .*-asks\/.*\.md$/m, "the card answers with the diff of the user's edits");
   assert.ok(asked.said.includes(`+${question}`), asked.said);
   assert.match(asked.said, /passe: The Done card closed without confirmation\./);
   assert.match(asked.said, /"not yet", route the task with passe start/);

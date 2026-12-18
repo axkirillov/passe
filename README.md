@@ -1102,8 +1102,8 @@ export const errorAction = {
 
 2. **`cli`**: `{ name, summary, run(args, passe) }` registers a `passe <name>` subcommand. `passe`
    passes `{ taskHome, caller, ask }` where `ask({ kind, message, data?, declinedText? })` writes
-   an ask document to `~/.task/<kind>-asks/`, opens it in relay, and waits for a result, reply, or
-   inline edits.
+   an ask document to `~/.task/<kind>-asks/`, puts a card ticket in `~/.task/cards/`, and waits
+   for a result, reply, or inline edits. Passe shows the card itself; relay is not involved.
 
 3. **`askCard`**: `{ kind, open(ctx) }` renders and handles the card above `~/.task/<kind>-asks/`
    documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
@@ -1954,9 +1954,9 @@ When that document is on screen, it sits in a popup, so it does not pass for any
 card in the middle of the window, like the wake card, with a frame round it, a header that asks *Task done?*,
 and large buttons under it. The card is at most 760 px wide and only as tall as the text, up to
 80 % of the window's height. The rest of the window, side panels too, is dimmed, and nothing
-behind the popup can be clicked. Inside the card, relay's footer and line numbers are hidden, and
-the text stays relay's editable document. The session's row in the sidebar is highlighted, as for
-any relay on screen.
+behind the popup can be clicked. Inside the card, the text is passe's own small markdown editor,
+so a card works without relay. The session's row in the sidebar is highlighted, as for any
+document on screen.
 
 Whether the document is a done ask is read from the shown document itself, so a second done ask
 queued behind the first keeps its card.
@@ -2736,6 +2736,7 @@ per task.
 | `pi auth print-bearer-token` → `https://chatgpt.com/backend-api/wham/usage` | Codex's provider-reported ordinary and additional windows, exact resets, purchased credits, banked resets, and workspace spend control. Pi refreshes and persists its credential; the usage plugin keeps it only in memory for the request |
 | `~/.relay/usage.json` | the usage plugin's latest Claude, Codex and Gemini values, timestamped independently. The earlier Claude-only shape remains readable |
 | `~/.relay/queue/*.json` | the queue: which document is first, and which session each waiting one belongs to. The entry's `session`, the record id, is tried first; then an ask's `source` path, which carries the session id; then the process tree; then the task of a session on another machine. The last two are for sessions without a record |
+| `~/.task/cards/*.json` | the cards waiting for the user: one ticket per `passe <command>` that asks, naming its ask document, the waiting process, the task and the session record. A ticket whose process is gone is dropped. Closing a card writes `<ask>.answer`, the diff of the user's edits, for the waiting command to print. Cards and relay's queue share one order |
 | `<worktree>/.git` | whether a conversation can be opened where it ran: a file means a dedicated worktree, which is the only place passe roots a working session |
 | `<worktree>/.git` → `<gitdir>/HEAD` | which branch a tree is standing on, which is how its PR is found — a worktree's name is not its branch's name in six trees out of ten. `<gitdir>/../../config` says whether the repo has a remote at all, and a repo with none is never asked about |
 | `gh pr list --head <branch> --state all` | the pull request that branch has up, newest first. The one source that is not local, so it is the one source with a cache in front of it: a found number is never asked for twice, a repo with no remote is never asked once, and a branch still waiting for its first PR is asked once a minute. Parked trees are asked the same way. Twelve live trees cost nine calls to fill and two a minute to keep |

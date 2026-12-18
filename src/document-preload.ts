@@ -1,5 +1,9 @@
 import { contextBridge, ipcRenderer } from "electron";
 
+contextBridge.exposeInMainWorld("passeCard", {
+  text: (name: unknown) => ipcRenderer.invoke("card:text", name),
+});
+
 contextBridge.exposeInMainWorld("relayBridge", {
   openFile: (reference: unknown) => ipcRenderer.invoke("document:open-file", reference),
   onTerminalOutput(fn: (text: string) => void) {
