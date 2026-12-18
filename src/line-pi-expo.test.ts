@@ -7,7 +7,7 @@ import { join } from "node:path";
 const home = mkdtempSync(join(tmpdir(), "passe-line-pi-expo-"));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-const tree = join(home, "development", "worktrees", "scratch", "expo-20261119-144246-fix-the-gate");
+const tree = join(home, "expo-folder", "expo-20261119-144246-fix-the-gate");
 const transcripts = join(home, "pi-sessions", "--fixture--");
 for (const dir of [tree, transcripts, process.env.RELAY_QUEUE_DIR]) mkdirSync(dir, { recursive: true });
 
@@ -37,6 +37,7 @@ try {
   mkdirSync(round, { recursive: true });
   writeFileSync(join(round, "expo.json"), JSON.stringify({ pid: agent.pid, sessionId, started: 100, cwd: tree, agent: "pi", address: "expo:@1.%1" }));
   writeFileSync(join(round, "accepted.md"), "Fix the gate\n");
+  writeFileSync(join(home, "task", "expo-folders"), tree + "\n");
   const line = scan();
   assert.deepEqual(line.sessions, [], "a pi expo is not a working session");
   assert.deepEqual(line.expos?.map((s) => [s.sessionId, s.agent, s.expo]), [[sessionId, "pi", { dir: round, task: "Fix the gate", unrouted: false }]]);

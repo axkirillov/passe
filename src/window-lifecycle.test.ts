@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { buildSync } from "esbuild";
 import { fixtureCatalog } from "./fixture-catalog.ts";
-import { placesUnder } from "./fixture-machines.ts";
+import { installPlacesFixture, placesUnder } from "./fixture-machines.ts";
 import { configureModels } from "./models.ts";
 import { windowLifecycle, type LifecycleTiming } from "./window-lifecycle.ts";
 
@@ -14,6 +14,7 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-window-launch-")));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 process.env.PASSE_MULTIPLEXER = "probe";
+installPlacesFixture(join(home, "task"), home);
 const { acceptTask } = await import("./task.ts");
 const { recordLaunch } = await import("./launch-record.ts");
 const { readExpo } = await import("./expo.ts");
