@@ -1,13 +1,12 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, sep } from "node:path";
+import { basename, join } from "node:path";
 
-import { name, opened as stampOf, rounds as filed, stamped, taskOf, tilde } from "./about.ts";
+import { name, opened as stampOf, rounds as filed, stamped, tilde } from "./about.ts";
 import { ago, clock } from "./line.ts";
 import { roundDir, roundIds } from "./paths.ts";
 import { relayHome } from "@axkirillov/relay-contract/paths";
-import { worktreeSpellings } from "./worktree.ts";
-import { torn, type End } from "./torn.ts";
+import { torn } from "./torn.ts";
 import { turns } from "./turns.ts";
 
 export type Wait = {
@@ -63,27 +62,6 @@ const hoursTo = 19;
 
 export const capped = 20;
 
-export function spellings(task: string): string[] {
-  const named = worktreeSpellings();
-  const under = named.find((root) => task.startsWith(root + sep));
-  if (under === undefined) return [task];
-  const tail = task.slice(under.length);
-  return [task, ...named.filter((root) => root !== under).map((root) => root + tail)];
-}
-
-function marked(task: string): End | null {
-  for (const one of spellings(task)) {
-    const mark = torn(one);
-    if (mark !== null) return mark;
-  }
-  return null;
-}
-
-export function filedAs(where: string): string {
-  const task = taskOf(where);
-  return spellings(task).find((one) => filed(one).length > 0) ?? task;
-}
-
 export function timing(now: () => number, task: string, birth: Birth = birthOnDisk): Timing {
   const rounds: Wait[] = [];
   for (const entry of filed(task)) {
@@ -126,7 +104,7 @@ export function timing(now: () => number, task: string, birth: Birth = birthOnDi
 
   const opened = rounds.length > 0 ? Math.min(...rounds.map((round) => round.opened)) : undefined;
   const head = joined(task, opened ?? now(), birth);
-  const ended = marked(task)?.at;
+  const ended = torn(task)?.at;
   const last =
     rounds.length > 0
       ? Math.max(...rounds.map((round) => round.answered ?? round.abandoned ?? round.opened))
@@ -137,7 +115,7 @@ export function timing(now: () => number, task: string, birth: Birth = birthOnDi
   const waits = answered.map((round) => ({ id: round.id, opened: round.opened, end: round.answered! }));
   const waited = covered(from, to, waits);
   const mine = gaps(from, to, waits);
-  const ran = turns(spellings(task), from).map((turn) => ({ id: "", opened: turn.start, end: turn.end }));
+  const ran = turns([task], from).map((turn) => ({ id: "", opened: turn.start, end: turn.end }));
   const heard = ran.length;
   const working = mine.reduce((total, window) => total + covered(window.start, window.end, ran), 0);
 
@@ -258,7 +236,7 @@ export function inHours(from: number, to: number): number {
 function joined(task: string, before: number, birth: Birth): Head | undefined {
   const names = roundIds();
   const base = basename(task);
-  const paths = new Set(spellings(task));
+  const paths = new Set([task]);
   let best: Head | undefined;
   for (const id of names) {
     const session = join(roundDir(id), "session");

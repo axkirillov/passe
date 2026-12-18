@@ -13,6 +13,7 @@ export type MachineProvider = {
   onMac(machine: string, inside: string): string;
   routeFor(repo: string): string | undefined;
   places(machine: string): Places;
+  localPlaces(): Places;
   treeFor(repo: string, machine: string, repos?: string): { clone: string; root: string };
   cloneOnto(source: string, clone: string): void;
   gitArgv(dir: string, args: string[], git?: string, env?: Record<string, string>): [string, string[]];
@@ -26,7 +27,7 @@ export type MachineProvider = {
   initialPrompt(machine: string): string | undefined;
 };
 
-const methods = { onMachine: true, onMac: true, routeFor: true, places: true, treeFor: true, cloneOnto: true, gitArgv: true, macLines: true, makeFolder: true, existsThere: true, machineRunning: true, machineOfPidDomain: true, runWords: true, sessionEnv: true, initialPrompt: true } satisfies Record<keyof MachineProvider, true>;
+const methods = { onMachine: true, onMac: true, routeFor: true, places: true, localPlaces: true, treeFor: true, cloneOnto: true, gitArgv: true, macLines: true, makeFolder: true, existsThere: true, machineRunning: true, machineOfPidDomain: true, runWords: true, sessionEnv: true, initialPrompt: true } satisfies Record<keyof MachineProvider, true>;
 
 export function loadMachineProvider(dir: string): MachineProvider | undefined {
   if (!existsSync(dir)) return undefined;
@@ -58,6 +59,11 @@ export const onMachine = (path: string) => provider()?.onMachine(path);
 export const onMac = (machine: string, path: string) => required().onMac(machine, path);
 export const insidePath = (path: string) => onMachine(path)?.inside ?? path;
 export const placesOn = (machine: string) => required().places(machine);
+export function localPlaces(): Places {
+  const machine = provider();
+  if (!machine) throw new Error("passe does not know where repositories and worktrees live: install the machines plugin and set local.repos and local.worktrees in its plugin.json.");
+  return machine.localPlaces();
+}
 export const treeFor = (repo: string, machine: string, repos?: string) => required().treeFor(repo, machine, repos);
 export const cloneOnto = (from: string, to: string) => required().cloneOnto(from, to);
 export const machineExtension = (key: string) => Reflect.get(required(), key);

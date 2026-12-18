@@ -37,7 +37,8 @@ try {
   }
   const round = join(home, "task", "tasks", "20261124-120000-proj-1", "round");
   mkdirSync(round, { recursive: true });
-  writeFileSync(join(round, "expo.json"), JSON.stringify({ pid: 100, sessionId: "expo", started: 100 }));
+  writeFileSync(join(round, "expo.json"), JSON.stringify({ pid: 100, sessionId: "expo", started: 100, cwd: repos }));
+  writeFileSync(join(home, "task", "expo-folders"), repos + "\n");
 
   const doneAsks = join(home, "task", "done-asks");
   mkdirSync(doneAsks, { recursive: true });

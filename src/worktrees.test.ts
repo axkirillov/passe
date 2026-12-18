@@ -2,11 +2,13 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { installPlacesFixture } from "./fixture-machines.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-worktrees-")));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 mkdirSync(process.env.RELAY_QUEUE_DIR, { recursive: true });
+installPlacesFixture(join(home, "task"), home);
 
 const { confirmLanded, forgetLanded, mergedPr, moved, plainWorktrees, stateWord, treeAt, worktrees } = await import("./worktrees.ts");
 const { ask, forget: forgetParked, keyOf, settled } = await import("./parked.ts");

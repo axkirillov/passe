@@ -1,14 +1,12 @@
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 
 import { runGit } from "./git.ts";
-import { onMachine, placesOn } from "./machine.ts";
-import { worktreesRoot } from "./worktree.ts";
+import { localPlaces, onMachine, placesOn } from "./machine.ts";
 
 export type Places = { root: string; repos: string };
 
-export const usual = (): Places => ({ root: worktreesRoot(), repos: join(homedir(), "development", "repos") });
+export const usual = (): Places => localPlaces();
 
 export function placesFor(cwd: string): Places {
   const at = onMachine(cwd);

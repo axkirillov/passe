@@ -12,9 +12,9 @@ import { claim, dir as logDir } from "./log.ts";
 import { requestOf, roundIdOf } from "./paths.ts";
 import { rehearsing } from "@axkirillov/relay-contract/paths";
 import { acceptTask } from "./task.ts";
-import { createRoutedWorktree, scratchRepo } from "./worktree.ts";
+import { createRoutedWorktree } from "./worktree.ts";
 
-export type TaskStart = { request: string; worktree: string; repo?: string; model?: string };
+export type TaskStart = { request: string; worktree: string; repo: string; model?: string };
 export type Started = { ok: true; worktree: string; dir: string; task: string; pane: string } | { ok: false; why: string };
 
 const worktreeName = /^[a-z0-9][a-z0-9._-]{0,99}$/;
@@ -25,9 +25,9 @@ export function taskStartOf(value: unknown): TaskStart | string {
   if (Object.keys(rest).length) return `startTask does not take ${Object.keys(rest).join(", ")}.`;
   if (typeof request !== "string" || !request.trim()) return "startTask needs a request.";
   if (typeof worktree !== "string" || !worktreeName.test(worktree)) return "startTask needs a worktree name of lowercase letters, digits, dots, dashes or underscores.";
-  if (repo !== undefined && (typeof repo !== "string" || !isAbsolute(expandHome(repo)))) return "startTask's repo must be an absolute path or start with ~/.";
+  if (typeof repo !== "string" || !isAbsolute(expandHome(repo))) return "startTask needs a repo, an absolute path or one starting with ~/.";
   if (model !== undefined && (typeof model !== "string" || !model)) return "startTask's model must name an alias or a model in the catalog.";
-  return { request, worktree, ...(repo !== undefined && { repo: expandHome(repo as string) }), ...(model !== undefined && { model: model as string }) };
+  return { request, worktree, repo: expandHome(repo), ...(model !== undefined && { model: model as string }) };
 }
 
 function expandHome(path: string): string {
@@ -53,7 +53,7 @@ export async function startTask(
   try {
     const id = roundIdOf(accepted.dir);
     const agent = harnessOf(pick);
-    const cwd = await createRoutedWorktree(start.repo ?? scratchRepo(), start.worktree, agent, { fresh: true, root: io.root });
+    const cwd = await createRoutedWorktree(start.repo, start.worktree, agent, { fresh: true, root: io.root });
     const log = logDir(id);
     claim(cwd, id);
     const opened = await (io.open ?? openSession)({ cwd, agent, log, message: initialTaskPrompt(cwd, startPrompt(requestOf(id), log)), flags: pickFlags(pick) });

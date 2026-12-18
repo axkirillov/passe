@@ -23,7 +23,7 @@ import { checkRecords } from "./record-check.ts";
 import { start, claim } from "./log.ts";
 import { roundDir, taskHome, workflowsDir } from "./paths.ts";
 import { plantWorkflows } from "./fixture-workflows.ts";
-import { installMachineFixture } from "./fixture-machines.ts";
+import { installMachineFixture, machineFolders, placesUnder } from "./fixture-machines.ts";
 import { installPlugins } from "./plugin-install.ts";
 import { loadMultiplexers } from "./multiplexer-plugins.ts";
 import { pluginsDir } from "./plugins.ts";
@@ -68,7 +68,7 @@ if (guest) {
   mkdirSync(inside);
   const guestPath = [dirname(process.execPath), "/usr/bin", "/bin"].join(":");
   writeFileSync(guestRunner, `#!/bin/sh\nexport HOME=${JSON.stringify(guestHome)} PATH=${JSON.stringify(guestPath)}\nexec "$@"\n`, { mode: 0o755 });
-  writeFileSync(installMachineFixture(taskHome()), JSON.stringify({ machines: { box: { run: [guestRunner], files, shared: [root] } } }));
+  writeFileSync(installMachineFixture(taskHome()), JSON.stringify({ local: placesUnder(root), machines: { box: { ...machineFolders, run: [guestRunner], files, shared: [root] } } }));
 }
 const bin = join(guest ? guestHome : root, ".local/bin");
 mkdirSync(bin, { recursive: true });

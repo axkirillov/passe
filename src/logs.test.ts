@@ -1,10 +1,12 @@
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { installPlacesFixture } from "./fixture-machines.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-logs-")));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+installPlacesFixture(join(home, "task"), home);
 
 const { logs, logsSliced } = await import("./logs.ts");
 const { first, open, save } = await import("./log.ts");
@@ -21,9 +23,7 @@ function check(label: string, got: unknown, want: unknown) {
 }
 
 const physical = join(home, "development", "worktrees");
-mkdirSync(join(home, "repos"), { recursive: true });
 mkdirSync(physical, { recursive: true });
-symlinkSync(physical, join(home, "repos", "worktrees"));
 
 function wrote(id: string, text: string, at: number): string {
   const parts = text.split(/\n(?=## )/);
@@ -64,8 +64,7 @@ aged(slug(held), 4000);
 
 const refund = join(physical, "billing", "proj-101-refund-fix");
 mkdirSync(refund, { recursive: true });
-const through = join(home, "repos", "worktrees", "billing", "proj-101-refund-fix");
-wrote(slug(through), "# Refund fix\n\nthe amount goes back.\n", 3000);
+wrote(slug(refund), "# Refund fix\n\nthe amount goes back.\n", 3000);
 
 const roundId = "20260908-143748-make-all-logs-searchable-and-openable-from";
 ranRound(roundId, join(physical, "passe", "torn-down"));
@@ -78,7 +77,7 @@ const books = logs([{ sessionId: "s-held", task: held }]);
 check("sliced listing preserves legacy, symlink and orphan resolution", await logsSliced([{ sessionId: "s-held", task: held }], async () => {}), books);
 
 check("every log on disk is in the read", books.length, 4);
-check("newest written first", books.map((b) => b.id), [slug(held), slug(through), roundId, orphan]);
+check("newest written first", books.map((b) => b.id), [slug(held), slug(refund), roundId, orphan]);
 check("a row says the log's own first heading", books.map((b) => b.title), [
   "The card on screen",
   "Refund fix",
@@ -89,7 +88,7 @@ check("the live session is on the log it claimed", books[0].session, "s-held");
 check("and no other row claims one", books.slice(1).map((b) => b.session), [undefined, undefined, undefined]);
 check("that row's task is the worktree the session is in", books[0].task, "passe/log-search-open");
 
-check("a slug id resolves through the symlink spelling", books[1].cwd, through);
+check("a slug id resolves to the worktree under the configured folder", books[1].cwd, refund);
 check("so the row can say whose tree it is", books[1].task, "billing/proj-101-refund-fix");
 check("and a tree that is there is not gone", books[1].gone, undefined);
 

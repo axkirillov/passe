@@ -30,7 +30,8 @@ try {
 
   const round = join(home, "task", "tasks", "20261029-141834-proj-106", "round");
   mkdirSync(round, { recursive: true });
-  writeFileSync(join(round, "expo.json"), JSON.stringify({ pid: 100, sessionId: "expo", started: 100 }));
+  writeFileSync(join(round, "expo.json"), JSON.stringify({ pid: 100, sessionId: "expo", started: 100, cwd: repos }));
+  writeFileSync(join(home, "task", "expo-folders"), repos + "\n");
   const line = scan();
   assert.deepEqual(line.sessions.map((s) => s.sessionId), ["worker"]);
   assert.deepEqual(line.gone.map((s) => s.sessionId), []);

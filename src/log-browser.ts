@@ -1,12 +1,12 @@
 import { lstat, readFile, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, sep } from "node:path";
+import { join } from "node:path";
 
 import { name, slug, stamped } from "./about.ts";
 import { keepingOf } from "./archived.ts";
 import { bookTitle, parse } from "./log-pages.ts";
 import { dir, idOf, summaryPath } from "./log.ts";
-import { worktreeSpellings } from "./worktree.ts";
+import { worktreesRootIfSet } from "./worktree.ts";
 import { clip, heading, type Log, type Owner } from "./logs.ts";
 import { archivedDir, logAtDir, roundDir, tasksHome } from "./paths.ts";
 
@@ -155,7 +155,8 @@ export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?:
   });
   const books: Log[] = found.filter((book): book is NonNullable<typeof book> => !!book);
   if (books.some(book => !book.cwd)) {
-    const roots = worktreeSpellings();
+    const root = worktreesRootIfSet();
+    const roots = root ? [root] : [];
     const paths = (await concurrent(ids, signal, binding)).filter((path): path is string => !!path);
     for (const root of roots) for (const repo of await read.names(root)) {
       if (!(await read.directory(join(root, repo)))) continue;
@@ -165,11 +166,7 @@ export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?:
       }
     }
     const legacy = new Map<string, string>();
-    for (const path of paths) {
-      const under = roots.find((root) => path.startsWith(root + sep));
-      const spellings = under ? roots.map((root) => root + path.slice(under.length)) : [path];
-      for (const spelling of spellings) legacy.set(slug(spelling), spelling);
-    }
+    for (const path of paths) legacy.set(slug(path), path);
     for (const book of books) if (!book.cwd) {
       const at = legacy.get(book.id);
       if (at) { book.cwd = at; book.task = name(at); book.gone = !(await read.directory(at)) || undefined; }

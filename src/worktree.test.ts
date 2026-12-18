@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { baseBranch, createWorktree, dropScratchTree, fetchOrigin, git, isScratchExpoTree, pickBase, requireWorktree, scratchExpoName } from "./worktree.ts";
+import { baseBranch, createWorktree, expoName, fetchOrigin, git, pickBase, requireWorktree } from "./worktree.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-worktree-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
@@ -108,23 +108,7 @@ try {
   const linked = repo("linked", "main");
   symlinkSync(outside, join(central, "linked"));
   assert.throws(() => createWorktree(linked, "escape", central), /outside/);
-  const scratch = join(home, "scratch");
-  git(home, "init", "--quiet", "-b", "main", scratch);
-  git(scratch, ...who, "commit", "--allow-empty", "-m", "initial");
-  assert.equal(scratchExpoName("20261106-122033-Why do I have"), "expo-20261106-122033-why-do-i-have");
-  const round = "20261106-130000-fix-the-feed";
-  const expoTree = createWorktree(scratch, scratchExpoName(round), central);
-  assert.equal(expoTree, join(central, "scratch", `expo-${round}`));
-  assert.equal(git(expoTree, "branch", "--show-current"), `feat/expo-${round}`);
-  assert.ok(isScratchExpoTree(expoTree, central));
-  assert.ok(!isScratchExpoTree(tree, central));
-  dropScratchTree(tree, scratch, central);
-  assert.ok(existsSync(tree), "only an expo's scratch worktree is ever removed");
-  writeFileSync(join(expoTree, "left-behind.md"), "untracked\n");
-  dropScratchTree(expoTree, scratch, central);
-  assert.ok(!existsSync(expoTree), "the expo's worktree is removed, untracked files and all");
-  assert.throws(() => git(scratch, "rev-parse", "--verify", `refs/heads/feat/expo-${round}`), "and its branch is deleted");
-  dropScratchTree(expoTree, scratch, central);
+  assert.equal(expoName("20261106-122033-Why do I have"), "expo-20261106-122033-why-do-i-have");
 } finally {
   rmSync(home, { recursive: true, force: true });
 }

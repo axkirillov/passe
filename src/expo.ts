@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
 import { conversationFile, conversationTail } from "./conversation.ts";
@@ -14,7 +13,7 @@ import { backendOf, chosen, multiplexer, sessionOf } from "./multiplexer.ts";
 import { roundDir, roundIdOf, roundIds, searchPath, taskHome } from "./paths.ts";
 import { briefSessions } from "./sessions-cli.ts";
 import { journalLastWords } from "./journal.ts";
-import { dropScratchTree, isScratchExpoTree, scratchExpoName } from "./worktree.ts";
+import { expoName } from "./worktree.ts";
 import type { Identity } from "./workflow-run.ts";
 import { unsettingSessionMarkers } from "./session-markers.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
@@ -60,11 +59,7 @@ function rememberExpoFolder(folder: string): void {
 }
 
 export function isExpoCwd(cwd: string): boolean {
-  return isScratchExpoTree(cwd) || cwd === oldExpoCwd() || expoFolders().includes(cwd);
-}
-
-export function oldExpoCwd(): string {
-  return join(homedir(), "development", "repos");
+  return expoFolders().includes(cwd);
 }
 
 export function withoutTmux(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -132,7 +127,7 @@ export function startExpo(dir: string, launch: Spawn = detached, open: OpenPane 
   const tree = makeTree(roundIdOf(dir), plan.folder);
   rememberExpoFolder(tree);
   const started = launchExpo(plan, [...passeCommands(task.workflowOnly), ...plan.commands], plan.prompt, {
-    name: scratchExpoName(roundIdOf(dir)), tree, env: { PASSE_TASK_ROUND: dir }, log: join(dir, "expo.log"), launch, open,
+    name: expoName(roundIdOf(dir)), tree, env: { PASSE_TASK_ROUND: dir }, log: join(dir, "expo.log"), launch, open,
   });
   writeFileSync(join(dir, "expo.json"), JSON.stringify(started) + "\n");
   return started;
@@ -185,7 +180,6 @@ function launchAgent(o: {
   } catch (e) {
     if (!launched || !isHost(record?.run.pane)) {
       recordFailed(record, e instanceof Error ? e.message : String(e));
-      try { dropScratchTree(o.tree); } catch {}
     }
     throw e;
   }
@@ -202,10 +196,8 @@ function expoLastWords(found: Pick<Expo, "agent" | "sessionId" | "cwd">): string
   catch { return undefined; }
 }
 
-export function endExpo(found: Pick<Expo, "cwd" | "address">): void {
+export function endExpo(found: Pick<Expo, "address">): void {
   if (found.address) closeExpoPane(found.address);
-  try { dropScratchTree(found.cwd); }
-  catch (e) { process.stderr.write(`passe: the expo's worktree ${found.cwd} could not be removed: ${String(e)}\n`); }
 }
 
 const closedMark = "expo-closed";
@@ -258,8 +250,8 @@ export function readExpo(dir: string): Expo | undefined {
 export function expoOf(parsed: unknown): Expo | undefined {
   if (!parsed || typeof parsed !== "object") return undefined;
   const { pid, sessionId, started, cwd, agent, address = (parsed as Record<string, unknown>).tmux } = parsed as Record<string, unknown>;
-  if (!(Number.isInteger(pid) && (pid as number) > 0 && typeof sessionId === "string" && sessionId && typeof started === "number")) return undefined;
-  const found: Expo = { pid: pid as number, sessionId, started, cwd: typeof cwd === "string" && cwd ? cwd : oldExpoCwd(), agent: legacyAgent(agent) };
+  if (!(Number.isInteger(pid) && (pid as number) > 0 && typeof sessionId === "string" && sessionId && typeof started === "number" && typeof cwd === "string" && cwd)) return undefined;
+  const found: Expo = { pid: pid as number, sessionId, started, cwd, agent: legacyAgent(agent) };
   return typeof address === "string" && address ? { ...found, address } : found;
 }
 
@@ -322,7 +314,7 @@ export function routedExpos(names: readonly string[] = roundIds()): ExpoCandidat
     const dir = roundDir(name);
     if (!existsSync(join(dir, "worktree")) || existsSync(join(dir, closedMark))) return [];
     const found = readExpo(dir);
-    return found && (found.address || (isScratchExpoTree(found.cwd) && existsSync(found.cwd))) ? [{ ...found, dir }] : [];
+    return found?.address ? [{ ...found, dir }] : [];
   });
 }
 

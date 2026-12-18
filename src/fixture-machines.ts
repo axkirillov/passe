@@ -14,3 +14,15 @@ export function installMachineFixture(task: string): string {
   installPluginFixture(task, "worktrees");
   return installPluginFixture(task, "machines");
 }
+
+export function placesUnder(home: string): { repos: string; worktrees: string } {
+  return { repos: join(home, "development", "repos"), worktrees: join(home, "development", "worktrees") };
+}
+
+export function installPlacesFixture(task: string, home: string, settings: Record<string, unknown> = {}): string {
+  const file = installMachineFixture(task);
+  writeFileSync(file, JSON.stringify({ local: placesUnder(home), ...settings }));
+  return file;
+}
+
+export const machineFolders = { repos: "~/development/repos", worktrees: "~/development/worktrees" };

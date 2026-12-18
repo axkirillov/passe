@@ -10,7 +10,7 @@ passe start --repo /absolute/repository --create-work-tree semantic-name
 
 A working session moving to a new worktree makes the same call with `passe handoff --message <file.md>`.
 
-Passe creates `~/development/worktrees/<repo>/<name>` on `feat/<name>`. It runs `git fetch origin`
+Passe creates `<worktrees>/<repo>/<name>` on `feat/<name>`, where `<worktrees>` is `local.worktrees` in `~/.task/plugins/machines/plugin.json` (see Other machines). Passe has no default folder: without that setting it refuses to create a worktree and names the setting. It runs `git fetch origin`
 first, then branches from `origin/HEAD`, or from an unambiguous `origin/main` or `origin/master`.
 If the fetch fails, it stops with an error and creates nothing. A repository with no `origin`
 remote has nothing to fetch, so it branches from an unambiguous local main/master. It refuses name collisions and
@@ -466,7 +466,7 @@ document accepts on `⌘X` and `ZZ`.
 **Where a task runs.** ⌘N does not ask. The expo picks the repository, and `passe start` looks
 it up under `route` in `~/.task/plugins/machines/plugin.json` (see Other machines): a repository a pattern names runs on
 that machine, any other on the Mac. A task on a machine uses the repository's clone at the same
-path under the machine's `repos` folder as under `~/development/repos` on the Mac; if the clone is
+path under the machine's `repos` folder as under `local.repos` on the Mac; if the clone is
 not there yet, `passe start` clones it first (a blobless clone of the Mac repository's `origin`
 remote, which keeps the full history and fetches file contents when they are needed, or a full
 clone of the Mac repository itself when it has no `origin`).
@@ -1065,7 +1065,7 @@ export const errorAction = {
   red line.
 - `run` gets the failures as `{ title, detail, where, target?, error?, item? }` and an object with
   `taskHome` (the `~/.task` directory) and `startTask`. It returns what `startTask` returned.
-- `startTask` makes a worktree named `worktree` in `repo` (the scratch repository when left out),
+- `startTask` makes a worktree named `worktree` in `repo`, which it needs,
   writes `request` as the new task, claims its log and opens a session there with `model`, an alias
   or a model ID from the catalog (the default Claude model when left out). There is no expo and no
   ⌘N card. A taken worktree name gets `-2`, `-3` and so on. It returns `{ ok, worktree, dir, task,
@@ -1412,10 +1412,9 @@ links to `conversations/` and `workflow/`. The move skips anything already in pl
   claims it. It is a file per worktree holding one id, so two trees can point at the same log
   and neither has to know about the other.
 - **`roundFor(task)` matches on `realpath`.** It scans `~/.task/tasks/*/round/worktree` — the task hook
-  already writes that file — newest first, and compares physically, because `~/repos/worktrees` is a
-  symlink into `~/development/worktrees` and the same tree is spelled both ways in files written
-  weeks apart. A round whose log was never written is not a match. `about.ts`'s `physical()`
-  and `worktree.ts`'s `roots` solve the same two-era problem.
+  already writes that file — newest first, and compares physically, because a
+  tree reached through a symlink is spelled two ways in files written at different times. A round
+  whose log was never written is not a match. `about.ts`'s `physical()` solves the same problem.
 - **`passe --log` prints the path**, making one if the tree has none, and is what an agent
   runs — every time, rather than remembering the answer. **`passe --log <path>`** claims that
   log for the tree the command was run in and prints it: one command, run once, is how a
@@ -2281,14 +2280,17 @@ brightens 20k tokens below it. Edit it from **Task ▸ Settings…**, which open
 the settings editor and refuses unknown keys and values below 1. The same file holds the `jira`
 key for the inbox's Jira sync, described under ⌘I.
 
-**Other machines.** Install `passe plugin install axkirillov/passe-plugins machines` to run tasks on another machine. Move any existing `machines` and `route` settings from `~/.task/passe.json` to `~/.task/plugins/machines/plugin.json`. For example:
+**Other machines.** Install `passe plugin install axkirillov/passe-plugins machines` to run tasks on another machine. The same plugin tells passe where repositories and worktrees live on the Mac, so passe needs it to create any worktree. Move any existing `machines` and `route` settings from `~/.task/passe.json` to `~/.task/plugins/machines/plugin.json`. For example:
 
 ```json
+"local": { "repos": "~/code", "worktrees": "~/code/worktrees" },
 "machines": {
   "passe-linux": {
     "run": ["orb", "-m", "passe-linux"],
     "files": "~/OrbStack/passe-linux",
     "shared": ["/Users"],
+    "repos": "~/code",
+    "worktrees": "~/code/worktrees",
     "env": { "ORBENV": "PASSE_SESSION:PASSE_SESSION_DIR:RELAY_SESSION" }
   }
 },
@@ -2309,11 +2311,13 @@ key for the inbox's Jira sync, described under ⌘I.
 - `shared` lists folders that have the same path on both sides. OrbStack shares `/Users`.
 - `env` is set for every session on the machine. OrbStack passes only the variables `ORBENV`
   names back to commands run on the Mac, so relay and passe there learn the calling session.
-- `repos` and `worktrees` are the machine's repository and worktree folders,
-  `~/development/repos` and `~/development/worktrees` by default, where `~` is the home of the
-  user `run` logs in as; each starts with `/` or `~/`.
+- `repos` and `worktrees` are the machine's repository and worktree folders, where `~` is the
+  home of the user `run` logs in as; each starts with `/` or `~/`. Both are required.
 - `prompt`, if set, is appended to the initial task prompt on this machine, not to handoffs.
-- `route` maps a repository's path under `~/development/repos` to a machine. `*` matches within
+- `local` gives the same two folders for the Mac itself, `repos` and `worktrees`, each starting
+  with `/` or `~/`. Passe has no default for them: creating, reopening or listing worktrees fails
+  with a message naming `local` until it is set, and so does passe without the machines plugin.
+- `route` maps a repository's path under `local.repos` to a machine. `*` matches within
   one part of the path. A repository no pattern names runs on the Mac.
 
 The old `vm` key is refused with a message saying what to write instead. Session records that
@@ -2701,7 +2705,7 @@ per task.
 | `~/.task/tasks/<id>/log/` | the log a session keeps. Nothing in the pane is drawn from it — it is read to open it, and its mtime is read on the way out to find out whether the session wrote to it while it was on screen |
 | `~/.task/at/<slug(worktree)>` | which log a worktree is on, which is the whole of how one survives a session moving trees |
 | `~/.task/archived/<key>.json` and `<key>.md` | an archived session: the worktree it was, the branch, the commit and stash it was pinned at, and the note it left. One small file apiece, read whole, only when a task's page is opened |
-| `~/.task/tasks/*/round/worktree`, newest first | which ⌘N round a worktree came from, for a tree that has claimed no log yet. Matched on `realpath`, because the same tree is spelled both `~/repos/worktrees` and `~/development/worktrees` in files written weeks apart |
+| `~/.task/tasks/*/round/worktree`, newest first | which ⌘N round a worktree came from, for a tree that has claimed no log yet. Matched on `realpath`, because a tree reached through a symlink is spelled two ways in files written at different times |
 | `~/.relay/<round>/meta.json` | which task the document on screen belongs to: the directory relay was run from, which is the same answer relay itself worked from |
 | `~/.relay/tasks/<task>/`, the listing alone | which rounds a task has had, which is what the waiting times are counted over — the entries are named for the time they went up, so a task a hundred rounds deep costs no file reads |
 | `~/.relay/`, the listing alone | every relay round that ever went up. The stamp in a round's own name is when it went up, so no file is opened to date a row, and the names sort chronologically because they are fixed width |

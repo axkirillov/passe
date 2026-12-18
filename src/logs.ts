@@ -1,13 +1,13 @@
 import { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, sep } from "node:path";
+import { join } from "node:path";
 
 import { name, slug } from "./about.ts";
 import { records as archivedRows } from "./archived.ts";
 import { bookTitle, parse } from "./log-pages.ts";
 import { claimed, dir, idOf, roundTreeIndex, summaryPath, treeOf } from "./log.ts";
 import { logDir, tasksHome } from "./paths.ts";
-import { worktreeSpellings } from "./worktree.ts";
+import { worktreesRootIfSet } from "./worktree.ts";
 import { workSlice } from "./work-slice.ts";
 
 export type Owner = { sessionId: string; task: string };
@@ -150,10 +150,10 @@ function ids(): string[] {
 
 function* slugged(): Generator<void, Map<string, string>> {
   const out = new Map<string, string>();
-  const knownRoots = worktreeSpellings();
-  for (const path of trees(knownRoots)) {
+  const root = worktreesRootIfSet();
+  for (const path of trees(root ? [root] : [])) {
     yield;
-    if (path) for (const spelling of spellings(path, knownRoots)) out.set(slug(spelling), spelling);
+    if (path) out.set(slug(path), path);
   }
   return out;
 }
@@ -176,13 +176,6 @@ function within(dir: string): string[] {
   } catch {
     return [];
   }
-}
-
-function spellings(path: string, [named, real]: string[]): string[] {
-  if (!real || real === named) return [path];
-  if (path.startsWith(named + sep)) return [path, real + path.slice(named.length)];
-  if (path.startsWith(real + sep)) return [path, named + path.slice(real.length)];
-  return [path];
 }
 
 function whole(path: string): string | undefined {

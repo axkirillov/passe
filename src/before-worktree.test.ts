@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixtureCatalog } from "./fixture-catalog.ts";
-import { installMachineFixture } from "./fixture-machines.ts";
+import { installMachineFixture, machineFolders, placesUnder } from "./fixture-machines.ts";
 import { harnesses, harnessFor, harnessProfiles } from "./harness-plugins.ts";
 import { configureModels } from "./models.ts";
 import { roundDir, taskHome } from "./paths.ts";
@@ -17,7 +17,8 @@ try {
   const guest = join(home, "guest");
   const repos = join(home, "development", "repos");
   writeFileSync(installMachineFixture(taskHome()), JSON.stringify({
-    machines: { box: { files: guest, run: ["env", "CHECK_RUNNER=box"], env: { CHECK_STATUS: "review" } } },
+    local: placesUnder(home),
+    machines: { box: { ...machineFolders, files: guest, run: ["env", "CHECK_RUNNER=box"], env: { CHECK_STATUS: "review" } } },
     route: { "remote/*": "box" },
   }));
   const probes: string[] = [];
@@ -35,7 +36,7 @@ try {
   mkdirSync(round, { recursive: true });
   process.env.PASSE_TASK_ROUND = round;
   writeFileSync(join(round, "accepted.md"), "A task");
-  writeFileSync(join(round, "expo.json"), JSON.stringify({ agent: "claude", pid: process.ppid, sessionId: "expo", started: Date.now() }));
+  writeFileSync(join(round, "expo.json"), JSON.stringify({ agent: "claude", pid: process.ppid, sessionId: "expo", started: Date.now(), cwd: home }));
   writeFileSync(join(round, "meta.json"), JSON.stringify({ agent: "codex" }));
   const start = (repo: string) => runSessionCli(["start", "--repo", repo, "--create-work-tree", "sample"]);
   const failure = () => readFileSync(join(round, "handoff-failed"), "utf8").trim();
