@@ -24,8 +24,9 @@ The core keeps only what every setup needs and nothing else can own:
 
 Everything else ships as a default plugin in `plugins/`. A default plugin is on unless an installed
 plugin replaces it, the way the expo is now. That includes relay, which draws the document; the
-line; the Activity, Inbox and Done tabs; the palette; the cards; parking, scheduling and waking; the
-idle check; workflows; and the settings editor. Parts of passe that are still built in are being
+line; the Activity, Inbox and Done tabs; the palette; the cards; parking, scheduling and waking;
+workflows; and the settings editor. Some opinions ship as optional plugins instead, off until a user
+installs them, such as the idle check. Parts of passe that are still built in are being
 moved out in this direction. See [Plugins](#plugins) for what a plugin can do today.
 
 A plugin is something an agent session writes for its user. The API lives in one typed module,
@@ -678,8 +679,9 @@ revision. This includes the original file on the first edit and changes made out
 Renaming a workflow in the editor moves its history with it. Unchanged and rejected saves add
 nothing. This history is independent of `keepsHistory`, which controls task archival.
 
-**The settings editor** is passe's own full-window editor for `~/.task/workflows/*.yaml` and
-`~/.task/models.json`. It is CodeMirror with vim keys and relay's colours, and it opens over
+**The settings editor** is passe's own full-window editor for `~/.task/workflows/*.yaml`,
+`~/.task/models.json`, themes, and the settings of any plugin with a schema (see
+[Settings and their schema](#settings-and-their-schema)). It is CodeMirror with vim keys and relay's colours, and it opens over
 whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup says
 "Checking…", then "Saved" and the file closes, or it lists the problems and `↵` or Esc goes
 back to the file. Every save runs every check, and any problem blocks it, including a check
@@ -1075,6 +1077,24 @@ Plugins come in two kinds:
   terminals, the Jira inbox, and the capabilities below. Passe needs at least one harness and
   one terminal, but none of them in particular.
 
+#### Settings and their schema
+
+A plugin keeps its settings in `plugin.json` beside its `index.ts`. It can describe them with a
+JSON Schema in `settings.schema.json` in the same folder. Passe then checks `plugin.json` against
+the schema every time it loads the plugin, and reports a mismatch as a plugin problem. A plugin
+can also export `checkSettings(value)` for checks a schema cannot express. It gets the parsed
+settings and returns a list of problems, or a promise of one; an empty list means the settings are
+fine. `checkSettings` needs a schema, and passe runs it only when you save in the settings editor.
+
+**Task ▸ Plugin Settings…** lists every plugin with a schema and opens its `plugin.json` in the
+settings editor. Saving checks the file against the schema and `checkSettings`, and any problem
+blocks the save. A file that does not exist yet opens with the plugin's defaults.
+
+A plugin that ships with passe, such as the expo or the Done card, keeps its settings in
+`~/.task/plugins/<name>/plugin.json` too. A folder that holds only `plugin.json` gives settings to
+the default plugin of that name and does not replace it. A folder with an `index.ts` replaces the
+default plugin.
+
 Passe imports every plugin's `index.ts` on demand, so an edited plugin takes effect without a
 restart. A folder whose name starts with a dot is skipped.
 
@@ -1125,8 +1145,8 @@ export const errorAction = {
    and the card says so. For example, `{"keys": {"merge": "m", "not-yet": "y"}}`.
 
    **The Done card is a plugin too.** Passe ships [done-card](plugins/done-card/README.md) and uses
-   it for `done` cards unless an installed plugin handles them. To change its letters, install it
-   with `passe plugin install axkirillov/passe/plugins/done-card` and edit its `plugin.json`. Two
+   it for `done` cards unless an installed plugin handles them. To change its letters, open
+   **Task ▸ Plugin Settings… ▸ done-card**, which edits `~/.task/plugins/done-card/plugin.json`. Two
    installed plugins for `done` cards are an error that names both.
 
 4. **`activity`**: observes and posts Activity items across passe's lifecycle. Any number of plugins
@@ -1171,8 +1191,8 @@ export const errorAction = {
 The `line-filters` plugin reads `~/.task/plugins/line-filters/plugin.json`. List `group`, `phase`, `workflow`, `status`, `harness` and `model` in display order. `always` starts a field on; `foldable` starts it off. Either can be toggled. `inactive` and omitted fields have no chip. For example, `{"group":"always","phase":"foldable"}` shows Group and Phase in the Filters row and initially filters by Group alone. The stock configuration shows Group only. Changes apply on refresh and plugin updates preserve this file.
 
 **`idleCheck`**: `{ nudge(session, passe) }` decides what an idle row is asked and after how long.
-One plugin may provide it; passe ships [idle-check](plugins/idle-check/README.md) and uses it unless
-an installed plugin replaces it. Passe still decides which rows can be asked and asks each session once.
+One plugin may provide it, such as [idle-check](plugins/idle-check/README.md). Without one, no row
+is asked. Passe still decides which rows can be asked and asks each session once.
 
 9. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 
@@ -1202,6 +1222,8 @@ an installed plugin replaces it. Passe still decides which rows can be asked and
    key. To change the built-in card's keys, install it with
    `passe plugin install axkirillov/passe/plugins/compose` and edit its `plugin.json`.
 
+13. **`pane`**: `{ page }` puts a page in the window beside the document. See [Panes](#panes).
+
 **`inboxSource`**: a source can export any of `sync(context)`, `priority(context, items)` and `take(context, text)`. The context includes `taskHome` and an `inbox` with `list()`, `add(text, timestampMs)`, `rewrite(id, text)` and `remove(id)`. In windowed mode, Passe calls `sync` periodically, with `openRequests()` for running or parked tasks. The source controls its own polling interval and returns whether the list changed. When the user clicks **refresh**, `context.manual` is true: skip the polling delay, but still respect the source’s enabled setting. `priority` returns IDs to pin in order. `take` runs on an accepted task start from the composer or `passe inbox start`; it returns whether it removed an item.
 
 Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind, or
@@ -1217,6 +1239,51 @@ dismiss its notification.
 
 A message that a session did not show after passe pasted it is not grouped. Its item has
 **go to it**, which shows the session's pane, and no action button.
+
+### Panes
+
+The window is a frame: one row of panes with the document in the middle. The document takes the
+room the panes leave. Passe draws no pane of its own; plugins fill the row.
+
+A plugin adds a pane by exporting `pane`:
+
+```ts
+export const pane = { page: "notes.html" };
+```
+
+`page` is an `.html` file in the plugin's folder, or one of passe's own pages under
+`passe-ui://app/`. A page in the plugin's folder can call `passe.pane.show(true)` or
+`passe.pane.show(false)`. There is no other bridge yet.
+
+Where the pane goes lives in the plugin's `plugin.json`, not in code:
+
+```json
+{ "pane": { "side": "right", "order": 20, "width": 200, "shown": true } }
+```
+
+- `side`: `left` or `right` of the document.
+- `order`: panes on one side sit in this order, lowest at the window's edge. Two panes with the
+  same number go in plugin-name order.
+- `width`: pixels. `0` leaves the pane out and gives its room to the document.
+- `shown` (optional, default `true`): `false` starts the pane hidden. A hidden pane takes no room
+  until its page shows it.
+
+A plugin that exports `pane` without a valid `pane` entry is refused, and Activity says why.
+
+The window can be no narrower than the shown panes' widths plus 400 pixels for the document.
+
+Passe ships three panes as default plugins, which together give the usual layout:
+[activity](plugins/activity/README.md) on the left at the edge, [log-shelf](plugins/log-shelf/README.md)
+next to it while a log page is open, and [line](plugins/line/README.md) on the right.
+
+- **Move or resize a default pane:** write `~/.task/plugins/<name>/plugin.json` with a `pane` entry.
+  The folder needs no `index.ts`. For example, `{"pane": {"side": "left", "order": 30, "width": 300}}`
+  in `~/.task/plugins/line/plugin.json` puts the line on the left, after the shelf.
+- **Remove one:** set its `width` to `0`.
+- **Replace one:** install a plugin with the same name that exports its own `pane`.
+- **Add a panel:** install a plugin with any other name that exports `pane`.
+
+A change applies on the next refresh, without a restart.
 
 ## tasks — the thread across handoffs
 
@@ -1922,9 +1989,10 @@ also has another relay waiting. The card needs a live session to end the task.
 Every session that is not on a workflow is told in its first prompt to write why the task is done
 into a markdown file and run `passe task done --message <file.md>` in the background once it is finished.
 
-A session should not sit idle with its task half done. The [idle-check](plugins/idle-check/README.md)
-plugin, which passe ships, asks it: when a row started by passe has been **Idle** for 20 seconds,
-passe pastes this in, once for the life of the session:
+A session should not sit idle with its task half done. The optional
+[idle-check](plugins/idle-check/README.md) plugin asks it. Install it with
+`passe plugin install axkirillov/passe/plugins/idle-check`. Then, when a row started by passe has
+been **Idle** for 20 seconds, passe pastes this in, once for the life of the session:
 
 > You are idle, and a session should not be idle until its task is finished. If it is finished,
 > write why into a markdown file and run passe task done --message <file.md> in the background, as you would run
@@ -1932,10 +2000,10 @@ passe pastes this in, once for the life of the session:
 
 A row in the middle of a workflow phase gets a nudge of its own: finish the phase and run
 `passe phase done --message <file.md>`, or carry on, or ask through relay. A row whose workflow has
-completed gets the nudge above. The wait, both messages, and whether the check runs at all are
-settings in `~/.task/plugins/idle-check/plugin.json`; an installed plugin that exports `idleCheck`
-replaces it. An expo whose Done card closed without confirmation is reminded after 20 seconds
-whatever the settings say, because that reminder belongs to the expo.
+completed gets the nudge above. The wait and both messages are settings in
+`~/.task/plugins/idle-check/plugin.json`. `passe plugin remove idle-check` turns the check off.
+Without the plugin, an expo whose Done card closed without confirmation is still reminded after
+20 seconds, because that reminder belongs to the expo.
 
 A row waiting on its relay window is not nudged, and the window
 does not earn it another nudge. Sessions passe did not start (origin `found`, or not yet recorded),

@@ -4,19 +4,26 @@ import { pathToFileURL } from "node:url";
 
 import { askCard as doneCard } from "../plugins/done-card/index.ts";
 import doneCardSettings from "../plugins/done-card/plugin.json" with { type: "json" };
-import { idleCheck as bundledIdleCheck } from "../plugins/idle-check/index.ts";
 import { cli as bundledScheduleCli, waiting as bundledWaiting } from "../plugins/waiting/index.ts";
 import { composeCard as bundledComposeCard } from "../plugins/compose/index.ts";
 import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
+import { pane as activityPane } from "../plugins/activity/index.ts";
+import activitySettings from "../plugins/activity/plugin.json" with { type: "json" };
+import { pane as logShelfPane } from "../plugins/log-shelf/index.ts";
+import logShelfSettings from "../plugins/log-shelf/plugin.json" with { type: "json" };
+import { pane as linePane } from "../plugins/line/index.ts";
+import lineSettings from "../plugins/line/plugin.json" with { type: "json" };
 
 import type { ActivityUpdate } from "./activity.ts";
 import { useWaiting, waiting as currentWaiting, waitingOf, waitingSettingsFile, type PluginWaiting } from "./waiting.ts";
 import type { Chord } from "./chord.ts";
 import { doneHistoryOf, type DoneHistory } from "./done.ts";
 import type { ErrorReport } from "./error-report.ts";
+import { paneSettingsOf, type FramePane, type PaneSettings } from "./frame.ts";
 import type { OnScreen, Session } from "./line.ts";
 import type { Result } from "./lifecycle.ts";
 import { taskHome } from "./paths.ts";
+import { readSchema, schemaProblems, userSettings, type SettingsCheck } from "./plugin-settings.ts";
 import type { InboxSource } from "./inbox-sources.ts";
 import { actionKeysOf, type ActionKeys } from "./keymap.ts";
 import type { LineSwitcher } from "./rowmenu.ts";
@@ -135,12 +142,17 @@ export type Keymap = Record<string, string>;
 export const composeActions = ["open-task", "open-inbox", "start", "newline", "hold", "cancel", "up", "down", "less", "more", "erase", "edit", "remove", "models"] as const;
 export type PluginComposeCard = { page: string };
 export type ComposeCard = { plugin: string; page?: string; keys: ActionKeys; trouble?: string };
+export type PluginPane = { page: string };
+export type FramedPane = FramePane & { url: string };
 export type Plugin = {
   name: string;
   dir: string;
   keys?: Keymap;
   composeCard?: PluginComposeCard;
   composeKeys?: ActionKeys;
+  pane?: PluginPane;
+  paneSettings?: PaneSettings;
+  paneTrouble?: string;
   doneHistory?: DoneHistory;
   inboxSource?: InboxSource;
   errorAction?: ErrorAction;
@@ -155,6 +167,7 @@ export type Plugin = {
   usage?: UsageProvider;
   idleCheck?: PluginIdleCheck;
   waiting?: PluginWaiting;
+  settings?: { schema: object; check?: SettingsCheck };
   skillsDir?: string;
 };
 export type Plugins = { plugins: Plugin[]; problems: string[] };
@@ -195,6 +208,24 @@ function askCardOf(value: unknown): PluginAskCard | string | undefined {
   if (typeof kind !== "string" || !slugPattern.test(kind)) return "askCard.kind must be lowercase letters, digits, and hyphens, starting with a letter.";
   if (typeof open !== "function") return "askCard needs an open function.";
   return value as PluginAskCard;
+}
+
+export const uiPagePrefix = "passe-ui://app/";
+
+function paneOf(value: unknown, dir: string): PluginPane | string | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object") return "pane must be an object.";
+  const { page } = value as Record<string, unknown>;
+  if (typeof page !== "string" || !page.endsWith(".html")) return "pane.page must name an .html file in the plugin's folder or under passe-ui://app/.";
+  if (page.startsWith(uiPagePrefix)) return { page };
+  const inside = relative(dir, join(dir, page));
+  if (isAbsolute(page) || inside.startsWith("..")) return "pane.page must stay inside the plugin's folder.";
+  if (!existsSync(join(dir, page))) return `pane.page ${page} does not exist.`;
+  return { page };
+}
+
+function settingsPane(dir: string): PaneSettings | string {
+  return ownPaneSettings(dir) ?? paneSettingsOf(undefined);
 }
 
 function composeCardOf(value: unknown, dir: string): PluginComposeCard | string | undefined {
@@ -287,6 +318,24 @@ function settingsKeys(dir: string): Keymap | string | undefined {
   }
   if (!settings || typeof settings !== "object" || Array.isArray(settings)) return undefined;
   return keymapOf((settings as { keys?: unknown }).keys);
+}
+
+function settingsOf(dir: string, check: unknown): Plugin["settings"] | string | undefined {
+  if (check !== undefined && typeof check !== "function") return "checkSettings must be a function.";
+  const schema = readSchema(dir);
+  if (schema === undefined) return check ? "checkSettings needs a settings.schema.json beside index.ts." : undefined;
+  if (typeof schema === "string") return schema;
+  let value: unknown;
+  try {
+    value = pluginSettings(dir);
+  } catch (e) {
+    return `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  if (value !== undefined) {
+    const problems = schemaProblems(schema, value);
+    if (problems.length) return `plugin.json: ${problems.join(" ")}`;
+  }
+  return { schema, ...(check ? { check: check as SettingsCheck } : {}) };
 }
 
 export function keyed(face: AskCardFace, keys: Keymap | undefined): AskCardFace {
@@ -400,6 +449,10 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       if (typeof composeCard === "string") problems.push(`plugin ${name}: ${composeCard}`);
       const composeKeys = composeCard && typeof composeCard !== "string" ? settingsComposeKeys(pluginDir) : undefined;
       if (typeof composeKeys === "string") problems.push(`plugin ${name}: ${composeKeys}`);
+      const pane = paneOf(module.pane, pluginDir);
+      const paneSettings = pane && typeof pane !== "string" ? settingsPane(pluginDir) : undefined;
+      const paneTrouble = typeof pane === "string" ? pane : typeof paneSettings === "string" ? paneSettings : undefined;
+      if (paneTrouble) problems.push(`plugin ${name}: ${paneTrouble}`);
       const activity = activityOf(module.activity);
       const history = doneHistoryOf(module.doneHistory);
       if (typeof history === "string") problems.push(`plugin ${name}: ${history}`);
@@ -423,6 +476,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       if (typeof askCard === "string") problems.push(`plugin ${name}: ${askCard}`);
       if (typeof activity === "string") problems.push(`plugin ${name}: ${activity}`);
       if (typeof lineNavigation === "string") problems.push(`plugin ${name}: ${lineNavigation}`);
+      const settings = settingsOf(pluginDir, module.checkSettings);
+      if (typeof settings === "string") problems.push(`plugin ${name}: ${settings}`);
       const keys = askCard && typeof askCard !== "string" ? settingsKeys(pluginDir) : undefined;
       if (typeof keys === "string") problems.push(`plugin ${name}: ${keys}`);
       const skills = join(pluginDir, "skills");
@@ -436,6 +491,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(cli && typeof cli !== "string" && { cli }),
         ...(askCard && typeof askCard !== "string" && { askCard }),
         ...(composeCard && typeof composeCard !== "string" && { composeCard, composeKeys: typeof composeKeys === "object" ? composeKeys : {} }),
+        ...(pane && typeof pane !== "string" && paneSettings && typeof paneSettings !== "string" && { pane, paneSettings }),
+        ...(paneTrouble && { paneTrouble }),
         ...(activity && typeof activity !== "string" && { activity }),
         ...(inboxSource && typeof inboxSource !== "string" && { inboxSource }),
         ...(lineNavigation && typeof lineNavigation !== "string" && { lineNavigation }),
@@ -446,6 +503,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(validUsage && { usage: usage as UsageProvider }),
         ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
         ...(waiting && typeof waiting !== "string" && { waiting }),
+        ...(settings && typeof settings !== "string" && { settings }),
         ...(skillsDir && { skillsDir }),
       });
     } catch (e) {
@@ -484,17 +542,26 @@ export function cliCommandIn(loaded: Plugins, name: string): { ok: true; plugin:
   return { ok: true, plugin: offering[0], cli: offering[0].cli! };
 }
 
-export const bundledAskCards: Plugin[] = [
-  { name: "done-card", dir: "bundled:done-card", askCard: doneCard, keys: keymapOf(doneCardSettings.keys) as Keymap },
-];
+export function bundledAskCards(dir = pluginsDir()): Plugin[] {
+  return [
+    { name: "done-card", dir: "bundled:done-card", askCard: doneCard, keys: bundledKeys(dir, "done-card", doneCardSettings.keys) },
+  ];
+}
 
-export const bundledIdleCheckPlugin: Plugin = { name: "idle-check", dir: "bundled:idle-check", idleCheck: bundledIdleCheck };
+function bundledKeys(dir: string, name: string, defaults: Keymap): Keymap {
+  try {
+    const own = userSettings(dir, name) as { keys?: unknown } | undefined;
+    const keys = keymapOf(own?.keys);
+    return keys && typeof keys !== "string" ? { ...defaults, ...keys } : defaults;
+  } catch {
+    return defaults;
+  }
+}
 
-export function idleCheckIn(loaded: Plugins, bundled: Plugin = bundledIdleCheckPlugin): { plugin: Plugin; idleCheck: PluginIdleCheck } | undefined {
+export function idleCheckIn(loaded: Plugins): { plugin: Plugin; idleCheck: PluginIdleCheck } | undefined {
   const offering = loaded.plugins.filter(plugin => plugin.idleCheck);
-  if (offering.length > 1) return undefined;
-  const plugin = offering[0] ?? bundled;
-  return { plugin, idleCheck: plugin.idleCheck! };
+  if (offering.length !== 1) return undefined;
+  return { plugin: offering[0], idleCheck: offering[0].idleCheck! };
 }
 
 export function installedWaitingIn(loaded: Plugins): PluginWaiting | undefined {
@@ -525,6 +592,45 @@ export function composeCardIn(loaded: Plugins, bundled: Plugin = bundledCompose)
   const one = offering[0];
   if (!one) return fallback;
   return { plugin: one.name, page: join(one.dir, one.composeCard!.page), keys: one.composeKeys ?? {} };
+}
+
+export const bundledPanes: Plugin[] = [
+  { name: "activity", dir: "bundled:activity", pane: activityPane, paneSettings: paneSettingsOf(activitySettings.pane) as PaneSettings },
+  { name: "log-shelf", dir: "bundled:log-shelf", pane: logShelfPane, paneSettings: paneSettingsOf(logShelfSettings.pane) as PaneSettings },
+  { name: "line", dir: "bundled:line", pane: linePane, paneSettings: paneSettingsOf(lineSettings.pane) as PaneSettings },
+];
+
+function ownPaneSettings(dir: string): PaneSettings | string | undefined {
+  let settings: unknown;
+  try {
+    settings = pluginSettings(dir);
+  } catch (e) {
+    return `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  if (!settings || typeof settings !== "object" || !("pane" in settings)) return undefined;
+  return paneSettingsOf((settings as { pane: unknown }).pane);
+}
+
+export function panesIn(loaded: Plugins, bundled: readonly Plugin[] = bundledPanes, dir = pluginsDir()): { panes: FramedPane[]; problems: string[] } {
+  const problems: string[] = [];
+  const panes: FramedPane[] = [];
+  const replaced = new Set(loaded.plugins.filter((plugin) => plugin.pane).map((plugin) => plugin.name));
+  for (const plugin of bundled) {
+    if (replaced.has(plugin.name) || !plugin.pane || !plugin.paneSettings) continue;
+    let settings = plugin.paneSettings;
+    const changed = ownPaneSettings(join(dir, plugin.name));
+    if (typeof changed === "string") problems.push(`plugin ${plugin.name}: ${changed} Passe keeps its default.`);
+    else if (changed) settings = changed;
+    panes.push({ name: plugin.name, url: plugin.pane.page, ...settings });
+  }
+  for (const plugin of loaded.plugins) {
+    if (plugin.paneTrouble) problems.push(`plugin ${plugin.name}: ${plugin.paneTrouble}`);
+    if (!plugin.pane || !plugin.paneSettings) continue;
+    const { page } = plugin.pane;
+    const url = page.startsWith(uiPagePrefix) ? page : pathToFileURL(join(plugin.dir, page)).href;
+    panes.push({ name: plugin.name, url, ...plugin.paneSettings });
+  }
+  return { panes, problems };
 }
 
 export function activityPluginsIn(loaded: Plugins): { plugin: Plugin; activity: PluginActivity }[] {

@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Expo",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "agent": { "description": "The harness the expo runs on.", "type": "string", "minLength": 1 },
+    "spec": { "description": "The model the expo runs on.", "type": "string", "minLength": 1 },
+    "effort": { "description": "The effort the expo runs with.", "type": "string", "minLength": 1 },
+    "interactive": { "description": "Run the expo in a pane (true) or as a detached run (false).", "type": "boolean" },
+    "folder": { "description": "Where every expo runs: an absolute path or one starting with ~/.", "type": "string", "pattern": "^(/|~/)" },
+    "commands": {
+      "description": "Extra commands the expo may run besides passe's own.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "pattern": "^[^\\n\\r]*$" }
+    },
+    "prompt": { "description": "A markdown file with your routing setup, relative to this folder or starting with ~/.", "type": "string", "minLength": 1 }
+  }
+}
