@@ -15,6 +15,7 @@ import lineSettings from "../plugins/line/plugin.json" with { type: "json" };
 
 import { doneHistoryOf } from "./done.ts";
 import { paneSettingsOf, type FramePane } from "./frame.ts";
+import { panelFileIn, panelOf, type PluginPanel } from "./panels.ts";
 import { settingsEditorOf } from "./settings-editor-api.ts";
 import { taskHome } from "./paths.ts";
 import { readSchema, replaces, schemaProblems, settingsFileOf, userSettings } from "./plugin-settings.ts";
@@ -65,6 +66,8 @@ export type Plugin = {
   line?: PluginLine;
   lineButton?: LineButton;
   usage?: UsageProvider;
+  panel?: PluginPanel;
+  panelFile?: string;
   idleCheck?: PluginIdleCheck;
   settings?: { schema: object; check?: SettingsCheck };
   settingsEditor?: SettingsEditor;
@@ -267,8 +270,9 @@ export function pluginsStamp(dir = pluginsDir()): string {
     const entry = join(dir, name, "index.ts");
     if (!existsSync(entry)) continue;
     try {
+      const panel = panelFileIn(join(dir, name));
       const settings = statSync(join(dir, name, "plugin.json"), { throwIfNoEntry: false });
-      stamps.push(`${name}:${statSync(entry).mtimeMs}:${settings?.mtimeMs ?? ""}`);
+      stamps.push(`${name}:${statSync(entry).mtimeMs}:${settings?.mtimeMs ?? ""}${panel ? `:${statSync(panel).mtimeMs}` : ""}`);
     } catch {}
   }
   return stamps.join(",");
@@ -377,6 +381,13 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       if (typeof cli === "string") problems.push(`plugin ${name}: ${cli}`);
       if (typeof askCard === "string") problems.push(`plugin ${name}: ${askCard}`);
       if (typeof activity === "string") problems.push(`plugin ${name}: ${activity}`);
+      let panel = panelOf(module.panel);
+      const panelFile = panelFileIn(pluginDir);
+      if (typeof panel === "string") problems.push(`plugin ${name}: ${panel}`);
+      else if (panel && !panelFile) {
+        problems.push(`plugin ${name}: panel needs a panel.ts or panel.js beside index.ts.`);
+        panel = undefined;
+      }
       const settings = settingsOf(pluginDir, module.checkSettings);
       const settingsEditor = settingsEditorOf(module.settingsEditor);
       if (typeof settingsEditor === "string") problems.push(`plugin ${name}: ${settingsEditor}`);
@@ -401,6 +412,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(line && typeof line !== "string" && { line }),
         ...(lineButton && typeof lineButton !== "string" && { lineButton }),
         ...(validUsage && { usage: usage as UsageProvider }),
+        ...(panel && typeof panel !== "string" && { panel, panelFile }),
         ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
         ...(settings && typeof settings !== "string" && { settings }),
         ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),

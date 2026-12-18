@@ -890,6 +890,9 @@ is gone says `forgotten` and is never in the lot. `src/worktrees.ts` decides all
 ## Activity — status without taking focus
 
 The left column has **ACTIVITY** and **INBOX** at the top, with Limits below. Installing the `done` plugin adds the **DONE** tab.
+Each tab is a default plugin (`plugins/activity-tab`, `plugins/inbox-tab`, `plugins/done-tab`), so a plugin can
+replace, drop or add tabs; see **`panel`** under [Plugins](#plugins). Activity itself, the stream of updates that
+`activity` plugins post to and watch, stays in passe.
 Click a tab to switch; there is no key. Each section scrolls independently; the tabs use at most half
 the available height. The session list on the right stays separate. New activity does not switch the
 tab: the ACTIVITY tab shows how many live cards there are instead.
@@ -1273,6 +1276,35 @@ is asked. Passe still decides which rows can be asked and asks each session once
    and uses it when no installed plugin offers an editor. With two, no file opens and Activity
    names both.
 
+15. **`panel`**: a tab in the left column. `index.ts` exports `panel = { id, title, serve? }`, and a
+   `panel.ts` or `panel.js` beside it exports `mount(element, api)`. Passe gives `mount` the tab's empty
+   panel and calls the function it returns, if any, when the tab goes away. Passe strips the types from
+   `panel.ts` and loads it in the window as it is, so it is one file whose only imports are
+   `import type`. The API (the `PanelApi` type in [`src/plugin-api.ts`](src/plugin-api.ts)) has:
+   - `count(n)` for the number on the tab, `hide(hidden)` to take the tab out of view, and `style(css)`
+     to add the panel's own CSS;
+   - `send(message)`, which resolves to what `serve`'s `receive(message)` returns in passe, and
+     `onMessage(handler)` for what `serve`'s `send` posts back;
+   - `openUrl(url)` for an http or https link and `focus(pane)` to show a session's pane;
+   - `activity` (`onUpdate`, `onSay`, `take`, `dismiss`, `errorAction`, `act`), `inbox` (`onItems`,
+     `open`, `openTicket`, `refresh`) and `done` (`onItems`, `open`, `openLink`), the same events and
+     actions the default tabs use. Each `on…` returns a function that stops it.
+
+   `serve({ taskHome, send, openUrl })` runs in passe when the tab is chosen and returns
+   `{ receive?(message), dispose?() }`.
+
+   Passe ships three tabs, with the IDs `activity`, `inbox` and `done`. An installed plugin with one of
+   those IDs replaces that default in its place. A new ID adds a tab after the defaults, in plugin name
+   order. Two installed plugins with one ID are an error under Activity that names both; the default, if
+   there is one, stays. To choose and order the tabs, list their IDs in `~/.task/passe.json`:
+
+   ```json
+   { "tabs": ["inbox", "activity"] }
+   ```
+
+   A tab left out is not shown. An ID that no plugin provides is named under Activity. The Done tab
+   hides itself while no `doneHistory` provider is installed.
+
 **`inboxSource`**: a source can export any of `sync(context)`, `priority(context, items)` and `take(context, text)`. The context includes `taskHome` and an `inbox` with `list()`, `add(text, timestampMs)`, `rewrite(id, text)` and `remove(id)`. In windowed mode, Passe calls `sync` periodically, with `openRequests()` for running or parked tasks. The source controls its own polling interval and returns whether the list changed. When the user clicks **refresh**, `context.manual` is true: skip the polling delay, but still respect the source’s enabled setting. `priority` returns IDs to pin in order. `take` runs on an accepted task start from the composer or `passe inbox start`; it returns whether it removed an item.
 
 Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind,
@@ -1354,7 +1386,9 @@ checks what comes back: the ask card's face and each button, `cli.run(["--help"]
 hooks, the line hooks, `usage`, `inboxSource`, `doneHistory`, and the `worktree-hook.ts`,
 `harness.ts`, `multiplexer.ts`, `expo.ts` and `machine-provider.ts` entries. For a `pane` it
 reports where the pane goes, or why the loader refuses it: a page that does not exist or a bad
-`pane` entry in `plugin.json`. With a `settings.schema.json` it checks `plugin.json` against the
+`pane` entry in `plugin.json`. For a `panel` it strips `panel.ts` and fails it if anything but
+`import type` is left or `mount` is missing, then sends `serve` a sample message. With a
+`settings.schema.json` it checks `plugin.json` against the
 schema and then runs `checkSettings` on it, which passe itself does only when you save in the
 settings editor. A `settingsEditor` is only checked for its `open` function, because opening a
 file would show a page or a terminal. Calls the plugin makes
@@ -2465,7 +2499,8 @@ A missing file or key means these values. `handoffLimit` is the context size in 
 passe sends its first handoff reminder (repeating every 10k tokens after a turn ends); a row
 brightens 20k tokens below it. Edit it from **Task ▸ Settings…**, which opens it in
 the settings editor and refuses unknown keys and values below 1. The same file holds the `jira`
-key for the inbox's Jira sync, described under ⌘I.
+key for the inbox's Jira sync, described under ⌘I. Its `tabs` key chooses and orders the left column's tabs (see
+**`panel`** under Plugins).
 
 **Other machines.** Install `passe plugin install axkirillov/passe-plugins machines` to run tasks on another machine. The same plugin tells passe where repositories and worktrees live on the Mac, so passe needs it to create any worktree. Move any existing `machines` and `route` settings from `~/.task/passe.json` to `~/.task/plugins/machines/plugin.json`. For example:
 
