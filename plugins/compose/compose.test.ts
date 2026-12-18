@@ -123,7 +123,7 @@ console.log("ok   Cmd-N says what enter starts under the text, and one enter sta
 const edited = { models: [
   { id: "opus", label: "Opus 5.5", agent: "claude", spec: "claude-opus-5-5", efforts: ["low", "max"] },
   { id: "sol", label: "6.2 Sol", agent: "pi", spec: "openai-codex/gpt-6.2-sol", efforts: ["off"] },
-], defaults: { claude: "opus", pi: "sol" }, expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "xhigh" } };
+], defaults: { claude: "opus", pi: "sol" } };
 open!({ choice: { model: "opus", effort: "max" }, workflows, catalog: edited });
 assert.deepEqual(names(), ["default", "Opus 5.5", "6.2 Sol"]);
 assert.deepEqual(efforts(rowOf("model", "opus")).map(button => button.text), ["Low", "Max"]);
@@ -268,13 +268,13 @@ for (const blank of ["", "  \n "]) {
 console.log("ok   choosing a workflow and pressing enter starts it without a description");
 
 const sent = calls.length;
-open!({ choice: null, workflows, catalog: null, trouble: "There is no ~/.task/models.json." });
-assert.equal(get("trouble").textContent, "There is no ~/.task/models.json.");
+open!({ choice: null, workflows, catalog: null, trouble: "No harness has a model yet. Add one in Task ▸ Plugin Settings." });
+assert.equal(get("trouble").textContent, "No harness has a model yet. Add one in Task ▸ Plugin Settings.");
 assert.equal(get("trouble").attrs.has("data-hidden"), false);
 assert.equal(get("models").attrs.has("data-hidden"), false);
 assert.equal(get("fix").attrs.has("data-hidden"), false);
 assert.equal(get("card").attrs.has("data-missing"), true);
-assert.equal(get("models").label, "Open models.json");
+assert.equal(get("models").label, "Open plugin settings");
 assert.equal(get("fix").label, "Fix");
 press("Enter");
 press("Tab");
@@ -294,7 +294,7 @@ reset();
 assert.equal(get("trouble").attrs.has("data-hidden"), true);
 assert.equal(get("models").attrs.has("data-hidden"), true);
 assert.equal(get("card").attrs.has("data-missing"), false);
-console.log("ok   Cmd-N without models.json shows only the trouble, with o to open the file, f to fix, esc to close");
+console.log("ok   Cmd-N without models shows only the trouble, with o to open the plugin settings, f to fix, esc to close");
 
 const aliasCatalog = { ...fixtureCatalog, aliases: { nerd: { model: "sol", effort: "xhigh" }, "the bearded one": { model: "fable", effort: "high" } } };
 const openWithAliases = () => open!({ choice: defaultPick("opus"), workflows, catalog: aliasCatalog, trouble: null });
@@ -480,8 +480,8 @@ assert.match(get("trouble").text, /empty/);
 assert.equal(pictures().length, 0);
 console.log("ok   pictures follow the task draft, not the inbox or picker, and only a successful start clears them");
 
-const workhorseCatalog = { ...fixtureCatalog, defaults: { ...fixtureCatalog.defaults, task: "workhorse" }, aliases: { workhorse: { model: "opus", effort: "medium" } } };
-const openOnWorkhorse = () => open!({ choice: defaultPick("opus"), workflows: [{ name: "bug", phases: [{ name: "architect" }] }], catalog: workhorseCatalog, trouble: null });
+const workhorseCatalog = { ...fixtureCatalog, aliases: { workhorse: { model: "opus", effort: "medium" } } };
+const openOnWorkhorse = () => open!({ choice: defaultPick("opus"), workflows: [{ name: "bug", phases: [{ name: "architect" }] }], catalog: workhorseCatalog, trouble: null, task: "workhorse" });
 openOnWorkhorse();
 assert.deepEqual(how(), ["workhorse", "Opus 5.5 / Medium"]);
 type("plain task");

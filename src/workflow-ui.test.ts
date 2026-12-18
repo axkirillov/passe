@@ -1,10 +1,11 @@
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { harnessSettingsFile, seedModels } from "./fixture-models.ts";
 import { plantWorkflows } from "./fixture-workflows.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
@@ -14,9 +15,10 @@ if (process.platform !== "darwin" && !process.env.DISPLAY) {
 const home = mkdtempSync(join(tmpdir(), "passe-workflow-ui-"));
 const bin = join(home, ".local", "bin");
 mkdirSync(bin, { recursive: true });
-const modelsFile = join(home, "task", "models.json");
+const piFile = harnessSettingsFile(join(home, "task"), "pi");
 mkdirSync(join(home, "task"));
-copyFileSync("models.example.json", modelsFile);
+seedModels(join(home, "task"));
+const seeded = readFileSync(piFile, "utf8");
 
 function tool(name: string, body: string) {
   writeFileSync(join(bin, name), body);
@@ -197,8 +199,8 @@ try {
   assert.equal((await top())?.text.trimEnd(), before.trimEnd());
   await write("phases: []\n");
 
-  send("models");
-  await wait(async () => ((await top())?.key === "models" ? true : undefined));
+  send("plugin pi");
+  await wait(async () => ((await top())?.key === "plugin:pi" ? true : undefined));
   assert.match(String(await under()), /under it: Workflow feature/);
   send("press shift+z"); send("press shift+z");
   await popupSaying(/nothing changed/);
@@ -256,7 +258,7 @@ try {
   assert.equal(readFileSync(join(flows, "feature.yaml"), "utf8"), before);
   assert.equal(readdirSync(join(flows, ".history", "feature")).length, 3);
 
-  send("models");
+  send("plugin pi");
   const models = await wait(async () => (await top()) ?? undefined);
   assert.equal(await ask("settings", "document.querySelector('#history').hasAttribute('data-hidden')"), true);
   const shipped = JSON.parse(models.text);
@@ -265,23 +267,23 @@ try {
   await write(JSON.stringify(wrong, null, 2));
   send("press shift+z"); send("press shift+z");
   assert.match(await popupSaying(/not saved/), /Model sol: pi does not list `openai-codex\/gpt-7-sol`\./);
-  assert.equal(readFileSync(modelsFile, "utf8"), readFileSync("models.example.json", "utf8"));
+  assert.equal(readFileSync(piFile, "utf8"), seeded);
   await back();
   const right = structuredClone(shipped);
   right.models.find((m: { id: string }) => m.id === "sol").label = "Six Sol";
   await write(JSON.stringify(right, null, 2));
   send("press shift+z"); send("press shift+z");
   await until((s) => !s.settling);
-  assert.equal(JSON.parse(readFileSync(join(home, "task", "models.json"), "utf8")).models.find((m: { id: string }) => m.id === "sol").label, "Six Sol");
+  assert.equal(JSON.parse(readFileSync(piFile, "utf8")).models.find((m: { id: string }) => m.id === "sol").label, "Six Sol");
 
-  send("models");
-  await wait(async () => ((await top())?.key === "models" ? true : undefined));
+  send("plugin pi");
+  await wait(async () => ((await top())?.key === "plugin:pi" ? true : undefined));
   await write("{}");
   send("press shift+;");
   await wait(async () => ((await ask("settings", "!!document.querySelector('.cm-vim-panel input')")) ? true : undefined));
   await ask("settings", "(()=>{const i=document.querySelector('.cm-vim-panel input');i.value='q';i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,bubbles:true}));return true})()");
   await until((s) => !s.settling);
-  assert.equal(JSON.parse(readFileSync(join(home, "task", "models.json"), "utf8")).models.find((m: { id: string }) => m.id === "sol").label, "Six Sol");
+  assert.equal(JSON.parse(readFileSync(piFile, "utf8")).models.find((m: { id: string }) => m.id === "sol").label, "Six Sol");
 
   assert.equal(existsSync(join(home, "task", "pages")), false);
   assert.doesNotMatch(errors, /uncaughtException|unhandledRejection/);

@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { bundledSettings, editablePlugins, schemaProblem, schemaProblems, settingsProblems, settingsText, userSettings } from "./plugin-settings.ts";
 
-const shipped = ["done-card", "expo", "jira-inbox", "line-filters", "login", "waiting"];
+const shipped = ["claude", "compose", "done-card", "expo", "jira-inbox", "line-filters", "login", "pi", "waiting"];
 const json = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
 
 test("every schema that ships with passe is valid and accepts the plugin's own settings", () => {
@@ -33,6 +33,14 @@ test("the schemas accept the examples in the READMEs and refuse what the plugins
   const waiting = json("../plugins/waiting/settings.schema.json");
   assert.deepEqual(schemaProblems(waiting, { enabled: "no" }), ["enabled must be boolean."]);
   assert.deepEqual(schemaProblems(filters, { group: "always", colour: "always" }), ['The settings has an unknown name "colour". Use one of group, phase, workflow, status, harness, model.']);
+  const claude = json("../plugins/claude/settings.schema.json");
+  assert.deepEqual(schemaProblems(claude, { models: [{ id: "opus", label: "Opus 5.5", spec: "claude-opus-5-5", efforts: ["medium", "high"] }], default: "opus" }), []);
+  assert.deepEqual(schemaProblems(claude, { models: [{ id: "opus", label: "Opus", agent: "claude", spec: "claude-opus-5-5", efforts: ["medium"] }] }), ["models.0 must NOT have additional properties (agent)."]);
+  const pi = json("../plugins/pi/settings.schema.json");
+  assert.deepEqual(schemaProblems(pi, { models: [{ id: "neon", label: "Neon", spec: "google/gemini-4-neon", efforts: ["off", "high"] }] }), []);
+  assert.equal(schemaProblems(pi, { models: [{ id: "neon", label: "Neon", spec: "gemini-4-neon", efforts: ["high"] }] }).length, 1, "a pi spec names its provider");
+  const compose = json("../plugins/compose/settings.schema.json");
+  assert.deepEqual(schemaProblems(compose, { task: "workhorse", keys: { "open-task": ["Cmd+T"] } }), []);
 });
 
 test("a save is checked as JSON, then against the schema, then by the plugin", async () => {
@@ -52,14 +60,17 @@ test("the editor lists installed plugins and the defaults they do not replace", 
     mkdirSync(join(dir, "login"));
     const installed = [{ name: "login", dir: join(dir, "login"), schema, defaults: {} }];
     assert.deepEqual(editablePlugins(dir, installed).map(p => [p.name, p.installed, p.file]), [
+      ["claude", false, join(dir, "claude", "plugin.json")],
+      ["compose", false, join(dir, "compose", "plugin.json")],
       ["done-card", false, join(dir, "done-card", "plugin.json")],
       ["expo", false, join(dir, "expo", "plugin.json")],
       ["login", true, join(dir, "login", "plugin.json")],
+      ["pi", false, join(dir, "pi", "plugin.json")],
       ["waiting", false, join(dir, "waiting", "plugin.json")],
     ]);
     mkdirSync(join(dir, "expo"));
     writeFileSync(join(dir, "expo", "index.ts"), "");
-    assert.deepEqual(editablePlugins(dir, installed).map(p => p.name), ["done-card", "login", "waiting"], "an installed expo replaces the default one");
+    assert.deepEqual(editablePlugins(dir, installed).map(p => p.name), ["claude", "compose", "done-card", "login", "pi", "waiting"], "an installed expo replaces the default one");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
