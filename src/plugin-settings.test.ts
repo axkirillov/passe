@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { bundledSettings, editablePlugins, schemaProblem, schemaProblems, settingsProblems, settingsText, userSettings } from "./plugin-settings.ts";
 
-const shipped = ["done-card", "expo", "jira-inbox", "line-filters", "login"];
+const shipped = ["done-card", "expo", "jira-inbox", "line-filters", "login", "waiting"];
 const json = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
 
 test("every schema that ships with passe is valid and accepts the plugin's own settings", () => {
@@ -30,6 +30,8 @@ test("the schemas accept the examples in the READMEs and refuse what the plugins
   assert.deepEqual(schemaProblems(jira, false), []);
   assert.deepEqual(schemaProblems(jira, { everySeconds: 0 }), ["everySeconds must be >= 1."]);
   const filters = json("../plugins/line-filters/settings.schema.json");
+  const waiting = json("../plugins/waiting/settings.schema.json");
+  assert.deepEqual(schemaProblems(waiting, { enabled: "no" }), ["enabled must be boolean."]);
   assert.deepEqual(schemaProblems(filters, { group: "always", colour: "always" }), ['The settings has an unknown name "colour". Use one of group, phase, workflow, status, harness, model.']);
 });
 
@@ -53,10 +55,11 @@ test("the editor lists installed plugins and the defaults they do not replace", 
       ["done-card", false, join(dir, "done-card", "plugin.json")],
       ["expo", false, join(dir, "expo", "plugin.json")],
       ["login", true, join(dir, "login", "plugin.json")],
+      ["waiting", false, join(dir, "waiting", "plugin.json")],
     ]);
     mkdirSync(join(dir, "expo"));
     writeFileSync(join(dir, "expo", "index.ts"), "");
-    assert.deepEqual(editablePlugins(dir, installed).map(p => p.name), ["done-card", "login"], "an installed expo replaces the default one");
+    assert.deepEqual(editablePlugins(dir, installed).map(p => p.name), ["done-card", "login", "waiting"], "an installed expo replaces the default one");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
