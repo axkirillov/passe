@@ -137,7 +137,7 @@ import { withWorkflows } from "./line-workflows.ts";
 import { choose as chooseWorkflowSettings, finishFinal as finishFinalPhase, finalSettings } from "./workflow-run.ts";
 import { atomic, blank as blankWorkflow, entries as workflowEntries, list as workflowList, fileOf as workflowFile, rename as renameWorkflow, revision as workflowRevision, revisions as workflowRevisions, save as saveWorkflow, settingsOf as workflowSettings, text as workflowText } from "./workflow.ts";
 import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
-import { bundledSettings, editablePlugins, settingsProblems, type EditablePlugin } from "./plugin-settings.ts";
+import { bundledSettings, editablePlugins, folderSettingsProblems, settingsProblems, type EditablePlugin } from "./plugin-settings.ts";
 import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
 import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";
 import { closeRelays, removeTree, type Said, type Torn } from "./teardown.ts";
@@ -433,6 +433,7 @@ function main() {
     harnessEnabled: id => harnesses().has(id),
     get taskHome() { return taskHome(); },
     post: (update) => { trackerView?.webContents.send("line:activity", update); },
+    settingsProblems: dir => folderSettingsProblems(dir),
   };
   function syncActivityPlugins(loaded: Plugins): typeof activityHooks {
     for (const problem of loaded.problems) process.stderr.write(`passe: ${problem}\n`);

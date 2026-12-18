@@ -92,6 +92,7 @@ export type PluginActivityApi = {
   harnessEnabled(id: string): boolean;
   taskHome: string;
   post(update: ActivityUpdate): void;
+  settingsProblems(dir: string): string[];
 };
 export type HandledErrors = {
   reports: ErrorReport[];

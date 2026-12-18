@@ -1066,7 +1066,11 @@ A plugin is a folder in `~/.task/plugins/<name>/` with an `index.ts`, plus whate
 - An expo plugin has an `index.ts` and an `expo.ts` exporting `expoPlugin` (`version: 1`, an `id`,
   and `plan(task, passe)`). See [the expo plugin](plugins/expo/README.md).
 - `passe plugin update [<name>]` refreshes one or all installed plugins without overwriting
-  existing `plugin.json` settings.
+  existing `plugin.json` settings. Install and update keep the installed build when the new
+  build's `settings.schema.json` rejects the kept `plugin.json`, and say which keys do not fit.
+  They also refuse to replace a plugin whose installed files were edited in place since the last
+  install, and list those files. `--force` replaces them anyway. `.passe-plugin.json` records a hash
+  of each installed file for this check; `plugin.json` is not part of it.
 - `passe plugin remove <name>` uninstalls a plugin.
 - `passe plugin check <folder> [--data <json>]` loads a plugin you are writing against a stand-in
   passe and reports what is wrong. See [Writing a plugin](#writing-a-plugin).
@@ -1166,7 +1170,10 @@ export const errorAction = {
      `{ reports, task, worktree, dir, pane }` (each report carrying its stable `error` id).
    - `onTaskDone(event, passe)` runs when a task finishes via Done, with `{ task }`.
 
-   `passe` gives `{ taskHome, post(update) }`. `post` sends an `ActivityUpdate` straight to the
+   `passe` gives `{ taskHome, post(update), harnessEnabled(id), settingsProblems(dir) }`.
+   `settingsProblems(dir)` checks the `plugin.json` in `dir` against the `settings.schema.json`
+   there and returns the problems, or an empty list when either file is missing. An updater can
+   use it on a staged build before it swaps the build in. `post` sends an `ActivityUpdate` straight to the
    panel without re-entering `onPost`, including quiet `state: "tracked"` items (accent-coloured,
    optional `icon`, not counted in the tab badge, no `×`, supporting `pane` and an `action` button).
 

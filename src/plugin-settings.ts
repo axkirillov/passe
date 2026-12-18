@@ -76,6 +76,21 @@ export function readSchema(dir: string): object | string | undefined {
   return schemaProblem(schema) ?? (schema as object);
 }
 
+export function folderSettingsProblems(dir: string): string[] {
+  const schema = readSchema(dir);
+  if (schema === undefined) return [];
+  if (typeof schema === "string") return [schema];
+  const file = join(dir, "plugin.json");
+  if (!existsSync(file)) return [];
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    return [`plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`];
+  }
+  return schemaProblems(schema, value);
+}
+
 export async function settingsProblems(text: string, owner: Pick<SettingsOwner, "schema" | "check">): Promise<string[]> {
   let value: unknown;
   try {

@@ -6,6 +6,7 @@ import type {
   ActivityUpdate, AskCardContext, Completion, ErrorReport, ExpoContext, ExpoTask, InboxContext, Launch,
   LineNavigationState, Model, OnScreen, PluginActivityApi, PluginApi, PluginCliApi, PluginSession, Started, UsageContext,
 } from "./plugin-api.ts";
+import { folderSettingsProblems } from "./plugin-settings.ts";
 
 export type Finding = { ok: boolean; what: string; detail: string };
 export type Call = { from: string; call: string; args: unknown[] };
@@ -198,7 +199,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
     if (plugin?.activity) {
       const activity = plugin.activity;
       const note = record("activity");
-      const api: PluginActivityApi = { taskHome: home_, harnessEnabled: id => { note("harnessEnabled", id); return true; }, post: update => note("post", update) };
+      const api: PluginActivityApi = { taskHome: home_, harnessEnabled: id => { note("harnessEnabled", id); return true; }, post: update => note("post", update), settingsProblems: dir => { note("settingsProblems", dir); return folderSettingsProblems(dir); } };
       if (activity.onReady) await run("activity.onReady", () => activity.onReady!(api));
       if (activity.onPost) await run("activity.onPost", () => {
         const out = activity.onPost!({ ...sampleUpdate }, api);
