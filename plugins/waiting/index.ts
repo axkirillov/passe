@@ -4,7 +4,7 @@ import { wakeDetail } from "./detail.ts";
 import { abandoned, askToWait, stopped, wokenBecause } from "./messages.ts";
 import { askToScheduleLongWait, parkOnUnansweredRelay } from "./nudges.ts";
 import { scheduleCommand } from "./cli.ts";
-import { rowWait, waitLine, wakeGroup } from "./times.ts";
+import { rowWait, stalledCheck, waitLine, wakeGroup } from "./times.ts";
 import type { Parked } from "../../src/parked.ts";
 import type { PluginCli } from "../../src/plugins.ts";
 import type { PluginWaiting } from "../../src/waiting-api.ts";
@@ -18,9 +18,11 @@ export const waiting: PluginWaiting = {
   stopped,
   wokenBecause,
   abandoned,
-  groups: [{ id: "scheduled", print: "with a wake time" }, { id: "waiting", print: "with a wake condition" }],
+  groups: [{ id: "scheduled", title: "scheduled", print: "with a wake time" }, { id: "waiting", title: "waiting", print: "with a wake condition" }],
   groupOf: (record: Pick<Parked, "wake">): string | undefined => wakeGroup(record.wake),
   printLine: waitLine,
+  rowText: rowWait,
+  stalledText: stalledCheck,
   historyLabel,
   startsAtOnce: (record: Parked): boolean => !!record.wake && "relay" in record.wake,
   askToWait,

@@ -2526,7 +2526,7 @@ function main() {
   }
 
   async function openActions(step: Step, sessionId: string, selected?: Session) {
-    if (!win || quitting) return;
+    if (!win || quitting || !waiting()) return;
     const session = selected ?? (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
     const card = session ? cardOf(session) : undefined;
     if (!card || !win || quitting) return;
@@ -3901,7 +3901,7 @@ function main() {
     menuSource = line?.sessions.find((s) => s.sessionId === sessionId);
     if (!menuSource) return line?.expos?.some((s) => s.sessionId === sessionId) ? expoItems() : [];
     if (typeof lineSwitcher === "function") reloadModels();
-    return rowItems(menuSource, menuSource.pendingRestart, lineSwitcher);
+    return rowItems(menuSource, menuSource.pendingRestart, lineSwitcher, waiting() !== undefined);
   }
 
   async function closeExpo(sessionId: string) {

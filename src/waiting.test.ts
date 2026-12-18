@@ -34,7 +34,9 @@ try {
   assert.equal(waitingOf(undefined), undefined);
   assert.equal(waitingOf(3), "waiting must be an object.");
   assert.match(waitingOf({ groups: [] }) as string, /^waiting needs groupOf, printLine, /);
-  assert.equal(waitingOf({ ...bundled, groups: [{ id: 1 }] }), "waiting.groups must be a list of { id, print }.");
+  assert.equal(waitingOf({ ...bundled, groups: [{ id: 1 }] }), "waiting.groups must be a list of { id, title, print }.");
+  assert.equal(waitingOf({ ...bundled, groups: [{ id: "scheduled", print: "with a wake time" }] }), "waiting.groups must be a list of { id, title, print }.");
+  assert.equal(waitingOf({ ...bundled, groups: [{ id: "parked", title: "parked", print: "" }, { id: "x", title: "x", print: "" }, { id: "x", title: "y", print: "" }] }), "waiting.groups uses ids that are taken: parked, x.");
   assert.equal(waitingOf(bundled), bundled);
   console.log("ok   an exported waiting must carry every function core calls and a list of groups");
 

@@ -3,7 +3,7 @@ import { createLineMenu } from "./menu.ts";
 import { profile } from "../../src/harness-models.ts";
 import { makerMark, makerOf, harnessMark } from "./maker.ts";
 import { idleDetail, relayDetail } from "../../src/line-detail.ts";
-import { rowWait, stalledCheck, wakeGroup, wakeGroups, type WakeGroup } from "../../plugins/waiting/times.ts";
+import type { LineWaitGroup } from "../../src/line.ts";
 import { createChips, selectChip } from "./chips.ts";
 import { createFilterBar } from "./filter-bar.ts";
 
@@ -13,13 +13,11 @@ const colours: Record<Bucket, string> = {
   working: "var(--working)",
   noWindow: "var(--danger)",
 };
-type Shown = "relay" | "working" | WakeGroup | "parked" | "promptUp" | "idle" | "expos" | "noWindow" | "lost";
-const shownOrder: Shown[] = ["relay", "working", ...wakeGroups, "parked", "promptUp", "idle", "expos", "noWindow", "lost"];
-const shownTitle: Record<Shown, string> = {
+type CoreGroup = "relay" | "working" | "parked" | "promptUp" | "idle" | "expos" | "noWindow" | "lost";
+type Shown = string;
+const coreTitle: Record<CoreGroup, string> = {
   relay: "relay",
   working: "working",
-  scheduled: "scheduled",
-  waiting: "waiting",
   parked: "parked",
   promptUp: "prompt up",
   idle: "idle",
@@ -27,11 +25,9 @@ const shownTitle: Record<Shown, string> = {
   noWindow: "no window",
   lost: "lost",
 };
-const nothingShown: Record<Shown, string> = {
+const coreNothing: Record<CoreGroup, string> = {
   relay: "nothing on a relay",
   working: "nothing working",
-  scheduled: "nothing scheduled",
-  waiting: "nothing waiting",
   parked: "nothing parked",
   promptUp: "nothing with its prompt up",
   idle: "nothing idle",
@@ -39,6 +35,36 @@ const nothingShown: Record<Shown, string> = {
   noWindow: "nothing without a window",
   lost: "nothing lost",
 };
+let waitGroups: LineWaitGroup[] = [];
+let shownOrder: Shown[] = groupOrder(waitGroups);
+let shownTitle: Record<Shown, string> = groupTitles(waitGroups);
+
+function groupOrder(waits: readonly LineWaitGroup[]): Shown[] {
+  return ["relay", "working", ...waits.map(group => group.id), "parked", "promptUp", "idle", "expos", "noWindow", "lost"];
+}
+
+function groupTitles(waits: readonly LineWaitGroup[]): Record<Shown, string> {
+  return { ...coreTitle, ...Object.fromEntries(waits.map(group => [group.id, group.title])) };
+}
+
+function isCore(group: Shown): group is CoreGroup {
+  return group in coreTitle;
+}
+
+function nothingShown(group: Shown): string {
+  return isCore(group) ? coreNothing[group] : `nothing ${shownTitle[group] ?? group}`;
+}
+
+function takeWaitGroups(line: Line): boolean {
+  const next = line.waitGroups ?? [];
+  if (JSON.stringify(next) === JSON.stringify(waitGroups)) return false;
+  waitGroups = next;
+  shownOrder = groupOrder(next);
+  shownTitle = groupTitles(next);
+  chips.reset(shownOrder, shownTitle);
+  for (const group of [...shown]) if (!shownOrder.includes(group)) shown.delete(group);
+  return true;
+}
 
 const clock = document.getElementById("clock")!;
 const list = document.getElementById("list")!;
@@ -194,18 +220,18 @@ function promptsUp(line: Line): Session[] {
   return sessionsIn(line, "needsYou").filter((s) => s.relay === undefined);
 }
 
-function wakesIn(line: Line, group: WakeGroup): Parked[] {
-  return line.scheduled.filter((one) => wakeGroup(one.wake) === group);
+function wakesIn(line: Line, group: Shown): Parked[] {
+  return line.scheduled.filter((one) => one.waitGroup === group);
 }
 
 function members(line: Line, which: Shown): LineRow[] {
   if (which === "working" || which === "idle" || which === "noWindow") return sessionsIn(line, which);
   if (which === "relay") return relaying(line);
   if (which === "promptUp") return promptsUp(line);
-  if (which === "scheduled" || which === "waiting") return wakesIn(line, which);
   if (which === "parked") return line.parked;
   if (which === "lost") return line.gone;
-  return line.expos ?? [];
+  if (which === "expos") return line.expos ?? [];
+  return wakesIn(line, which);
 }
 
 function countOf(line: Line, which: Shown): number {
@@ -236,7 +262,7 @@ function planRows(line: Line) {
 }
 
 function drawRow({ group, item }: PlannedRow, line: Line): HTMLElement {
-  if ("key" in item) return group === "parked" ? parkedRow(item, line.scannedAt) : wakeRow(item, line.scannedAt, line.checkEveryMs);
+  if ("key" in item) return group === "parked" ? parkedRow(item, line.scannedAt) : wakeRow(item, line.scannedAt);
   if ("seenAt" in item) return lostRow(item, line.scannedAt);
   return group === "expos" ? expoRow(item, line.scannedAt) : row(item, line.scannedAt);
 }
@@ -271,6 +297,7 @@ function scrollAnchor(next: Map<string, HTMLElement>) {
 
 function render(line: Line) {
   last = line;
+  if (takeWaitGroups(line)) frozen = null;
   if (filters.configure(line.lineFilters ?? [])) {
     frozen = null;
     settled = false;
@@ -332,7 +359,7 @@ function emptyMessage(line: Line): string {
   if (filters.narrowed) return "no sessions match these filters";
   if (!filters.grouped || !shown.size) return "no sessions";
   const [group] = shown;
-  return shown.size === 1 ? nothingShown[group] : "no sessions in these groups";
+  return shown.size === 1 ? nothingShown(group!) : "no sessions in these groups";
 }
 
 function placeSender(line: Line, plans: ReturnType<typeof planRows>, rows: Map<string, HTMLElement>): HTMLElement | undefined {
@@ -588,7 +615,7 @@ function parkedRow(one: Parked, now: number): HTMLElement {
 }
 
 
-function wakeRow(one: Parked, now: number, checkEveryMs = 60_000): HTMLElement {
+function wakeRow(one: Parked, now: number): HTMLElement {
   const el = document.createElement("div");
   el.className = "row wake";
   el.title = one.cwd;
@@ -599,9 +626,8 @@ function wakeRow(one: Parked, now: number, checkEveryMs = 60_000): HTMLElement {
   }
 
   const body = parkedBody(one, now);
-  body.append(span(rowWait(one), "detail"));
-  const stalled = stalledCheck(one, now, checkEveryMs);
-  if (stalled) body.append(span(stalled, "stalled"));
+  body.append(span(one.waitText ?? "", "detail"));
+  if (one.waitStalled) body.append(span(one.waitStalled, "stalled"));
 
   el.append(body);
   el.addEventListener("contextmenu", (event) => {
