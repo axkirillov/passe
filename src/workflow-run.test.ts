@@ -7,6 +7,7 @@ import { basename, dirname, join } from "node:path";
 import { sessionNameFor } from "./multiplexer.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
 import type { Session } from "./line.ts";
+import type { SessionRecord } from "./session-record.ts";
 import type { Runtime } from "./lifecycle.ts";
 import type { Identity } from "./workflow-run.ts";
 
@@ -900,6 +901,27 @@ try {
   assert.deepEqual(blockedEarly.state().completed, ["research"]);
   assert.deepEqual(blockedEarly.state().skipped, ["architect", "implement", "review", "pr", "deploy", "cleanup", "finalize"]);
   blockedEarly.dispose();
+
+  const heirEnds = fixture();
+  await heirEnds.start();
+  const parkedPane = "session-host/machine/box/11111111-1111-4111-8111-111111111111";
+  const wokenPane = "session-host/machine/box/22222222-2222-4222-8222-222222222222";
+  const hostRun = heirEnds.state();
+  hostRun.owner = { ...hostRun.owner!, address: parkedPane };
+  W.persist(hostRun);
+  W.block(heirEnds.state(), "Could not confirm launch.");
+  const heirRecord = (id: string, state: SessionRecord["state"], pane: string, extra: Partial<SessionRecord>) =>
+    ({ version: 1, id, origin: "launched", agent: "claude", state, since: 0, run: { worktree: heirEnds.cwd, pane, startedAt: 0 }, ...extra }) as SessionRecord;
+  const heirRecords = () => [
+    heirRecord("parked-owner", "parked", parkedPane, { harnessId: hostRun.owner!.sessionId }),
+    heirRecord("woken-owner", "live", wokenPane, { harnessId: "woken-conversation", previous: "parked-owner" }),
+  ];
+  const heir = { ...heirEnds.current(), sessionId: "woken-conversation", address: wokenPane };
+  W.finishFinal({ ...heir, recordId: "stranger" } as Session, heirRecords);
+  assert.equal(heirEnds.state().status, "blocked", "a session not woken from the owner does not end its workflow");
+  assert.equal(W.finishFinal({ ...heir, recordId: "woken-owner" } as Session, heirRecords)?.keepsHistory, true);
+  assert.equal(heirEnds.state().status, "completed", "ending the task from the session woken after the owner parked completes its blocked workflow");
+  heirEnds.dispose();
 
   const finalGone = fixture();
   await finalGone.start();
