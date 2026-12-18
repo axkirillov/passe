@@ -360,11 +360,20 @@ try {
     assert.equal(stuck.state().index, 0, "an open relay holds the next phase");
     assert.equal(stuck.spawns().length, 1);
     delete stuck.current().relay;
-    const moved = await endPhase(stuck.current(), "Research was done.", undefined, stuck.io);
-    assert.equal(moved.ok, true, JSON.stringify(moved));
+    const researching = stuck.current();
+    const moved = await endPhase(researching, "Research was done.", undefined, stuck.io);
+    assert.ok(moved.ok && /closes this session once it ends its turn/.test(moved.note), JSON.stringify(moved));
     assert.equal(stuck.state().index, 1, "phase done starts the next phase without waiting for a tick");
     assert.equal(stuck.state().status, "running");
-    assert.equal(stuck.sessions().length, 1, "the finished session is closed");
+    assert.equal(stuck.sessions().length, 2, "the session that ran phase done stays open so the command can return");
+    assert.equal(stuck.state().retiring?.sessionId, researching.sessionId);
+    await stuck.tick();
+    assert.equal(stuck.sessions().length, 2, "a tick leaves the source open while its turn runs");
+    researching.status = "idle";
+    await stuck.tick();
+    assert.deepEqual(stuck.sessions().map((s) => s.sessionId), [stuck.current().sessionId], "the finished session closes once its turn ends");
+    assert.equal(stuck.state().retiring, undefined);
+    assert.equal(stuck.state().retireAfterTurn, undefined);
     assert.ok(stuck.messages.get(stuck.current().sessionId)!.includes("Research was done."));
     stuck.dispose();
   }
@@ -388,8 +397,14 @@ try {
   assert.equal(W.phaseDone(finished, "Research was done.").ok, true);
   const handedOn = await endPhase(finished, "Research was done.", undefined, settledFirst.io);
   assert.equal(handedOn.ok, true, JSON.stringify(handedOn));
+  assert.deepEqual(settledFirst.atKill, [], "phase done returns before its own pane is closed");
+  assert.equal(settledFirst.state().retireAfterTurn, true);
+  const forwardsBefore = settledFirst.calls.filter((c) => c[0] === "select-window").length;
+  finished.status = "idle";
+  await settledFirst.tick();
   assert.deepEqual(settledFirst.atKill, [{ status: "running", pending: false, locked: false }],
-    "the run is settled and unlocked before the source pane, which may host this CLI, is closed");
+    "the run is settled and unlocked before the source pane is closed");
+  assert.ok(settledFirst.calls.filter((c) => c[0] === "select-window").length > forwardsBefore, "closing the source brings the successor forward");
   assert.equal(settledFirst.state().retiring, undefined, "a source that closed is no longer retiring");
   assert.equal(settledFirst.state().index, 1);
   settledFirst.dispose();
@@ -400,11 +415,14 @@ try {
   assert.equal(W.phaseDone(researcher, "Research was done.").ok, true);
   slow.failKill(true);
   const handed = await endPhase(researcher, "Research was done.", undefined, slow.io);
-  assert.ok(handed.ok && /still open.*ETIMEDOUT/.test(handed.note), JSON.stringify(handed));
+  assert.equal(handed.ok, true, JSON.stringify(handed));
+  researcher.status = "idle";
+  await slow.tick();
   assert.equal(slow.state().status, "running", "a source pane that does not close leaves the workflow running");
   assert.equal(slow.state().index, 1);
   assert.notEqual(slow.current().sessionId, researcher.sessionId);
   assert.equal(slow.state().retiring?.sessionId, researcher.sessionId);
+  assert.equal(slow.state().retireAfterTurn, undefined, "a failed close is retried like any source left open");
   assert.equal(slow.sessions().length, 2);
   await slow.tick();
   assert.equal(slow.state().status, "running", "a tick that still cannot close the source does not block");

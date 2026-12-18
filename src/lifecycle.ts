@@ -348,7 +348,7 @@ type CreateWorktree = (agent: Agent) => string | Promise<string>;
 
 export async function handoffSession(
   source: Session,
-  options: { cwd?: string | CreateWorktree; agent?: Agent; resume?: boolean; flags?: string[]; advance?: boolean; chosen?: boolean; expectedPhase?: { round: string; index: number } } = {},
+  options: { cwd?: string | CreateWorktree; agent?: Agent; resume?: boolean; flags?: string[]; advance?: boolean; retireAfterTurn?: boolean; chosen?: boolean; expectedPhase?: { round: string; index: number } } = {},
   io: Runtime = runtime,
 ): Promise<Result> {
   if (!source.address) return { ok: false, why: "the source session has no tmux pane." };
@@ -440,11 +440,16 @@ export async function handoffSession(
     }
     if (run) workflows.ready(run, result.session);
     advanceStep(source, "successor-ready", `successor ${result.session.address ?? result.session.sessionId} is ready`, { detail: { successor: result.session.sessionId } });
+    const afterTurn = !!run && !!options.retireAfterTurn;
     if (run) {
-      workflows.settled(run, source);
+      workflows.settled(run, source, afterTurn);
       settled = true;
       release?.();
       release = undefined;
+    }
+    if (afterTurn) {
+      cancelPendingStop(source);
+      return { ok: true, note: `${result.session.worktree} started on ${result.session.agent}. Passe closes this session once it ends its turn.` };
     }
     const retired = retire(source, result.session, io);
     if (retired.ok && taskId && (source.agent !== result.session.agent || source.sessionId !== result.session.sessionId)) endSession(taskId, source);
@@ -484,7 +489,7 @@ export async function endPhase(source: Session, note: string, next?: string, io:
   const ended = workflows.phaseDone(source, note, next);
   if (!ended.ok || ended.final) return ended;
   if (heldByRelay(source)) return { ...ended, note: `${ended.note} A relay window is open, so the next phase starts once it is answered and this session ends its turn.` };
-  const moved = await handoffSession(source, { advance: true }, io);
+  const moved = await handoffSession(source, { advance: true, retireAfterTurn: true }, io);
   return moved.ok ? { ok: true, final: false, note: moved.note } : { ok: false, why: `the phase is done, but the next phase did not start: ${moved.why}` };
 }
 
@@ -756,9 +761,13 @@ export async function tickWorkflows(sessions: Session[], io: Runtime = runtime, 
         else workflows.adopt(run, source);
         if (run.retiring) {
           const retiring = run.retiring;
+          const busy = run.retireAfterTurn && sessions.find((s) => workflows.matches(s, retiring));
+          if (busy && !betweenTurns(busy)) continue;
+          const forward = !!run.retireAfterTurn;
+          if (forward) workflows.turnEnded(run);
           await release();
           release = undefined;
-          const result = transitions ? await transitions.retire(run.round, retiring, source, false) : retire(retiring, source, io, false);
+          const result = transitions ? await transitions.retire(run.round, retiring, source, forward) : retire(retiring, source, io, forward);
           if (result.ok) {
             const taskId = idOf(run.log);
             if (taskId && (retiring.agent !== source.agent || retiring.sessionId !== source.sessionId)) endSession(taskId, retiring);
