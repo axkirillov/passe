@@ -19,7 +19,7 @@ passe.workflow.onOpen((page) => {
   kind = page.kind;
   sheets = page.entries;
   label.textContent = `${kind}s`;
-  field.placeholder = `a ${kind}, or a new one's name`;
+  field.placeholder = kind === "plugin" ? "a plugin" : `a ${kind}, or a new one's name`;
   document.title = `${kind}s`;
   field.value = "";
   hide();

@@ -45,6 +45,12 @@ check("prices file is prices.json, json, titled Prices, and reads back from its 
   [configFile(prices), langOf(prices), titleOf(prices), keyOf(prices), targetOf("prices")],
   [join(home, "relay", "task", "prices.json"), "json", "Prices", "prices", prices]);
 
+const plugin = { kind: "plugin", name: "done-card" } as const;
+check("a plugin's settings are its plugin.json, json, titled by name, and read back from its key",
+  [configFile(plugin), langOf(plugin), titleOf(plugin), keyOf(plugin), targetOf("plugin:done-card")],
+  [join(home, "relay", "task", "plugins", "done-card", "plugin.json"), "json", "Plugin done-card", "plugin:done-card", plugin]);
+check("a plugin key with a path in it is no target", targetOf("plugin:../x"), null);
+
 rmSync(home, { recursive: true, force: true });
 console.log(fails === 0 ? "\nall ok" : `\n${fails} failed`);
 process.exit(fails === 0 ? 0 : 1);

@@ -3,11 +3,9 @@
 Draws the **Task done?** card that `passe task done` opens. Passe ships this plugin and uses it
 when no installed plugin handles `done` cards.
 
-To change its keys, install a copy and edit its `plugin.json`:
-
-```sh
-passe plugin install axkirillov/passe/plugins/done-card
-```
+To change its keys, open **Task ▸ Plugin Settings… ▸ done-card**. It edits
+`~/.task/plugins/done-card/plugin.json`, which gives settings to this plugin without replacing it.
+`settings.schema.json` describes the file, and saving checks it.
 
 | Button | ID | Shown when |
 |---|---|---|

@@ -2,7 +2,7 @@ import { validHarnessId } from "./harness-models.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, watch, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -137,6 +137,7 @@ import { withWorkflows } from "./line-workflows.ts";
 import { choose as chooseWorkflowSettings, finishFinal as finishFinalPhase, finalSettings } from "./workflow-run.ts";
 import { atomic, blank as blankWorkflow, entries as workflowEntries, list as workflowList, fileOf as workflowFile, rename as renameWorkflow, revision as workflowRevision, revisions as workflowRevisions, save as saveWorkflow, settingsOf as workflowSettings, text as workflowText } from "./workflow.ts";
 import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
+import { bundledSettings, editablePlugins, settingsProblems, type EditablePlugin } from "./plugin-settings.ts";
 import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
 import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";
 import { closeRelays, removeTree, type Said, type Torn } from "./teardown.ts";
@@ -210,6 +211,7 @@ const settingsSays: Record<Target["kind"], string> = {
   passe: "A saved change takes effect at the next check.",
   prices: "Costs use the saved prices the next time they are shown.",
   workflow: "New tasks use the saved workflow.",
+  plugin: "The plugin uses the saved settings the next time it reads them.",
   theme: "Saving the theme in use recolours passe at once.",
 };
 
@@ -594,7 +596,7 @@ function main() {
     } else {
       app.dock?.setIcon(join(__dirname, "icon.png"));
     }
-    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate());
+    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => editListing("plugin"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate());
     release = holdScreen();
     app.on("web-contents-created", (_event, contents) => {
       contents.on("dom-ready", () => {
@@ -753,7 +755,7 @@ function main() {
     ipcMain.handle("settings:revision", (event, key: unknown, at: unknown) => workflowRevision(historyName(event.sender, key), at));
     ipcMain.on("settings:close", () => endSettings());
 
-    ipcMain.handle("workflow:pick", async (_event, kind: unknown, name: unknown, fresh: unknown) => pickListing(kind === "theme" ? "theme" : "workflow", name, fresh === true));
+    ipcMain.handle("workflow:pick", async (_event, kind: unknown, name: unknown, fresh: unknown) => pickListing(kind === "theme" || kind === "plugin" ? kind : "workflow", name, fresh === true));
     ipcMain.on("workflow:close", () => endWorkflows());
 
     ipcMain.handle("palette:run", async (_event, id: unknown) => runCommand(id));
@@ -1320,7 +1322,7 @@ function main() {
 
   async function mountPluginAskCard(card: LiveAskCard) {
     try {
-      const found = askCardIn(await loadPlugins(), card.kind, bundledAskCards);
+      const found = askCardIn(await loadPlugins(), card.kind, bundledAskCards());
       if (!liveAskCards.has(card.url)) return;
       if (!found.ok) {
         card.loading = false;
@@ -1812,7 +1814,9 @@ function main() {
   }
 
 
-  function editListing(kind: Kind) {
+  async function editListing(kind: Kind) {
+    if (!win || quitting) return;
+    const entries = await listed(kind);
     if (!win || quitting) return;
     if (editing && listing === kind) { workflowView?.webContents.focus(); return; }
     closeRowMenu();
@@ -1828,12 +1832,18 @@ function main() {
       layout(win);
     }
     if (!windowUp()) raise();
-    const page = { kind, entries: listed(kind) };
+    const page = { kind, entries };
     whenLoaded(workflowView, () => workflowView?.webContents.send("workflow:open", page));
     workflowView.webContents.focus();
   }
 
-  function listed(kind: Kind) {
+  async function editable(): Promise<EditablePlugin[]> {
+    const installed = (await loadPlugins()).plugins.flatMap(plugin => plugin.settings ? [{ name: plugin.name, dir: plugin.dir, defaults: {}, ...plugin.settings }] : []);
+    return editablePlugins(pluginsDir(), installed);
+  }
+
+  async function listed(kind: Kind) {
+    if (kind === "plugin") return (await editable()).map((p) => ({ name: p.name, says: p.installed ? "installed" : "ships with passe" }));
     if (kind === "workflow") {
       reloadModels();
       return listedWorkflows(workflowEntries());
@@ -1859,6 +1869,7 @@ function main() {
   function pickListing(kind: Kind, name: unknown, fresh: boolean): Read {
     if (typeof name !== "string") return { drawn: false, why: `no ${kind} was named.` };
     if (kind === "theme") return pickTheme(name, fresh);
+    if (kind === "plugin") return openSettings({ kind: "plugin", name });
     reloadModels();
     const workflows = workflowEntries();
     let body: string | undefined;
@@ -3090,6 +3101,7 @@ function main() {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
       if (target.kind === "theme") return null;
+      if (target.kind === "plugin") return JSON.stringify(bundledSettings.find((owner) => owner.name === target.name)?.defaults ?? {}, null, 2) + "\n";
       if (target.kind === "prices") return defaultPricesText();
       return target.kind === "passe" ? JSON.stringify(defaultConfig, null, 2) + "\n" : readFileSync(join(__dirname, "..", "models.example.json"), "utf8");
     }
@@ -3185,9 +3197,16 @@ function main() {
     if (target.kind === "passe") return Promise.resolve(passConfigProblems(body));
     if (target.kind === "theme") return Promise.resolve(themeProblems(body));
     if (target.kind === "prices") return Promise.resolve(pricesProblems(body));
+    if (target.kind === "plugin") return pluginProblems(target.name, body);
     if (target.kind === "models") return checkModels(body, saved, probe);
     reloadModels();
     return checkWorkflow(body, saved, probe);
+  }
+
+  async function pluginProblems(name: string, body: string): Promise<Problem[]> {
+    const owner = (await editable()).find((plugin) => plugin.name === name);
+    if (!owner) return [{ text: `Plugin ${name} has no settings.schema.json, so passe cannot check its settings.` }];
+    return (await settingsProblems(body, owner)).map((text) => ({ text }));
   }
 
   function keepConfig(target: Target, body: string): { ok: true } | { ok: false; why: string } {
@@ -3196,6 +3215,7 @@ function main() {
       return saved.ok ? { ok: true } : saved;
     }
     try {
+      if (target.kind === "plugin") mkdirSync(dirname(configFile(target)), { recursive: true });
       atomic(configFile(target), body.endsWith("\n") ? body : body + "\n");
       if (target.kind === "models") {
         reloadModels();
@@ -4495,10 +4515,13 @@ function main() {
         openPalette();
         break;
       case "workflows":
-        editListing("workflow");
+        void editListing("workflow");
         break;
       case "themes":
-        editListing("theme");
+        void editListing("theme");
+        break;
+      case "plugins":
+        void editListing("plugin");
         break;
       case "models": {
         const r = openSettings({ kind: "models" });
@@ -4762,6 +4785,7 @@ function createMenu(
   palette: () => void,
   workflows: () => void,
   themes: () => void,
+  plugins: () => void,
   models: () => void,
   prices: () => void,
   usage: () => void,
@@ -4774,7 +4798,7 @@ function createMenu(
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
-      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, models, prices, usage, settings, updates, restartTmux, installUpdate }) },
+      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, plugins, models, prices, usage, settings, updates, restartTmux, installUpdate }) },
       {
         label: "Edit",
         submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
