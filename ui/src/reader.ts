@@ -27,17 +27,17 @@ function draw(page: Page): void {
   }
   const html = marked.parse(page.markdown, { async: false, gfm: true });
   const parsed = new DOMParser().parseFromString(html, "text/html");
-  for (const unwanted of parsed.querySelectorAll("script, iframe, object, embed, style, link, meta, base, form")) unwanted.remove();
-  for (const element of parsed.body.querySelectorAll("*")) {
-    for (const attribute of [...element.attributes]) if (/^on/i.test(attribute.name)) element.removeAttribute(attribute.name);
-  }
-  for (const image of parsed.querySelectorAll("img")) {
+  parsed.querySelectorAll("script, iframe, object, embed, style, link, meta, base, form").forEach((unwanted) => unwanted.remove());
+  parsed.body.querySelectorAll("*").forEach((element) => {
+    Array.from(element.attributes).forEach((attribute) => { if (/^on/i.test(attribute.name)) element.removeAttribute(attribute.name); });
+  });
+  parsed.querySelectorAll("img").forEach((image) => {
     const source = decodeURI(image.getAttribute("src") ?? "");
     if (source && !external.test(source)) image.setAttribute("src", fileUrl(page.base, source));
-  }
-  for (const link of parsed.querySelectorAll("a")) {
+  });
+  parsed.querySelectorAll("a").forEach((link) => {
     const target = link.getAttribute("href") ?? "";
-    link.addEventListener("click", (event) => {
+    link.addEventListener("click", (event: MouseEvent) => {
       event.preventDefault();
       if (!target || target.startsWith("#")) {
         if (target.length > 1) document.getElementById(decodeURIComponent(target.slice(1)))?.scrollIntoView();
@@ -46,8 +46,8 @@ function draw(page: Page): void {
       if (/^https?:/i.test(target)) host.openUrl(target);
       else if (!external.test(target)) void host.openFile({ path: decodeURI(target.split("#")[0]) });
     });
-  }
-  article.replaceChildren(...parsed.body.childNodes);
+  });
+  article.replaceChildren(...Array.from(parsed.body.childNodes));
 }
 
 void host.page().then(draw, (error: unknown) => draw({ why: `The page could not be read: ${String(error)}` }));

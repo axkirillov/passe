@@ -113,7 +113,7 @@ try {
       await opening;
     }
     if (next === "quit") context.quitting = true;
-    const before = views.length;
+    const before: number = views.length;
     lookup.resolve({ sessions: [row] });
     await late;
     assert.equal(views.length, before, `${next} supersedes a pending row lookup`);

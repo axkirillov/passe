@@ -2902,6 +2902,16 @@ function main() {
     }
   }
 
+  function openInChrome(path: string): Promise<Read> {
+    return new Promise(done => {
+      const child = spawn("/usr/bin/open", ["-a", "Google Chrome", path], { stdio: ["ignore", "ignore", "pipe"] });
+      let said = "";
+      child.stderr!.on("data", chunk => { said += chunk; });
+      child.on("error", e => done({ drawn: false, why: `Chrome could not be asked to open ${tilde(path)}: ${e.message}` }));
+      child.on("close", code => done(code === 0 ? { drawn: true } : { drawn: false, why: `Chrome could not open ${tilde(path)}: ${said.trim() || `open exited ${code}`}` }));
+    });
+  }
+
   function drawServed(served: Served, request: number, one: Relay): Read {
     if ("why" in served) return { drawn: false, why: served.why };
     if (request !== readRequest || !win || quitting || linkedEditor.active()) {
