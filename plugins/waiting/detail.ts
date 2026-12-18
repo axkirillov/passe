@@ -1,7 +1,7 @@
-import type { WakeDetail } from "./actions.ts";
-import { bodyOf } from "./front-matter.ts";
-import { noteText, type Parked } from "./parked.ts";
-import { readStateText } from "./state-file.ts";
+import type { WakeDetail } from "../../src/actions.ts";
+import { bodyOf } from "../../src/front-matter.ts";
+import { noteText, type Parked } from "../../src/parked.ts";
+import { readStateText } from "../../src/state-file.ts";
 
 export function wakeDetail(one: Parked): WakeDetail {
   const handoff = noteText(one.key);

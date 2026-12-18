@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Session } from "./line.ts";
+import type { Session } from "../../src/line.ts";
 
 process.env.RELAY_QUEUE_DIR = join(mkdtempSync(join(tmpdir(), "long-wait-")), "queue");
-const { askToScheduleLongWait, assumedCacheLifeMs, parkOnUnansweredRelay, relayParkDelay, scheduleRequest } = await import("./long-wait.ts");
+const { askToScheduleLongWait, assumedCacheLifeMs, parkOnUnansweredRelay, relayParkDelay, scheduleRequest } = await import("./nudges.ts");
 
 const half = assumedCacheLifeMs / 2;
 const now = 10 * assumedCacheLifeMs;

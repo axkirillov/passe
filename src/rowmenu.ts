@@ -210,7 +210,7 @@ export function waitingFor(session: Session): string | undefined {
   if (session.stalled) return session.stalled === "missing" ? "The request to write its note did not reach it." : "It stopped without writing its note.";
   if (session.closing) return "Closing — waiting for its note.";
   if (session.archiving) return "Archiving — waiting for its note.";
-  if (session.snoozeUntil !== undefined) return "Snoozing — waiting for its note.";
+  if (session.waitStep) return session.waitStep.menu;
   if (session.scheduling) return "Scheduling — waiting for its note and condition.";
   if (session.parking) return "Parking — waiting for its note.";
   return undefined;

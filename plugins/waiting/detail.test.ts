@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readyOf } from "./actions.ts";
-import { notePath } from "./parked.ts";
-import { parkedDir } from "./paths.ts";
-import { wakeDetail } from "./wake-detail.ts";
+import { readyOf } from "../../src/actions.ts";
+import { notePath } from "../../src/parked.ts";
+import { parkedDir } from "../../src/paths.ts";
+import { wakeDetail } from "./detail.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-wake-detail-"));
 const previous = process.env.RELAY_QUEUE_DIR;
