@@ -1,7 +1,7 @@
 import { fixtureCatalog } from "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Spawn } from "./expo.ts";
 import type { Started } from "./task.ts";
@@ -39,7 +39,7 @@ const refuse = (why: string): Spawn => () => { throw new Error(why); };
 const expoArgs = (dir: string, sessionId: string) => [
   "-p", "--model", "claude-opus-5-5", "--effort", "medium", "--session-id", sessionId, "--permission-mode", "auto", "--settings", reportingSettings(sessionId),
   "--setting-sources", "", "--strict-mcp-config",
-  `--allowed-tools=Read,Glob,Grep,Bash(passe sessions:*),Bash(passe start:*),Bash(passe expo done:*),Bash(twg:*),Bash(hush run -e SLACK_CLI_TOKEN=SLACK_CLI_TOKEN -- ${join(homedir(), ".agents", "skills", "slack", "slack")}:*)`,
+  `--allowed-tools=Read,Glob,Grep,Bash(passe sessions:*),Bash(passe start:*),Bash(passe expo done:*)`,
   "--disallowed-tools=Agent,Task,Workflow,Write,Edit,NotebookEdit",
   expoPrompt(dir),
 ];
@@ -280,7 +280,7 @@ phases:
     "-e", join(agentDir(), "pi", "index.ts"), "-e", join(agentDir(), "pi", "expo.ts"),
     expoPrompt(onPi.dir),
   ]);
-  assert.deepEqual(JSON.parse(piLaunch.options.env.PASSE_EXPO_COMMANDS!), ["passe sessions", "passe start", "passe expo done", "twg", `hush run -e SLACK_CLI_TOKEN=SLACK_CLI_TOKEN -- ${join(homedir(), ".agents", "skills", "slack", "slack")}`]);
+  assert.deepEqual(JSON.parse(piLaunch.options.env.PASSE_EXPO_COMMANDS!), ["passe sessions", "passe start", "passe expo done"]);
   assert.equal(piLaunch.options.env.PASSE_TASK_ROUND, onPi.dir);
   assert.equal(piLaunch.options.env.PASSE_PI_STATE_DIR, piStateDir());
   const { routingFile } = await import("./expo.ts");
