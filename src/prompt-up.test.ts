@@ -25,4 +25,7 @@ assert.deepEqual(promptUpUpdates([
   session({ sessionId: "stray", address: undefined }),
   session({ sessionId: "busy", bucket: "working" }),
 ], reported), [], "a relay, a session with no pane, and a working session post nothing");
+assert.deepEqual(promptUpUpdates([session({ sessionId: "stuck", status: "idle", stalled: "missing", archiving: true, detail: "the archive request did not reach it — ask again from its menu" })], new Map()), [
+  { id: "prompt-up:stuck", state: "attention", title: "tree — stuck archiving", pane: "tree:@1.%1", detail: "the archive request did not reach it — ask again from its menu" },
+], "a stalled archive says what is stuck");
 console.log("ok   a prompt up posts one card that can reach its pane, and the card goes when the prompt is answered");

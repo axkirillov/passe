@@ -65,7 +65,7 @@ import { roundReader } from "./round-reader.ts";
 import { lineReader } from "./line-reader.ts";
 import { readRefreshSnapshot, type RefreshReading } from "./refresh-reading.ts";
 import type { RoundInventory } from "./round-inventory.ts";
-import { archive as askToArchive, archiveParked, close, discardArchive, emptyBin, settleArchiving, unarchive as unarchiveSession } from "./archive.ts";
+import { archive as askToArchive, archiveMessage, archiveParked, askToEndAgain, chaseEnds, close, discardArchive, emptyBin, settleArchiving, unarchive as unarchiveSession } from "./archive.ts";
 import type { EndsTask } from "./parked.ts";
 import { read as archivedRecord } from "./archived.ts";
 import { queueReads } from "./queue.ts";
@@ -3022,7 +3022,8 @@ function main() {
 
   async function confirmReceipt(session: Session, transcript: string | undefined, from: number, text: string, what: string) {
     if (transcript && await receipt({ file: transcript, from, text }, busyOf(session))) return;
-    if (leftTheLine(freshLine()?.sessions, session.sessionId)) return;
+    const ending = text === archiveMessage(false) || text === archiveMessage(true);
+    if (leftTheLine(freshLine()?.sessions, session.sessionId, ending)) return;
     process.stderr.write(
       `passe: no receipt from ${session.worktree} (pid ${session.pid}) for ${what}; transcript ${transcript ?? "none"} from byte ${from}; first line: ${text.split("\n")[0]}\n`,
     );
@@ -3590,6 +3591,14 @@ function main() {
       refresh();
     });
     if (!current()) return true;
+    void chaseEnds({ sessions: seen.sessions, send: sendFromClick, hostFacts: seen.hostFacts }).then((chases) => {
+      if (chases.length === 0) return;
+      for (const chase of chases) {
+        const said = chase.resent ? "was asked again to write its handoff; the first request never reached it" : chase.stalled === "missing" ? "never received the request to write its handoff" : chase.stalled ? "stopped without writing its handoff" : `could not be asked again: ${chase.why}`;
+        process.stderr.write(`passe: ${chase.worktree} ${said}.\n`);
+      }
+      refresh();
+    });
     const now = Date.now();
     for (const wanted of restartsWanted()) {
       if (!current()) return true;
@@ -3739,6 +3748,7 @@ function main() {
     if (act === "park") return parkRow(sessionId, { how: "park" }, selected);
     if (act === "snooze" || act === "schedule") return openActions(act, sessionId, selected);
     if (act === "archive") return archiveRow(sessionId);
+    if (act === "askEndAgain") return askEndAgainRow(sessionId);
     if (act === "done") return doneRow(sessionId, said, activity);
     if (act === "close") return closeRow(sessionId);
     if (act === "closeExpo") return closeExpo(sessionId);
@@ -4078,6 +4088,18 @@ function main() {
     const source = found && selected?.recordId ? { ...found, recordId: selected.recordId } : found ?? selected;
     if (!source) return { ok: false as const, why: "that session is not there any more." };
     const done = await askToStop(source, stop, sendFromClick, { sessions, missing: !found, acceptOriginal: acceptOnScreen });
+    if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
+    refresh();
+    return done;
+  }
+
+  async function askEndAgainRow(sessionId: string) {
+    const found = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    if (!found) {
+      refresh();
+      return { ok: false as const, why: "that session is not there any more." };
+    }
+    const done = await askToEndAgain(found, sendFromClick);
     if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
     refresh();
     return done;

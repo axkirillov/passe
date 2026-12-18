@@ -40,6 +40,7 @@ export type Act =
   | "closeExpo"
   | "park"
   | "archive"
+  | "askEndAgain"
   | "done"
   | "forgetParked"
   | "archiveParked"
@@ -192,7 +193,7 @@ export function rowItems(session: Session, pending?: Restart, switcher?: LineSwi
   if (session.bucket === "noWindow") items.push({ kind: "act", label: "Bring it back", act: "revive" });
   else {
     const waiting = waitingFor(session);
-    if (waiting) items.push({ kind: "note", label: waiting });
+    if (waiting) items.push({ kind: "note", label: waiting }, ...(session.stalled ? [{ kind: "act", label: "Ask again", act: "askEndAgain" } satisfies Item] : []));
     else items.push({ kind: "act", label: "Park it", act: "park" }, { kind: "act", label: "Snooze it…", act: "snooze" }, { kind: "act", label: "Schedule it…", act: "schedule" }, { kind: "act", label: "Archive it", act: "archive" });
     if (!waiting && session.workflow) items.push({ kind: "act", label: "Done", act: "done" });
     if (!waiting) items.push({ kind: "act", label: "Close", act: "close" });
@@ -206,6 +207,7 @@ export function expoItems(): Item[] {
 }
 
 export function waitingFor(session: Session): string | undefined {
+  if (session.stalled) return session.stalled === "missing" ? "The request to write its note did not reach it." : "It stopped without writing its note.";
   if (session.closing) return "Closing — waiting for its note.";
   if (session.archiving) return "Archiving — waiting for its note.";
   if (session.snoozeUntil !== undefined) return "Snoozing — waiting for its note.";

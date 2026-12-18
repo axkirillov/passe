@@ -147,6 +147,7 @@ for (const stopAt of ["unrouted", "ask", "remind", "long-waits", "parking", "arc
     scheduleLongWaits: () => record("long-waits"),
     settleParking: () => { record("parking"); return []; },
     settleArchiving: async () => { record("archive"); return []; }, finishDone: () => {},
+    chaseEnds: async () => [], sendFromClick: () => {},
     restartsWanted: () => ["one", "two"].map(harnessId => ({ id: harnessId, harnessId, agent: "claude", want: {} })),
     abandonStep: () => {}, restartAnswered: () => {}, wakeForRestart: () => {}, answerGap: 0,
     keep: (kept: unknown) => kept, due: () => true,

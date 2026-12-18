@@ -42,9 +42,14 @@ export type Parked = {
   wake?: Wake;
   checkedAt?: number;
   readyAt?: number;
+  transcriptFrom?: number;
+  resentAt?: number;
+  stalled?: Stalled;
 };
 
-export type Asking = Omit<Parked, "key" | "askedAt" | "notedAt" | "parkedAt" | "note" | "checkedAt" | "readyAt">;
+export type Stalled = "missing" | "ignored";
+
+export type Asking = Omit<Parked, "key" | "askedAt" | "notedAt" | "parkedAt" | "note" | "checkedAt" | "readyAt" | "resentAt" | "stalled">;
 
 export function keyOf(cwd: string): string {
   return slug(taskOf(cwd));
@@ -83,6 +88,15 @@ export function settled(key: string, now = Date.now()): Parked | undefined {
   const record = read(key);
   if (!record) return undefined;
   const next = { ...record, parkedAt: now };
+  write(next);
+  return next;
+}
+
+export function chased(one: Parked, change: { resentAt?: number; stalled?: Stalled }): Parked | undefined {
+  const record = pendingRequest(one);
+  if (!record || record.notedAt !== undefined) return undefined;
+  const { stalled: _stalled, ...rest } = record;
+  const next: Parked = { ...rest, ...change };
   write(next);
   return next;
 }
@@ -246,6 +260,9 @@ function sound(value: unknown): Parked | undefined {
     ...(wakeOf(one.wake) ? { wake: wakeOf(one.wake) } : {}),
     ...(typeof one.checkedAt === "number" ? { checkedAt: one.checkedAt } : {}),
     ...(typeof one.readyAt === "number" ? { readyAt: one.readyAt } : {}),
+    ...(typeof one.transcriptFrom === "number" ? { transcriptFrom: one.transcriptFrom } : {}),
+    ...(typeof one.resentAt === "number" ? { resentAt: one.resentAt } : {}),
+    ...(one.stalled === "missing" || one.stalled === "ignored" ? { stalled: one.stalled } : {}),
   };
 }
 

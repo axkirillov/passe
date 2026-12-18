@@ -6,7 +6,7 @@ import { unreadAnswers } from "./answers.ts";
 import { askerOf, documentName, line as queue, type Waiting } from "@axkirillov/relay-contract/queue";
 import { askOf } from "./ask.ts";
 import { idleDetail, relayDetail } from "./line-detail.ts";
-import { settledParks, type Parked } from "./parked.ts";
+import { settledParks, type Parked, type Stalled } from "./parked.ts";
 import { ago, waitLine, wakeGroup, wakeGroups, when } from "./wake-times.ts";
 import { defaultConfig, loadPassConfig } from "./passe-config.ts";
 
@@ -114,6 +114,7 @@ export type Session = {
   snoozeUntil?: number;
   archiving?: boolean;
   closing?: boolean;
+  stalled?: Stalled;
   bucket: Bucket;
   since?: number;
   detail: string;
@@ -362,7 +363,9 @@ function readRows(
     const relaunching = step.restarting;
     const leaving = step.moving;
     const started = step.handingOff;
-    const bucket = bucketOf(status, relay !== undefined, stranded, backgroundJob || !!started || !!leaving);
+    const settled = bucketOf(status, relay !== undefined, stranded, backgroundJob || !!started || !!leaving);
+    const stalled = settled === "idle" ? step.stalled : undefined;
+    const bucket = stalled ? "needsYou" : settled;
     const parking = step.parking ?? false;
     const scheduling = step.scheduling ?? false;
     const snoozeUntil = step.snoozeUntil;
@@ -406,10 +409,11 @@ function readRows(
       ...(snoozeUntil !== undefined ? { snoozeUntil } : {}),
       archiving,
       ...(closing ? { closing } : {}),
+      ...(stalled ? { stalled } : {}),
       bucket,
       since: relay?.since ?? record.statusUpdatedAt,
       ...(host ? { host } : {}),
-      detail: detailOf(bucket, status, relay, waitingFor, relaunching, leaving, started, snoozeUntil !== undefined ? { until: snoozeUntil } : scheduling ? "schedule" : parking ? "park" : undefined, closing ? "close" : archiving ? "archive" : undefined, backgroundJob),
+      detail: stalled ? stalledDetail(stalled, closing) : detailOf(bucket, status, relay, waitingFor, relaunching, leaving, started, snoozeUntil !== undefined ? { until: snoozeUntil } : scheduling ? "schedule" : parking ? "park" : undefined, closing ? "close" : archiving ? "archive" : undefined, backgroundJob),
       ...expoOf(expoRounds.get(record.sessionId), record.sessionId),
       ...(record.machine ? { machine: record.machine, ...(!journal ? { record: record.file } : {}) } : {}),
       ...(sessionRecord ? { recordId: sessionRecord.id, origin: sessionRecord.origin } : {}),
@@ -552,6 +556,12 @@ function statusOf(raw: string | undefined): Status {
 
 function startedBefore(processStartedAt: number | undefined, readingTakenAt: number | undefined): boolean {
   return processStartedAt !== undefined && readingTakenAt !== undefined && processStartedAt < readingTakenAt;
+}
+
+function stalledDetail(stalled: Stalled, closing: boolean): string {
+  return stalled === "missing"
+    ? `the ${closing ? "close" : "archive"} request did not reach it — ask again from its menu`
+    : "stopped without running passe archive — ask again from its menu";
 }
 
 function bucketOf(status: string, hasRelay: boolean, stranded: boolean, stillGoing: boolean): Bucket {

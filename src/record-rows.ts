@@ -2,6 +2,7 @@ import { taskOf } from "./about.ts";
 import type { Agent, TaskChoice } from "./agent.ts";
 import { oldExpoCwd } from "./expo.ts";
 import type { Processes, Session } from "./line.ts";
+import type { Stalled } from "./parked.ts";
 import { recordOfSession, type Identity } from "./record-steps.ts";
 import type { Restart } from "./rowmenu.ts";
 import { current, isHandedOffProcess, startTimeSlackMs, type SessionRecord } from "./session-record.ts";
@@ -13,6 +14,7 @@ export type StepLabels = {
   snoozeUntil?: number;
   archiving?: boolean;
   closing?: boolean;
+  stalled?: Stalled;
   handingOff?: Agent;
   moving?: TaskChoice;
   restarting?: string;
@@ -29,9 +31,9 @@ export function stepOf(record: SessionRecord | undefined, agent: Agent): StepLab
     case "schedule":
       return { parking: true, scheduling: true, ...(typeof detail.until === "number" ? { snoozeUntil: detail.until } : {}) };
     case "archive":
-      return { archiving: true };
+      return { archiving: true, ...stalledOf(detail) };
     case "close":
-      return { archiving: true, closing: true };
+      return { archiving: true, closing: true, ...stalledOf(detail) };
     case "handoff":
       return { handingOff: (detail.agent as Agent | undefined) ?? agent };
     case "move": {
@@ -43,6 +45,10 @@ export function stepOf(record: SessionRecord | undefined, agent: Agent): StepLab
       return want?.label ? { restarting: want.label, pendingRestart: want } : {};
     }
   }
+}
+
+function stalledOf(detail: Record<string, unknown>): { stalled?: Stalled } {
+  return detail.stalled === "missing" || detail.stalled === "ignored" ? { stalled: detail.stalled } : {};
 }
 
 export type Matched = { of(session: Identity): SessionRecord | undefined; unmatched(): SessionRecord[]; running: readonly SessionRecord[] };
