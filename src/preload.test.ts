@@ -88,12 +88,18 @@ assert.deepEqual(opened, { choice: null, workflows, catalog: null, trouble: "The
 handlers.get("compose:open")!(null, { choice: null, workflows, catalog: loaded, trouble: null });
 await bridge!.unpark("parked-one", { model: "sol", effort: "max" });
 assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ["parked:unpark", "parked-one", { model: "sol", effort: "max" }]);
-assert.deepEqual(JSON.parse(JSON.stringify(await bridge!.unpark("parked-one", { model: "sol", effort: "low" } as unknown as ModelPick))), { ok: false, why: "choose a supported model and effort." });
+await bridge!.unpark("parked-one", { model: "later", effort: "high" } as unknown as ModelPick);
+assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ["parked:unpark", "parked-one", { model: "later", effort: "high" }], "the preload leaves checking a wake pick to main");
+const tasksBridge = (bridge! as unknown as { tasks: { restore(key: string, choice: unknown): Promise<unknown>; reopen(id: string, choice: unknown): Promise<unknown> } }).tasks;
+await tasksBridge.restore("archived-one", { model: "later", effort: "high" });
+assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ["tasks:restore", "archived-one", { model: "later", effort: "high" }], "the preload leaves checking a restore pick to main");
+await tasksBridge.reopen("a-task", { model: "later", effort: "high" });
+assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ["tasks:reopen", "a-task", { model: "later", effort: "high" }], "the preload leaves checking a reopen pick to main");
 
 supplied = { models: [
   { id: "verse", label: "Verse", agent: "claude", spec: "claude-verse-6", efforts: ["low"] },
   { id: "swift", label: "Swift", agent: "pi", spec: "another/swift-3", efforts: ["off"] },
-], defaults: { claude: "verse", pi: "swift" }, expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "xhigh", interactive: true }, editor: { agent: "pi", spec: "another/swift-3", effort: "off" } };
+], defaults: { claude: "verse", pi: "swift" }, expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "xhigh", interactive: true } };
 runInNewContext(compiled.outputFiles[0].text, sandbox);
 assert.deepEqual(JSON.parse(JSON.stringify(bridge!.modelCatalog)), supplied);
 bridge!.task.onOpen(value => { opened = JSON.parse(JSON.stringify(value)); });
@@ -105,7 +111,7 @@ assert.deepEqual(opened, { choice: { model: "verse", effort: "low" }, workflows:
 const edited = { models: [
   { id: "verse", label: "Verse", agent: "claude", spec: "claude-verse-6", efforts: ["medium", "low"] },
   { id: "swift", label: "Swift", agent: "pi", spec: "another/swift-3", efforts: ["off"] },
-], defaults: { claude: "verse", pi: "swift" }, expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "xhigh", interactive: true }, editor: { agent: "pi", spec: "another/swift-3", effort: "off" } };
+], defaults: { claude: "verse", pi: "swift" }, expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "xhigh", interactive: true } };
 handlers.get("compose:open")!(null, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: edited, trouble: null });
 assert.deepEqual(opened, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: edited, trouble: null, inbox: null });
 let tasksWith: unknown;
@@ -114,4 +120,4 @@ handlers.get("logs:open")!(null, { task: "a-task", catalog: supplied, trouble: n
 assert.deepEqual(tasksWith, { task: "a-task", catalog: supplied, mode: "tasks" });
 handlers.get("compose:open")!(null, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: supplied, trouble: null });
 assert.deepEqual(opened, { choice: { model: "verse", effort: "low" }, workflows: [], catalog: supplied, trouble: null, inbox: null });
-console.log("ok   the real preload shares main's configured catalog, takes a fresh one on every open, and validates model/effort choices across IPC");
+console.log("ok   the real preload shares main's configured catalog, takes a fresh one on every open, and passes model picks through to main");

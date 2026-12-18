@@ -99,9 +99,7 @@ contextBridge.exposeInMainWorld("passe", {
     ipcRenderer.send("line:forget", sessionId);
   },
   unpark(key: string, choice: ModelPick) {
-    const picked = modelPick(choice);
-    if (!picked) return Promise.resolve({ ok: false, why: "choose a supported model and effort." });
-    return ipcRenderer.invoke("parked:unpark", key, picked);
+    return ipcRenderer.invoke("parked:unpark", key, choice);
   },
   forgetParked(key: string) {
     ipcRenderer.send("parked:forget", key);
@@ -229,14 +227,10 @@ contextBridge.exposeInMainWorld("passe", {
       return ipcRenderer.invoke("tasks:artifact", name);
     },
     restore(key: string, choice: ModelPick) {
-      const picked = modelPick(choice);
-      if (!picked) return Promise.resolve({ ok: false, why: "choose a supported model and effort." });
-      return ipcRenderer.invoke("tasks:restore", key, picked);
+      return ipcRenderer.invoke("tasks:restore", key, choice);
     },
     reopen(id: string, choice: ModelPick) {
-      const picked = modelPick(choice);
-      if (!picked) return Promise.resolve({ ok: false, why: "choose a supported model and effort." });
-      return ipcRenderer.invoke("tasks:reopen", id, picked);
+      return ipcRenderer.invoke("tasks:reopen", id, choice);
     },
     open(agent: Agent, sessionId: string) {
       return ipcRenderer.invoke("tasks:open", agent, sessionId);
@@ -312,9 +306,6 @@ contextBridge.exposeInMainWorld("passe", {
     onOpen(handler: (file: unknown) => void) {
       ipcRenderer.on("settings:open", (_event, file: unknown) => handler(file));
     },
-    onAsked(handler: (said: unknown) => void) {
-      ipcRenderer.on("settings:asked", (_event, said: unknown) => handler(said));
-    },
     save(key: string, text: string) {
       return ipcRenderer.invoke("settings:save", key, text);
     },
@@ -329,20 +320,6 @@ contextBridge.exposeInMainWorld("passe", {
     },
     close() {
       ipcRenderer.send("settings:close");
-    },
-  },
-  ask: {
-    onOpen(handler: (open: { title: string; editor: string }) => void) {
-      ipcRenderer.on("ask:open", (_event, open: unknown) => {
-        const { title, editor } = (open ?? {}) as { title?: unknown; editor?: unknown };
-        handler({ title: typeof title === "string" ? title : "", editor: typeof editor === "string" ? editor : "" });
-      });
-    },
-    send(text: string) {
-      return ipcRenderer.invoke("ask:send", text);
-    },
-    cancel() {
-      ipcRenderer.send("ask:cancel");
     },
   },
   askCard: {

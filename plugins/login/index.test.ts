@@ -18,7 +18,7 @@ const save = (data: unknown) => writeFileSync(file, JSON.stringify(data));
 const unexpected = (): never => { throw new Error("unexpected request"); };
 const context = {
   taskHome, sessionId: "session", file: "card.md", session: async () => undefined, update() {},
-  openUrl: unexpected, openRelay: unexpected, replyAndClose: unexpected,
+  openUrl: unexpected, openRelay: unexpected, replyAndClose: unexpected, text: unexpected,
   decline: unexpected, complete: unexpected,
 };
 

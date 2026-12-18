@@ -84,7 +84,6 @@ const report: Reading = {
   pruning: false,
   paletting: false,
   acting: false,
-  asking: false,
   settling: false,
   editing: false,
   reading: null,

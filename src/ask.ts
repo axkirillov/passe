@@ -139,9 +139,8 @@ function buttonKeyChar(key: string | undefined): string | undefined {
 export function askKey(buttons: readonly AskCardButton[], press: Chord): string | "hold" | undefined {
   if (press.type !== "keyDown" || press.control || press.alt || press.shift || !press.meta) return undefined;
   const key = press.key.toLowerCase();
-  if (key === relaySendKey) return "hold";
   const matched = buttons.find((button) => buttonKeyChar(button.key) === key);
-  if (!matched) return undefined;
+  if (!matched) return key === relaySendKey ? "hold" : undefined;
   return matched.disabled ? "hold" : matched.id;
 }
 

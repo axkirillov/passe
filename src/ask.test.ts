@@ -63,7 +63,13 @@ const session = { sessionId: "s1", worktree: "tree" } as Session;
   assert.equal(askKey(mergeButtons, press("Escape", { meta: false })), undefined);
   assert.equal(askKey(mergeButtons, press("M", { shift: true })), undefined);
   assert.equal(askKey(mergeButtons, { ...press("m"), type: "keyUp" }), undefined);
-  console.log("ok   askKey matches any button shortcut on the card, holds disabled buttons and ⌘S, and passes other chords through");
+  const sendButtons: AskCardButton[] = [
+    { id: "send", label: "Send", key: "s", tone: "primary" },
+    { id: "cancel", label: "Cancel", key: "y" },
+  ];
+  assert.equal(askKey(sendButtons, press("s")), "send", "a button that claims ⌘S takes it from relay");
+  assert.equal(askKey([{ ...sendButtons[0], disabled: true }], press("s")), "hold");
+  console.log("ok   askKey matches any button shortcut on the card, holds disabled buttons and an unclaimed ⌘S, and passes other chords through");
 }
 
 {

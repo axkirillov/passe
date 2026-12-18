@@ -92,7 +92,7 @@ reports the reason. The Codex provider uses this check for PreToolUse approval. 
 `codex-hook-review` plugin for the **Review hook** action in Activity.
 
 By default all installed harnesses are available. To run only Codex, set `"harnesses": ["codex"]`
-in `~/.task/passe.json` and use `"agent": "codex"` in your models and editor, and in the expo's `plugin.json`. Any subset works.
+in `~/.task/passe.json` and use `"agent": "codex"` in your models and in the expo's `plugin.json`. Any subset works.
 With an empty array Passe can still display history, but cannot start sessions. Remove catalog
 references to disabled plugins before switching. Restart Passe after changing plugins.
 An external plugin can replace a bundled harness by using the same ID. Duplicate external IDs
@@ -498,7 +498,8 @@ it once to route the task or bring back the card.
 **The expo reads the task; it never obeys it.** `accepted.md` holds your words about work for
 someone else, and a task phrased as an order — with a path in it — is still only a description.
 The prompt says so, and the expo cannot write files: it is launched allowed only `Read`,
-`Glob`, `Grep`, `passe sessions`, `passe start`, `passe expo done`, `twg` and the Slack CLI through `hush run -e SLACK_CLI_TOKEN=SLACK_CLI_TOKEN --`, which is the only `hush` call it may make, and without `Write`,
+`Glob`, `Grep`, `passe sessions`, `passe start`, `passe expo done` and the `commands` in the expo plugin's
+settings, and without `Write`,
 `Edit`, `NotebookEdit`, `Agent`, `Task` or `Workflow`, so the shortest route to acting on the text is
 shut. A pi expo gets the same limits: it starts with only the `read`, `grep`, `find`, `ls` and `bash`
 tools and no MCP, and `agent/pi/expo.ts` blocks every bash call that is not one of those commands on
@@ -537,11 +538,10 @@ Without the file, or with a file that does not parse when passe starts, passe ha
 and the row menu's **Switch to** and the parked menu say the same in place of the models. Copying `models.example.json` to `~/.task/models.json` and
 editing it by hand works too.
 
-The catalog requires a nonempty `models` list, a `defaults` object and an `editor`.
+The catalog requires a nonempty `models` list and a `defaults` object.
 Give each model a stable `id`, a display `label`, a harness ID in `agent`, a launch `spec` and an
 ordered list of `efforts`. The first effort is the default. Each harness can have a default model
-ID in `defaults`. Omitting it selects the first model on that harness. The editor takes
-an `agent`, `spec` and `effort` directly. The expo's settings belong to the expo plugin, in
+ID in `defaults`. Omitting it selects the first model on that harness. The expo's settings belong to the expo plugin, in
 `~/.task/plugins/expo/plugin.json`. An `expo` entry left in the catalog by an older passe is still
 read when that file does not set a value.
 
@@ -552,8 +552,7 @@ A minimal Codex catalog looks like this.
   "models": [
     { "id": "astra", "label": "Astra", "agent": "codex", "spec": "openai-codex/gpt-6.3-astra", "efforts": ["high", "medium"] }
   ],
-  "defaults": {},
-  "editor": { "agent": "codex", "spec": "openai-codex/gpt-6.3-astra", "effort": "medium" }
+  "defaults": {}
 }
 ```
 
@@ -572,7 +571,7 @@ effort. You can still pick a model and set its effort on the model's row.
 
 When upgrading from the old provider plugin, install its current version under the same folder
 name to keep reviewed hook paths stable. Change `agent` from `pi` to `codex` on each OpenAI model
-you want to run in Codex, including the expo and editor if applicable. Move the corresponding
+you want to run in Codex, including the expo if applicable. Move the corresponding
 default to `defaults.codex` and update or remove `defaults.pi`. Existing aliases keep their model
 IDs. Saved conversations still use the harness that wrote the transcript.
 
@@ -580,7 +579,7 @@ IDs. Saved conversations still use the harness that wrote the transcript.
 exports `harnessPlugin` implementing [the version 1 contract](src/harness-api.ts). Give the
 plugin a unique model profile with serializable metadata for the UI, a process matcher and
 a launch function returning the argument vector and environment for each role. The plugin
-enforces the role’s tool restrictions, including the expo command list and a read-only editor.
+enforces the role’s tool restrictions, including the expo command list.
 ID-based plugins supply session records and transcript readers. Journal plugins use
 `resumeBy: "transcript"` and the [journal format](src/journal.ts). Preserve the requested path,
 write a session header and report the conversation ID, transcript, activity and background jobs.
@@ -654,10 +653,7 @@ whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup 
 back to the file. Every save runs every check, and any problem blocks it, including a check
 that could not run (pi failing to list its models, Claude Code not answering). `:q` closes the file without
 saving; Esc does not. Opening a second file puts it on top of the first; saving or closing the
-top one shows the one under it, with its edits. `⌘A` asks the catalog's `editor` model
-(`pi -p` or `claude -p`, with no tools) to make a change you describe; the popups call it by the
-last part of its spec, such as gpt-6-luna. Its version, already checked, replaces the text as
-one undo step, and nothing is saved until you save.
+top one shows the one under it, with its edits.
 
 Workflows live in `~/.task/workflows/*.yaml` (also `.yml`). Passe ships none: an empty library
 stays empty until you add one. A new workflow made in the settings editor starts as one `work`
@@ -1083,7 +1079,9 @@ export const errorAction = {
    The card shows the prompt in place of the editable document. Use `key` or `clock` for the
    icon. Keep `ask`'s message useful for clients that display the document. `ctx` gives `session()`,
    `update(face?)`, `decline()`, `complete(run, activity)`, `openUrl(url)`, `openRelay({ content,
-   name?, cwd? })`, and `replyAndClose(text)`.
+   name?, cwd? })`, `replyAndClose(text)`, and `text()`. `text()` resolves to what the document
+   on screen holds now, including unsaved edits, or `undefined` when the card is not on screen or
+   Relay is too old to tell.
 
 4. **`activity`**: observes and posts Activity items across passe's lifecycle. Any number of plugins
    may export `activity`, with one or more hooks:

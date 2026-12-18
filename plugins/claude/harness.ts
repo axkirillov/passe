@@ -75,7 +75,6 @@ export const harnessPlugin: HarnessPlugin = {
   launch({ role, dirs, flags, model, effort, sessionId, resume, commands, interactive, message, record }) {
     const env = {};
     const isolatedEnv = { ENABLE_CLAUDEAI_MCP_SERVERS: "false" };
-    if (role === "editor") return { argv: ["claude", "-p", "--model", model!, "--effort", effort!, "--no-session-persistence", "--setting-sources", "", "--tools", "", "--strict-mcp-config", message!], env: isolatedEnv };
     if (role === "expo") return { argv: [
       "claude", ...(interactive ? [] : ["-p"]), "--model", model!, "--effort", effort!, "--session-id", sessionId!, "--permission-mode", "auto", "--settings", record ? reportingSettings(record) : sessionSettings(),
       "--setting-sources", "", "--strict-mcp-config",

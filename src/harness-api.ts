@@ -2,7 +2,7 @@ import type { HarnessModel } from "./harness-models.ts";
 import type { Plugins, Spec } from "./agent-launch.ts";
 
 export type Launch = {
-  role: "session" | "editor" | "expo";
+  role: "session" | "expo";
   model?: string;
   effort?: string;
   flags: readonly string[];

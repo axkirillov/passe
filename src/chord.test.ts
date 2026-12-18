@@ -1,4 +1,4 @@
-import { asksConfigModel, chordOf, type Chord, type Opens } from "./chord.ts";
+import { chordOf, type Chord, type Opens } from "./chord.ts";
 
 let fails = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -53,14 +53,7 @@ other("⌃⇧F is nobody's now", press("F", { control: true, shift: true }), "th
 other("⌘F off a mac is nobody's", press("f", { meta: true }), "through");
 other("⌃⇧M is nobody's now", press("M", { control: true, shift: true }), "through");
 
-check("⌘A asks the editor", asksConfigModel(press("a", { meta: true })), true);
-check("and the case is folded", asksConfigModel(press("A", { meta: true })), true);
-check("a alone is the field's", asksConfigModel(press("a")), false);
-check("⌘⇧A is not ⌘A", asksConfigModel(press("a", { meta: true, shift: true })), false);
-check("⌥⌘A is not ⌘A", asksConfigModel(press("a", { meta: true, alt: true })), false);
-check("⌃⌘A is not ⌘A", asksConfigModel(press("a", { meta: true, control: true })), false);
-check("letting go of ⌘A asks nothing", asksConfigModel(press("a", { type: "keyUp", meta: true })), false);
-check("and ⌘A is not one of the chords that open things", chordOf(press("a", { meta: true }), true), "through");
+check("⌘A is not one of the chords that open things", chordOf(press("a", { meta: true }), true), "through");
 
 console.log(fails === 0 ? "\nall ok" : `\n${fails} failed`);
 process.exit(fails === 0 ? 0 : 1);

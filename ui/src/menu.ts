@@ -1,5 +1,5 @@
 import type { LineButtonFace } from "../../src/plugins.ts";
-import { configureModels, modelPick } from "../../src/models.ts";
+import { configureModels, type ModelPick } from "../../src/models.ts";
 import { parkedItems, scheduledItems } from "../../src/rowmenu.ts";
 import { wakeGroup } from "../../src/wake-times.ts";
 import { moveOf } from "./keys.ts";
@@ -338,8 +338,8 @@ export function createLineMenu(
       return;
     }
     const [kind, model, effort, extra] = action.split(":");
-    const choice = kind === "wake" && extra === undefined ? modelPick({ model, effort }) : null;
-    if (!choice) return say("Choose a supported model and effort.", true);
+    if (kind !== "wake" || extra !== undefined || !model || !effort) return say("Choose a supported model and effort.", true);
+    const choice = { model, effort } as ModelPick;
     try {
       const result = await passe.unpark(parked.key, choice);
       if (!result.ok) say(result.why, true);

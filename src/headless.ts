@@ -140,14 +140,13 @@ export type Reading = {
   pruning: boolean;
   paletting: boolean;
   acting: boolean;
-  asking: boolean;
   settling: boolean;
   editing: boolean;
   reading: string | null;
   up: boolean;
   surfaced: number;
   views: Partial<
-    Record<"doc" | "compose" | "logs" | "worktrees" | "palette" | "actions" | "workflow" | "ask" | "settings" | "read" | "line" | "terminal" | "editor", Seen>
+    Record<"doc" | "compose" | "logs" | "worktrees" | "palette" | "actions" | "workflow" | "settings" | "read" | "line" | "terminal" | "editor", Seen>
   >;
 };
 

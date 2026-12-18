@@ -20,7 +20,3 @@ export function chordOf(press: Chord, mac: boolean): Opens {
   }
 }
 
-export function asksConfigModel(press: Chord): boolean {
-  if (press.type !== "keyDown" || press.alt || press.shift || press.control || !press.meta) return false;
-  return press.key.toLowerCase() === "a";
-}

@@ -28,12 +28,11 @@ import { taskMenu } from "./app-menu.ts";
 import { ComposeIntake } from "./compose-intake.ts";
 import { passEnv } from "./pass-env.ts";
 import { inServer, serverRestarted, stopServer } from "./tmux-restart.ts";
-import { catalog, editorName, modelPick, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
-import { loadModels, modelsTrouble } from "./model-config.ts";
+import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
+import { currentPick, modelsTrouble, reloadModels } from "./model-config.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
-import { checkModels, checkWorkflow, modelListings, probeWith, run } from "./config-check.ts";
-import { askConfigModel, configAskPrompt } from "./config-ask.ts";
-import { asksConfigModel, chordOf } from "./chord.ts";
+import { checkModels, checkWorkflow, probeWith, run } from "./config-check.ts";
+import { chordOf } from "./chord.ts";
 import { doneTarget, targetFace } from "./done-target.ts";
 import { doneItems, type DoneHistory } from "./done.ts";
 import type { DoneItem } from "./done-item.ts";
@@ -198,11 +197,6 @@ settleTasks();
 
 function settleTasks(): void {
   for (const problem of settleLayout()) process.stderr.write(`passe: could not move ${problem}\n`);
-}
-
-function reloadModels(): void {
-  const trouble = loadModels();
-  if (trouble) process.stderr.write(`passe: ${trouble}${catalog() ? " Keeping the models already loaded." : ""}\n`);
 }
 
 const settingsSays: Record<Target["kind"], string> = {
@@ -442,10 +436,6 @@ function main() {
   let waking = false;
   let wakePending = false;
   let wakeSent = "";
-  let askView: WebContentsView | null = null;
-  let asking = false;
-  let askReady = false;
-  let askFor: { key: string; text: string } | null = null;
   let settingsView: WebContentsView | null = null;
   let settling = false;
   let settingsReady = false;
@@ -690,7 +680,7 @@ function main() {
     ipcMain.on("line:forget", (_event, sessionId: unknown) => {
       if (typeof sessionId === "string" && sessionId) void forgetOne(sessionId);
     });
-    ipcMain.handle("parked:unpark", async (_event, key: unknown, choice: unknown) => unparkOne(key, modelPick(choice)));
+    ipcMain.handle("parked:unpark", async (_event, key: unknown, choice: unknown) => unparkOne(key, currentPick(choice)));
     ipcMain.on("parked:forget", (_event, key: unknown) => forgetParkedRow(key));
     ipcMain.handle("parked:archive", async (_event, key: unknown) => archiveParkedRow(key));
     ipcMain.handle("scheduled:wake", async (_event, key: unknown) => wakeAside(key));
@@ -747,11 +737,6 @@ function main() {
       endCompose();
       showSettings({ kind: "models" });
     });
-
-    ipcMain.handle("ask:send", async (_event, text: unknown) =>
-      typeof text === "string" && text.trim() ? sendAsk(text) : (endAsk(), { ok: true }),
-    );
-    ipcMain.on("ask:cancel", () => endAsk());
 
     ipcMain.handle("settings:save", async (_event, key: unknown, text: unknown) => saveSettings(key, text));
     ipcMain.handle("settings:rename", async (_event, key: unknown, to: unknown) => renameSettings(key, to));
@@ -906,9 +891,9 @@ function main() {
       if (!browsingTask || !(await historyFor(browsingTask))?.sessions.some(session => session.archived === key)) {
         return { ok: false, why: "that conversation is not archived in this task." };
       }
-      return restoreArchived(key, modelPick(choice));
+      return restoreArchived(key, currentPick(choice));
     });
-    ipcMain.handle("tasks:reopen", async (_event, id: unknown, choice: unknown) => reopenBrowsed(id, modelPick(choice)));
+    ipcMain.handle("tasks:reopen", async (_event, id: unknown, choice: unknown) => reopenBrowsed(id, currentPick(choice)));
     ipcMain.handle("tasks:open", async (_event, agent: unknown, sessionId: unknown) => openConversation(agent, sessionId));
     ipcMain.handle("tasks:wake", async (_event, agent: unknown, sessionId: unknown) => {
       const row = await browsedConversation(agent, sessionId);
@@ -1360,6 +1345,7 @@ function main() {
         },
         openRelay: (options) => openCardRelay(card, options),
         replyAndClose: (text) => replyAndCloseAskCard(card, text),
+        text: () => askCardDocumentText(card),
       };
       card.instance = found.askCard.open(ctx);
       card.loading = false;
@@ -1437,6 +1423,16 @@ function main() {
       return { ok: false, why: `the document did not accept (${response.status}).` };
     } catch (e) {
       return { ok: false, why: `the document could not be closed: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+
+  async function askCardDocumentText(card: LiveAskCard): Promise<string | undefined> {
+    if (askCardFor !== card || !docView || docView.webContents.isDestroyed()) return undefined;
+    try {
+      const text: unknown = await docView.webContents.executeJavaScript(`window.relayText?.()`);
+      return typeof text === "string" ? text : undefined;
+    } catch {
+      return undefined;
     }
   }
 
@@ -1664,7 +1660,7 @@ function main() {
     trackerView?.setBounds({ x: 0, y: 0, width: usageWidth, height });
     logPagesView?.setBounds({ x: usageWidth, y: 0, width: shelf, height });
     logPagesView?.setVisible(shelf > 0);
-    const covered = composing || browsing || pruning || paletting || acting || settling || asking || editing;
+    const covered = composing || browsing || pruning || paletting || acting || settling || editing;
     const documentBounds = { x: usageWidth + shelf, y: 0, width: documentWidth, height };
     linkedEditor.sync(documentBounds, covered);
     const terminalHeight = terminal.sync(documentBounds, covered || linkedEditor.active());
@@ -1683,7 +1679,6 @@ function main() {
     if (paletting) paletteView?.setBounds({ x: 0, y: 0, width, height });
     if (acting) actionsView?.setBounds({ x: 0, y: 0, width, height });
     if (settling) settingsView?.setBounds({ x: 0, y: 0, width, height });
-    if (asking) askView?.setBounds({ x: 0, y: 0, width, height });
     if (editing) workflowView?.setBounds({ x: 0, y: 0, width, height });
     if (readView) readView.setBounds({ x: usageWidth + shelf, y: 0, width: documentWidth, height: height - terminalHeight });
   }
@@ -2129,6 +2124,7 @@ function main() {
     if (!wake || !wakesReported.has(record) || wakingKeys.has(wake.key)) return;
     wakingKeys.add(wake.key);
     const id = `retry-wake:${record}`;
+    post({ id, state: "running", title: "Retrying wake", target: wake.worktree });
     try {
       const result = await lifecycle.retryWake(record, wake.pane);
       if (result.ok) {
@@ -2158,6 +2154,7 @@ function main() {
           detail: `${first.replacement} completed the same request. Passe will keep the failure history, move ${first.cwd} to Trash and remove its merged local branch.`,
         });
         if (response !== 1 || firstReported.get(pane) !== first) return;
+        post({ id: `successor:${pane}`, state: "running", title: "Retiring launch", target: tilde(first.cwd) });
         const retired = await lifecycle.retireFirst(first, first.replacement);
         result = retired;
         if (retired.ok) {
@@ -2166,7 +2163,10 @@ function main() {
             post({ id: `trash:${pane}`, state: "attention", title: "Launch retired, but Trash was unavailable", detail: `The checkout is at ${retired.trash}.` });
           }
         }
-      } else result = await (end ? lifecycle.endFirst : lifecycle.retryFirst)(first.task, record);
+      } else {
+        post({ id: `successor:${pane}`, state: "running", title: end ? "Ending task" : "Retrying launch", target: tilde(first.cwd) });
+        result = await (end ? lifecycle.endFirst : lifecycle.retryFirst)(first.task, record);
+      }
       if (firstReported.get(pane) !== first) return;
       if (result.ok) firstReported.delete(pane);
       post(result.ok
@@ -2365,7 +2365,7 @@ function main() {
   }
 
   function overlayUp(): boolean {
-    return asking || paletting || acting || editing || composing || browsing || pruning || settling || rowMenuUp;
+    return paletting || acting || editing || composing || browsing || pruning || settling || rowMenuUp;
   }
 
   function announced(done: Result): Result {
@@ -2410,7 +2410,7 @@ function main() {
   }
 
   async function sessionOnScreen(): Promise<Session | undefined> {
-    const hidden = () => readView ? !logOnScreen() : !showing || showingEmpty || settling || editing || browsing || pruning || asking;
+    const hidden = () => readView ? !logOnScreen() : !showing || showingEmpty || settling || editing || browsing || pruning;
     if (hidden()) return undefined;
     const sessions = (await sweepLater()).sessions;
     if (hidden()) return undefined;
@@ -2889,9 +2889,7 @@ function main() {
   }
 
   function raiseOverlay() {
-    const over = asking
-      ? askView
-      : paletting
+    const over = paletting
       ? paletteView
       : acting
       ? actionsView
@@ -2923,8 +2921,7 @@ function main() {
   }
 
   function keepKeys() {
-    if (asking) askView?.webContents.focus();
-    else if (paletting) paletteView?.webContents.focus();
+    if (paletting) paletteView?.webContents.focus();
     else if (acting) actionsView?.webContents.focus();
     else if (editing) workflowView?.webContents.focus();
     else if (composing) composeView?.webContents.focus();
@@ -2940,7 +2937,7 @@ function main() {
 
 
   function logOnScreen(): boolean {
-    return !!readingPage?.log && !linkedEditor.active() && !asking && !paletting && !acting && !composing && !editing && !browsing && !pruning && !(settling && !readOnTop);
+    return !!readingPage?.log && !linkedEditor.active() && !paletting && !acting && !composing && !editing && !browsing && !pruning && !(settling && !readOnTop);
   }
 
   async function openLog(sessionId: string) {
@@ -3090,7 +3087,6 @@ function main() {
       ...(target.kind === "workflow" ? { workflow: target.name } : {}),
       says: settingsSays[target.kind],
       body: text,
-      editor: editorName(),
       ...(problems?.length ? { problems } : {}),
     };
     readOnTop = false;
@@ -3120,7 +3116,6 @@ function main() {
   function endSettings() {
     if (!settling) return;
     settling = false;
-    endAsk();
     if (win && settingsView) {
       try {
         win.contentView.removeChildView(settingsView);
@@ -3152,7 +3147,6 @@ function main() {
     const renamed = { kind: "workflow" as const, name: to.trim() };
     const moved = renameWorkflow(target.name, renamed.name);
     if (!moved.ok) return moved;
-    if (askFor?.key === key) endAsk();
     return { ok: true, key: keyOf(renamed), title: titleOf(renamed), path: tilde(moved.file), workflow: renamed.name };
   }
 
@@ -3188,85 +3182,6 @@ function main() {
     } catch (e) {
       return { ok: false, why: `${tilde(configFile(target))} could not be written: ${e instanceof Error ? e.message : String(e)}` };
     }
-  }
-
-  async function openAsk() {
-    if (!win || quitting || !settling) return;
-    const top = (await inView(settingsView, "window.settingsTop()")) as { key?: unknown; text?: unknown } | null;
-    const target = targetOf(top?.key);
-    if (!target || typeof top?.text !== "string" || !settling || !win || quitting) return;
-    askFor = { key: keyOf(target), text: top.text };
-    closeRowMenu();
-    if (!askView) askView = makeAskView();
-    if (!asking) {
-      asking = true;
-      win.contentView.addChildView(askView);
-      layout(win);
-    }
-    if (!windowUp()) raise();
-    const title = titleOf(target).toLowerCase();
-    whenLoaded(askView, () => askView?.webContents.send("ask:open", { title, editor: editorName() }));
-    askView.webContents.focus();
-  }
-
-  function endAsk() {
-    if (!asking) return;
-    asking = false;
-    askFor = null;
-    if (win && askView) {
-      try {
-        win.contentView.removeChildView(askView);
-      } catch {}
-    }
-    afterOverlay();
-  }
-
-  async function sendAsk(request: string): Promise<{ ok: true } | { ok: false; why: string }> {
-    const was = askFor;
-    const target = targetOf(was?.key);
-    if (!was || !target) return { ok: false, why: "the file this was for has closed." };
-    const env = toolEnv();
-    const listed = await modelListings(env);
-    const prompt = configAskPrompt(target, request, was.text, listed, JSON.stringify(catalog(), (key, value) => key === "profiles" ? undefined : value, 2));
-    const asked = await askConfigModel(target, prompt, env);
-    if (!asked.ok) return asked;
-    const gone = { ok: false as const, why: `the file was closed while ${editorName()} was answering.` };
-    if (askFor !== was || !(await stillOpen(was.key))) return gone;
-    let saved: string | null = null;
-    try {
-      saved = savedConfig(target);
-    } catch {}
-    const problems = await checkConfig(target, asked.body, saved);
-    if (askFor !== was || !(await stillOpen(was.key))) return gone;
-    settingsView?.webContents.send("settings:asked", { key: was.key, body: asked.body, request, problems, editor: editorName() });
-    endAsk();
-    return { ok: true };
-  }
-
-  async function stillOpen(key: string): Promise<boolean> {
-    return settling && (await inView(settingsView, `window.settingsHas(${JSON.stringify(key)})`)) === true;
-  }
-
-  function makeAskView(): WebContentsView {
-    const view = new WebContentsView({
-      webPreferences: {
-        preload: join(__dirname, "preload.cjs"),
-        contextIsolation: true,
-        nodeIntegration: false,
-        transparent: true,
-      },
-    });
-    view.setBackgroundColor("#00000000");
-    view.webContents.loadFile(join(__dirname, "ask.html"));
-    view.webContents.on("did-finish-load", () => {
-      askReady = true;
-    });
-    view.webContents.on("did-fail-load", (_e, code, description) => {
-      process.stderr.write(`passe: the ask popup would not load (${code} ${description})\n`);
-      endAsk();
-    });
-    claimKeys(view);
-    return view;
   }
 
   function makeSettingsView(): WebContentsView {
@@ -3349,7 +3264,7 @@ function main() {
       const terminalAction = terminalKey(input, terminal.owns(view));
       if (terminalAction === "swap") {
         event.preventDefault();
-        if (!composing && !browsing && !pruning && !paletting && !acting && !settling && !asking && !editing && !linkedEditor.active()) terminal.swap(view);
+        if (!composing && !browsing && !pruning && !paletting && !acting && !settling && !editing && !linkedEditor.active()) terminal.swap(view);
         return;
       }
       if (terminalAction === "close") {
@@ -3367,10 +3282,6 @@ function main() {
         if (!rowMenuUp || composing || view === lineView) return;
         event.preventDefault();
         return closeRowMenu();
-      }
-      if (asksConfigModel(input) && view === settingsView && keyed() === settingsView) {
-        event.preventDefault();
-        return void openAsk();
       }
       if (closesLog(input)) {
         if (!logOnScreen()) return;
@@ -3999,7 +3910,7 @@ function main() {
   }
 
   function movedByHand(): boolean {
-    return Date.now() - movedByHandAt < 300 || asking || paletting || acting || editing || composing || browsing || pruning || settling;
+    return Date.now() - movedByHandAt < 300 || paletting || acting || editing || composing || browsing || pruning || settling;
   }
 
   function leaveLine() {
@@ -4663,7 +4574,6 @@ function main() {
         palette: paletteView,
         actions: actionsView,
         workflow: workflowView,
-        ask: askView,
         settings: settingsView,
         read: readView,
         line: lineView,
@@ -4675,7 +4585,6 @@ function main() {
   }
 
   function keyed(): WebContentsView | null {
-    if (asking) return askView;
     if (paletting) return paletteView;
     if (acting) return actionsView;
     if (editing) return workflowView;
@@ -4734,7 +4643,6 @@ function main() {
       ["palette", paletteView],
       ["actions", actionsView],
       ["workflow", workflowView],
-      ["ask", askView],
       ["settings", settingsView],
       ["read", readView],
       ["line", lineView],
@@ -4752,7 +4660,6 @@ function main() {
       pruning,
       paletting,
       acting,
-      asking,
       settling,
       editing,
       reading: readingRound?.id ?? null,
@@ -4768,9 +4675,7 @@ function main() {
 
 
   function captureWhenScanned(path: string, attempt = 0) {
-    const ready = asking
-      ? line && askReady
-      : editing
+    const ready = editing
       ? line && workflowReady
       : composing
       ? line && composeReady
@@ -4801,7 +4706,6 @@ function main() {
         [acting ? actionsView?.webContents : null, path.replace(/(\.png)?$/, "-actions.png")],
         [editing ? workflowView?.webContents : null, path.replace(/(\.png)?$/, "-workflow.png")],
         [settling ? settingsView?.webContents : null, path.replace(/(\.png)?$/, "-settings.png")],
-        [asking ? askView?.webContents : null, path.replace(/(\.png)?$/, "-ask.png")],
         [readView?.webContents, path.replace(/(\.png)?$/, "-read.png")],
       ] as const) {
         if (page) await snap(page, file);
