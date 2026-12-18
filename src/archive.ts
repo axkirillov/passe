@@ -14,12 +14,14 @@ import { openSession, type Result } from "./lifecycle.ts";
 import { pickFlags, type ModelPick } from "./models.ts";
 import { idOf } from "./log.ts";
 import { endSession, rememberSession } from "./task-history.ts";
-import { forget as forgetRequest, keyOf, noted, noteText, pendingRequest, read as readRequest, sameOwner, unask, waiting, type EndsTask, type Parked } from "./parked.ts";
+import { chased, forget as forgetRequest, keyOf, noted, noteText, pendingRequest, read as readRequest, sameOwner, unask, waiting, type EndsTask, type Parked, type Stalled } from "./parked.ts";
 import { askingFor, logOr, running, transcriptOr, workflowHandedTo } from "./parking.ts";
 import type { Places } from "./repo-places.ts";
 import { closeSession, isWorktree, removeTree } from "./teardown.ts";
-import type { SendLater, Sent } from "./send.ts";
+import { landed, sizeOf, type SendLater, type Sent } from "./send.ts";
 import { abandonStep, beginStep, currentStop, discardStop, finishStep, noteStep, pendingProcessAlive, requestStop } from "./record-steps.ts";
+import { advanceLeaving } from "./session-record.ts";
+import { launcher } from "./launch-record.ts";
 
 export function archiveMessage(binned = false): string {
   return [
@@ -59,7 +61,11 @@ export async function archive(session: Session, send: SendLater, binned = false,
   const intent = binned ? "close" : "archive";
   const begun = await claimEnd(session, intent, beforeEnd);
   if (!begun.ok) return { ok: false, why: `${session.worktree} was not asked to ${intent}: ${begun.why}` };
-  const request = requestStop({ ...asking.record, mode: "archive", ...(binned ? { binned: true } : {}), ...(endsTask ? { endsTask } : {}) }, begun);
+  const transcript = asking.record.transcript;
+  const request = requestStop({
+    ...asking.record, mode: "archive", ...(binned ? { binned: true } : {}), ...(endsTask ? { endsTask } : {}),
+    ...(transcript ? { transcriptFrom: sizeOf(transcript) } : {}),
+  }, begun);
   const sent: Sent = await send(session, archiveMessage(binned)).catch(error => ({ ok: false as const, why: String(error) }));
   if (!sent.ok) {
     if (sent.uncertain) return { ok: false, uncertain: true, why: `${sent.why} The ${intent} request is still waiting for its handoff note.` };
@@ -73,6 +79,80 @@ export async function archive(session: Session, send: SendLater, binned = false,
       ? `${session.worktree} is writing its handoff, then it goes to the bin for ${binDays} days.`
       : `${session.worktree} is writing its handoff, then its worktree goes.`,
   };
+}
+
+export const endChaseMs = 60_000;
+
+export type Chase = { worktree: string; resent?: true; stalled?: Stalled; why?: string };
+
+function quiet(session: Session): boolean {
+  return session.status === "idle" && !session.backgroundJob && !session.relay;
+}
+
+function markStalled(one: Parked, stalled: Stalled | null): void {
+  if (!one.recordId) return;
+  try {
+    advanceLeaving(one.recordId, "asked", { cause: stalled ? `end request ${stalled}` : "end request asked again", by: launcher() }, { detail: { stalled }, request: one });
+  } catch {}
+}
+
+function arrived(one: Parked): boolean {
+  return !!one.transcript && landed(one.transcript, one.transcriptFrom ?? 0, archiveMessage(one.binned));
+}
+
+async function resend(one: Parked, live: Session, send: SendLater, now: number): Promise<Sent> {
+  const sent: Sent = await send(live, archiveMessage(one.binned)).catch(error => ({ ok: false as const, why: String(error) }));
+  if (sent.ok || sent.uncertain) {
+    chased(one, { resentAt: now });
+    markStalled(one, null);
+  }
+  return sent;
+}
+
+const chasing = new Set<string>();
+
+export async function chaseEnds({ sessions, send, now = Date.now }: { sessions: Session[]; send: SendLater; now?: () => number }): Promise<Chase[]> {
+  const out: Chase[] = [];
+  for (const one of waiting("archive")) {
+    if (one.notedAt !== undefined || one.stalled || settling.has(one.key) || chasing.has(one.key)) continue;
+    chasing.add(one.key);
+    try {
+      out.push(...await chaseOne(one, sessions, send, now));
+    } finally {
+      chasing.delete(one.key);
+    }
+  }
+  return out;
+}
+
+async function chaseOne(one: Parked, sessions: Session[], send: SendLater, now: () => number): Promise<Chase[]> {
+  const live = sessions.find(s => sameOwner(s, one));
+  if (!live?.address || !quiet(live)) return [];
+  const at = now();
+  if (at - Math.max(live.statusUpdatedAt ?? 0, one.askedAt, one.resentAt ?? 0) < endChaseMs) return [];
+  if (!currentStop(one, sessions)) return [];
+  const out: Chase[] = [];
+  const reached = arrived(one);
+  if (!reached && one.resentAt === undefined) {
+    const sent = await resend(one, live, send, at);
+    if (sent.ok || sent.uncertain) return [{ worktree: one.worktree, resent: true }];
+    out.push({ worktree: one.worktree, why: sent.why });
+  }
+  const stalled: Stalled = reached ? "ignored" : "missing";
+  chased(one, { stalled });
+  markStalled(one, stalled);
+  return [...out, { worktree: one.worktree, stalled }];
+}
+
+export async function askToEndAgain(session: Session, send: SendLater, now = Date.now()): Promise<Result> {
+  const one = readRequest(keyOf(session.cwd));
+  if (!one || one.mode !== "archive" || one.parkedAt !== undefined || one.notedAt !== undefined || !sameOwner(one, session)) {
+    return { ok: false, why: `${session.worktree} has no archive request waiting for its note.` };
+  }
+  if (!session.address) return { ok: false, why: `${session.worktree} has no pane — nothing was sent.` };
+  const sent = await resend(one, session, send, now);
+  if (!sent.ok) return { ok: false, why: `${session.worktree} was not asked again: ${sent.why}` };
+  return { ok: true, note: `${session.worktree} was asked again to write its handoff.` };
 }
 
 export function archiveCaller(session: Session, note: string): Result {

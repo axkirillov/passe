@@ -30,6 +30,9 @@ function submenu(items: Item[], name: string) {
 }
 
 assert.ok(!labels(coreRowItems(session())).includes("Switch to"));
+assert.ok(action(coreRowItems(session({ archiving: true, stalled: "missing" })), "askEndAgain"), "a stalled archive offers Ask again");
+assert.ok(!action(coreRowItems(session({ archiving: true })), "askEndAgain"), "an archive still in progress does not");
+assert.ok(!action(coreRowItems(session({ archiving: true, stalled: "missing" })), "archive"));
 assert.ok(action(coreRowItems(session()), "park"));
 for (const broken of [() => [{ label: "Unknown", models: ["missing"] }], () => { throw new Error("bad config"); }]) {
   const menu = coreRowItems(session(), undefined, broken);

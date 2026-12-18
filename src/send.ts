@@ -103,10 +103,10 @@ export function stillWorking(session: Session | undefined): boolean {
   return session?.status === "busy" || session?.status === "shell";
 }
 
-export function leftTheLine(sessions: readonly Session[] | undefined, sessionId: string): boolean {
+export function leftTheLine(sessions: readonly Session[] | undefined, sessionId: string, ending = false): boolean {
   if (!sessions) return false;
   const row = sessions.find((one) => one.sessionId === sessionId);
-  return !row || !!(row.handingOff || row.moving || row.restarting || row.closing || row.archiving || row.parking);
+  return !row || !!(row.handingOff || row.moving || row.restarting || (!ending && (row.closing || row.archiving)) || row.parking);
 }
 
 export type Receipt = { file: string; from: number; text: string };

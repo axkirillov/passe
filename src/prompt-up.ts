@@ -9,12 +9,13 @@ export function promptUpUpdates(sessions: readonly Session[], reported: Map<stri
   for (const session of sessions) {
     if (session.bucket !== "needsYou" || session.relay || !session.address) continue;
     const id = `${promptUpPrefix}${session.sessionId}`;
-    const title = `${session.named ?? session.worktree} — prompt up`;
-    const said = JSON.stringify([title, session.waitingFor, session.address]);
+    const title = `${session.named ?? session.worktree} — ${session.stalled ? "stuck archiving" : "prompt up"}`;
+    const detail = session.stalled ? session.detail : session.waitingFor;
+    const said = JSON.stringify([title, detail, session.address]);
     up.add(id);
     if (reported.get(id) === said) continue;
     reported.set(id, said);
-    updates.push({ id, state: "attention", title, pane: session.address, ...(session.waitingFor ? { detail: session.waitingFor } : {}) });
+    updates.push({ id, state: "attention", title, pane: session.address, ...(detail ? { detail } : {}) });
   }
   for (const id of reported.keys()) {
     if (up.has(id)) continue;

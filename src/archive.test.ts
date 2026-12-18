@@ -12,7 +12,7 @@ process.env.GIT_AUTHOR_EMAIL = "test@passe.invalid";
 process.env.GIT_COMMITTER_NAME = "passe Test";
 process.env.GIT_COMMITTER_EMAIL = "test@passe.invalid";
 
-const { archive, archiveCaller, archiveMessage, archiveParked, discardArchive, saidAboutStash, settleArchiving, unarchive, wakeMessage } = await import("./archive.ts");
+const { archive, archiveCaller, archiveMessage, archiveParked, askToEndAgain, chaseEnds, discardArchive, endChaseMs, saidAboutStash, settleArchiving, unarchive, wakeMessage } = await import("./archive.ts");
 const { retainCheckout } = await import("./archive-checkout.ts");
 const { parkCaller } = await import("./parking.ts");
 const { all: allArchived, notePath: archivedNotePath, read: readArchived, refFor } = await import("./archived.ts");
@@ -512,6 +512,46 @@ try {
   assert.equal(quiet(main, "rev-parse", "--verify", fought.stashRef!), true, "and keeps the stash pinned");
   assert.equal(quiet(main, "rev-parse", "--verify", fought.headRef), false, "the commit is in the tree now, so its ref goes");
   console.log("ok   an untracked file the rebuilt tree already has stops the apply, and the restore still starts the agent");
+
+  const lostTree = tree("lost-ask", false);
+  const lostRow = session(lostTree, "sid-lost", { statusUpdatedAt: 1_000 });
+  const lostAsk = await archive(lostRow, async () => ({ ok: false, uncertain: true, why: "The host did not confirm the write." }));
+  assert.ok(!lostAsk.ok && lostAsk.uncertain);
+  const askedAt = readRequest(keyOf(lostTree))!.askedAt;
+  sent = [];
+  assert.deepEqual(await chaseEnds({ sessions: [lostRow], send, now: () => askedAt + endChaseMs - 1 }), [], "nothing is sent before the session has been quiet for a while");
+  assert.deepEqual(await chaseEnds({ sessions: [{ ...lostRow, backgroundJob: true }], send, now: () => askedAt + endChaseMs }), [], "a background job is not quiet");
+  assert.deepEqual(await chaseEnds({ sessions: [lostRow], send, now: () => askedAt + endChaseMs }), [{ worktree: "lost-ask", resent: true }]);
+  assert.deepEqual(sent, [["passe:@1.%1", archiveMessage(), "claude"]], "a request that never arrived is sent once more");
+  const resentAt = readRequest(keyOf(lostTree))!.resentAt!;
+  assert.equal(resentAt, askedAt + endChaseMs);
+  assert.deepEqual(await chaseEnds({ sessions: [lostRow], send, now: () => resentAt + endChaseMs - 1 }), [], "the second ask gets its own quiet minute");
+  assert.deepEqual(await chaseEnds({ sessions: [lostRow], send, now: () => resentAt + endChaseMs }), [{ worktree: "lost-ask", stalled: "missing" }]);
+  assert.equal(sent.length, 1, "it is not sent a third time");
+  assert.equal(readRequest(keyOf(lostTree))?.stalled, "missing");
+  assert.deepEqual(await chaseEnds({ sessions: [lostRow], send, now: () => resentAt + 10 * endChaseMs }), [], "a stalled request waits for the user");
+  const again = await askToEndAgain(lostRow, send, resentAt + 20 * endChaseMs);
+  assert.equal(again.ok, true);
+  assert.equal(sent.length, 2);
+  assert.equal(readRequest(keyOf(lostTree))?.stalled, undefined, "asking again clears the stall");
+  assert.equal(readRequest(keyOf(lostTree))?.resentAt, resentAt + 20 * endChaseMs);
+  assert.equal(archiveCaller(lostRow, "Picked up after the lost ask.").ok, true);
+  assert.deepEqual(await chaseEnds({ sessions: [lostRow], send, now: () => resentAt + 30 * endChaseMs }), [], "a noted request is never chased");
+  assert.equal((await settleArchiving({ sessions: [lostRow], close: () => ({ ok: true }) }))[0]?.ok, true);
+  await discardArchive(readArchived(archivedKeyOf(lostTree))!);
+  console.log("ok   an archive ask that never arrived is sent once more, then the row waits for the user to ask again");
+
+  const heardTree = tree("heard-ask", false);
+  const transcript = join(home, "heard.jsonl");
+  writeFileSync(transcript, "{}\n");
+  const heardRow = session(heardTree, "sid-heard", { statusUpdatedAt: 1_000 });
+  ask({ mode: "archive", cwd: heardTree, agent: "claude", worktree: "heard-ask", sessionId: "sid-heard", pid: 4_000, transcript, transcriptFrom: 3 }, 5_000);
+  writeFileSync(transcript, `{}\n${JSON.stringify({ message: { content: archiveMessage() } })}\n`);
+  sent = [];
+  assert.deepEqual(await chaseEnds({ sessions: [heardRow], send, now: () => 5_000 + endChaseMs }), [{ worktree: "heard-ask", stalled: "ignored" }]);
+  assert.deepEqual(sent, [], "a session that got the ask is not sent it again");
+  assert.equal(readRequest(keyOf(heardTree))?.stalled, "ignored");
+  console.log("ok   a session that received the ask and stopped anyway is marked, not asked again");
 
   assert.equal(at(main, "stash", "list").trim(), "", "the shared stash stack is still untouched at the end");
   console.log("\nall ok");
