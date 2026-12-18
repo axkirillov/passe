@@ -67,10 +67,10 @@ have, for example:
 ## Writing your own
 
 A handoff plugin is a folder with an `index.ts` and a `handoff.ts` that exports `handoffPlugin`
-(see [the types](../../src/handoff-api.ts)):
+(see [the types](../../src/plugin-api.ts)):
 
 ```ts
-import type { HandoffPlugin } from "passe/src/handoff-api.ts";
+import type { HandoffPlugin } from "passe/plugin-api";
 
 export const handoffPlugin: HandoffPlugin = {
   version: 1,

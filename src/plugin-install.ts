@@ -4,6 +4,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
+import { pluginApiFile } from "./paths.ts";
 import { loadPlugins, pluginsDir } from "./plugins.ts";
 
 export type PluginSource = { kind: "local"; path: string } | { kind: "git"; url: string; subpath?: string };
@@ -31,6 +32,7 @@ export const pluginUsage = [
   "       passe plugin list                          list installed plugins and what they provide",
   "       passe plugin update [<name>]               refresh one or all installed plugins from their source",
   "       passe plugin remove <name>                 remove an installed plugin",
+  "       passe plugin check <folder> [--data <json>] load a plugin against a stand-in passe and report what is wrong",
 ].join("\n");
 
 const metaFileName = ".passe-plugin.json";
@@ -122,6 +124,21 @@ function shouldCopyEntry(srcRoot: string, currentPath: string): boolean {
   return true;
 }
 
+export function pluginTsconfig(api = pluginApiFile()): string {
+  return `${JSON.stringify({
+    compilerOptions: {
+      target: "es2022",
+      module: "nodenext",
+      moduleResolution: "nodenext",
+      allowImportingTsExtensions: true,
+      strict: true,
+      noEmit: true,
+      skipLibCheck: true,
+      paths: { "passe/plugin-api": [api] },
+    },
+  }, null, 2)}\n`;
+}
+
 export function installPluginDir(
   srcDir: string,
   destDir: string,
@@ -151,6 +168,9 @@ export function installPluginDir(
     }
     if (!existsSync(join(staging, "package.json"))) {
       writeFileSync(join(staging, "package.json"), `${JSON.stringify({ type: "module" }, null, 2)}\n`);
+    }
+    if (!existsSync(join(staging, "tsconfig.json"))) {
+      writeFileSync(join(staging, "tsconfig.json"), pluginTsconfig());
     }
     for (const plugin of harnesses().values()) plugin.prepareSkills?.(staging, name);
     const record: PluginInstallMeta = { ...meta, installedAt: now.toISOString() };
@@ -296,6 +316,7 @@ export async function listInstalledPlugins(dir = pluginsDir()): Promise<{ plugin
     if (plugin.askCard) provides.push(`askCard (${plugin.askCard.kind})`);
     if (plugin.activity) provides.push("activity");
     if (plugin.inboxSource) provides.push("inboxSource");
+    if (plugin.pane && plugin.paneSettings) provides.push(`pane (${plugin.paneSettings.side}, ${plugin.paneSettings.width}px)`);
     if (existsSync(join(plugin.dir, "machine-provider.ts"))) provides.push("machines");
     if (existsSync(join(plugin.dir, "harness.ts"))) provides.push("harness");
     if (existsSync(join(plugin.dir, "multiplexer.ts"))) provides.push("multiplexer");
@@ -357,6 +378,14 @@ export async function runPluginCli(args: string[]): Promise<number> {
       console.log(`passe: updated plugin ${one.name} (${one.dir})`);
     }
     return 0;
+  }
+  if (sub === "check") {
+    const [folder, flag, data, ...extra] = rest;
+    if (!folder || folder.startsWith("-") || extra.length || (flag !== undefined && (flag !== "--data" || data === undefined))) throw new Error(pluginUsage);
+    const { checkPlugin, formatReport } = await import("./plugin-check.ts");
+    const report = await checkPlugin(expandHome(folder), data === undefined ? {} : { cardData: JSON.parse(data) });
+    console.log(formatReport(report));
+    return report.clean ? 0 : 1;
   }
   if (sub === "remove") {
     if (rest.length !== 1 || rest[0]!.startsWith("-")) throw new Error(pluginUsage);

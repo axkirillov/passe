@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import type { HandoffPlugin, NewSession } from "../../src/handoff-api.ts";
+import type { HandoffPlugin, NewSession } from "passe/plugin-api";
 import { fill, settingsFrom, type Settings } from "./settings.ts";
 
 const slackPermalink = /\/archives\/[A-Z0-9]+\/p\d{16}/i;

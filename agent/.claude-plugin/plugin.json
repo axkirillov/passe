@@ -1,7 +1,7 @@
 {
   "name": "passe",
   "version": "0.1.0",
-  "description": "Work inside passe: the passe and wait skills, and the passe command on the PATH.",
+  "description": "Work inside passe: the passe, wait and plugin-authoring skills, and the passe command on the PATH.",
   "author": {
     "name": "Aleksandr Kirillov"
   }

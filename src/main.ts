@@ -49,8 +49,7 @@ import { dismissOf } from "./dismiss.ts";
 import { menuBarTitle, plainText, readLineSnapshot, readOldMs, scan, scanAsync, scanKey, stale, type ScanArgs, type Agent, type Line, type LineScan, type Session } from "./line.ts";
 import { refreshQueue } from "./refresh-queue.ts";
 import { front } from "./front.ts";
-import { decideWakes } from "./wake-choices.ts";
-import { wakeDetail } from "./wake-detail.ts";
+import { waiting, type StopAsk } from "./waiting.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
 import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
@@ -63,7 +62,6 @@ import { abandonStep, beginStep, restartAnswered, restartRecord, restartedRun, r
 import { settleLayout } from "./task-layout.ts";
 import { askToMove, remindToHandOff } from "./handoff-watch.ts";
 import { handoffRequest, noHandoffPlugin } from "./handoff-plugins.ts";
-import { askToScheduleLongWait, parkOnUnansweredRelay } from "./long-wait.ts";
 import { expoSessions, markEnded, markUnrouted, readExpo, stopExpo, verdict, type Ending, type ExpoCandidate, type ObservedExpo } from "./expo.ts";
 import { expoEnder } from "./expo-ender.ts";
 import { roundReader } from "./round-reader.ts";
@@ -96,9 +94,8 @@ import {
   writtenAt as logWrittenAt,
 } from "./log.ts";
 import { forget as forgetParked, keyOf as parkKeyOf, read as parkedRecord, sameOwner, scheduled as scheduledRecords, unschedule, type Parked } from "./parked.ts";
-import { askToStop, parkCurrentSession, settleParking, unpark as unparkSession, type Stop } from "./parking.ts";
+import { askToStop, parkCurrentSession, settleParking, unpark as unparkSession, wakeAsParked as wakeScheduled } from "./parking.ts";
 import { sameParkingSession } from "./parking-target.ts";
-import { checkSchedules, snooze, wake as wakeScheduled } from "./scheduling.ts";
 import { defaultPricesText, pricesProblems, sowPrices } from "./prices.ts";
 import { passConfigProblems, defaultConfig, loadPassConfig, type PassConfig } from "./passe-config.ts";
 import { flip } from "@axkirillov/relay-contract/priority";
@@ -185,7 +182,11 @@ import {
   type PluginLineNavigation,
   composeCardIn,
   type ComposeCard,
+  panesIn,
+  bundledPanes,
+  type FramedPane,
 } from "./plugins.ts";
+import { arrange, minimumWidth, type FramePane } from "./frame.ts";
 import { accelerator, actionOf } from "./keymap.ts";
 import { runLineButton } from "./line-buttons.ts";
 import { readLineFilters, type LineFilter } from "./line-filters.ts";
@@ -197,7 +198,7 @@ import { terminalKey } from "./terminal-keys.ts";
 import { fileEditor, type FileDocument } from "./file-editor.ts";
 import { roundFileContext } from "./linked-files.ts";
 import { focus, killSession, respawn } from "./multiplexer.ts";
-import type { Sent } from "./multiplexer-api.ts";
+import type { Sent } from "./plugin-api.ts";
 import { isHost, type SlowHost } from "./session-host.ts";
 import { leftTheLine, pasteLater, receipt, sizeOf, stillWorking, type SendLater } from "./send.ts";
 import { oneSendAtATime } from "./send-turns.ts";
@@ -230,9 +231,6 @@ const wakeCheckMs = 5_000;
 const inboxCheckMs = 5_000;
 
 const binCheckMs = 60 * 60 * 1000;
-const sidebar = 380;
-const usageWidth = 340;
-const shelfWidth = 230;
 const readWaitMs = 10_000;
 const acceptWaitMs = 5_000;
 const acceptPollMs = 200;
@@ -384,6 +382,10 @@ function main() {
   let composeDirty = false;
   let composeCard: ComposeCard = composeCardIn({ plugins: [], problems: [] });
   let composePage: string | undefined;
+  let framed = panesIn({ plugins: [], problems: [] });
+  let frameTrouble = "";
+  const paneShown = new Map<string, boolean>();
+  const paneViews = new Map<string, { url: string; view: WebContentsView }>();
   let warned = false;
   let booksView: WebContentsView | null = null;
   let browsing = false;
@@ -782,7 +784,7 @@ function main() {
     ipcMain.on("actions:close", () => endActions());
     ipcMain.handle("actions:decide", (_event, choices: unknown, until: unknown) => {
       const available = waking ? readyRecords() : [];
-      const result = decideWakes(choices, until, available, key => wakeAside(key, undefined, false), snooze);
+      const result = waiting().decideWakes(choices, until, available, key => wakeAside(key, undefined, false), waiting().snooze);
       if (waking) openWake(true);
       refresh();
       return result;
@@ -791,6 +793,9 @@ function main() {
     ipcMain.handle("actions:snooze", async (_event, key: unknown, at: unknown) => announced(snoozeOne(key, at)));
 
     ipcMain.handle("logPages:show", async (_event, path: unknown) => showLogPage(path));
+    ipcMain.on("pane:show", (event, shown: unknown) => {
+      if (typeof shown === "boolean") showPane(event.sender, shown);
+    });
 
     ipcMain.handle("worktrees:list", async () => listTrees());
     ipcMain.handle("worktrees:landed", async () => landedTrees());
@@ -1115,7 +1120,7 @@ function main() {
       y: workArea.y,
       width: workArea.width,
       height: workArea.height,
-      minWidth: 1_000,
+      minWidth: minimumWidth(framePanes()),
       show: false,
       backgroundColor: theme.colours.crust,
       titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
@@ -1147,6 +1152,7 @@ function main() {
     w.contentView.addChildView(docView);
     w.contentView.addChildView(trackerView);
     w.contentView.addChildView(logPagesView);
+    syncPaneViews(w);
     w.on("resize", () => layout(w));
     w.on("focus", keepKeys);
     w.on("blur", closeRowMenu);
@@ -1700,26 +1706,105 @@ function main() {
     whenLoaded(askCardView, () => askCardView?.webContents.send("askCard:place", card));
   }
 
+  function framePanes(): FramePane[] {
+    return framed.panes.map(({ url: _url, ...pane }) => ({ ...pane, shown: paneShown.get(pane.name) ?? pane.shown }));
+  }
+
+  const builtInPanes: Record<string, () => WebContentsView | null> = {
+    "passe-ui://app/tracker.html": () => trackerView,
+    "passe-ui://app/log-pages.html": () => logPagesView,
+    "passe-ui://app/line.html": () => lineView,
+  };
+
+  function paneOfContents(contents: Electron.WebContents): FramedPane | undefined {
+    for (const pane of framed.panes) {
+      const view = builtInPanes[pane.url]?.() ?? paneViews.get(pane.name)?.view;
+      if (view?.webContents === contents) return pane;
+    }
+    return undefined;
+  }
+
+  function showPane(contents: Electron.WebContents, shown: boolean) {
+    const pane = paneOfContents(contents);
+    if (!pane || (paneShown.get(pane.name) ?? pane.shown) === shown) return;
+    paneShown.set(pane.name, shown);
+    if (win) layout(win);
+  }
+
+  function makePluginPaneView(url: string): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: { preload: join(__dirname, "pane-preload.cjs"), contextIsolation: true, nodeIntegration: false },
+    });
+    void view.webContents.loadURL(url);
+    view.webContents.on("focus", leaveLine);
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the pane ${url} would not load (${code} ${description})\n`);
+    });
+    claimKeys(view);
+    return view;
+  }
+
+  function syncPaneViews(w: BaseWindow) {
+    const wanted = new Map(framed.panes.filter((pane) => !builtInPanes[pane.url]).map((pane) => [pane.name, pane.url]));
+    for (const [name, { url, view }] of paneViews) {
+      if (wanted.get(name) === url) continue;
+      try { w.contentView.removeChildView(view); } catch {}
+      view.webContents.close();
+      paneViews.delete(name);
+    }
+    for (const [name, url] of wanted) {
+      if (paneViews.has(name)) continue;
+      const view = makePluginPaneView(url);
+      paneViews.set(name, { url, view });
+      w.contentView.addChildView(view);
+    }
+  }
+
+  function useFrame(next: ReturnType<typeof panesIn>) {
+    const before = JSON.stringify(framed.panes);
+    framed = next;
+    const trouble = next.problems.join("\n");
+    if (trouble) post({ id: "frame-panes", title: "Window panes", state: "attention", detail: trouble });
+    else if (frameTrouble) post({ id: "frame-panes", state: "attention", title: "", gone: true });
+    frameTrouble = trouble;
+    if (before === JSON.stringify(next.panes) || !win) return;
+    for (const name of paneShown.keys()) if (!next.panes.some((pane) => pane.name === name)) paneShown.delete(name);
+    syncPaneViews(win);
+    layout(win);
+  }
+
   function layout(w: BaseWindow) {
     const { width, height } = w.getContentBounds();
-    const shelf = shelved ? shelfWidth : 0;
-    const documentWidth = width - usageWidth - shelf - sidebar;
-    trackerView?.setBounds({ x: 0, y: 0, width: usageWidth, height });
-    logPagesView?.setBounds({ x: usageWidth, y: 0, width: shelf, height });
-    logPagesView?.setVisible(shelf > 0);
+    const panes = framePanes();
+    w.setMinimumSize(minimumWidth(panes), 0);
+    const arranged = arrange(panes, { width, height });
+    const placed = new Set<WebContentsView>();
+    for (const pane of framed.panes) {
+      const view = builtInPanes[pane.url]?.() ?? paneViews.get(pane.name)?.view;
+      const rect = arranged.panes.get(pane.name);
+      if (!view || !rect || placed.has(view)) continue;
+      placed.add(view);
+      view.setBounds(rect);
+      view.setVisible(rect.width > 0);
+    }
+    for (const page of Object.values(builtInPanes)) {
+      const view = page();
+      if (view && !placed.has(view)) view.setVisible(false);
+    }
+    const documentWidth = arranged.document.width;
+    const documentLeft = arranged.document.x;
     const covered = composing || browsing || pruning || paletting || acting || settling || editing;
-    const documentBounds = { x: usageWidth + shelf, y: 0, width: documentWidth, height };
+    const documentBounds = { x: documentLeft, y: 0, width: documentWidth, height };
     linkedEditor.sync(documentBounds, covered);
     const terminalHeight = terminal.sync(documentBounds, covered || linkedEditor.active());
     const carded = !!askCardFor && !covered && !readView && !linkedEditor.active();
     const prompt = carded && !!shownFace?.prompt;
-    const documentArea = { x: usageWidth + shelf, y: 0, width: documentWidth, height: height - terminalHeight };
+    const documentArea = { x: documentLeft, y: 0, width: documentWidth, height: height - terminalHeight };
     const fitted = carded ? askCardLayout({ width, height }, askCardText, hasCommandSubtitle(shownFace) ? askHeaderHeight : null) : null;
     askCardView?.setVisible(carded);
     docView?.setVisible(!prompt);
     if (fitted) placeAskCard(w, fitted.card);
     if (!linkedEditor.active()) docView?.setBounds(fitted ? fitted.text : documentArea);
-    lineView?.setBounds({ x: width - sidebar, y: 0, width: sidebar, height });
     if (composing) composeView?.setBounds({ x: 0, y: 0, width, height });
     if (browsing) booksView?.setBounds({ x: 0, y: 0, width, height });
     if (pruning) treesView?.setBounds({ x: 0, y: 0, width, height });
@@ -1727,7 +1812,7 @@ function main() {
     if (acting) actionsView?.setBounds({ x: 0, y: 0, width, height });
     if (settling) settingsView?.setBounds({ x: 0, y: 0, width, height });
     if (editing) workflowView?.setBounds({ x: 0, y: 0, width, height });
-    if (readView) readView.setBounds({ x: usageWidth + shelf, y: 0, width: documentWidth, height: height - terminalHeight });
+    if (readView) readView.setBounds({ x: documentLeft, y: 0, width: documentWidth, height: height - terminalHeight });
   }
 
 
@@ -2455,7 +2540,7 @@ function main() {
 
   function openWake(asked = false) {
     if (!win || quitting) return;
-    const ready = readyOf(readyRecords(), wakeDetail);
+    const ready = readyOf(readyRecords(), waiting().wakeDetail);
     if (ready.length === 0) {
       wakePending = false;
       if (waking) endActions();
@@ -2549,7 +2634,7 @@ function main() {
     tell("running", underway[act], "Starting…");
     try {
       await redrawn();
-      const stop: Stop | undefined = act === "snooze" ? { how: "snooze", at: offer as number }
+      const stop: StopAsk | undefined = act === "snooze" ? { how: "snooze", at: offer as number }
         : act === "schedule" ? { how: "schedule", condition: offer as string } : act === "park" ? { how: "park" } : undefined;
       const done = stop ? await parkRow(session.sessionId, stop, session)
         : await rowAct(session.sessionId, act, (step) => tell("running", underway[act], step), id);
@@ -3078,10 +3163,8 @@ function main() {
     const id = page?.log?.id;
     const mark = id ? `${path}\u0000${logWrittenAt(summaryOf(id))}` : "";
     if (mark === shelfMark) return;
-    const widthChanged = (shelved === null) !== (path === null);
     shelfMark = mark;
     shelved = path;
-    if (widthChanged && win) layout(win);
     paintLogPages();
   }
 
@@ -3737,8 +3820,8 @@ function main() {
   function scheduleLongWaits(seen: Line): void {
     for (const session of seen.sessions) {
       sendFromRedraw(session, longWaitErrors, (why) => `asking ${session.worktree} to schedule its wait: ${why}`, async (send) => {
-        await askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, send);
-        await parkOnUnansweredRelay(session, askedToParkOnRelay, send);
+        await waiting().askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, send);
+        await waiting().parkOnUnansweredRelay(session, askedToParkOnRelay, send);
       });
     }
   }
@@ -3952,7 +4035,8 @@ function main() {
     if (loadingTrackerPlugins) return;
     loadingTrackerPlugins = true;
     try {
-      const stamp = `${pluginsStamp()}:${filterSettings ? statSync(filterSettings, { throwIfNoEntry: false })?.mtimeMs : ""}`;
+      const paneSettings = bundledPanes.map(({ name }) => statSync(join(pluginsDir(), name, "plugin.json"), { throwIfNoEntry: false })?.mtimeMs ?? "").join(",");
+      const stamp = `${pluginsStamp()}:${filterSettings ? statSync(filterSettings, { throwIfNoEntry: false })?.mtimeMs : ""}:${paneSettings}`;
       if (stamp === trackerPluginsStamp) return;
       const loaded = await loadPlugins();
       if (!dark && !quitting) {
@@ -3974,6 +4058,7 @@ function main() {
       }
       useDoneHistory(doneHistoryIn(loaded));
       useComposeCard(composeCardIn(loaded));
+      useFrame(panesIn(loaded));
       lineButtons = loaded.plugins.flatMap(({ name, lineButton }) => lineButton ? [{ id: name, label: lineButton.label, group: lineButton.group }] : []);
       trackerPluginsStamp = stamp;
       push();
@@ -4128,12 +4213,13 @@ function main() {
   }
 
 
-  async function parkRow(sessionId: string, stop: Stop, selected?: Session) {
+  async function parkRow(sessionId: string, stop: StopAsk, selected?: Session) {
     const sessions = async () => (await sweepLater()).sessions;
     const found = (await sessions()).find(s => selected ? sameParkingSession(s, selected) : s.sessionId === sessionId);
     const source = found && selected?.recordId ? { ...found, recordId: selected.recordId } : found ?? selected;
     if (!source) return { ok: false as const, why: "that session is not there any more." };
-    const done = await askToStop(source, stop, sendFromClick, { sessions, missing: !found, acceptOriginal: acceptOnScreen });
+    const lookup = { sessions, missing: !found, acceptOriginal: acceptOnScreen };
+    const done = stop.how === "park" ? await askToStop(source, stop, sendFromClick, lookup) : await waiting().askToWait(source, stop, sendFromClick, lookup);
     if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
     refresh();
     return done;
@@ -4404,7 +4490,7 @@ function main() {
   function snoozeOne(key: unknown, at: unknown): Result {
     if (typeof key !== "string" || !key) return { ok: false, why: "no scheduled session was named." };
     if (typeof at !== "number" || !Number.isFinite(at) || at <= Date.now()) return { ok: false, why: "choose a time that has not passed yet." };
-    const done = snooze(key, at);
+    const done = waiting().snooze(key, at);
     refresh();
     return done;
   }
@@ -4429,13 +4515,13 @@ function main() {
     const occupied = occupiedParkKeys(line);
     const records = scheduledRecords().filter((one) => !occupied.has(one.key));
     if (records.length === 0) return;
-    const woke = await checkSchedules(
+    const woke = await waiting().check(
       { now: Date.now(), everyMs: schedule.everySeconds * 1000, timeoutMs: schedule.timeoutSeconds * 1000, busy: checkingWakes, records });
     const stillOccupied = occupiedParkKeys(line);
     const ready = woke.filter((one) => !stillOccupied.has(one.key));
     if (ready.length === 0) return;
     for (const one of ready) process.stderr.write(`passe: ${one.worktree} is ready to wake.\n`);
-    const answered = ready.filter((one) => one.wake && "relay" in one.wake);
+    const answered = ready.filter((one) => waiting().startsAtOnce(one));
     for (const one of answered) wakeAside(one.key);
     if (answered.length < ready.length) wakePending = true;
     refresh();

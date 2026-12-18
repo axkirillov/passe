@@ -1,7 +1,8 @@
 import { bodyOf } from "./front-matter.ts";
 import { ticketKeyOfRequest, ticketOfRequest, type Ticket } from "./ticket-text.ts";
+import type { InboxItem } from "./plugin-api.ts";
+export type { InboxItem };
 
-export type InboxItem = { id: string; text: string; addedAt: number; editedAt?: number };
 export type Heading = { ticket?: { key: string }; title: string };
 export type Listed = InboxItem & { onTop?: true };
 export type Source = "jira" | "notes";

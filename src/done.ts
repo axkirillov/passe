@@ -1,12 +1,6 @@
 import type { DoneItem } from "./done-item.ts";
-import type { Session } from "./line.ts";
-
-export type Completion = { session: Session; task?: string; doneAt: number };
-export type DoneHistory = {
-  list(taskHome: string): DoneItem[];
-  record(event: Completion, taskHome: string): void;
-  directory?(taskHome: string): string;
-};
+import type { Completion, DoneHistory } from "./plugin-api.ts";
+export type { Completion, DoneHistory };
 
 export function doneHistoryOf(value: unknown): DoneHistory | string | undefined {
   if (value === undefined) return undefined;

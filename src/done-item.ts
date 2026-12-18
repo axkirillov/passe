@@ -1,4 +1,5 @@
-export type DoneItem = { id: string; name: string; link?: { label: string; url: string }; task?: string; doneAt: number };
+import type { DoneItem } from "./plugin-api.ts";
+export type { DoneItem };
 
 export const doneRanges = ["today", "yesterday", "last 7 days", "last 30 days", "all"] as const;
 

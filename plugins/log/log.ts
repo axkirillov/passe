@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import type { LogPlugin, NewLog, TaskLog } from "../../src/handoff-api.ts";
+import type { LogPlugin, NewLog, TaskLog } from "passe/plugin-api";
 
 export type Page = { title: string; file: string; text?: string };
 export type Settings = { summary: string; pages: Page[]; prompt: string[]; beforeLeaving: string };

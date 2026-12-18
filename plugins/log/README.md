@@ -45,6 +45,6 @@ default in [defaults.json](defaults.json).
 ## Writing your own
 
 A log plugin is a folder with an `index.ts` and a `log.ts` that exports `logPlugin`
-(see [the types](../../src/handoff-api.ts)): `newLog(task)` returns the files a new log starts with
+(see [the types](../../src/plugin-api.ts)): `newLog(task)` returns the files a new log starts with
 (file name to text), `prompt(log)` the text for a new session, and `beforeLeaving()` the sentence
 for the handoff request. Only one log plugin may be installed.

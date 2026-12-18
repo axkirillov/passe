@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bodyOf } from "./front-matter.ts";
-import type { NewSession, NewSessionKind } from "./handoff-api.ts";
+import type { NewSession, NewSessionKind } from "./plugin-api.ts";
 import { loadHandoff, loadLog, sessionPluginContext } from "./handoff-plugins.ts";
 import { idOf } from "./log.ts";
 import { artifactsDir, roundDir, taskHome } from "./paths.ts";

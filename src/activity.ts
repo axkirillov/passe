@@ -1,18 +1,5 @@
-export type ActivityUpdate = {
-  id: string;
-  title: string;
-  state: "running" | "success" | "attention" | "offer" | "standing" | "tracked";
-  icon?: string;
-  target?: string;
-  detail?: string;
-  action?: string;
-  secondaryAction?: string;
-  actionRecord?: string;
-  exclusiveAction?: boolean;
-  pane?: string;
-  error?: string;
-  gone?: true;
-};
+import type { ActivityUpdate } from "./plugin-api.ts";
+export type { ActivityUpdate };
 
 export type Activity = ActivityUpdate & { startedAt: number; updatedAt: number; dismissed: boolean };
 

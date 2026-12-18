@@ -1,20 +1,9 @@
 import { bundledModels } from "../plugins/profiles.ts";
+import type { HarnessModel } from "./plugin-api.ts";
+export type { HarnessModel };
 
 export { bundledModels };
 
-export type HarnessModel = {
-  id: string;
-  label: string;
-  effortFlag: string;
-  efforts: string[];
-  pattern: string;
-  chrome?: boolean;
-  explicitDefault?: boolean;
-  badge?: readonly (readonly [string, string])[];
-  maker?: string;
-  requireModel?: boolean;
-  aliases?: Record<string, string>;
-};
 
 export function validHarnessId(id: unknown): id is string {
   return typeof id === "string" && /^[a-z][a-z0-9-]*$/.test(id) && !["task", "fixer", "constructor"].includes(id);

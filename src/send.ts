@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import type { Session } from "./line.ts";
 import { backendOf } from "./multiplexer.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
-import type { Paste, Sent } from "./multiplexer-api.ts";
+import type { Paste, Sent } from "./plugin-api.ts";
 
 export type { Sent };
 

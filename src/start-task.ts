@@ -13,9 +13,9 @@ import { requestOf, roundIdOf } from "./paths.ts";
 import { rehearsing } from "@axkirillov/relay-contract/paths";
 import { acceptTask } from "./task.ts";
 import { createRoutedWorktree } from "./worktree.ts";
+import type { TaskStart, Started } from "./plugin-api.ts";
+export type { TaskStart, Started };
 
-export type TaskStart = { request: string; worktree: string; repo: string; model?: string };
-export type Started = { ok: true; worktree: string; dir: string; task: string; pane: string } | { ok: false; why: string };
 
 const worktreeName = /^[a-z0-9][a-z0-9._-]{0,99}$/;
 

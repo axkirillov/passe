@@ -1,4 +1,4 @@
-import type { Pane, Reading as ProviderReading } from "./multiplexer-api.ts";
+import type { Pane, Reading as ProviderReading } from "./plugin-api.ts";
 import { adapterFor, paneAdapters, addressBackend } from "./multiplexer-plugins.ts";
 
 export type { Pane };

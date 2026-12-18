@@ -7,7 +7,9 @@ import { askerOf, documentName, line as queue, type Waiting } from "@axkirillov/
 import { askOf } from "./ask.ts";
 import { idleDetail, relayDetail } from "./line-detail.ts";
 import { settledParks, type Parked, type Stalled } from "./parked.ts";
-import { ago, waitLine, wakeGroup, wakeGroups, when } from "./wake-times.ts";
+import { ago, when } from "./when.ts";
+import { waiting as waitingPlugin } from "./waiting.ts";
+import type { WaitStep } from "./parking.ts";
 import { defaultConfig, loadPassConfig } from "./passe-config.ts";
 
 export { ago };
@@ -24,7 +26,6 @@ import { conversationFile, conversationTail } from "./conversation.ts";
 import { awaitingExpoDecision, expoSessions, isExpoCwd, type ExpoRound } from "./expo.ts";
 import { forgetPanes, listed, paneSnapshot, paneSnapshotAsync, readPaneSnapshot, repanes, servePanes, type Reading as PaneReading } from "./panes.ts";
 import type { Step } from "./transcript.ts";
-import type { Pane } from "./multiplexer-api.ts";
 import { machineOfPidDomain, machineRunning, namesAHost, onMac, onMachine } from "./machine.ts";
 import { activeHost, hostRows } from "./host-rows.ts";
 import { wakeNotice, type FailedWake } from "./wake-launch.ts";
@@ -32,6 +33,8 @@ import { firstLaunchNotice, type FirstLaunch } from "./first-launch.ts";
 import { hostPhaseDetail, inspectHosts, isHost, type HostState, type SlowHost } from "./session-host.ts";
 import { allRecords, expectsHostExit, harnessOfRecord, type SessionRecord } from "./session-record.ts";
 import { lostToBringBack, matchRecords, passeLineage, stepOf, unseenRecords, wentWords } from "./record-rows.ts";
+import type { OnScreen, Pane, SessionRecord as Record_ } from "./plugin-api.ts";
+export type { OnScreen, Record_ };
 
 const exec = promisify(execFile);
 
@@ -110,7 +113,7 @@ export type Session = {
   handingOff?: Agent;
   parking?: boolean;
   scheduling?: boolean;
-  snoozeUntil?: number;
+  waitStep?: WaitStep;
   archiving?: boolean;
   closing?: boolean;
   stalled?: Stalled;
@@ -156,7 +159,6 @@ function passConfig() {
 
 export type ParkedRow = Parked & { address?: string; pr?: Pr; ticket?: Ticket; workflowPhase?: string; workflow?: Session["workflow"] };
 
-export type OnScreen = { document?: string; task?: string; sessionId?: string; card?: string };
 
 export type Line = {
   hostFacts?: Record<string, HostState>;
@@ -368,7 +370,7 @@ function readRows(
     const bucket = stalled ? "needsYou" : settled;
     const parking = step.parking ?? false;
     const scheduling = step.scheduling ?? false;
-    const snoozeUntil = step.snoozeUntil;
+    const waitStep = step.waitStep;
     const archiving = step.archiving ?? false;
     const closing = step.closing ?? false;
     return {
@@ -406,14 +408,14 @@ function readRows(
       handingOff: started,
       parking,
       scheduling,
-      ...(snoozeUntil !== undefined ? { snoozeUntil } : {}),
+      ...(waitStep ? { waitStep } : {}),
       archiving,
       ...(closing ? { closing } : {}),
       ...(stalled ? { stalled } : {}),
       bucket,
       since: relay?.since ?? record.statusUpdatedAt,
       ...(host ? { host } : {}),
-      detail: stalled ? stalledDetail(stalled, closing) : detailOf(bucket, status, relay, waitingFor, relaunching, leaving, started, snoozeUntil !== undefined ? { until: snoozeUntil } : scheduling ? "schedule" : parking ? "park" : undefined, closing ? "close" : archiving ? "archive" : undefined, backgroundJob),
+      detail: stalled ? stalledDetail(stalled, closing) : detailOf(bucket, status, relay, waitingFor, relaunching, leaving, started, waitStep ?? (scheduling ? "schedule" : parking ? "park" : undefined), closing ? "close" : archiving ? "archive" : undefined, backgroundJob),
       ...expoOf(expoRounds.get(record.sessionId), record.sessionId),
       ...(record.machine ? { machine: record.machine, ...(!journal ? { record: record.file } : {}) } : {}),
       ...(sessionRecord ? { recordId: sessionRecord.id, origin: sessionRecord.origin } : {}),
@@ -579,14 +581,14 @@ function detailOf(
   restarting: string | undefined,
   moving: TaskChoice | undefined,
   handingOff: Agent | undefined,
-  stopping: "park" | "schedule" | { until: number } | undefined,
+  stopping: "park" | "schedule" | WaitStep | undefined,
   leavingTree: "archive" | "close" | undefined,
   backgroundJob: boolean,
 ): string {
   if (handingOff) return `handing off to ${agentName(handingOff)}`;
   if (leavingTree === "close") return relay ? "closing — answer its relay first" : "writing its handoff, then it goes to the bin";
   if (leavingTree === "archive") return relay ? "archiving — answer its relay first" : "writing its handoff, then its worktree goes";
-  if (typeof stopping === "object") return relay ? "snoozing — answer its relay first" : `writing its handoff, then it sleeps until ${when(stopping.until)}`;
+  if (typeof stopping === "object") return relay ? `${stopping.label.toLowerCase()} — answer its relay first` : stopping.doing;
   if (stopping === "schedule") return relay ? "scheduling — answer its relay first" : "writing its handoff and wake condition, then it stops";
   if (stopping === "park") return relay ? "parking — answer its relay first" : "writing its handoff, then it stops";
   const soon = moving
@@ -625,24 +627,6 @@ export function location(cwd: string): { repo?: string; worktree: string } {
   return { worktree: parts[parts.length - 1] ?? cwd };
 }
 
-export type Record_ = {
-  agent?: string;
-  pid: number;
-  sessionId: string;
-  cwd: string;
-  name?: string;
-  status?: string;
-  kind?: string;
-  tmux?: string;
-  waitingFor?: string;
-  statusUpdatedAt?: number;
-  startedAt?: number;
-  pidDomain?: string;
-  file: string;
-  seenAt: number;
-  machine?: string;
-  live?: boolean;
-};
 
 function alive(record: Record_, processes: Processes): boolean {
   return record.machine ? record.live === true : isItsProcess(record.sessionId, processes.args.get(record.pid), record.agent);
@@ -975,17 +959,18 @@ export function plainText(line: Line): string {
     }
   }
 
-  for (const group of wakeGroups) {
-    const rows = line.scheduled.filter((one) => wakeGroup(one.wake) === group);
+  const wait = waitingPlugin();
+  for (const group of wait.groups) {
+    const rows = line.scheduled.filter((one) => wait.groupOf(one) === group.id);
     if (rows.length === 0) continue;
-    lines.push("", `${group.toUpperCase()} — ${rows.length} ${group === "scheduled" ? "with a wake time" : "with a wake condition"}`);
+    lines.push("", `${group.id.toUpperCase()} — ${rows.length} ${group.print}`);
     for (const one of rows) {
       const repo = one.repo ? ` (${one.repo})` : "";
       const agent = byFile(one.agent) ? `  ${one.agent}` : "";
       const pr = (one.pr ? `  #${one.pr.number}` : "") + (one.ticket ? `  ${one.ticket.key}` : "");
       lines.push(`  ${one.worktree}${repo}${agent}${pr}  stopped ${ago(line.scannedAt - one.parkedAt!)} ago`);
       if (one.workflowPhase) lines.push(`    ${one.workflowPhase}`);
-      lines.push(`    ${waitLine(one, line.scannedAt)}`);
+      lines.push(`    ${wait.printLine(one, line.scannedAt)}`);
       if (one.note) lines.push(`    > ${one.note}`);
     }
   }

@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
-import type { HandoffPlugin, LogPlugin, SessionPluginContext } from "./handoff-api.ts";
+import type { HandoffPlugin, LogPlugin, SessionPluginContext } from "./plugin-api.ts";
 import { pluginsDir } from "./plugins.ts";
 import { taskHome } from "./paths.ts";
 
