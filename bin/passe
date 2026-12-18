@@ -36,6 +36,8 @@ usage: passe                        the window
                                       park this session; <file.md> is the note for whoever opens it next
        passe park <worktree>        ask that running session to write its note and park
        passe unpark <worktree>      bring a parked or scheduled session back on the model it was parked on
+       passe send <worktree> --message <file.md | text>
+                                      deliver the text to that running session as its next turn
        passe schedule '<command>' --waiting-on '<words>' [--every 30m|2h|1d] --message <file.md>
                                       park this session; bring it back once <command> exits 0
        passe schedule <worktree>… --at '<time>' | --until '<command>' --waiting-on '<words>' [--every <span>] | --when '<words>'
@@ -68,7 +70,7 @@ case "$1" in
   pace) printf 'passe: pace is no longer a command\n' >&2; exit 2 ;;
   takeover) printf 'passe: takeover is no longer a command; Task ▸ Install Update installs the newest build from GitHub\n' >&2; exit 2 ;;
   done) printf 'passe: done is no longer a command; use passe task done --message <file.md>\n' >&2; exit 2 ;;
-  handoff|move|open|start|park|unpark|schedule|archive|phase|workflow|task|plugin|inbox|sessions|expo) ELECTRON_RUN_AS_NODE=1 exec "$electron" "$dir/dist/session.cjs" "$@" ;;
+  handoff|move|open|start|park|unpark|send|schedule|archive|phase|workflow|task|plugin|inbox|sessions|expo) ELECTRON_RUN_AS_NODE=1 exec "$electron" "$dir/dist/session.cjs" "$@" ;;
   --guard) ELECTRON_RUN_AS_NODE=1 exec "$electron" "$dir/dist/guard.cjs" ;;
   --print|--log|--worktrees|--palette|--time|--usage) ELECTRON_RUN_AS_NODE=1 exec "$electron" "$dir/dist/passe.cjs" "$@" ;;
   --capture) exec "$electron" "$dir/dist/passe.cjs" "$@" -ApplePersistenceIgnoreState YES ;;

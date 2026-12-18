@@ -29,6 +29,7 @@ import { relayBin, relayPath } from "./relay-bin.ts";
 import { scheduleCaller } from "./scheduling.ts";
 import { everyFormats, parseEvery, parseWhen } from "./wake-times.ts";
 import { sessionsFromCli } from "./sessions-cli.ts";
+import { framed, liveTransport, parseSend, sendTo } from "./send-cli.ts";
 import { createRoutedWorktree, requireWorktree } from "./worktree.ts";
 import { taskOf } from "./about.ts";
 import { onMachine } from "./machine.ts";
@@ -180,6 +181,7 @@ export async function runSessionCli(args: string[]): Promise<number> {
       if (args.length !== 2 || args[1]!.startsWith("-")) throw new Error(unparkUsage);
       return report(await unparkNamed(args[1]!));
     }
+    if (args[0] === "send") return await sendFromCli(args.slice(1));
     if (args[0] === "archive") return report(archiveCaller(caller(), messageOnly("archive", args.slice(1))));
     if (args[0] === "phase") {
       const usage = "usage: passe phase done --message <file.md> [--next <phase>] — --next reopens an earlier phase or skips to a later one.";
@@ -233,6 +235,7 @@ export async function runSessionCli(args: string[]): Promise<number> {
       }
       const result = await openSession({ cwd, agent, resume, resumeId, log: logFor(cwd), message: options.message, flags: requireProfile(agent).explicitDefault && chosen === agent && !resume ? pickFlags(pickOf(agent)) : model ? ["--model", model] : [] });
       if (!result.ok) throw new Error(result.why);
+      if (result.reused && options.message) throw new Error(`${result.session.address} is already open, so the message was not sent. Use passe send ${options.target} --message <file.md | text> to deliver it.`);
       console.log(`passe: ${result.reused ? "already open" : "opened"} ${result.session.address}`);
       return 0;
     }
@@ -347,6 +350,13 @@ function splitFlag(args: string[], name: string, usage: string): { rest: string[
     } else rest.push(token);
   }
   return value === undefined ? { rest } : { rest, value };
+}
+
+async function sendFromCli(args: string[]): Promise<number> {
+  const { target, message } = parseSend(args);
+  let from: Session | undefined;
+  try { from = caller(); } catch {}
+  return report(await sendTo(target, framed(message, from), scan(), liveTransport(() => scan(), transcriptOf)));
 }
 
 async function parkFromCli(args: string[]): Promise<number> {

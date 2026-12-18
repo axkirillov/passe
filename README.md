@@ -57,6 +57,7 @@ passe schedule <worktree>… --at '<time>'
 passe schedule <worktree>… --until '<command>' --waiting-on '<plain words>' [--every <span>]
 passe schedule <worktree>… --when '<plain words>'
 passe unpark <worktree>
+passe send <worktree> --message <file.md | text>
 passe move /existing/worktree
 passe open /existing/worktree --agent pi --resume SESSION_ID
 passe open --repo /absolute/repository --create-work-tree semantic-name --agent claude
@@ -65,6 +66,11 @@ passe open --repo /absolute/repository --create-work-tree semantic-name --agent 
 `handoff` starts fresh and needs a message: where the session stopped and what comes next. `park <worktree>`
 asks another running session to park, as the row menu's Park does; `unpark <worktree>` brings a
 parked or scheduled session back on the model it was parked on, as Wake now does.
+`send <worktree> --message <file.md | text>` delivers the file's text, or the text itself, to another running session as its
+next turn. A message sent from inside a session says which session wrote it. Passe refuses when the session is parked,
+scheduled, not running, on its way out, or waiting on an unanswered relay; for an idle session it waits until the message
+shows in the transcript, and a busy one reads it after its current turn. `open` with `--message` on a session that is
+already open fails and points to `send`, so the message is never dropped.
 `schedule <worktree>…` gives other sessions a wake from outside; see "Scheduling other sessions" below. A worktree is
 named by its name, `repo/worktree` as `passe sessions` prints it, or its path. `move` resumes the same conversation; `open` leaves the caller alone.
 Harness plugins choose how to resume conversations. Claude Code uses the session ID and copies the
