@@ -7,7 +7,7 @@ import { buildSync } from "esbuild";
 
 import { modelOf, pickOf, taskAgentOf } from "./agent.ts";
 import { astraSpec, modelFor as switchToAstra, onAstra } from "../plugins/pi/astra.ts";
-import { loadModels, modelConfigFile, modelsTrouble } from "./model-config.ts";
+import { currentPick, loadModels, modelConfigFile, modelsTrouble } from "./model-config.ts";
 import { fixtureCatalog } from "./fixture-catalog.ts";
 import { catalog, configureModels, defaultModelId, defaultPick, modelPick, models, parseCatalog, pickFlags } from "./models.ts";
 import { switcherRowItems as rowItems } from "./fixture-line-switcher.ts";
@@ -90,6 +90,23 @@ try {
   assert.equal(astraSpec(), "another/gpt-7-nova");
   assert.equal(modelOf("astra"), "another/gpt-7-nova");
   assert.equal(onAstra("gpt-7-nova"), true);
+  loadModels();
+
+  const wakeActs = () => parkedItems().flatMap((item) => item.kind === "submenu" ? item.items : []).flatMap((item) => "act" in item ? [item.act] : []);
+  const asOffered = (act: string) => { const [, model, effort] = act.split(":"); return { model, effort }; };
+  const offeredBefore = wakeActs();
+  assert.ok(offeredBefore.includes("wake:verse:high"));
+  writeFileSync(file, JSON.stringify({ ...custom, models: [{ ...custom.models[0], efforts: ["low"] }, ...custom.models.slice(1)] }));
+  assert.equal(currentPick(asOffered("wake:verse:high")), null, "main refuses a pick offered before models.json dropped it");
+  assert.deepEqual(currentPick(asOffered("wake:verse:low")), { model: "verse", effort: "low" });
+  writeFileSync(file, JSON.stringify(withAstra));
+  configureModels(withAstra);
+  const offeredAfter = wakeActs();
+  assert.ok(offeredAfter.includes("wake:astra:max"));
+  configureModels(custom);
+  assert.equal(modelPick(asOffered("wake:astra:max")), null);
+  assert.deepEqual(currentPick(asOffered("wake:astra:max")), { model: "astra", effort: "max" }, "main accepts a pick another realm offered from a models.json it has not loaded yet");
+  writeFileSync(file, JSON.stringify(custom));
   loadModels();
 
   const browser = buildSync({ entryPoints: [new URL("./models.ts", import.meta.url).pathname], bundle: true, platform: "browser", format: "iife", globalName: "TestModels", write: false });

@@ -14,11 +14,6 @@ import { catalog, configureModels, defaultModelId, defaultPick, modelPick, type 
 
 configureModels(ipcRenderer.sendSync("models:get"));
 
-function currentPick(choice: unknown): ModelPick | null {
-  configureModels(ipcRenderer.sendSync("models:get"));
-  return modelPick(choice);
-}
-
 contextBridge.exposeInMainWorld("passe", {
   modelCatalog: catalog(),
   models(): Catalog | null {
@@ -104,9 +99,7 @@ contextBridge.exposeInMainWorld("passe", {
     ipcRenderer.send("line:forget", sessionId);
   },
   unpark(key: string, choice: ModelPick) {
-    const picked = currentPick(choice);
-    if (!picked) return Promise.resolve({ ok: false, why: "choose a supported model and effort." });
-    return ipcRenderer.invoke("parked:unpark", key, picked);
+    return ipcRenderer.invoke("parked:unpark", key, choice);
   },
   forgetParked(key: string) {
     ipcRenderer.send("parked:forget", key);
@@ -234,14 +227,10 @@ contextBridge.exposeInMainWorld("passe", {
       return ipcRenderer.invoke("tasks:artifact", name);
     },
     restore(key: string, choice: ModelPick) {
-      const picked = currentPick(choice);
-      if (!picked) return Promise.resolve({ ok: false, why: "choose a supported model and effort." });
-      return ipcRenderer.invoke("tasks:restore", key, picked);
+      return ipcRenderer.invoke("tasks:restore", key, choice);
     },
     reopen(id: string, choice: ModelPick) {
-      const picked = currentPick(choice);
-      if (!picked) return Promise.resolve({ ok: false, why: "choose a supported model and effort." });
-      return ipcRenderer.invoke("tasks:reopen", id, picked);
+      return ipcRenderer.invoke("tasks:reopen", id, choice);
     },
     open(agent: Agent, sessionId: string) {
       return ipcRenderer.invoke("tasks:open", agent, sessionId);
