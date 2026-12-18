@@ -1,9 +1,8 @@
-import { location, mark, reserveWorker, save } from './store.js';
+import { confirmWorker, location, mark, reserveWorker, save } from './store.js';
 import { readSpec } from './spec.js';
 
 const run = location(process.argv[2]);
-if (!reserveWorker(run)) process.exit(1);
-mark(run, 'worker-reserved');
+if (!reserveWorker(run) || !confirmWorker(run)) process.exit(1);
 let started = false;
 let stage = 'Invalid launch spec';
 try {

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claim, launchTrace, location, mark, offline, recordWorkerEnd, reserveWorker, save, stored } from './store.js';
+import { claim, confirmWorker, launchTrace, location, mark, offline, recordWorkerEnd, reserveWorker, save, stored } from './store.js';
 import { SPEC_LIMIT } from './spec.js';
 import { FRAME_LIMIT, receive, verifyPeer, write } from './wire.js';
 
@@ -75,8 +75,17 @@ function failBeforeWorker(run, reason) {
   return traced(run, failure);
 }
 
+function failAbandonedWorker(run, reason) {
+  if (stored(run).phase !== 'claimed' || !confirmWorker(run)) return;
+  const failure = { phase: 'launch-error', reason };
+  save(run, failure);
+  return traced(run, failure);
+}
+
 export async function seal(id) {
-  return failBeforeWorker(location(id), 'Launch interrupted before the worker started') ?? inspect(id);
+  const run = location(id);
+  const reason = 'Launch interrupted before the worker started';
+  return failBeforeWorker(run, reason) ?? failAbandonedWorker(run, reason) ?? inspect(id);
 }
 
 function startWorker(run, input) {

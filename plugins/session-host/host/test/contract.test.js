@@ -191,6 +191,25 @@ test('Retry seals a bare run directory and excludes even a worker that already r
   assert.deepEqual(marks(spec), []);
 });
 
+test('Retry seals a run whose worker slot holder died before confirming it', async t => {
+  const { id, spec } = run(t);
+  const target = location(id);
+  assert.ok(claim(target));
+  assert.ok(reserve(target.dir, 'worker'));
+  const stuck = await inspect(id);
+  assert.equal(stuck.phase, 'outcome-unknown');
+  assert.deepEqual(stuck.launch, { stage: 'run-reserved' });
+  const sealed = await seal(id);
+  assert.equal(sealed.phase, 'launch-error');
+  assert.equal(sealed.reason, 'Launch interrupted before the worker started');
+  const late = spawnSync(process.execPath, [worker, id], { input: JSON.stringify(spec), timeout: 5000 });
+  assert.equal(late.status, 1);
+  assert.deepEqual(await inspect(id), sealed);
+  assert.deepEqual(await launch(id, spec), sealed);
+  assert.deepEqual(await seal(id), sealed);
+  assert.deepEqual(marks(spec), []);
+});
+
 test('a worker that reserves first can still start exactly once after Retry', { timeout: 30000 }, async t => {
   const { id, spec } = run(t);
   const target = location(id);
