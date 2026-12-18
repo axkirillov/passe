@@ -1,3 +1,4 @@
+import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import { buildSync } from "esbuild";
