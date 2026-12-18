@@ -208,7 +208,7 @@ type WorkflowChoice = { name: string; phases: WorkflowPhase[] };
 
 type ListedFile = { name: string; says?: string; why?: string };
 
-type WorkflowPage = { kind: "workflow" | "theme"; entries: ListedFile[] };
+type WorkflowPage = { kind: "workflow" | "theme" | "plugin"; entries: ListedFile[] };
 
 type Problem = { text: string };
 
