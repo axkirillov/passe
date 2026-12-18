@@ -679,8 +679,9 @@ revision. This includes the original file on the first edit and changes made out
 Renaming a workflow in the editor moves its history with it. Unchanged and rejected saves add
 nothing. This history is independent of `keepsHistory`, which controls task archival.
 
-**The settings editor** is passe's own full-window editor for `~/.task/workflows/*.yaml` and
-`~/.task/models.json`. It is CodeMirror with vim keys and relay's colours, and it opens over
+**The settings editor** is passe's own full-window editor for `~/.task/workflows/*.yaml`,
+`~/.task/models.json`, themes, and the settings of any plugin with a schema (see
+[Settings and their schema](#settings-and-their-schema)). It is CodeMirror with vim keys and relay's colours, and it opens over
 whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup says
 "Checking…", then "Saved" and the file closes, or it lists the problems and `↵` or Esc goes
 back to the file. Every save runs every check, and any problem blocks it, including a check
@@ -1076,6 +1077,24 @@ Plugins come in two kinds:
   terminals, the Jira inbox, and the capabilities below. Passe needs at least one harness and
   one terminal, but none of them in particular.
 
+#### Settings and their schema
+
+A plugin keeps its settings in `plugin.json` beside its `index.ts`. It can describe them with a
+JSON Schema in `settings.schema.json` in the same folder. Passe then checks `plugin.json` against
+the schema every time it loads the plugin, and reports a mismatch as a plugin problem. A plugin
+can also export `checkSettings(value)` for checks a schema cannot express. It gets the parsed
+settings and returns a list of problems, or a promise of one; an empty list means the settings are
+fine. `checkSettings` needs a schema, and passe runs it only when you save in the settings editor.
+
+**Task ▸ Plugin Settings…** lists every plugin with a schema and opens its `plugin.json` in the
+settings editor. Saving checks the file against the schema and `checkSettings`, and any problem
+blocks the save. A file that does not exist yet opens with the plugin's defaults.
+
+A plugin that ships with passe, such as the expo or the Done card, keeps its settings in
+`~/.task/plugins/<name>/plugin.json` too. A folder that holds only `plugin.json` gives settings to
+the default plugin of that name and does not replace it. A folder with an `index.ts` replaces the
+default plugin.
+
 Passe imports every plugin's `index.ts` on demand, so an edited plugin takes effect without a
 restart. A folder whose name starts with a dot is skipped.
 
@@ -1126,8 +1145,8 @@ export const errorAction = {
    and the card says so. For example, `{"keys": {"merge": "m", "not-yet": "y"}}`.
 
    **The Done card is a plugin too.** Passe ships [done-card](plugins/done-card/README.md) and uses
-   it for `done` cards unless an installed plugin handles them. To change its letters, install it
-   with `passe plugin install axkirillov/passe/plugins/done-card` and edit its `plugin.json`. Two
+   it for `done` cards unless an installed plugin handles them. To change its letters, open
+   **Task ▸ Plugin Settings… ▸ done-card**, which edits `~/.task/plugins/done-card/plugin.json`. Two
    installed plugins for `done` cards are an error that names both.
 
 4. **`activity`**: observes and posts Activity items across passe's lifecycle. Any number of plugins

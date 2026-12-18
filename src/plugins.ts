@@ -14,6 +14,7 @@ import type { ErrorReport } from "./error-report.ts";
 import type { OnScreen, Session } from "./line.ts";
 import type { Result } from "./lifecycle.ts";
 import { taskHome } from "./paths.ts";
+import { readSchema, schemaProblems, userSettings, type SettingsCheck } from "./plugin-settings.ts";
 import type { InboxSource } from "./inbox-sources.ts";
 import { actionKeysOf, type ActionKeys } from "./keymap.ts";
 import type { LineSwitcher } from "./rowmenu.ts";
@@ -151,6 +152,7 @@ export type Plugin = {
   lineButton?: LineButton;
   usage?: UsageProvider;
   idleCheck?: PluginIdleCheck;
+  settings?: { schema: object; check?: SettingsCheck };
   skillsDir?: string;
 };
 export type Plugins = { plugins: Plugin[]; problems: string[] };
@@ -285,6 +287,24 @@ function settingsKeys(dir: string): Keymap | string | undefined {
   return keymapOf((settings as { keys?: unknown }).keys);
 }
 
+function settingsOf(dir: string, check: unknown): Plugin["settings"] | string | undefined {
+  if (check !== undefined && typeof check !== "function") return "checkSettings must be a function.";
+  const schema = readSchema(dir);
+  if (schema === undefined) return check ? "checkSettings needs a settings.schema.json beside index.ts." : undefined;
+  if (typeof schema === "string") return schema;
+  let value: unknown;
+  try {
+    value = pluginSettings(dir);
+  } catch (e) {
+    return `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  if (value !== undefined) {
+    const problems = schemaProblems(schema, value);
+    if (problems.length) return `plugin.json: ${problems.join(" ")}`;
+  }
+  return { schema, ...(check ? { check: check as SettingsCheck } : {}) };
+}
+
 export function keyed(face: AskCardFace, keys: Keymap | undefined): AskCardFace {
   const taken = new Map<string, string>();
   const clashes: string[] = [];
@@ -417,6 +437,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       if (typeof askCard === "string") problems.push(`plugin ${name}: ${askCard}`);
       if (typeof activity === "string") problems.push(`plugin ${name}: ${activity}`);
       if (typeof lineNavigation === "string") problems.push(`plugin ${name}: ${lineNavigation}`);
+      const settings = settingsOf(pluginDir, module.checkSettings);
+      if (typeof settings === "string") problems.push(`plugin ${name}: ${settings}`);
       const keys = askCard && typeof askCard !== "string" ? settingsKeys(pluginDir) : undefined;
       if (typeof keys === "string") problems.push(`plugin ${name}: ${keys}`);
       const skills = join(pluginDir, "skills");
@@ -439,6 +461,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(lineButton && typeof lineButton !== "string" && { lineButton }),
         ...(validUsage && { usage: usage as UsageProvider }),
         ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
+        ...(settings && typeof settings !== "string" && { settings }),
         ...(skillsDir && { skillsDir }),
       });
     } catch (e) {
@@ -475,9 +498,21 @@ export function cliCommandIn(loaded: Plugins, name: string): { ok: true; plugin:
   return { ok: true, plugin: offering[0], cli: offering[0].cli! };
 }
 
-export const bundledAskCards: Plugin[] = [
-  { name: "done-card", dir: "bundled:done-card", askCard: doneCard, keys: keymapOf(doneCardSettings.keys) as Keymap },
-];
+export function bundledAskCards(dir = pluginsDir()): Plugin[] {
+  return [
+    { name: "done-card", dir: "bundled:done-card", askCard: doneCard, keys: bundledKeys(dir, "done-card", doneCardSettings.keys) },
+  ];
+}
+
+function bundledKeys(dir: string, name: string, defaults: Keymap): Keymap {
+  try {
+    const own = userSettings(dir, name) as { keys?: unknown } | undefined;
+    const keys = keymapOf(own?.keys);
+    return keys && typeof keys !== "string" ? { ...defaults, ...keys } : defaults;
+  } catch {
+    return defaults;
+  }
+}
 
 export function idleCheckIn(loaded: Plugins): { plugin: Plugin; idleCheck: PluginIdleCheck } | undefined {
   const offering = loaded.plugins.filter(plugin => plugin.idleCheck);
