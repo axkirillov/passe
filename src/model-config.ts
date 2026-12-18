@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { harnessProfiles } from "./harness-plugins.ts";
 import { tilde } from "./about.ts";
-import { catalog, configureModels } from "./models.ts";
+import { catalog, configureModels, modelPick, type ModelPick } from "./models.ts";
 import { taskHome } from "./paths.ts";
 
 export function modelConfigFile(): string {
@@ -34,4 +34,14 @@ export function loadModels(file = modelConfigFile()): string | null {
     trouble = `${shown}: ${e instanceof Error ? e.message : String(e)}`;
     return trouble;
   }
+}
+
+export function reloadModels(file = modelConfigFile()): void {
+  const trouble = loadModels(file);
+  if (trouble) process.stderr.write(`passe: ${trouble}${catalog() ? " Keeping the models already loaded." : ""}\n`);
+}
+
+export function currentPick(choice: unknown, file = modelConfigFile()): ModelPick | null {
+  reloadModels(file);
+  return modelPick(choice);
 }

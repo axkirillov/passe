@@ -28,8 +28,8 @@ import { taskMenu } from "./app-menu.ts";
 import { ComposeIntake } from "./compose-intake.ts";
 import { passEnv } from "./pass-env.ts";
 import { inServer, serverRestarted, stopServer } from "./tmux-restart.ts";
-import { catalog, modelPick, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
-import { loadModels, modelsTrouble } from "./model-config.ts";
+import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
+import { currentPick, modelsTrouble, reloadModels } from "./model-config.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, checkWorkflow, probeWith, run } from "./config-check.ts";
 import { chordOf } from "./chord.ts";
@@ -197,11 +197,6 @@ settleTasks();
 
 function settleTasks(): void {
   for (const problem of settleLayout()) process.stderr.write(`passe: could not move ${problem}\n`);
-}
-
-function reloadModels(): void {
-  const trouble = loadModels();
-  if (trouble) process.stderr.write(`passe: ${trouble}${catalog() ? " Keeping the models already loaded." : ""}\n`);
 }
 
 const settingsSays: Record<Target["kind"], string> = {
@@ -685,7 +680,7 @@ function main() {
     ipcMain.on("line:forget", (_event, sessionId: unknown) => {
       if (typeof sessionId === "string" && sessionId) void forgetOne(sessionId);
     });
-    ipcMain.handle("parked:unpark", async (_event, key: unknown, choice: unknown) => unparkOne(key, modelPick(choice)));
+    ipcMain.handle("parked:unpark", async (_event, key: unknown, choice: unknown) => unparkOne(key, currentPick(choice)));
     ipcMain.on("parked:forget", (_event, key: unknown) => forgetParkedRow(key));
     ipcMain.handle("parked:archive", async (_event, key: unknown) => archiveParkedRow(key));
     ipcMain.handle("scheduled:wake", async (_event, key: unknown) => wakeAside(key));
@@ -896,9 +891,9 @@ function main() {
       if (!browsingTask || !(await historyFor(browsingTask))?.sessions.some(session => session.archived === key)) {
         return { ok: false, why: "that conversation is not archived in this task." };
       }
-      return restoreArchived(key, modelPick(choice));
+      return restoreArchived(key, currentPick(choice));
     });
-    ipcMain.handle("tasks:reopen", async (_event, id: unknown, choice: unknown) => reopenBrowsed(id, modelPick(choice)));
+    ipcMain.handle("tasks:reopen", async (_event, id: unknown, choice: unknown) => reopenBrowsed(id, currentPick(choice)));
     ipcMain.handle("tasks:open", async (_event, agent: unknown, sessionId: unknown) => openConversation(agent, sessionId));
     ipcMain.handle("tasks:wake", async (_event, agent: unknown, sessionId: unknown) => {
       const row = await browsedConversation(agent, sessionId);
