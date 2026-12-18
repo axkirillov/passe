@@ -42,7 +42,7 @@ export function probeWith(env: NodeJS.ProcessEnv): Probe {
 
 export async function modelListings(env: NodeJS.ProcessEnv) {
   const catalog = current();
-  const used = new Set(catalog ? [...catalog.models, catalog.expo, catalog.editor].map(m => m.agent) : []);
+  const used = new Set(catalog ? [...catalog.models, ...(catalog.expo ? [catalog.expo] : []), catalog.editor].map(m => m.agent) : []);
   const results: string[] = [];
   for (const { model, probe } of harnesses().values()) {
     if (!used.has(model.id) || !probe || !("list" in probe)) continue;
@@ -71,8 +71,8 @@ export async function checkModels(text: string, saved: string | null, probe: Pro
     return [{ text: `The file is not a valid catalog: ${message(e)}` }];
   }
   const old = savedCatalog(saved);
-  const uses = [...catalog.models.map(m => ({ who: `Model ${m.id}`, agent: m.agent, spec: m.spec })), { who: "The expo", ...catalog.expo }, { who: "The editor", ...catalog.editor }];
-  return problems(uses, old ? [...old.models, old.expo, old.editor] : [], probe);
+  const uses = [...catalog.models.map(m => ({ who: `Model ${m.id}`, agent: m.agent, spec: m.spec })), ...(catalog.expo ? [{ who: "The expo", ...catalog.expo }] : []), { who: "The editor", ...catalog.editor }];
+  return problems(uses, old ? [...old.models, ...(old.expo ? [old.expo] : []), old.editor] : [], probe);
 }
 
 export async function checkWorkflow(text: string, saved: string | null, probe: Probe): Promise<Problem[]> {

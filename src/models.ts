@@ -9,11 +9,11 @@ export type ModelId = string;
 export type Model = { id: ModelId; label: string; agent: string; spec: string; efforts: readonly EffortId[] };
 export type Pinned = { agent: Model["agent"]; spec: string; effort: EffortId };
 export type ExpoPick = Pinned & { interactive: boolean };
-export type Catalog = { models: readonly Model[]; profiles?: HarnessModel[]; defaults: Record<string, ModelId>; expo: ExpoPick; editor: Pinned; aliases?: Readonly<Record<string, ModelPick>> };
+export type Catalog = { models: readonly Model[]; profiles?: HarnessModel[]; defaults: Record<string, ModelId>; expo?: ExpoPick; editor: Pinned; aliases?: Readonly<Record<string, ModelPick>> };
 export type ModelPick = { model: ModelId; effort: EffortId; chrome?: true };
 
 export function parseCatalog(input: unknown): Catalog {
-  if (!record(input) || !Array.isArray(input.models) || !record(input.defaults) || !record(input.expo) || !record(input.editor)) throw new Error("models, defaults, expo and editor are required.");
+  if (!record(input) || !Array.isArray(input.models) || !record(input.defaults) || (input.expo !== undefined && !record(input.expo)) || !record(input.editor)) throw new Error("models, defaults and editor are required.");
   if (Object.keys(input).some((key) => !["models", "defaults", "expo", "editor", "aliases"].includes(key))) throw new Error("unknown catalog field.");
   const models: Model[] = [];
   for (const value of input.models) {
@@ -37,7 +37,7 @@ export function parseCatalog(input: unknown): Catalog {
   const validTarget = (value: unknown): value is string => typeof value === "string" && ((aliases && Object.hasOwn(aliases, value)) || models.some((model) => model.id === value));
   if (task !== undefined && !validTarget(task)) throw new Error("default task must name an alias or a model in the catalog.");
   if (fixer !== undefined && !validTarget(fixer)) throw new Error("default fixer must name an alias or a model in the catalog.");
-  return { models, defaults: { ...defaults as Record<string, string>, ...(task !== undefined && { task }), ...(fixer !== undefined && { fixer }) }, expo: parseExpo(input.expo), editor: parsePinned(input.editor, "editor"), ...(aliases && { aliases }) };
+  return { models, defaults: { ...defaults as Record<string, string>, ...(task !== undefined && { task }), ...(fixer !== undefined && { fixer }) }, ...(input.expo !== undefined && { expo: parseExpo(input.expo as Record<string, unknown>) }), editor: pinnedOf(input.editor, "editor"), ...(aliases && { aliases }) };
 }
 
 function parseAliases(input: unknown, models: readonly Model[]): Record<string, ModelPick> {
@@ -54,10 +54,10 @@ function parseAliases(input: unknown, models: readonly Model[]): Record<string, 
 function parseExpo(value: Record<string, unknown>): ExpoPick {
   const { interactive = true, ...pinned } = value;
   if (typeof interactive !== "boolean") throw new Error("the expo's interactive must be true or false.");
-  return { ...parsePinned(pinned, "expo"), interactive };
+  return { ...pinnedOf(pinned, "expo"), interactive };
 }
 
-function parsePinned(value: Record<string, unknown>, role: "expo" | "editor"): Pinned {
+export function pinnedOf(value: Record<string, unknown>, role: "expo" | "editor"): Pinned {
   if (Object.keys(value).some((key) => !["agent", "spec", "effort"].includes(key))) throw new Error(`the ${role} needs agent, spec and effort only.`);
   const { agent, spec, effort } = value;
   if (!validHarnessId(agent)) throw new Error(`the ${role} needs a harness ID.`);
@@ -108,7 +108,7 @@ export function defaultModelId(agent = defaultHarness()): ModelId {
   return id;
 }
 
-export function expo(): ExpoPick {
+export function legacyExpo(): ExpoPick | undefined {
   return loaded().expo;
 }
 

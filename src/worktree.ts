@@ -25,10 +25,6 @@ export function isScratchExpoTree(cwd: string, root = worktreesRoot()): boolean 
   return dirname(cwd) === join(root, "scratch") && basename(cwd).startsWith("expo-");
 }
 
-export function makeScratchExpoTree(name: string, repo = scratchRepo(), root = worktreesRoot()): string {
-  return freshWorktree(scratchExpoName(name), candidate => createWorktree(repo, candidate, root));
-}
-
 export function dropScratchTree(cwd: string, repo = scratchRepo(), root = worktreesRoot()): void {
   if (!isScratchExpoTree(cwd, root) || !exists(cwd)) return;
   git(repo, "worktree", "remove", "--force", cwd);

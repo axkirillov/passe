@@ -25,15 +25,10 @@ const launches: Launch[] = [];
 configureModels({ ...fixtureCatalog, expo: { ...fixtureCatalog.expo, interactive: false } });
 mkdirSync(workflowsDir(), { recursive: true });
 plantWorkflows(workflowsDir());
-const trees = join(home, "trees");
-const makeTree = (name: string) => {
-  const tree = join(trees, `expo-${name}`);
-  mkdirSync(tree, { recursive: true });
-  return tree;
-};
+const expoFolder = join(home, "task", "expo");
 const startTask = async (text: string, selected: unknown, spawn: Spawn): Promise<Started> => {
   const accepted = acceptTask(text, selected);
-  return accepted.ok ? runTask(accepted, spawn, makeTree, noSessions) : accepted;
+  return accepted.ok ? runTask(accepted, spawn, undefined, noSessions) : accepted;
 };
 const launch: Spawn = (command, args, options) => {
   launches.push({ command, args, options });
@@ -65,7 +60,7 @@ try {
     const { command, args, options } = launches.at(-1)!;
     assert.equal(command, "claude");
     assert.deepEqual(args, expoArgs(result.dir, started.sessionId));
-    assert.equal(options.cwd, join(trees, `expo-${roundIdOf(result.dir)}`), "each expo runs in its own scratch worktree");
+    assert.equal(options.cwd, expoFolder, "every expo runs in the shared expo folder");
     assert.equal(options.env.TMUX_PANE, undefined, "a claude -p expo does not claim passe's pane");
     assert.equal(options.env.TMUX, undefined);
     assert.equal(options.env.PASSE_TASK_ROUND, result.dir);
@@ -110,7 +105,7 @@ try {
   const state = readRun(workflow.dir)!;
   assert.equal(state.status, "routing");
   assert.equal(state.phases.length, 9);
-  assert.deepEqual(state.owner, { pid: 42, sessionId: readExpo(workflow.dir)!.sessionId, cwd: join(trees, `expo-${roundIdOf(workflow.dir)}`), agent: "claude" });
+  assert.deepEqual(state.owner, { pid: 42, sessionId: readExpo(workflow.dir)!.sessionId, cwd: expoFolder, agent: "claude" });
   assert.equal(readFileSync(join(workflow.dir, "workflow.yaml"), "utf8"), seed);
   assert.equal(state.phases[0].model, "opus");
   assert.equal(state.phases[0].effort, "medium");
@@ -148,7 +143,7 @@ phases:
   configureModels(catalog);
   const missingAlias = acceptTask("Use missing alias", { workflow: "aliases" });
   assert.ok(!missingAlias.ok && /unknown model alias "nerd"/.test(missingAlias.why));
-  assert.equal(runTask(aliasTask, launch, makeTree, noSessions).ok, true);
+  assert.equal(runTask(aliasTask, launch, undefined, noSessions).ok, true);
   const pinned = readRun(aliasTask.dir)!;
   assert.deepEqual(await readRunAsync(aliasTask.dir), pinned);
   assert.deepEqual(configuration(pinned, 0), { agent: "pi", flags: ["--model", "openai-codex/gpt-6.2-sol", "--thinking", "xhigh"] });
@@ -174,7 +169,7 @@ phases:
   assert.equal(readFileSync(first(blankId)!, "utf8"), `# What prompted this\n\n${title}\n`);
   assert.equal(readFileSync(join(blank.dir, "workflow.yaml"), "utf8"), inventoryYaml);
   const prior = `archived  shop/inventory  1d ago  ${title}`;
-  assert.ok(runTask(blank, launch, makeTree, () => [prior]).ok);
+  assert.ok(runTask(blank, launch, undefined, () => [prior]).ok);
   const routed = launches.at(-1)!.args;
   const prompt = routed.at(-1)!;
   assert.ok(prompt.includes(`<task>\n${title}\n</task>`));
@@ -245,7 +240,7 @@ phases:
   assert.equal(accepted.agent, "pi");
   assert.equal(accepted.model, "openai-codex/gpt-6.2-astra");
   assert.equal(launches.length, before);
-  assert.equal(runTask(accepted, launch, makeTree, noSessions).ok, true);
+  assert.equal(runTask(accepted, launch, undefined, noSessions).ok, true);
   assert.equal(launches.length, before + 1);
   assert.equal(save("feature", seed).ok, true);
   const workflowAccepted = acceptTask("PROJ-78", { workflow: "feature" });
@@ -255,12 +250,12 @@ phases:
   assert.equal(readFileSync(join(workflowAccepted.dir, "workflow.yaml"), "utf8"), seed);
   assert.equal(save("feature", seed.replace("Investigate the task", "Read the task")).ok, true);
   assert.equal(launches.length, beforeWorkflow);
-  assert.equal(runTask(workflowAccepted, launch, makeTree, noSessions).ok, true);
+  assert.equal(runTask(workflowAccepted, launch, undefined, noSessions).ok, true);
   assert.equal(readRun(workflowAccepted.dir)!.phases[0].instruction.includes("Investigate the task"), true);
   assert.equal(readRun(workflowAccepted.dir)!.owner!.sessionId, readExpo(workflowAccepted.dir)!.sessionId);
   const workflowFailed = acceptTask("PROJ-79", { workflow: "feature" });
   if (!workflowFailed.ok) throw new Error(workflowFailed.why);
-  assert.equal(runTask(workflowFailed, refuse("claude refused"), makeTree, noSessions).ok, false);
+  assert.equal(runTask(workflowFailed, refuse("claude refused"), undefined, noSessions).ok, false);
   assert.equal(readRun(workflowFailed.dir)!.status, "blocked");
   assert.equal(readRun(workflowFailed.dir)!.why, "claude refused");
   assert.match(readFileSync(join(workflowFailed.dir, "failed.md"), "utf8"), /claude refused/);

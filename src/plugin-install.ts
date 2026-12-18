@@ -299,6 +299,7 @@ export async function listInstalledPlugins(dir = pluginsDir()): Promise<{ plugin
     if (existsSync(join(plugin.dir, "machine-provider.ts"))) provides.push("machines");
     if (existsSync(join(plugin.dir, "harness.ts"))) provides.push("harness");
     if (existsSync(join(plugin.dir, "multiplexer.ts"))) provides.push("multiplexer");
+    if (existsSync(join(plugin.dir, "expo.ts"))) provides.push("expo (replaces the default)");
     if (plugin.doneHistory) provides.push("doneHistory");
     if (plugin.lineFilters) provides.push("lineFilters");
     if (plugin.lineNavigation) provides.push("lineNavigation");

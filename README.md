@@ -86,7 +86,7 @@ reports the reason. The Codex provider uses this check for PreToolUse approval. 
 `codex-hook-review` plugin for the **Review hook** action in Activity.
 
 By default all installed harnesses are available. To run only Codex, set `"harnesses": ["codex"]`
-in `~/.task/passe.json` and use `"agent": "codex"` in your models, expo and editor. Any subset works.
+in `~/.task/passe.json` and use `"agent": "codex"` in your models and editor, and in the expo's `plugin.json`. Any subset works.
 With an empty array Passe can still display history, but cannot start sessions. Remove catalog
 references to disabled plugins before switching. Restart Passe after changing plugins.
 An external plugin can replace a bundled harness by using the same ID. Duplicate external IDs
@@ -468,7 +468,7 @@ A relay arriving while you are typing still brings the window forward, but no lo
 out of the field. Nothing is queued and no relay is involved:
 accepting writes `~/.task/tasks/<stamp>-<your first words>/request.md`, opens the task's log
 with those same words already in it, and starts the expo. The expo runs through the harness selected by
-`expo.agent`, with `PASSE_TASK_ROUND` naming the round. It
+the expo plugin's `agent` in its shared `folder` (see [the expo plugin](plugins/expo/README.md)), with `PASSE_TASK_ROUND` naming the round. It
 chooses only the repository and semantic worktree name, then calls `passe start`. Passe creates
 the worktree and launches the working agent with the model, effort, log and workflow the task
 picked, then writes `round/worktree` and `round/session`. `passe start` refuses any caller that is
@@ -482,7 +482,7 @@ without text or pictures. For other tasks, when the text is not work for a sessi
 `passe expo done --reason "<why>"` instead of `passe start`. It takes the same ancestry check.
 The reason goes inline, because the expo cannot write files, and is saved as `round/expo-reason`.
 You confirm on the done card, which shows the reason above your quoted task. `⌘D` writes
-`round/ended.md`, closes the expo and drops its scratch worktree, and posts "The expo ended the
+`round/ended.md`, closes the expo, and posts "The expo ended the
 task" to Activity, not as a failure. A round with `ended.md` is never marked unrouted. **Not yet** (`⌘Y`)
 without edits sends the task back for routing with `passe start`. If you edit the card to ask
 a question, the expo can answer in a fresh Done card. Requests for work go to a session.
@@ -513,7 +513,7 @@ tried again for two minutes, leaves the round unrouted: passe writes `failed.md`
 and the expo's last words, closes the expo, and shows it under Activity, rather
 than leaving it silent. An expo that only waits for an answer has no time limit.
 
-`"interactive": false` on `expo` in `models.json` brings back the old expo: a detached
+`"interactive": false` in `~/.task/plugins/expo/plugin.json` brings back the old expo: a detached
 `claude -p` with no pane, its output in `round/expo.log`. That expo is stopped after five minutes
 without `passe start`, and its `failed.md` quotes the end of the log. The selected harness, model and effort are stored in the
 round's `meta.json` and carried through handoff to the working session. Launch failures preserve the task, write `failed.md` and show the same Activity item; an empty field is a cancel.
@@ -531,11 +531,13 @@ Without the file, or with a file that does not parse when passe starts, passe ha
 and the row menu's **Switch to** and the parked menu say the same in place of the models. Copying `models.example.json` to `~/.task/models.json` and
 editing it by hand works too.
 
-The catalog requires a nonempty `models` list, a `defaults` object, an `expo` and an `editor`.
+The catalog requires a nonempty `models` list, a `defaults` object and an `editor`.
 Give each model a stable `id`, a display `label`, a harness ID in `agent`, a launch `spec` and an
 ordered list of `efforts`. The first effort is the default. Each harness can have a default model
-ID in `defaults`. Omitting it selects the first model on that harness. The expo and editor each
-take an `agent`, `spec` and `effort` directly. The expo also accepts `interactive` (default true).
+ID in `defaults`. Omitting it selects the first model on that harness. The editor takes
+an `agent`, `spec` and `effort` directly. The expo's settings belong to the expo plugin, in
+`~/.task/plugins/expo/plugin.json`. An `expo` entry left in the catalog by an older passe is still
+read when that file does not set a value.
 
 A minimal Codex catalog looks like this.
 
@@ -545,7 +547,6 @@ A minimal Codex catalog looks like this.
     { "id": "astra", "label": "Astra", "agent": "codex", "spec": "openai-codex/gpt-6.3-astra", "efforts": ["high", "medium"] }
   ],
   "defaults": {},
-  "expo": { "agent": "codex", "spec": "openai-codex/gpt-6.3-astra", "effort": "medium" },
   "editor": { "agent": "codex", "spec": "openai-codex/gpt-6.3-astra", "effort": "medium" }
 }
 ```
@@ -1024,9 +1025,20 @@ A plugin is a folder in `~/.task/plugins/<name>/` with an `index.ts`, plus whate
   `.passe-plugin.json`, and generates `package.json` (`{"type":"module"}`) and
   `.claude-plugin/plugin.json` (when `skills/` exists) if missing.
 - `passe plugin list` shows separately installed plugins, what they provide, and their source. A terminal plugin has an `index.ts` and a synchronous `multiplexer.ts` entry exporting `multiplexerPlugin` (`version: 1`, a stable `id`, and `create(context)`). See the [adapter types](src/multiplexer-api.ts). Use `<id>/…` addresses; unprefixed addresses belong to tmux. A pane provider lists local panes; a run provider opens, inspects and stops an exact saved address. Two installed providers cannot claim the same ID.
+- An expo plugin has an `index.ts` and an `expo.ts` exporting `expoPlugin` (`version: 1`, an `id`,
+  and `plan(task, passe)`). See [the expo plugin](plugins/expo/README.md).
 - `passe plugin update [<name>]` refreshes one or all installed plugins without overwriting
   existing `plugin.json` settings.
 - `passe plugin remove <name>` uninstalls a plugin.
+
+Plugins come in two kinds:
+
+- **Required** plugins do a job passe cannot work without. Passe ships a default, and an installed
+  plugin replaces it. Two installed plugins for the same job are an error that names both. The
+  expo is one.
+- **Optional** plugins add something, and passe does not care which of them you use: harnesses,
+  terminals, the Jira inbox, and the capabilities below. Passe needs at least one harness and
+  one terminal, but none of them in particular.
 
 Passe imports every plugin's `index.ts` on demand, so an edited plugin takes effect without a
 restart. A folder whose name starts with a dot is skipped.

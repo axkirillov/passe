@@ -101,18 +101,20 @@ try {
     mkdirSync(tree, { recursive: true });
     return tree;
   };
-  const realTree = join(trees, "expo-20261029-110009-real");
+  const realTree = join(home, "task", "expo");
   const spawned = O.startExpo(real, unused, (name, command, options) => {
     opened = { name, command, ...options };
     return { pid: process.pid, address: `${name}:@1.%1` };
-  }, makeTree, () => ["running  passe/router  2m ago  set the router model"]);
+  }, undefined, () => ["running  passe/router  2m ago  set the router model"]);
   const prompt = opened!.command.at(-1)!;
   assert.match(prompt, /<task>\na task\n<\/task>/, "the expo reads the task in its prompt");
   assert.match(prompt, /<sessions>\nrunning  passe\/router  2m ago  set the router model\n<\/sessions>/, "the expo reads the sessions in its prompt");
   assert.doesNotMatch(prompt, /<routing>/, "without a routing file the prompt has no routing rules");
-  assert.equal(opened?.name, "expo-20261029-110009-real", "the tmux session is named like the worktree");
+  assert.equal(opened?.name, "expo-20261029-110009-real", "the tmux session is named after the round");
   assert.equal(opened?.env.PASSE_TASK_ROUND, real);
-  assert.equal(opened?.cwd, realTree, "the expo runs in its own worktree");
+  assert.equal(opened?.cwd, realTree, "the expo runs in the shared expo folder, so its system prompt matches the cache of earlier expos");
+  assert.ok(existsSync(realTree), "passe makes the shared expo folder");
+  assert.ok(O.isExpoCwd(realTree), "a session in the shared expo folder is an expo");
   assert.equal(opened?.command[0], "claude");
   assert.ok(!opened?.command.includes("-p"), "an interactive expo is not run with -p");
   assert.ok(opened?.command.includes("auto"));
@@ -144,7 +146,8 @@ try {
   assert.deepEqual(O.routedExpos(["20261029-110009-real"]), []);
   writeFileSync(join(real, "worktree"), "/tmp/tree\n");
   assert.deepEqual(O.routedExpos(["20261029-110009-real", "20261029-110001-routed"]), [{ ...spawned, dir: real }], "only a routed expo with a pane or a scratch worktree is ended");
-  O.finishExpo({ cwd: join(home, "not-a-scratch-tree"), dir: real });
+  O.finishExpo({ cwd: realTree, dir: real });
+  assert.ok(existsSync(realTree), "ending an expo keeps the shared folder for the next one");
   assert.deepEqual(O.routedExpos(["20261029-110009-real"]), [], "an expo that was ended once is not ended again after a restart");
   assert.equal(O.expoSessions().get(spawned.sessionId)?.routed, true);
 
@@ -195,6 +198,19 @@ try {
   assert.equal(O.expoTranscript(piExpo), piSaid);
   O.markUnrouted(piRound, "exited");
   assert.match(readFileSync(join(piRound, "failed.md"), "utf8"), /Which repository on pi\?/, "a pi expo's last words are quoted");
+  const pluggedRound = round("20261029-110013-plugged", { "accepted.md": "a task\n" });
+  const elsewhere = join(home, "elsewhere");
+  const replacement = (plan: Record<string, unknown>) => () => ({ version: 1 as const, id: "mine", plan: () => ({ agent: "claude", spec: "claude-opus-5-5", effort: "medium", interactive: false, folder: elsewhere, prompt: "route it", commands: ["gh"], ...plan }) as never });
+  let plugged: string[] = [];
+  const pluggedExpo = O.startExpo(pluggedRound, (_command, given) => { plugged = given; return { pid: process.pid }; }, unused, undefined, () => [], replacement({}));
+  assert.equal(pluggedExpo.cwd, elsewhere, "a replacement expo picks its own folder");
+  assert.ok(existsSync(elsewhere));
+  assert.ok(O.isExpoCwd(elsewhere), "passe remembers every folder an expo ran in");
+  assert.equal(plugged.at(-1), "route it", "the replacement's prompt is what the expo reads");
+  assert.ok(plugged.some((arg) => arg.includes("Bash(passe start:*)") && arg.includes("Bash(gh:*)")), "passe's own commands come first and the plugin adds its own");
+  for (const [bad, why] of [[{ effort: "warp" }, /supported claude effort/], [{ folder: "relative" }, /folder must be an absolute path/], [{ prompt: "" }, /no prompt/], [{ commands: ["two\nlines"] }, /one-line strings/]] as const) {
+    assert.throws(() => O.startExpo(pluggedRound, unused, unused, undefined, () => [], replacement(bad)), why);
+  }
   assert.equal(O.expoOf({ pid: 1, sessionId: "s", started: 1, cwd: "/x", tmux: "s:@1.%1" })?.address, "s:@1.%1", "an expo.json written by an older build under the key tmux keeps its pane");
   console.log("ok   expo discovery, verdicts, failure notes and launch record");
 } finally { rmSync(home, { recursive: true, force: true }); }
