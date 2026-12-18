@@ -6,7 +6,7 @@ import { recordDir } from "./session-record.ts";
 import { byFile, harnessFor, launchHarness, savedHarness, resumeFlags } from "./harness-plugins.ts";
 import { flagValue } from "./launch-record.ts";
 import { unsettingSessionMarkers } from "./session-markers.ts";
-import { machineStateEnv, onMachine, runWords, sessionEnv } from "./machine.ts";
+import { launchPrefix, machineStateEnv, onMachine, runWords, sessionEnv } from "./machine.ts";
 
 export type AgentStart = {
   agent: string;
@@ -43,7 +43,7 @@ export function paneCommand(spec: Spec, cwd?: string): string {
   const at = cwd ? onMachine(cwd) : undefined;
   if (!at) return ["exec", ...unsettingSessionMarkers([...assignments(spec.env), ...spec.argv])].map(quote).join(" ");
   const env = { ...spec.env, ...machineStateEnv(at.machine, spec.env), ...sessionEnv(at.machine) };
-  return ["exec", ...runWords(at.machine, unsettingSessionMarkers([...assignments(env), ...spec.argv]), { cwd: at.inside })].map(quote).join(" ");
+  return ["exec", ...runWords(at.machine, unsettingSessionMarkers([...assignments(env), ...launchPrefix(at.machine), ...spec.argv]), { cwd: at.inside })].map(quote).join(" ");
 }
 
 function assignments(env: Record<string, string>): string[] {

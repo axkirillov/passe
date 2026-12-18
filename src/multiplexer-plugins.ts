@@ -6,7 +6,7 @@ import { multiplexerPlugin as zellij } from "../plugins/zellij/multiplexer.ts";
 import { multiplexerPlugin as sessionHost } from "../plugins/session-host/multiplexer.ts";
 import type { Adapter, AdapterContext, MultiplexerPlugin, PaneAdapter } from "./multiplexer-api.ts";
 import { quote } from "./agent-launch.ts";
-import { machineStateEnv, onMachine, runWords, sessionEnv } from "./machine.ts";
+import { launchPrefix, machineStateEnv, onMachine, runWords, sessionEnv } from "./machine.ts";
 import { forgetPanes } from "./panes.ts";
 import { searchPath, taskHome } from "./paths.ts";
 import { pluginsDir } from "./plugins.ts";
@@ -15,7 +15,7 @@ import { unsettingSessionMarkers, withoutSessionMarkers } from "./session-marker
 const bundled: readonly MultiplexerPlugin[] = [tmux, zellij, sessionHost];
 
 function context(): AdapterContext {
-  return { quote, machineStateEnv, onMachine, runWords, sessionEnv, forgetPanes, searchPath, taskHome, unsettingSessionMarkers, withoutSessionMarkers };
+  return { quote, launchPrefix, machineStateEnv, onMachine, runWords, sessionEnv, forgetPanes, searchPath, taskHome, unsettingSessionMarkers, withoutSessionMarkers };
 }
 
 export function loadMultiplexers(dir: string, defaults = bundled): Map<string, Adapter> {

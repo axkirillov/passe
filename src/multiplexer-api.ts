@@ -1,4 +1,4 @@
-import type { machineStateEnv, onMachine, runWords, sessionEnv } from "./machine.ts";
+import type { launchPrefix, machineStateEnv, onMachine, runWords, sessionEnv } from "./machine.ts";
 import type { searchPath, taskHome } from "./paths.ts";
 import type { unsettingSessionMarkers, withoutSessionMarkers } from "./session-markers.ts";
 
@@ -59,7 +59,7 @@ export type PaneAdapter = {
 export type Adapter = PaneAdapter | RunAdapter;
 export type AdapterContext = {
   searchPath: typeof searchPath; taskHome: typeof taskHome; onMachine: typeof onMachine; runWords: typeof runWords;
-  sessionEnv: typeof sessionEnv; machineStateEnv: typeof machineStateEnv;
+  sessionEnv: typeof sessionEnv; machineStateEnv: typeof machineStateEnv; launchPrefix: typeof launchPrefix;
   withoutSessionMarkers: typeof withoutSessionMarkers; unsettingSessionMarkers: typeof unsettingSessionMarkers;
   forgetPanes(): void; quote(word: string): string;
 };

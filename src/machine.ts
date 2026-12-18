@@ -62,6 +62,10 @@ export const treeFor = (repo: string, machine: string, repos?: string) => requir
 export const cloneOnto = (from: string, to: string) => required().cloneOnto(from, to);
 export const machineExtension = (key: string) => Reflect.get(required(), key);
 export const sessionEnv = (machine: string) => required().sessionEnv(machine);
+export function launchPrefix(machine: string): string[] {
+  const prefix = Reflect.get(required(), "launchPrefix");
+  return typeof prefix === "function" ? prefix(machine) : [];
+}
 export const runWords = (machine: string, argv: readonly string[], options?: RunOptions) => required().runWords(machine, argv, options);
 export const machineRunning = (args: string, agent: string) => provider()?.machineRunning(args, agent);
 export const runsOnMachine = (args: string, agent: string) => machineRunning(args, agent) !== undefined;

@@ -40,7 +40,7 @@ export function hostDetail(state: HostState): string {
 
 export const hostLive = (s: HostState) => ["started", "ready", "stopping"].includes(s.phase) && Number.isSafeInteger(s.pid) && s.pid! > 0;
 
-function createHost({ searchPath, taskHome, machineStateEnv, onMachine, runWords, sessionEnv, unsettingSessionMarkers, withoutSessionMarkers }: AdapterContext) {
+function createHost({ searchPath, taskHome, machineStateEnv, onMachine, runWords, sessionEnv, launchPrefix, unsettingSessionMarkers, withoutSessionMarkers }: AdapterContext) {
   function allocate(cwd: string): string {
     const address = hostAddress(randomUUID(), onMachine(cwd)?.machine);
     if (request("status", address).phase !== "unknown-run") throw new Error(`Could not confirm an unused run UUID at ${address}; nothing was launched.`);
@@ -116,7 +116,8 @@ function createHost({ searchPath, taskHome, machineStateEnv, onMachine, runWords
     const at = onMachine(cwd);
     if (at?.machine !== machine) throw new Error("The run address does not match the worktree machine.");
     const childEnv = machine ? { ...env, ...sessionEnv(machine), ...machineStateEnv(machine, env) } : env;
-    const state = request("launch", address, { cwd: at?.inside ?? cwd, argv, env: { ...childEnv, PASSE_HOST_ADDRESS: address }, cols: 100, rows: 30 });
+    const command = machine ? [...launchPrefix(machine), ...argv] : argv;
+    const state = request("launch", address, { cwd: at?.inside ?? cwd, argv: command, env: { ...childEnv, PASSE_HOST_ADDRESS: address }, cols: 100, rows: 30 });
     if (!hostLive(state)) throw new Error(hostDetail(state));
     return state;
   }
