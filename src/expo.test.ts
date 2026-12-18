@@ -101,18 +101,20 @@ try {
     mkdirSync(tree, { recursive: true });
     return tree;
   };
-  const realTree = join(trees, "expo-20261029-110009-real");
+  const realTree = join(home, "task", "expo");
   const spawned = O.startExpo(real, unused, (name, command, options) => {
     opened = { name, command, ...options };
     return { pid: process.pid, address: `${name}:@1.%1` };
-  }, makeTree, () => ["running  passe/router  2m ago  set the router model"]);
+  }, undefined, () => ["running  passe/router  2m ago  set the router model"]);
   const prompt = opened!.command.at(-1)!;
   assert.match(prompt, /<task>\na task\n<\/task>/, "the expo reads the task in its prompt");
   assert.match(prompt, /<sessions>\nrunning  passe\/router  2m ago  set the router model\n<\/sessions>/, "the expo reads the sessions in its prompt");
   assert.doesNotMatch(prompt, /<routing>/, "without a routing file the prompt has no routing rules");
-  assert.equal(opened?.name, "expo-20261029-110009-real", "the tmux session is named like the worktree");
+  assert.equal(opened?.name, "expo-20261029-110009-real", "the tmux session is named after the round");
   assert.equal(opened?.env.PASSE_TASK_ROUND, real);
-  assert.equal(opened?.cwd, realTree, "the expo runs in its own worktree");
+  assert.equal(opened?.cwd, realTree, "the expo runs in the shared expo folder, so its system prompt matches the cache of earlier expos");
+  assert.ok(existsSync(realTree), "passe makes the shared expo folder");
+  assert.ok(O.isExpoCwd(realTree), "a session in the shared expo folder is an expo");
   assert.equal(opened?.command[0], "claude");
   assert.ok(!opened?.command.includes("-p"), "an interactive expo is not run with -p");
   assert.ok(opened?.command.includes("auto"));
@@ -144,7 +146,8 @@ try {
   assert.deepEqual(O.routedExpos(["20261029-110009-real"]), []);
   writeFileSync(join(real, "worktree"), "/tmp/tree\n");
   assert.deepEqual(O.routedExpos(["20261029-110009-real", "20261029-110001-routed"]), [{ ...spawned, dir: real }], "only a routed expo with a pane or a scratch worktree is ended");
-  O.finishExpo({ cwd: join(home, "not-a-scratch-tree"), dir: real });
+  O.finishExpo({ cwd: realTree, dir: real });
+  assert.ok(existsSync(realTree), "ending an expo keeps the shared folder for the next one");
   assert.deepEqual(O.routedExpos(["20261029-110009-real"]), [], "an expo that was ended once is not ended again after a restart");
   assert.equal(O.expoSessions().get(spawned.sessionId)?.routed, true);
 

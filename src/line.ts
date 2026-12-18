@@ -21,8 +21,7 @@ import type { Restart } from "./rowmenu.ts";
 import { journalTail, journalSessions, releaseInactiveJournals } from "./journal.ts";
 import { byFile, harnesses, legacyAgent } from "./harness-plugins.ts";
 import { conversationFile, conversationTail } from "./conversation.ts";
-import { awaitingExpoDecision, expoSessions, oldExpoCwd, type ExpoRound } from "./expo.ts";
-import { isScratchExpoTree } from "./worktree.ts";
+import { awaitingExpoDecision, expoSessions, isExpoCwd, type ExpoRound } from "./expo.ts";
 import { forgetPanes, listed, paneSnapshot, paneSnapshotAsync, readPaneSnapshot, repanes, servePanes, type Reading as PaneReading } from "./panes.ts";
 import type { Step } from "./transcript.ts";
 import type { Pane } from "./multiplexer-api.ts";
@@ -710,7 +709,7 @@ function machineOwner(owners: Map<string, string | undefined>, task: string | un
 }
 
 function expoRoundsAmong(all: readonly { cwd: string }[]): Map<string, ExpoRound> {
-  if (!all.some((record) => isScratchExpoTree(record.cwd) || record.cwd === oldExpoCwd())) return new Map();
+  if (!all.some((record) => isExpoCwd(record.cwd))) return new Map();
   return expoSessions();
 }
 

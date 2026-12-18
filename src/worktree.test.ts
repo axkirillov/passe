@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { baseBranch, createWorktree, dropScratchTree, fetchOrigin, git, isScratchExpoTree, makeScratchExpoTree, pickBase, requireWorktree, scratchExpoName } from "./worktree.ts";
+import { baseBranch, createWorktree, dropScratchTree, fetchOrigin, git, isScratchExpoTree, pickBase, requireWorktree, scratchExpoName } from "./worktree.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-worktree-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
@@ -113,10 +113,9 @@ try {
   git(scratch, ...who, "commit", "--allow-empty", "-m", "initial");
   assert.equal(scratchExpoName("20261106-122033-Why do I have"), "expo-20261106-122033-why-do-i-have");
   const round = "20261106-130000-fix-the-feed";
-  const expoTree = makeScratchExpoTree(round, scratch, central);
+  const expoTree = createWorktree(scratch, scratchExpoName(round), central);
   assert.equal(expoTree, join(central, "scratch", `expo-${round}`));
   assert.equal(git(expoTree, "branch", "--show-current"), `feat/expo-${round}`);
-  assert.equal(makeScratchExpoTree(round, scratch, central), join(central, "scratch", `expo-${round}-2`), "a second expo of the same name gets its own tree");
   assert.ok(isScratchExpoTree(expoTree, central));
   assert.ok(!isScratchExpoTree(tree, central));
   dropScratchTree(tree, scratch, central);

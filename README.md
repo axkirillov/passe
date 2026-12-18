@@ -468,7 +468,7 @@ A relay arriving while you are typing still brings the window forward, but no lo
 out of the field. Nothing is queued and no relay is involved:
 accepting writes `~/.task/tasks/<stamp>-<your first words>/request.md`, opens the task's log
 with those same words already in it, and starts the expo. The expo runs through the harness selected by
-`expo.agent`, with `PASSE_TASK_ROUND` naming the round. It
+`expo.agent` in the shared `expo.folder`, with `PASSE_TASK_ROUND` naming the round. It
 chooses only the repository and semantic worktree name, then calls `passe start`. Passe creates
 the worktree and launches the working agent with the model, effort, log and workflow the task
 picked, then writes `round/worktree` and `round/session`. `passe start` refuses any caller that is
@@ -482,7 +482,7 @@ without text or pictures. For other tasks, when the text is not work for a sessi
 `passe expo done --reason "<why>"` instead of `passe start`. It takes the same ancestry check.
 The reason goes inline, because the expo cannot write files, and is saved as `round/expo-reason`.
 You confirm on the done card, which shows the reason above your quoted task. `⌘D` writes
-`round/ended.md`, closes the expo and drops its scratch worktree, and posts "The expo ended the
+`round/ended.md`, closes the expo, and posts "The expo ended the
 task" to Activity, not as a failure. A round with `ended.md` is never marked unrouted. **Not yet** (`⌘Y`)
 without edits sends the task back for routing with `passe start`. If you edit the card to ask
 a question, the expo can answer in a fresh Done card. Requests for work go to a session.
@@ -535,7 +535,12 @@ The catalog requires a nonempty `models` list, a `defaults` object, an `expo` an
 Give each model a stable `id`, a display `label`, a harness ID in `agent`, a launch `spec` and an
 ordered list of `efforts`. The first effort is the default. Each harness can have a default model
 ID in `defaults`. Omitting it selects the first model on that harness. The expo and editor each
-take an `agent`, `spec` and `effort` directly. The expo also accepts `interactive` (default true).
+take an `agent`, `spec` and `effort` directly. The expo also accepts `interactive` (default true)
+and `folder`, the folder every expo runs in: an absolute path or one starting with `~/`, default
+`~/.task/expo`. Passe makes the folder and never removes it. All expos share one folder because
+Claude Code writes the folder into its system prompt: a fresh folder per expo would write about
+5,000 tokens of system prompt to the prompt cache again for every task, while a shared folder reads
+them from the cache an earlier expo left.
 
 A minimal Codex catalog looks like this.
 

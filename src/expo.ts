@@ -1,17 +1,17 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, existsSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 
 import { conversationFile, conversationTail } from "./conversation.ts";
 import type { Agent } from "./agent.ts";
-import { expo, type ExpoPick, type Pinned } from "./models.ts";
+import { expo, expoFolder, type ExpoPick, type Pinned } from "./models.ts";
 import { backendOf, chosen, multiplexer, sessionOf } from "./multiplexer.ts";
 import { roundDir, roundIdOf, roundIds, searchPath, taskHome } from "./paths.ts";
 import { briefSessions } from "./sessions-cli.ts";
 import { journalLastWords } from "./journal.ts";
-import { dropScratchTree, isScratchExpoTree, makeScratchExpoTree } from "./worktree.ts";
+import { dropScratchTree, isScratchExpoTree, scratchExpoName } from "./worktree.ts";
 import type { Identity } from "./workflow-run.ts";
 import { unsettingSessionMarkers } from "./session-markers.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
@@ -32,6 +32,16 @@ export type Spawn = (command: string, args: string[], options: { cwd: string; en
 export type OpenedPane = Spawned & { address: string };
 export type OpenPane = (name: string, command: string[], options: { cwd: string; env: Record<string, string> }) => OpenedPane;
 export type MakeTree = (name: string) => string;
+
+export function sharedExpoFolder(_name: string): string {
+  const folder = expoFolder();
+  mkdirSync(folder, { recursive: true });
+  return folder;
+}
+
+export function isExpoCwd(cwd: string): boolean {
+  return isScratchExpoTree(cwd) || cwd === oldExpoCwd() || cwd === expoFolder();
+}
 
 export function oldExpoCwd(): string {
   return join(homedir(), "development", "repos");
@@ -115,17 +125,17 @@ function knownSessions(): string[] {
   try { return briefSessions(); } catch { return []; }
 }
 
-export function startExpo(dir: string, launch: Spawn = detached, open: OpenPane = inMultiplexer, makeTree: MakeTree = makeScratchExpoTree, listSessions: ListSessions = knownSessions): Expo {
+export function startExpo(dir: string, launch: Spawn = detached, open: OpenPane = inMultiplexer, makeTree: MakeTree = sharedExpoFolder, listSessions: ListSessions = knownSessions): Expo {
   const { commands, prompt } = expoPlan(dir, listSessions());
   const started = launchExpo(expo(), commands, prompt, {
-    tree: makeTree(roundIdOf(dir)), env: { PASSE_TASK_ROUND: dir }, log: join(dir, "expo.log"), launch, open,
+    name: scratchExpoName(roundIdOf(dir)), tree: makeTree(roundIdOf(dir)), env: { PASSE_TASK_ROUND: dir }, log: join(dir, "expo.log"), launch, open,
   });
   writeFileSync(join(dir, "expo.json"), JSON.stringify(started) + "\n");
   return started;
 }
 
 function launchExpo(pick: ExpoPick, commands: readonly string[], prompt: string, o: {
-  tree: string; env: Record<string, string>; log: string; launch: Spawn; open: OpenPane;
+  name: string; tree: string; env: Record<string, string>; log: string; launch: Spawn; open: OpenPane;
 }): Expo {
   const sessionId = randomUUID();
   const plugin = harnessFor(pick.agent);
@@ -137,14 +147,14 @@ function launchExpo(pick: ExpoPick, commands: readonly string[], prompt: string,
   const env = { ...o.env, ...(record ? { PASSE_SESSION: record.id, PASSE_SESSION_DIR: recordDir(record.id), RELAY_SESSION: record.id } : {}) };
   return launchAgent({
     agent: pick.agent, pick, prompt,
-    commands, sessionId, interactive: pick.interactive, tree: o.tree, record, env,
+    commands, sessionId, interactive: pick.interactive, name: o.name, tree: o.tree, record, env,
     log: o.log, launch: o.launch, open: address ? (_name, argv, { cwd, env }) => ({ address, pid: launchHost(address, cwd, argv, env).pid! }) : o.open,
   });
 }
 
 function launchAgent(o: {
   pick: Pinned; prompt: string;
-  agent: Agent; commands: readonly string[]; sessionId: string; interactive: boolean; tree: string; env: Record<string, string>; log: string; launch: Spawn; open: OpenPane;
+  agent: Agent; commands: readonly string[]; sessionId: string; interactive: boolean; name: string; tree: string; env: Record<string, string>; log: string; launch: Spawn; open: OpenPane;
   record: SessionRecord | undefined;
 }): Expo {
   const plugin = harnessFor(o.agent);
@@ -160,7 +170,7 @@ function launchAgent(o: {
     const env = { ...o.env, ...spec.env };
     launched = true;
     if (o.interactive) {
-      const { pid, address } = o.open(basename(o.tree), [command!, ...args], { cwd: o.tree, env: { PATH: searchPath(), ...env } });
+      const { pid, address } = o.open(o.name, [command!, ...args], { cwd: o.tree, env: { PATH: searchPath(), ...env } });
       recordProcess(record, pid, address);
       return { pid, sessionId: o.sessionId, started: Date.now(), cwd: o.tree, agent: o.agent, address };
     }

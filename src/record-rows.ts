@@ -1,12 +1,11 @@
 import { taskOf } from "./about.ts";
 import type { Agent, TaskChoice } from "./agent.ts";
-import { oldExpoCwd } from "./expo.ts";
+import { isExpoCwd } from "./expo.ts";
 import type { Processes, Session } from "./line.ts";
 import type { Stalled } from "./parked.ts";
 import { recordOfSession, type Identity } from "./record-steps.ts";
 import type { Restart } from "./rowmenu.ts";
 import { current, isHandedOffProcess, startTimeSlackMs, type SessionRecord } from "./session-record.ts";
-import { isScratchExpoTree } from "./worktree.ts";
 
 export type StepLabels = {
   parking?: boolean;
@@ -112,7 +111,7 @@ export function passeLineage(records: readonly SessionRecord[], processes: Pick<
 }
 
 export function inExpoTree(cwd: string): boolean {
-  return isScratchExpoTree(cwd) || cwd === oldExpoCwd();
+  return isExpoCwd(cwd);
 }
 
 export function unseenRecords(unmatched: readonly SessionRecord[], processes: Processes): SessionRecord[] {

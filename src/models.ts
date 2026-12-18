@@ -1,4 +1,8 @@
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
+
 import { bundledModels, firstHarness, profile, requireProfile, useProfiles, validHarnessId, type HarnessModel } from "./harness-models.ts";
+import { taskHome } from "./paths.ts";
 
 export const effortLabel = {
   off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max",
@@ -8,7 +12,7 @@ export type EffortId = keyof typeof effortLabel;
 export type ModelId = string;
 export type Model = { id: ModelId; label: string; agent: string; spec: string; efforts: readonly EffortId[] };
 export type Pinned = { agent: Model["agent"]; spec: string; effort: EffortId };
-export type ExpoPick = Pinned & { interactive: boolean };
+export type ExpoPick = Pinned & { interactive: boolean; folder?: string };
 export type Catalog = { models: readonly Model[]; profiles?: HarnessModel[]; defaults: Record<string, ModelId>; expo: ExpoPick; editor: Pinned; aliases?: Readonly<Record<string, ModelPick>> };
 export type ModelPick = { model: ModelId; effort: EffortId; chrome?: true };
 
@@ -52,9 +56,16 @@ function parseAliases(input: unknown, models: readonly Model[]): Record<string, 
 }
 
 function parseExpo(value: Record<string, unknown>): ExpoPick {
-  const { interactive = true, ...pinned } = value;
+  const { interactive = true, folder, ...pinned } = value;
   if (typeof interactive !== "boolean") throw new Error("the expo's interactive must be true or false.");
-  return { ...parsePinned(pinned, "expo"), interactive };
+  if (folder !== undefined && (typeof folder !== "string" || !(isAbsolute(folder) || folder.startsWith("~/")))) throw new Error("the expo's folder must be an absolute path or start with ~/.");
+  return { ...parsePinned(pinned, "expo"), interactive, ...(folder !== undefined && { folder }) };
+}
+
+export function expoFolder(): string {
+  const folder = configured?.expo.folder;
+  if (!folder) return join(taskHome(), "expo");
+  return folder.startsWith("~/") ? join(homedir(), folder.slice(2)) : resolve(folder);
 }
 
 function parsePinned(value: Record<string, unknown>, role: "expo" | "editor"): Pinned {
