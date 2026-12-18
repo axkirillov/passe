@@ -8,6 +8,7 @@ process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const {
   activityPluginsIn,
   askCardIn,
+  bundledAskCards,
   cliCommandIn,
   errorActionIn,
   lineNavigationActionOf,
@@ -22,6 +23,7 @@ const {
   pluginsDir,
   pluginSkillDirs,
   pluginsStamp,
+  keyed,
 } = await import("./plugins.ts");
 
 const dir = pluginsDir();
@@ -90,6 +92,34 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
   }]);
   console.log("ok a plugin can export cli, askCard, and skills");
 
+  const bundledDone = askCardIn(withMerge, "done", bundledAskCards);
+  assert.equal(bundledDone.ok && bundledDone.plugin.name, "done-card", "passe falls back to its own Done card");
+  plugin("my-done", `export const askCard = { kind: "done", open: () => ({ face: () => ({ heading: "Finished?", buttons: [] }), press: () => ({ ok: true }) }) };`);
+  writeFileSync(join(dir, "my-done", "plugin.json"), JSON.stringify({ keys: { done: "f" } }));
+  const replaced = askCardIn(await loadPlugins(), "done", bundledAskCards);
+  assert.equal(replaced.ok && replaced.plugin.name, "my-done", "an installed Done card replaces the bundled one");
+  assert.deepEqual(replaced.ok && replaced.plugin.keys, { done: "f" });
+  plugin("other-done", `export const askCard = { kind: "done", open: () => ({}) };`);
+  const twoDone = askCardIn(await loadPlugins(), "done", bundledAskCards);
+  assert.equal(twoDone.ok ? "" : twoDone.why, 'more than one plugin handles "done" cards: my-done, other-done.');
+  rmSync(join(dir, "other-done"), { recursive: true });
+  writeFileSync(join(dir, "my-done", "plugin.json"), JSON.stringify({ keys: { done: "ff" } }));
+  const badKeys = await loadPlugins();
+  assert.deepEqual(badKeys.problems, ["plugin my-done: keys.done must be one lowercase letter or digit."]);
+  assert.equal(badKeys.plugins.find(p => p.name === "my-done")?.keys, undefined);
+  writeFileSync(join(dir, "my-done", "plugin.json"), "{");
+  assert.match((await loadPlugins()).problems.join("\n"), /plugin my-done: plugin.json is not JSON/);
+  rmSync(join(dir, "my-done"), { recursive: true });
+  console.log("ok passe ships a Done card that an installed one replaces, with keys read from plugin.json");
+
+  const face = { heading: "Merge?", buttons: [{ id: "merge", label: "Merge", key: "m" }, { id: "diff", label: "Diff" }, { id: "open", label: "Open" }] };
+  assert.deepEqual(keyed(face, undefined).buttons.map(b => b.key), [undefined, undefined, undefined], "a letter in code is ignored");
+  assert.deepEqual(keyed(face, { diff: "d", open: "o" }).buttons.map(b => b.key), [undefined, "d", "o"]);
+  const clash = keyed(face, { merge: "m", diff: "m" });
+  assert.deepEqual(clash.buttons.map(b => b.key), ["m", undefined, undefined]);
+  assert.equal(clash.trouble, "diff and merge both use ⌘M in plugin.json; only merge has it.");
+  console.log("ok card letters come only from the plugin's keys, and a clash keeps the first");
+
   plugin("filters", `export const lineFilters = () => [{ field: "group", label: "Group", foldable: false }];`);
   assert.deepEqual((await loadPlugins()).plugins.find(p => p.name === "filters")?.lineFilters?.(), [{ field: "group", label: "Group", foldable: false }]);
   plugin("bad-filters", `export const lineFilters = [];`);
@@ -107,20 +137,20 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
 
   plugin("bad-card", `
 export const cli = { name: "BadName", summary: "x", run: () => 0 };
-export const askCard = { kind: "done", open: () => ({}) };
+export const askCard = { kind: "Done", open: () => ({}) };
 export const activity = { onPost: "nope" };
 `);
   plugin("empty-activity", `export const activity = {};\n`);
   const invalidCard = await loadPlugins();
   assert.deepEqual(invalidCard.problems, [
     "plugin bad-card: cli.name must be lowercase letters, digits, and hyphens, starting with a letter.",
-    'plugin bad-card: askCard.kind cannot be "done", which is built into passe.',
+    'plugin bad-card: askCard.kind must be lowercase letters, digits, and hyphens, starting with a letter.',
     "plugin bad-card: activity.onPost must be a function.",
     "plugin empty-activity: activity needs at least one of onReady, onPost, onAction, onDismiss, onErrorHandled, onTaskDone.",
   ]);
   rmSync(join(dir, "bad-card"), { recursive: true });
   rmSync(join(dir, "empty-activity"), { recursive: true });
-  console.log("ok invalid cli names, reserved askCard kinds, and malformed activity exports are reported as problems");
+  console.log("ok invalid cli names, askCard kinds, and malformed activity exports are reported as problems");
 
   plugin("ledger-a", `export const activity = { onReady: () => {}, onAction: () => {} };\n`);
   plugin("ledger-b", `export const activity = { onPost: (u: unknown) => u };\n`);

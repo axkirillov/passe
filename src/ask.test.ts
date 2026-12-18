@@ -9,7 +9,10 @@ import type { AskCardButton } from "./plugins.ts";
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-ask-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
-const { askKey, askOf, asksDir, awaitResult, doneFace, markDeclined, markWorking, readAskData, reportAnswer, takeDeclined, takeReply, takeResult, writeAsk, writeReply, writeResult } = await import("./ask.ts");
+const { askKey, askOf, asksDir, awaitResult, markDeclined, markWorking, readAskData, reportAnswer, takeDeclined, takeReply, takeResult, writeAsk, writeReply, writeResult } = await import("./ask.ts");
+
+const { bundledAskCards, keyed } = await import("./plugins.ts");
+const { doneFace } = await import("../plugins/done-card/index.ts");
 
 const session = { sessionId: "s1", worktree: "tree" } as Session;
 
@@ -39,7 +42,7 @@ const session = { sessionId: "s1", worktree: "tree" } as Session;
 
 {
   const press = (key: string, extra = {}) => ({ type: "keyDown", key, meta: true, ...extra });
-  const doneButtons = doneFace().buttons;
+  const doneButtons = keyed(doneFace({ kind: "ready" }), bundledAskCards[0]!.keys).buttons;
   assert.equal(askKey(doneButtons, press("d")), "done");
   assert.equal(askKey(doneButtons, press("y")), "not-done");
   assert.equal(askKey(doneButtons, press("y", { meta: false })), undefined, "typing y does not answer the card");
@@ -70,16 +73,6 @@ const session = { sessionId: "s1", worktree: "tree" } as Session;
   assert.equal(askKey(sendButtons, press("s")), "send", "a button that claims ⌘S takes it from relay");
   assert.equal(askKey([{ ...sendButtons[0], disabled: true }], press("s")), "hold");
   console.log("ok   askKey matches any button shortcut on the card, holds disabled buttons and an unclaimed ⌘S, and passes other chords through");
-}
-
-{
-  const done = doneFace();
-  assert.equal(done.heading, "Task done?");
-  assert.deepEqual(done.buttons, [
-    { id: "done", label: "Done", key: "d", tone: "primary" },
-    { id: "not-done", label: "Not yet", key: "y" },
-  ]);
-  console.log("ok   doneFace describes the built-in Task done? card");
 }
 
 {

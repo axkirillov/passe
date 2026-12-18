@@ -1,4 +1,4 @@
-import { actionOfKey, type Action, type Step } from "../../src/actions.ts";
+import type { Action, Step } from "../../src/actions.ts";
 import { nineNextMonday, nineTomorrow, parseWhen, when } from "../../src/wake-times.ts";
 import { wakePicker } from "./wake-picker.ts";
 import { moveOf } from "./keys.ts";
@@ -14,7 +14,7 @@ const question = document.getElementById("question")!;
 const path = document.getElementById("path")!;
 const list = document.getElementById("list")!;
 const trouble = document.getElementById("trouble")!;
-offerFix(trouble, "Session card (⌘K)", markedLabel);
+offerFix(trouble, "Session card", markedLabel);
 const frame = document.getElementById("card")!;
 const runKeys = document.getElementById("run")!;
 const esc = document.getElementById("esc")!;
@@ -49,7 +49,7 @@ passe.actions.onOpen((opened, step?: Step) => {
   snoozing = null;
   busy = false;
   hideTrouble();
-  choose();
+  head();
   const asked = step ? opened.actions.find((action) => action.act === step) : undefined;
   if (asked) void run(asked);
 });
@@ -81,27 +81,15 @@ document.addEventListener("keydown", (e) => {
   if (!card) return;
   const move = moveOf(e);
   if (stepping) return stepKey(e, move);
-  if (move === "typing") {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const action = actionOfKey(card.actions, e.key);
-    if (!action) return;
-    e.preventDefault();
-    if (!e.repeat) void run(action);
-    return;
-  }
+  if (move !== "cancel") return;
   e.preventDefault();
-  if (move === "cancel") return passe.actions.close();
-  if (move === "pick") {
-    if (!e.repeat) rows[at]?.run();
-    return;
-  }
-  land(at + (move === "down" ? 1 : -1));
+  passe.actions.close();
 });
 
 function stepKey(e: KeyboardEvent, move: ReturnType<typeof moveOf>): void {
   if (move === "typing") return;
   e.preventDefault();
-  if (move === "cancel") return choose();
+  if (move === "cancel") return passe.actions.close();
   if (move === "pick") {
     if (e.repeat || busy) return;
     if (stepping === "schedule") return scheduleTyped();
@@ -211,7 +199,7 @@ function askTime(chosen: (at: number) => void): void {
   field.placeholder = timeHint;
   field.removeAttribute("data-hidden");
   runKeys.replaceChildren(kbd("↵"), " choose or snooze to the typed time");
-  escSays("back");
+  escSays(card && !ready ? "close" : "back");
   const now = Date.now();
   const tomorrow = nineTomorrow(now);
   const monday = nineNextMonday(now);
@@ -272,7 +260,7 @@ function escSays(words: string): void {
   escKeys.removeAttribute("data-hidden");
 }
 
-function choose(): void {
+function head(): void {
   if (!card) return;
   stepping = null;
   label.textContent = "session";
@@ -285,24 +273,16 @@ function choose(): void {
   note.toggleAttribute("data-hidden", !card.note);
   question.setAttribute("data-hidden", "");
   path.setAttribute("data-hidden", "");
-  cardKeys();
+  runKeys.replaceChildren();
   escSays("close");
-  draw(card.actions.map((action) => ({ label: action.label, letter: action.letter, says: action.says, run: () => void run(action) })));
-}
-
-function cardKeys(): void {
-  if (!card) return;
-  if (card.actions.length === 0) return void runKeys.replaceChildren();
-  runKeys.replaceChildren(kbd(card.actions.map((a) => a.letter).join(" ")), " or ", kbd("↵"), " run");
+  draw([]);
 }
 
 async function run(action: Action): Promise<void> {
   if (!card || busy) return;
   hideTrouble();
-  light(card.actions.indexOf(action));
   if (action.act === "snooze") return askSnoozeTime();
   if (action.act === "schedule") return askCondition();
-  return send(action.act);
 }
 
 function askSnoozeTime(): void {
@@ -329,7 +309,7 @@ function askCondition(): void {
   field.placeholder = conditionHint;
   field.removeAttribute("data-hidden");
   runKeys.replaceChildren(kbd("↵"), " schedule it");
-  escSays("back");
+  escSays("close");
   draw([]);
   field.focus();
 }
@@ -354,20 +334,12 @@ async function send(act: Action["act"], offer?: number | string): Promise<void> 
   if (mine !== generation) return;
   busy = false;
   if (done.ok) return;
-  if (stepping) choose();
-  else cardKeys();
   showTrouble(done.why);
 }
 
 function draw(next: Row[], start = 0): void {
   rows = next;
   at = Math.min(start, Math.max(0, next.length - 1));
-  render();
-}
-
-function light(index: number): void {
-  if (index < 0 || index === at) return;
-  at = index;
   render();
 }
 

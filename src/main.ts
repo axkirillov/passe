@@ -33,7 +33,7 @@ import { currentPick, modelsTrouble, reloadModels } from "./model-config.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, checkWorkflow, probeWith, run } from "./config-check.ts";
 import { chordOf } from "./chord.ts";
-import { doneTarget, targetFace } from "./done-target.ts";
+import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
 import { doneItems, type DoneHistory } from "./done.ts";
 import type { DoneItem } from "./done-item.ts";
 import { add as addToInbox, edit as editInInbox, list as inboxList, read as inboxItem, remove as removeFromInbox } from "./inbox.ts";
@@ -117,7 +117,7 @@ import { confirmLanded, moved, plainWorktrees, treeAt, worktrees, type Pruned, t
 import type { Relay } from "./relays.ts";
 import { relayBin, relayPath } from "./relay-bin.ts";
 import { withoutSessionMarkers } from "./session-markers.ts";
-import { type Ask, askKey, askOf, doneFace, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
+import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, nudgeMessage, type Nudging } from "./idle-nudge.ts";
 import { askCardLayout, hasCommandSubtitle, type Rect, relayChromeHidden, relayChromeShowing, relayTextHeight } from "./ask-card.ts";
 import { forget, restore } from "./restore.ts";
@@ -144,7 +144,9 @@ import { errorOf, reportsOf, type ErrorReport } from "./error-report.ts";
 import {
   activityPluginsIn,
   askCardIn,
+  bundledAskCards,
   doneHistoryIn,
+  keyed,
   errorActionIn,
   lineNavigationActionOf,
   lineNavigationEventOf,
@@ -159,6 +161,8 @@ import {
   pluginsStamp,
   type AskCardActivity,
   type AskCardContext,
+  type EndTarget,
+  type Keymap,
   type AskCardFace,
   type AskCardInstance,
   type AskCardRelayResult,
@@ -339,6 +343,7 @@ function main() {
     ticketName: string;
     instance: AskCardInstance | null;
     loading: boolean;
+    keys?: Keymap;
     error?: string;
     face(): AskCardFace;
   };
@@ -1205,7 +1210,7 @@ function main() {
     return ticket && ask ? { ...ask, url: showing, ticketName: ticket.name } : null;
   }
 
-  function openDoneCard(ask: Ask & { url: string }): AskCardInstance {
+  function doneEnding(ask: Ask & { url: string }): { target(): EndTarget; end(seen: EndTarget): Promise<AskCardResult> } {
     const data = readAskData(ask.file);
     let recordId = data && typeof data === "object" && "recordId" in data && typeof data.recordId === "string" ? data.recordId : undefined;
     const expo = !recordId && expoSessions().get(ask.sessionId);
@@ -1218,16 +1223,15 @@ function main() {
     };
     let busy = false;
     return {
-      face: () => expo ? doneFace() : targetFace(target(line?.sessions ?? [])),
-      press: async (buttonId) => {
+      target: () => expo ? { kind: "ready" } : endTargetOf(target(line?.sessions ?? [])),
+      end: async (seen) => {
         if (busy) return { ok: true };
-        if (buttonId === "not-done") return sendBackAsk(ask.file);
-        if (expo && buttonId === "done") return endExpoFromCard(expo.dir, ask.file);
+        if (expo) return seen.kind === "ready" ? endExpoFromCard(expo.dir, ask.file) : { ok: true };
         busy = true;
         try {
           const next = target(line?.sessions ?? []);
           if (askCardFor?.url !== ask.url) return { ok: false, why: "That card is no longer on screen." };
-          if (!("session" in next) || targetFace(next).buttons[0]?.id !== buttonId) {
+          if (!("session" in next) || !sameTarget(seen, endTargetOf(next))) {
             showAskFace();
             return { ok: true };
           }
@@ -1275,13 +1279,12 @@ function main() {
     if (now) {
       next = liveAskCards.get(now.url) ?? null;
       if (!next) {
-        const instance = now.kind === "done" ? openDoneCard(now) : null;
         const created: LiveAskCard = {
           ...now,
-          instance,
-          loading: now.kind !== "done",
+          instance: null,
+          loading: true,
           face() {
-            if (created.instance) return created.instance.face();
+            if (created.instance) return keyed(created.instance.face(), created.keys);
             return {
               heading: created.error ? created.kind : "Loading…",
               buttons: [{ id: "send-back", label: "Send back" }],
@@ -1291,7 +1294,7 @@ function main() {
         };
         liveAskCards.set(now.url, created);
         next = created;
-        if (now.kind !== "done") void mountPluginAskCard(created);
+        void mountPluginAskCard(created);
       }
     }
     askCardFor = next;
@@ -1311,7 +1314,7 @@ function main() {
 
   async function mountPluginAskCard(card: LiveAskCard) {
     try {
-      const found = askCardIn(await loadPlugins(), card.kind);
+      const found = askCardIn(await loadPlugins(), card.kind, bundledAskCards);
       if (!liveAskCards.has(card.url)) return;
       if (!found.ok) {
         card.loading = false;
@@ -1319,6 +1322,8 @@ function main() {
         if (askCardFor === card) showAskFace();
         return;
       }
+      let end: ReturnType<typeof doneEnding> | undefined;
+      const ending = () => end ??= doneEnding(card);
       const ctx: AskCardContext = {
         sessionId: card.sessionId,
         file: card.file,
@@ -1336,7 +1341,7 @@ function main() {
             : undefined;
         },
         update: (override) => {
-          if (askCardFor === card) showAskFace(override);
+          if (askCardFor === card) showAskFace(override && keyed(override, card.keys));
         },
         decline: () => sendBackAsk(card.file),
         complete: (run, activity) => completeAskCard(card, run, activity),
@@ -1346,7 +1351,10 @@ function main() {
         openRelay: (options) => openCardRelay(card, options),
         replyAndClose: (text) => replyAndCloseAskCard(card, text),
         text: () => askCardDocumentText(card),
+        endTarget: () => ending().target(),
+        endTask: (seen) => ending().end(seen),
       };
+      card.keys = found.plugin.keys;
       card.instance = found.askCard.open(ctx);
       card.loading = false;
       if (askCardFor === card) showAskFace();
@@ -2299,9 +2307,9 @@ function main() {
     }
   }
 
-  async function openActions(step?: Step, sessionId?: string, selected?: Session) {
+  async function openActions(step: Step, sessionId: string, selected?: Session) {
     if (!win || quitting) return;
-    const session = selected ?? (sessionId ? (await sweepLater()).sessions.find((s) => s.sessionId === sessionId) : await sessionOnScreen());
+    const session = selected ?? (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
     const card = session ? cardOf(session) : undefined;
     if (!card || !win || quitting) return;
     if (waking) wakePending = true;
@@ -2407,26 +2415,6 @@ function main() {
     });
     claimKeys(view);
     return view;
-  }
-
-  async function sessionOnScreen(): Promise<Session | undefined> {
-    const hidden = () => readView ? !logOnScreen() : !showing || showingEmpty || settling || editing || browsing || pruning;
-    if (hidden()) return undefined;
-    const sessions = (await sweepLater()).sessions;
-    if (hidden()) return undefined;
-    if (readingPage?.log) {
-      const { id, owner } = readingPage.log;
-      return sessions.find(s => s.sessionId === owner) ?? sessions.find(s => logOfSession(s) === id);
-    }
-    return sessions.find(s => s.relay?.onScreen);
-  }
-
-  function logOfSession(session: Session): string | null {
-    try {
-      return logId(sessionLog(session));
-    } catch {
-      return null;
-    }
   }
 
   async function runAction(sessionId: unknown, act: unknown, offer?: unknown) {
@@ -3293,7 +3281,6 @@ function main() {
         event.preventDefault();
         if (opens === "compose") compose();
         else if (opens === "inbox") compose("inbox");
-        else if (opens === "actions") void openActions();
         else openPalette();
         return;
       }

@@ -4,7 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { Chord } from "./chord.ts";
 import type { Session } from "./line.ts";
 import { taskHome } from "./paths.ts";
-import type { AskCardButton, AskCardFace, AskCardRunResult } from "./plugins.ts";
+import type { AskCardButton, AskCardRunResult } from "./plugins.ts";
 
 export type AskKind = string;
 export type Ask = { kind: AskKind; sessionId: string; file: string };
@@ -162,14 +162,4 @@ export function takeDeclined(file: string): boolean {
 export function reportAnswer(relayOut: string, wasDeclined: boolean, declinedText = "not yet"): string {
   if (!wasDeclined) return relayOut;
   return relayOut.replace(unchanged, `the user replied with "${declinedText}"`);
-}
-
-export function doneFace(): AskCardFace {
-  return {
-    heading: "Task done?",
-    buttons: [
-      { id: "done", label: "Done", key: "d", tone: "primary" },
-      { id: "not-done", label: "Not yet", key: "y" },
-    ],
-  };
 }

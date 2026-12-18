@@ -71,7 +71,6 @@ const watchers: (() => void)[] = [];
 let answer: { ok: true; note: string } | { ok: false; why: string } = { ok: true, note: "done" };
 let stepAnswer: { ok: true } | { ok: false; why: string } = { ok: true };
 const decisions: { choices: WakeChoice[]; until: number }[] = [];
-let finish!: (result: { ok: true } | { ok: false; why: string }) => void;
 runInContext(code, createContext({
   setInterval, clearInterval,
   MutationObserver: class { constructor(changed: () => void) { watchers.push(changed); } observe() {} },
@@ -93,10 +92,6 @@ runInContext(code, createContext({
         if (act === "snooze" || act === "schedule") {
           calls.push(`${act}:${sessionId}:${sent}`);
           return Promise.resolve(stepAnswer);
-        }
-        if (act === "done") {
-          calls.push(`done:${sessionId}`);
-          return new Promise(resolve => { finish = resolve; });
         }
         return Promise.resolve({ ok: true });
       },
@@ -272,93 +267,50 @@ offerReady([one], { asked: false, fresh: false });
 assert.equal(element("title").textContent, "tree-a", "the session being snoozed went, so the card shows what is left");
 console.log("ok   a new list keeps the step in progress unless its session is gone");
 
-openCard({ sessionId: "s", cwd: "/t", title: "live", meta: "passe · claude · idle", actions: [] });
+openCard({ sessionId: "s", cwd: "/t", title: "live", meta: "passe · claude · idle", note: "Parking — waiting for its note.", actions: [] }, "snooze");
+assert.equal(element("label").textContent, "session", "a session that cannot be snoozed shows why and offers nothing");
+assert.deepEqual(labels(), []);
 assert.equal(shown("esc-keys"), true);
 key("Escape");
 element("scrim").listeners.get("mousedown")![0](press(""));
 assert.deepEqual(calls.splice(0), ["close", "close"]);
 console.log("ok   esc or a click outside closes the session card");
 
-openCard({ sessionId: "s", cwd: "/t", title: "live", meta: "passe · claude · idle", actions: [{ act: "park", letter: "p", label: "Park it", says: "" }] });
-assert.equal(element("label").textContent, "session");
-assert.deepEqual(labels(), ["pPark it"]);
-assert.equal(shown("when"), false);
-key("w");
-assert.deepEqual(calls.splice(0), [], "the ⌘K card does not answer wake letters");
-console.log("ok   ⌘K over the wake card is the session card again");
-
-const parkCard: Card = { sessionId: "s", cwd: "/t", title: "live", meta: "passe · claude · idle", actions: [{ act: "park", letter: "p", label: "Park it", says: "" }] };
-
-const doneCard: Card = { sessionId: "s", cwd: "/t", title: "live", meta: "passe · claude · idle", actions: [
-  { act: "park", letter: "p", label: "Park it", says: "" },
-  { act: "done", letter: "d", label: "Done", says: "ends the workflow, then archives it" },
-] };
-openCard(doneCard);
-key("d");
-assert.deepEqual(calls.splice(0), ["done:s"]);
-assert.equal(rows()[1].hasAttribute("data-on"), true, "the pressed row stays lit");
-assert.equal(element("run").textContent, "p d or ↵ run", "the card does not follow the work");
-key("d");
-assert.deepEqual(calls.splice(0), [], "a second press before main answers does nothing");
-finish({ ok: true });
-await settle();
-console.log("ok   Done is handed to main and the card does not wait on it");
-
-openCard(doneCard);
-key("d");
-calls.splice(0);
-finish({ ok: false, why: "live: closing is still running." });
-await settle();
-assert.equal(element("trouble").textContent, "live: closing is still running.");
-assert.equal(element("run").textContent, "p d or ↵ run", "a refusal puts the keys back");
-console.log("ok   an action main will not start says why and puts the keys back");
-
-openCard(doneCard);
-key("d");
-calls.splice(0);
-openCard(parkCard);
-finish({ ok: false, why: "live: closing is still running." });
-await settle();
-assert.equal(element("trouble").hasAttribute("data-hidden"), true, "a newer card is not written over by the old action");
-assert.equal(element("run").textContent, "p or ↵ run");
-console.log("ok   a new card keeps its own keys");
-
 const stepCard: Card = { sessionId: "s", cwd: "/t", title: "live", meta: "passe · claude · idle", actions: [
-  { act: "snooze", letter: "s", label: "Snooze it…", says: "" },
-  { act: "schedule", letter: "w", label: "Schedule it…", says: "" },
+  { act: "snooze", label: "Snooze it…", says: "" },
+  { act: "schedule", label: "Schedule it…", says: "" },
 ] };
-openCard(stepCard);
-key("s");
-assert.equal(element("label").textContent, "snooze");
+openCard(stepCard, "snooze");
+assert.equal(element("label").textContent, "snooze", "the row menu's Snooze it opens the card at the time step");
 assert.equal(element("meta").textContent, "Bring it back at:");
 assert.deepEqual(labels(), ["9:00 tomorrow", "9:00 next Monday"]);
 assert.equal(element("when").focused, true);
+assert.equal(element("esc").textContent, "close");
+key("w");
+key("p");
+assert.deepEqual(calls.splice(0), [], "the step does not answer wake letters");
 key("Escape");
-assert.deepEqual(labels(), ["sSnooze it…", "wSchedule it…"], "esc goes back to the session's actions");
-assert.deepEqual(calls.splice(0), [], "esc on a step does not close the card");
-key("s");
+assert.deepEqual(calls.splice(0), ["close"], "esc on the step closes the card");
+openCard(stepCard, "snooze");
 key("Enter");
 await settle();
 const [sessionSnooze] = calls.splice(0);
 assert.match(sessionSnooze, /^snooze:s:\d+$/);
 assert.equal(new Date(Number(sessionSnooze.split(":")[2])).getHours(), 9);
-openCard(stepCard);
-key("s");
+openCard(stepCard, "snooze");
 element("when").value = "soon";
 key("Enter");
 await settle();
 assert.deepEqual(calls.splice(0), []);
 assert.match(element("trouble").textContent, /"soon" is not a time to come/);
-key("Escape");
 element("when").value = "30m";
 key("Enter");
 await settle();
 assert.match(calls.splice(0)[0], /^snooze:s:\d+$/);
 console.log("ok   Snooze it on a session asks for a time and sends it");
 
-openCard(stepCard);
-key("w");
-assert.equal(element("label").textContent, "schedule");
+openCard(stepCard, "schedule");
+assert.equal(element("label").textContent, "schedule", "the row menu's Schedule it opens the card at the condition");
 assert.equal(element("meta").textContent, "Bring it back when:");
 assert.deepEqual(labels(), []);
 assert.equal(shown("when"), true);
@@ -367,7 +319,6 @@ key("Enter");
 await settle();
 assert.deepEqual(calls.splice(0), [], "an empty condition is refused");
 assert.equal(element("trouble").textContent, "Write what the session should wait for.");
-key("Escape");
 element("when").value = "  CI on PR 412 is green ";
 key("Enter");
 await settle();
@@ -375,26 +326,19 @@ assert.deepEqual(calls.splice(0), ["schedule:s:CI on PR 412 is green"]);
 console.log("ok   Schedule it asks what to wait for, refuses an empty answer, and sends the words");
 
 stepAnswer = { ok: false, why: "live: it is not idle." };
-openCard(stepCard);
-key("w");
+openCard(stepCard, "schedule");
 element("when").value = "the deploy is done";
 key("Enter");
 await settle();
 calls.splice(0);
 assert.equal(element("trouble").textContent, "live: it is not idle.");
-assert.deepEqual(labels(), ["sSnooze it…", "wSchedule it…"], "a refusal goes back to the actions");
+assert.equal(element("label").textContent, "schedule", "a refusal stays on the step");
 stepAnswer = { ok: true };
-console.log("ok   a refused snooze or schedule says why on the session's actions");
-
-openCard(stepCard, "snooze");
-assert.equal(element("label").textContent, "snooze", "the row menu's Snooze it opens the card at the time step");
-openCard(stepCard, "schedule");
-assert.equal(element("label").textContent, "schedule", "the row menu's Schedule it opens the card at the condition");
-console.log("ok   the card opens at the snooze or schedule step");
+console.log("ok   a refused snooze or schedule says why and stays on the step");
 
 element("trouble").textContent = "gh pr merge: not mergeable";
 element("fix").click();
-assert.deepEqual(JSON.parse(JSON.stringify(fixed.splice(0))), [{ title: "Session card (⌘K): gh pr merge: not mergeable", detail: "gh pr merge: not mergeable", where: "Session card (⌘K)" }]);
+assert.deepEqual(JSON.parse(JSON.stringify(fixed.splice(0))), [{ title: "Session card: gh pr merge: not mergeable", detail: "gh pr merge: not mergeable", where: "Session card" }]);
 assert.equal(element("fix").textContent, "Starting — see Activity");
 element("fix").click();
 assert.deepEqual(fixed, [], "a second click does not start a second session");

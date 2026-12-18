@@ -36,6 +36,7 @@ export function settings(file: URL = new URL("./plugin.json", import.meta.url)) 
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Expected named logins in login/plugin.json.");
   const configs = new Map<string, Login>();
   for (const [name, entry] of Object.entries(data)) {
+    if (name === "keys") continue;
     if (!key(name) || !entry || typeof entry !== "object") throw new Error("Invalid login in login/plugin.json.");
     const { label = name, group = name, check, login, expiredWhen } = entry as Record<string, unknown>;
     if (!key(group) || typeof label !== "string" || !label.trim() || /[\x00-\x1f]/.test(label) ||

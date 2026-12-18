@@ -138,6 +138,9 @@ try {
     save(bad);
     assert.throws(() => settings(file));
   }
+  save({ ...config, keys: { login: "l", cancel: "y" } });
+  assert.equal(settings(file).has("keys"), false, "the card's keymap is not a login");
+  assert.ok(settings(file).has("a"));
   save(config);
   const login = settings(file).get("a")!;
   const check = [process.execPath, "-e", 'console.error("Session expired"); process.exit(1)'];

@@ -1,6 +1,9 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+
+import { askCard as doneCard } from "../plugins/done-card/index.ts";
+import doneCardSettings from "../plugins/done-card/plugin.json" with { type: "json" };
 
 import type { ActivityUpdate } from "./activity.ts";
 import type { Chord } from "./chord.ts";
@@ -36,6 +39,11 @@ export type AskCardRunResult = { ok: true; note: string } | { ok: false; why: st
 export type AskCardRelayResult = { edited: true; diff: string } | { edited: false } | { error: string };
 export type AskCardActivity = { title: string; detail: string; doneTitle: string };
 export type AskCardSession = { sessionId: string; cwd: string; worktree: string; named?: string };
+export type EndTarget =
+  | { kind: "ready" }
+  | { kind: "successor"; id: string; label: string }
+  | { kind: "moving" }
+  | { kind: "unavailable" };
 export type AskCardContext = {
   sessionId: string;
   file: string;
@@ -49,6 +57,8 @@ export type AskCardContext = {
   openRelay(options: { content: string; name?: string; cwd?: string }): Promise<AskCardRelayResult>;
   replyAndClose(text: string): Promise<AskCardResult>;
   text(): Promise<string | undefined>;
+  endTarget(): EndTarget;
+  endTask(seen: EndTarget): Promise<AskCardResult>;
 };
 export type AskCardInstance = {
   face(): AskCardFace;
@@ -110,9 +120,11 @@ function lineButtonOf(value: unknown): LineButton | string | undefined {
   return { group, label, run };
 }
 
+export type Keymap = Record<string, string>;
 export type Plugin = {
   name: string;
   dir: string;
+  keys?: Keymap;
   doneHistory?: DoneHistory;
   inboxSource?: InboxSource;
   errorAction?: ErrorAction;
@@ -163,7 +175,6 @@ function askCardOf(value: unknown): PluginAskCard | string | undefined {
   if (!value || typeof value !== "object") return "askCard must be an object.";
   const { kind, open } = value as Record<string, unknown>;
   if (typeof kind !== "string" || !slugPattern.test(kind)) return "askCard.kind must be lowercase letters, digits, and hyphens, starting with a letter.";
-  if (kind === "done") return 'askCard.kind cannot be "done", which is built into passe.';
   if (typeof open !== "function") return "askCard needs an open function.";
   return value as PluginAskCard;
 }
@@ -201,6 +212,52 @@ function lineNavigationOf(value: unknown): PluginLineNavigation | string | undef
   if (typeof keys !== "function") return "lineNavigation needs a keys function.";
   if (typeof onKey !== "function") return "lineNavigation needs an onKey function.";
   return value as PluginLineNavigation;
+}
+
+export function keymapOf(value: unknown): Keymap | string | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "keys must map button IDs to letters.";
+  const keys: Keymap = {};
+  for (const [id, key] of Object.entries(value)) {
+    if (typeof key !== "string" || !/^[a-z0-9]$/.test(key)) return `keys.${id} must be one lowercase letter or digit.`;
+    keys[id] = key;
+  }
+  return keys;
+}
+
+export function pluginSettings(dir: string): unknown {
+  const file = join(dir, "plugin.json");
+  if (!existsSync(file)) return undefined;
+  return JSON.parse(readFileSync(file, "utf8"));
+}
+
+function settingsKeys(dir: string): Keymap | string | undefined {
+  let settings: unknown;
+  try {
+    settings = pluginSettings(dir);
+  } catch (e) {
+    return `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) return undefined;
+  return keymapOf((settings as { keys?: unknown }).keys);
+}
+
+export function keyed(face: AskCardFace, keys: Keymap | undefined): AskCardFace {
+  const taken = new Map<string, string>();
+  const clashes: string[] = [];
+  const buttons = face.buttons.map(({ key: _ignored, ...button }) => {
+    const key = keys?.[button.id];
+    if (!key) return button;
+    const holder = taken.get(key);
+    if (holder) {
+      clashes.push(`${button.id} and ${holder} both use ⌘${key.toUpperCase()} in plugin.json; only ${holder} has it.`);
+      return button;
+    }
+    taken.set(key, button.id);
+    return { ...button, key };
+  });
+  const trouble = [face.trouble, ...clashes].filter(Boolean).join(" ");
+  return { ...face, buttons, ...(trouble && { trouble }) };
 }
 
 export function pluginsStamp(dir = pluginsDir()): string {
@@ -310,11 +367,14 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       if (typeof askCard === "string") problems.push(`plugin ${name}: ${askCard}`);
       if (typeof activity === "string") problems.push(`plugin ${name}: ${activity}`);
       if (typeof lineNavigation === "string") problems.push(`plugin ${name}: ${lineNavigation}`);
+      const keys = askCard && typeof askCard !== "string" ? settingsKeys(pluginDir) : undefined;
+      if (typeof keys === "string") problems.push(`plugin ${name}: ${keys}`);
       const skills = join(pluginDir, "skills");
       const skillsDir = existsSync(skills) ? skills : undefined;
       plugins.push({
         name,
         dir: pluginDir,
+        ...(keys && typeof keys !== "string" && { keys }),
         ...(history && typeof history !== "string" && { doneHistory: history }),
         ...(errorAction && typeof errorAction !== "string" && { errorAction }),
         ...(cli && typeof cli !== "string" && { cli }),
@@ -361,9 +421,15 @@ export function cliCommandIn(loaded: Plugins, name: string): { ok: true; plugin:
   return { ok: true, plugin: offering[0], cli: offering[0].cli! };
 }
 
-export function askCardIn(loaded: Plugins, kind: string): { ok: true; plugin: Plugin; askCard: PluginAskCard } | { ok: false; why: string } {
+export const bundledAskCards: Plugin[] = [
+  { name: "done-card", dir: "bundled:done-card", askCard: doneCard, keys: keymapOf(doneCardSettings.keys) as Keymap },
+];
+
+export function askCardIn(loaded: Plugins, kind: string, bundled: readonly Plugin[] = []): { ok: true; plugin: Plugin; askCard: PluginAskCard } | { ok: false; why: string } {
   const offering = loaded.plugins.filter((plugin) => plugin.askCard?.kind === kind);
   if (offering.length > 1) return { ok: false, why: `more than one plugin handles "${kind}" cards: ${offering.map((plugin) => plugin.name).join(", ")}.` };
+  const fallback = bundled.find((plugin) => plugin.askCard?.kind === kind);
+  if (!offering.length && fallback) return { ok: true, plugin: fallback, askCard: fallback.askCard! };
   if (!offering.length) return { ok: false, why: loaded.problems[0] ?? `no plugin in ${pluginsDir()} handles "${kind}" cards.` };
   return { ok: true, plugin: offering[0], askCard: offering[0].askCard! };
 }

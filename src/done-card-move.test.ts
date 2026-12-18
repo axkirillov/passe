@@ -6,14 +6,16 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import type { ActivityUpdate } from "./activity.ts";
 import type { Session } from "./line.ts";
-import type { AskCardInstance } from "./plugins.ts";
+import type { AskCardContext, AskCardInstance } from "./plugins.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-done-move-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { advanceLeaving, beginLeaving, changeState, createRecord } = await import("./session-record.ts");
 const { archive } = await import("./archive.ts");
-const { doneTarget, targetFace } = await import("./done-target.ts");
-const { doneFace, askKey, askOf, writeAsk, readAskData } = await import("./ask.ts");
+const { doneTarget, endTargetOf, sameTarget } = await import("./done-target.ts");
+const { askCard: doneCard } = await import("../plugins/done-card/index.ts");
+const { bundledAskCards, keyed } = await import("./plugins.ts");
+const { askKey, askOf, writeAsk, readAskData } = await import("./ask.ts");
 const { notDone, underway } = await import("./actions.ts");
 const { keyOf, read: readRequest } = await import("./parked.ts");
 const entry = { cause: "test", by: "window" as const };
@@ -24,11 +26,11 @@ function session(sessionId: string, pid: number, previous?: string): Session {
 const main = ts.createSourceFile("main.ts", readFileSync(new URL("./main.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
 const bodies: string[] = [];
 function visit(node: ts.Node) {
-  if (ts.isFunctionDeclaration(node) && ["openDoneCard", "endFromDoneCard", "askLeftQueue"].includes(node.name?.text ?? "")) bodies.push(node.getText(main));
+  if (ts.isFunctionDeclaration(node) && ["doneEnding", "endFromDoneCard", "askLeftQueue"].includes(node.name?.text ?? "")) bodies.push(node.getText(main));
   ts.forEachChild(node, visit);
 }
 visit(main);
-const js = ts.transpileModule(bodies.join("\n") + "\nopenDoneCard", { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+const js = ts.transpileModule(bodies.join("\n") + "\ndoneEnding", { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 const source = session("source", 100);
 const file = writeAsk("done", source, "Delivered the change.");
 const url = "http://127.0.0.1:9";
@@ -39,8 +41,8 @@ const neighbor = session("next", 102);
 const effects: string[] = [];
 const move = () => assert.ok(beginLeaving(source.recordId!, { intent: "move", by: "window", within: 60_000 }, entry).ok);
 let race = false;
-const openCard = runInNewContext(js, {
-  doneTarget, targetFace, doneFace, readAskData, askCardFor: { url }, showing: url, line: rows,
+const ending = runInNewContext(js, {
+  doneTarget, endTargetOf, sameTarget, readAskData, askCardFor: { url }, showing: url, line: rows,
   sweepLater: async () => rows, taskIdFor: () => "task", refresh() {}, showAskFace() {}, randomUUID: () => "activity",
   finalSettings: () => { if (race) move(); return { keepsHistory: true }; },
   finishFinalPhase: (row: Session) => effects.push(`finish:${row.pid}`),
@@ -50,7 +52,9 @@ const openCard = runInNewContext(js, {
   recordDone: (row: Session) => effects.push(`record:${row.pid}`),
   closeRelays: () => true, taskOf: () => "task", queue: () => [], acceptWaitMs: 0, acceptPollMs: 0, setTimeout,
 });
-const card: AskCardInstance = openCard({ ...askOf(file), url });
+const done = ending({ ...askOf(file), url });
+const opened = doneCard.open({ endTarget: done.target, endTask: done.end, update() {}, decline: async () => ({ ok: true }) } as unknown as AskCardContext);
+const card: AskCardInstance = { ...opened, face: () => keyed(opened.face(), bundledAskCards[0]!.keys) };
 assert.equal(card.face().buttons[0]?.label, "Done");
 race = true;
 assert.ok((await card.press("done")).ok, "a move winning the claim is not a failed close");
