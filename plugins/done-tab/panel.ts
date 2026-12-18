@@ -1,4 +1,4 @@
-import type { PanelMount } from "../../src/panel-api.ts";
+import type { PanelMount } from "passe/plugin-api";
 import { createDoneList } from "./done-list.ts";
 import css from "./panel.css";
 

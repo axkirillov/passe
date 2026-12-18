@@ -1,4 +1,4 @@
-import type { PanelApi, PanelMount, Unsubscribe } from "../../src/panel-api.ts";
+import type { PanelApi, PanelMount, Unsubscribe } from "../../src/plugin-api.ts";
 import type { Tab } from "../../src/panels.ts";
 import { mount as activityTab } from "../../plugins/activity-tab/panel.ts";
 import { mount as doneTab } from "../../plugins/done-tab/panel.ts";

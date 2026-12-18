@@ -54,6 +54,11 @@ try {
   assert.notEqual(compilePanel(source, out), url, "a changed source gives a new file, so the window loads it fresh");
   console.log("ok   a TypeScript panel is stripped of its types into a module file keyed by its content");
 
+  writeFileSync(source, 'import type { PanelMount } from "passe/plugin-api";\nexport const mount: PanelMount = (element) => { element.textContent = "typed"; };\n');
+  const typed = readFileSync(fileURLToPath(compilePanel(source, out)), "utf8");
+  assert.doesNotMatch(typed, /import|plugin-api|PanelMount/);
+  console.log("ok   a panel's import type of passe/plugin-api is stripped, so the window loads it without imports");
+
   const plugins = join(home, "plugins");
   const make = (name: string, index: string, panel?: string) => {
     mkdirSync(join(plugins, name), { recursive: true });

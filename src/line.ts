@@ -26,7 +26,6 @@ import { conversationFile, conversationTail } from "./conversation.ts";
 import { awaitingExpoDecision, expoSessions, isExpoCwd, type ExpoRound } from "./expo.ts";
 import { forgetPanes, listed, paneSnapshot, paneSnapshotAsync, readPaneSnapshot, repanes, servePanes, type Reading as PaneReading } from "./panes.ts";
 import type { Step } from "./transcript.ts";
-import type { Pane } from "./multiplexer-api.ts";
 import { machineOfPidDomain, machineRunning, namesAHost, onMac, onMachine } from "./machine.ts";
 import { activeHost, hostRows } from "./host-rows.ts";
 import { wakeNotice, type FailedWake } from "./wake-launch.ts";
@@ -34,6 +33,8 @@ import { firstLaunchNotice, type FirstLaunch } from "./first-launch.ts";
 import { hostPhaseDetail, inspectHosts, isHost, type HostState, type SlowHost } from "./session-host.ts";
 import { allRecords, expectsHostExit, harnessOfRecord, type SessionRecord } from "./session-record.ts";
 import { lostToBringBack, matchRecords, passeLineage, stepOf, unseenRecords, wentWords } from "./record-rows.ts";
+import type { OnScreen, Pane, SessionRecord as Record_ } from "./plugin-api.ts";
+export type { OnScreen, Record_ };
 
 const exec = promisify(execFile);
 
@@ -158,7 +159,6 @@ function passConfig() {
 
 export type ParkedRow = Parked & { address?: string; pr?: Pr; ticket?: Ticket; workflowPhase?: string; workflow?: Session["workflow"] };
 
-export type OnScreen = { document?: string; task?: string; sessionId?: string; card?: string };
 
 export type Line = {
   hostFacts?: Record<string, HostState>;
@@ -627,24 +627,6 @@ export function location(cwd: string): { repo?: string; worktree: string } {
   return { worktree: parts[parts.length - 1] ?? cwd };
 }
 
-export type Record_ = {
-  agent?: string;
-  pid: number;
-  sessionId: string;
-  cwd: string;
-  name?: string;
-  status?: string;
-  kind?: string;
-  tmux?: string;
-  waitingFor?: string;
-  statusUpdatedAt?: number;
-  startedAt?: number;
-  pidDomain?: string;
-  file: string;
-  seenAt: number;
-  machine?: string;
-  live?: boolean;
-};
 
 function alive(record: Record_, processes: Processes): boolean {
   return record.machine ? record.live === true : isItsProcess(record.sessionId, processes.args.get(record.pid), record.agent);

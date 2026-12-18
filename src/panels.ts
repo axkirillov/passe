@@ -9,9 +9,8 @@ import { panel as activityPanel } from "../plugins/activity-tab/index.ts";
 import { panel as donePanel } from "../plugins/done-tab/index.ts";
 import { panel as inboxPanel } from "../plugins/inbox-tab/index.ts";
 
-export type PanelServeApi = { taskHome: string; send(message: unknown): void; openUrl(url: string): void };
-export type PanelServer = { receive?(message: unknown): unknown; dispose?(): void };
-export type PluginPanel = { id: string; title: string; serve?(api: PanelServeApi): PanelServer | void };
+import type { PanelServer, PluginPanel } from "./plugin-api.ts";
+export type { PanelServeApi, PanelServer, PluginPanel } from "./plugin-api.ts";
 
 export type Tab = { id: string; title: string; plugin: string; module?: string };
 export type PanelPlugin = { name: string; panel?: PluginPanel; panelFile?: string };

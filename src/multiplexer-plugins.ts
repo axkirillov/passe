@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { multiplexerPlugin as tmux } from "../plugins/tmux/multiplexer.ts";
 import { multiplexerPlugin as zellij } from "../plugins/zellij/multiplexer.ts";
 import { multiplexerPlugin as sessionHost } from "../plugins/session-host/multiplexer.ts";
-import type { Adapter, AdapterContext, MultiplexerPlugin, PaneAdapter } from "./multiplexer-api.ts";
+import type { Adapter, AdapterContext, MultiplexerPlugin, PaneAdapter } from "./plugin-api.ts";
 import { quote } from "./agent-launch.ts";
 import { launchPrefix, machineStateEnv, onMachine, runWords, sessionEnv } from "./machine.ts";
 import { forgetPanes } from "./panes.ts";

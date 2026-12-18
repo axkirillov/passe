@@ -1,3 +1,3 @@
-import type { PluginPanel } from "../../src/panels.ts";
+import type { PluginPanel } from "passe/plugin-api";
 
 export const panel: PluginPanel = { id: "done", title: "done" };

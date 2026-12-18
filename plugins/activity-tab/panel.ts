@@ -1,4 +1,4 @@
-import type { PanelMount } from "../../src/panel-api.ts";
+import type { PanelMount } from "passe/plugin-api";
 import { createActivity } from "./activity.ts";
 import css from "./panel.css";
 

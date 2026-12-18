@@ -7,7 +7,8 @@ import doneCardDefaults from "../plugins/done-card/plugin.json" with { type: "js
 import doneCardSchema from "../plugins/done-card/settings.schema.json" with { type: "json" };
 import expoSchema from "../plugins/expo/settings.schema.json" with { type: "json" };
 
-export type SettingsCheck = (value: unknown) => readonly string[] | Promise<readonly string[]>;
+import type { SettingsCheck } from "./plugin-api.ts";
+export type { SettingsCheck };
 export type SettingsOwner = {
   name: string;
   schema: object;

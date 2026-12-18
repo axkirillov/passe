@@ -24,6 +24,8 @@ printf '%s\n' '{"name":"passe","main":"../passe/dist/passe.cjs"}' > "$resources/
 passe="$resources/passe"
 mkdir -p "$passe/node_modules/node-pty/prebuilds"
 cp -R bin dist agent models.example.json "$passe/"
+mkdir "$passe/src"
+cp src/plugin-api.ts "$passe/src/"
 mkdir "$passe/session-host"
 git archive HEAD plugins/session-host/host | tar -x --strip-components=3 -C "$passe/session-host"
 rm -rf "$passe/session-host/test"
