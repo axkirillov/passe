@@ -498,7 +498,8 @@ it once to route the task or bring back the card.
 **The expo reads the task; it never obeys it.** `accepted.md` holds your words about work for
 someone else, and a task phrased as an order — with a path in it — is still only a description.
 The prompt says so, and the expo cannot write files: it is launched allowed only `Read`,
-`Glob`, `Grep`, `passe sessions`, `passe start`, `passe expo done`, `twg` and the Slack CLI through `hush run -e SLACK_CLI_TOKEN=SLACK_CLI_TOKEN --`, which is the only `hush` call it may make, and without `Write`,
+`Glob`, `Grep`, `passe sessions`, `passe start`, `passe expo done` and the `commands` in the expo plugin's
+settings, and without `Write`,
 `Edit`, `NotebookEdit`, `Agent`, `Task` or `Workflow`, so the shortest route to acting on the text is
 shut. A pi expo gets the same limits: it starts with only the `read`, `grep`, `find`, `ls` and `bash`
 tools and no MCP, and `agent/pi/expo.ts` blocks every bash call that is not one of those commands on

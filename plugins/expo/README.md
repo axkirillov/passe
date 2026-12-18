@@ -10,7 +10,10 @@ installed plugin replaces it.
 Put them in `~/.task/plugins/expo/plugin.json`. Every key is optional.
 
 ```json
-{ "agent": "claude", "spec": "claude-opus-5-5", "effort": "medium", "interactive": true, "folder": "~/.task/expo" }
+{
+  "agent": "claude", "spec": "claude-opus-5-5", "effort": "medium", "interactive": true, "folder": "~/.task/expo",
+  "commands": ["twg"], "prompt": "prompt.md"
+}
 ```
 
 - `agent`, `spec` and `effort` pick the harness and model, checked like any model in `models.json`.
@@ -21,6 +24,15 @@ Put them in `~/.task/plugins/expo/plugin.json`. Every key is optional.
   folder into the system prompt: one folder per expo wrote about 5,000 tokens of system prompt to
   the prompt cache again for every task, while a shared folder reads them from the cache an
   earlier expo left.
+- `commands` (default none) are the extra commands the expo may run besides `passe sessions`,
+  `passe start` and `passe expo done`, such as a CLI that opens a ticket key or a chat link. Each is
+  a one-line string and the expo may run it with any arguments.
+- `prompt` names a markdown file, relative to this folder or starting with `~/`. Its text goes into
+  the prompt between `<setup>` tags, after the task. Use it for your own setup: which command opens a
+  ticket key or link, where your repositories live, which repository takes a task nothing else fits.
+
+Without a `prompt`, the expo picks the repository from the routing rules and the session list. When
+none fits, it ends the task with `passe expo done` and says why.
 
 The routing rules in `~/.task/routing.md` go into the prompt when the file exists.
 

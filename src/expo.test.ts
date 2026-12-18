@@ -182,7 +182,7 @@ try {
   assert.deepEqual(onPi?.command.slice(onPi.command.indexOf("--model"), onPi.command.indexOf("--session-id")), ["--model", "openai-codex/gpt-6.2-sol", "--thinking", "xhigh"]);
   assert.equal(onPi?.command[onPi.command.indexOf("--tools") + 1], "read,grep,find,ls,bash", "a pi expo cannot write or edit files");
   assert.ok(onPi?.command.some((arg) => arg.endsWith(join("pi", "expo.ts"))), "a pi expo loads the extension that limits its bash");
-  assert.deepEqual(JSON.parse(onPi!.env.PASSE_EXPO_COMMANDS).slice(0, 4), ["passe sessions", "passe start", "passe expo done", "twg"]);
+  assert.deepEqual(JSON.parse(onPi!.env.PASSE_EXPO_COMMANDS), ["passe sessions", "passe start", "passe expo done"], "without settings a pi expo runs only passe's commands");
   assert.equal(onPi?.env.PASSE_TASK_ROUND, piRound);
   assert.deepEqual(O.readExpo(piRound), piExpo);
   assert.equal(piExpo.agent, "pi");
