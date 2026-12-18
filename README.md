@@ -1079,7 +1079,9 @@ export const errorAction = {
    The card shows the prompt in place of the editable document. Use `key` or `clock` for the
    icon. Keep `ask`'s message useful for clients that display the document. `ctx` gives `session()`,
    `update(face?)`, `decline()`, `complete(run, activity)`, `openUrl(url)`, `openRelay({ content,
-   name?, cwd? })`, and `replyAndClose(text)`.
+   name?, cwd? })`, `replyAndClose(text)`, and `text()`. `text()` resolves to what the document
+   on screen holds now, including unsaved edits, or `undefined` when the card is not on screen or
+   Relay is too old to tell.
 
 4. **`activity`**: observes and posts Activity items across passe's lifecycle. Any number of plugins
    may export `activity`, with one or more hooks:

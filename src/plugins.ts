@@ -48,6 +48,7 @@ export type AskCardContext = {
   openUrl(url: string): void;
   openRelay(options: { content: string; name?: string; cwd?: string }): Promise<AskCardRelayResult>;
   replyAndClose(text: string): Promise<AskCardResult>;
+  text(): Promise<string | undefined>;
 };
 export type AskCardInstance = {
   face(): AskCardFace;

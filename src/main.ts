@@ -1350,6 +1350,7 @@ function main() {
         },
         openRelay: (options) => openCardRelay(card, options),
         replyAndClose: (text) => replyAndCloseAskCard(card, text),
+        text: () => askCardDocumentText(card),
       };
       card.instance = found.askCard.open(ctx);
       card.loading = false;
@@ -1427,6 +1428,16 @@ function main() {
       return { ok: false, why: `the document did not accept (${response.status}).` };
     } catch (e) {
       return { ok: false, why: `the document could not be closed: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+
+  async function askCardDocumentText(card: LiveAskCard): Promise<string | undefined> {
+    if (askCardFor !== card || !docView || docView.webContents.isDestroyed()) return undefined;
+    try {
+      const text: unknown = await docView.webContents.executeJavaScript(`window.relayText?.()`);
+      return typeof text === "string" ? text : undefined;
+    } catch {
+      return undefined;
     }
   }
 
