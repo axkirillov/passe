@@ -96,7 +96,8 @@ import { forget as forgetParked, keyOf as parkKeyOf, read as parkedRecord, sameO
 import { askToStop, parkCurrentSession, settleParking, unpark as unparkSession, wakeAsParked as wakeScheduled } from "./parking.ts";
 import { sameParkingSession } from "./parking-target.ts";
 import { defaultPricesText, pricesProblems, sowPrices } from "./prices.ts";
-import { passConfigProblems, defaultConfig, loadPassConfig, type PassConfig } from "./passe-config.ts";
+import { passConfigFile, passConfigProblems, defaultConfig, loadPassConfig, type PassConfig } from "./passe-config.ts";
+import { chooseTabs, compilePanel, type PanelServer, type Tab } from "./panels.ts";
 import { flip } from "@axkirillov/relay-contract/priority";
 import { prOf, repr } from "./prs.ts";
 import { prLinkReporter } from "./pr-link-report.ts";
@@ -535,6 +536,8 @@ function main() {
   let idleCheck: IdleCheck | undefined;
   let trackerPluginsStamp: string | undefined;
   let loadingTrackerPlugins = false;
+  let tabs: Tab[] | undefined;
+  const panelServers = new Map<string, PanelServer | undefined>();
   let activeHistory: DoneHistory | undefined;
   let stopHistoryWatch: (() => void) | undefined;
   let shownHistory: DoneItem[] = [];
@@ -651,6 +654,18 @@ function main() {
     ipcMain.on("inbox:want", () => sendInbox());
     ipcMain.handle("inbox:refresh", () => dark ? sendInbox() : inboxSync.refresh());
     ipcMain.on("done:want", () => sendDone());
+    ipcMain.on("tabs:want", (event) => {
+      if (event.sender === trackerView?.webContents && tabs) event.sender.send("tabs:list", tabs);
+    });
+    ipcMain.handle("panel:send", async (event, id: unknown, message: unknown) => {
+      if (event.sender !== trackerView?.webContents || typeof id !== "string") return undefined;
+      const server = panelServers.get(id);
+      if (!server?.receive) throw new Error(`the ${id} tab's plugin does not receive messages.`);
+      return server.receive(message);
+    });
+    ipcMain.on("panel:openUrl", (event, url: unknown) => {
+      if (event.sender === trackerView?.webContents) openPanelUrl(url);
+    });
     ipcMain.on("done:open", (_event, id: unknown) => openDoneTask(id));
     ipcMain.on("done:openLink", (_event, id: unknown) => openDoneLink(id));
     ipcMain.on("inbox:open", (_event, id: unknown) => compose("inbox", typeof id === "string" ? id : undefined));
@@ -4067,12 +4082,50 @@ function main() {
     if (wasOpen) keepKeys();
   }
 
+  function openPanelUrl(url: unknown): void {
+    if (typeof url === "string" && /^https?:\/\//.test(url)) void shell.openExternal(url);
+  }
+
+  function useTabs(loaded: Plugins): void {
+    let order: string[] | undefined;
+    try { order = loadPassConfig().tabs; } catch {}
+    const chosen = chooseTabs(loaded.plugins, order);
+    const problems = [...chosen.problems];
+    for (const [id, server] of panelServers) {
+      try { server?.dispose?.(); } catch (e) { problems.push(`the ${id} tab did not stop: ${e instanceof Error ? e.message : String(e)}`); }
+    }
+    panelServers.clear();
+    const next: Tab[] = [];
+    for (const tab of chosen.tabs) {
+      let module: string | undefined;
+      try { if (tab.file) module = compilePanel(tab.file); }
+      catch (e) {
+        problems.push(`plugin ${tab.plugin}: its panel did not load: ${e instanceof Error ? e.message : String(e)}`);
+        continue;
+      }
+      if (tab.panel.serve) {
+        try {
+          const server = tab.panel.serve({
+            taskHome: taskHome(),
+            send: (message) => trackerView?.webContents.send("panel:message", tab.id, message),
+            openUrl: openPanelUrl,
+          });
+          panelServers.set(tab.id, server as PanelServer | undefined);
+        } catch (e) { problems.push(`plugin ${tab.plugin}: panel.serve failed: ${e instanceof Error ? e.message : String(e)}`); }
+      }
+      next.push({ id: tab.id, title: tab.title, plugin: tab.plugin, ...(module && { module }) });
+    }
+    tabs = next;
+    trackerView?.webContents.send("tabs:list", tabs);
+    if (problems.length) post({ id: "tabs", title: "Tabs need attention", state: "attention", detail: problems.join("\n"), error: "tabs" });
+  }
+
   async function refreshTrackerPlugins(): Promise<void> {
     if (loadingTrackerPlugins) return;
     loadingTrackerPlugins = true;
     try {
       const paneSettings = bundledPanes.map(({ name }) => statSync(join(pluginsDir(), name, "plugin.json"), { throwIfNoEntry: false })?.mtimeMs ?? "").join(",");
-      const stamp = `${pluginsStamp()}:${filterSettings ? statSync(filterSettings, { throwIfNoEntry: false })?.mtimeMs : ""}:${paneSettings}`;
+      const stamp = `${pluginsStamp()}:${filterSettings ? statSync(filterSettings, { throwIfNoEntry: false })?.mtimeMs : ""}:${statSync(passConfigFile(), { throwIfNoEntry: false })?.mtimeMs ?? ""}:${paneSettings}`;
       if (stamp === trackerPluginsStamp) return;
       const loaded = await loadPlugins();
       if (!dark && !quitting) {
@@ -4093,6 +4146,7 @@ function main() {
         post({ id: "line-filters", title: "Line filters unavailable", state: "attention", detail: String(error) });
       }
       useDoneHistory(doneHistoryIn(loaded));
+      useTabs(loaded);
       useComposeCard(composeCardIn(loaded));
       useFrame(panesIn(loaded));
       lineButtons = loaded.plugins.flatMap(({ name, lineButton }) => lineButton ? [{ id: name, label: lineButton.label, group: lineButton.group }] : []);
