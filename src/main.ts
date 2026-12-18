@@ -51,6 +51,7 @@ import { menuBarTitle, plainText, readLineSnapshot, readOldMs, scan, scanAsync, 
 import { refreshQueue } from "./refresh-queue.ts";
 import { front } from "./front.ts";
 import { waiting, type StopAsk } from "./waiting.ts";
+import { initWaiting } from "./waiting-load.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
 import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
@@ -815,8 +816,10 @@ function main() {
       runAction(sessionId, act, offer));
     ipcMain.on("actions:close", () => endActions());
     ipcMain.handle("actions:decide", (_event, choices: unknown, until: unknown) => {
+      const wait = waiting();
+      if (!wait) return { ok: false as const, why: "waiting is turned off." };
       const available = waking ? readyRecords() : [];
-      const result = waiting().decideWakes(choices, until, available, key => wakeAside(key, undefined, false), waiting().snooze);
+      const result = wait.decideWakes(choices, until, available, key => wakeAside(key, undefined, false), wait.snooze);
       if (waking) openWake(true);
       refresh();
       return result;
@@ -2574,7 +2577,8 @@ function main() {
 
   function openWake(asked = false) {
     if (!win || quitting) return;
-    const ready = readyOf(readyRecords(), waiting().wakeDetail);
+    const wait = waiting();
+    const ready = wait ? readyOf(readyRecords(), wait.wakeDetail) : [];
     if (ready.length === 0) {
       wakePending = false;
       if (waking) endActions();
@@ -3895,10 +3899,12 @@ function main() {
   }
 
   function scheduleLongWaits(seen: Line): void {
+    const wait = waiting();
+    if (!wait) return;
     for (const session of seen.sessions) {
       sendFromRedraw(session, longWaitErrors, (why) => `asking ${session.worktree} to schedule its wait: ${why}`, async (send) => {
-        await waiting().askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, send);
-        await waiting().parkOnUnansweredRelay(session, askedToParkOnRelay, send);
+        await wait.askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, send);
+        await wait.parkOnUnansweredRelay(session, askedToParkOnRelay, send);
       });
     }
   }
@@ -4156,6 +4162,7 @@ function main() {
       lineSender = lineSenderIn(loaded);
       lineSwitcher = lineSwitcherIn(loaded);
       idleCheck = checkingIdle(idleCheckIn(loaded));
+      void initWaiting(loaded);
       const providers = loaded.plugins.filter(plugin => plugin.lineFilters);
       const filters = providers.length === 1 ? providers[0] : undefined;
       filterSettings = filters ? join(filters.dir, "plugin.json") : undefined;
@@ -4328,7 +4335,8 @@ function main() {
     const source = found && selected?.recordId ? { ...found, recordId: selected.recordId } : found ?? selected;
     if (!source) return { ok: false as const, why: "that session is not there any more." };
     const lookup = { sessions, missing: !found, acceptOriginal: acceptOnScreen };
-    const done = stop.how === "park" ? await askToStop(source, stop, sendFromClick, lookup) : await waiting().askToWait(source, stop, sendFromClick, lookup);
+    const wait = waiting();
+    const done = stop.how === "park" ? await askToStop(source, stop, sendFromClick, lookup) : wait ? await wait.askToWait(source, stop, sendFromClick, lookup) : { ok: false as const, why: "waiting is turned off." };
     if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
     refresh();
     return done;
@@ -4599,7 +4607,9 @@ function main() {
   function snoozeOne(key: unknown, at: unknown): Result {
     if (typeof key !== "string" || !key) return { ok: false, why: "no scheduled session was named." };
     if (typeof at !== "number" || !Number.isFinite(at) || at <= Date.now()) return { ok: false, why: "choose a time that has not passed yet." };
-    const done = waiting().snooze(key, at);
+    const wait = waiting();
+    if (!wait) return { ok: false as const, why: "waiting is turned off." };
+    const done = wait.snooze(key, at);
     refresh();
     return done;
   }
@@ -4619,18 +4629,19 @@ function main() {
   }
 
   async function checkWakes() {
-    if (!line) return;
+    const wait = waiting();
+    if (!line || !wait) return;
     const { schedule } = passSettings();
     const occupied = occupiedParkKeys(line);
     const records = scheduledRecords().filter((one) => !occupied.has(one.key));
     if (records.length === 0) return;
-    const woke = await waiting().check(
+    const woke = await wait.check(
       { now: Date.now(), everyMs: schedule.everySeconds * 1000, timeoutMs: schedule.timeoutSeconds * 1000, busy: checkingWakes, records });
     const stillOccupied = occupiedParkKeys(line);
     const ready = woke.filter((one) => !stillOccupied.has(one.key));
     if (ready.length === 0) return;
     for (const one of ready) process.stderr.write(`passe: ${one.worktree} is ready to wake.\n`);
-    const answered = ready.filter((one) => waiting().startsAtOnce(one));
+    const answered = ready.filter((one) => wait.startsAtOnce(one));
     for (const one of answered) wakeAside(one.key);
     if (answered.length < ready.length) wakePending = true;
     refresh();

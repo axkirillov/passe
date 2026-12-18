@@ -18,6 +18,7 @@ import { paneSettingsOf, type FramePane } from "./frame.ts";
 import { panelFileIn, panelOf, type PluginPanel } from "./panels.ts";
 import { settingsEditorOf } from "./settings-editor-api.ts";
 import { taskHome } from "./paths.ts";
+import { waitingOf, type PluginWaiting } from "./waiting-api.ts";
 import { readSchema, schemaProblems, userSettings } from "./plugin-settings.ts";
 import { actionKeysOf, type ActionKeys } from "./keymap.ts";
 import {
@@ -73,6 +74,7 @@ export type Plugin = {
   panel?: PluginPanel;
   panelFile?: string;
   idleCheck?: PluginIdleCheck;
+  waiting?: PluginWaiting;
   settings?: { schema: object; check?: SettingsCheck };
   settingsEditor?: SettingsEditor;
   skillsDir?: string;
@@ -368,6 +370,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       const lineNavigation = lineNavigationOf(module.lineNavigation);
       const idleCheck = idleCheckOf(module.idleCheck);
       if (typeof idleCheck === "string") problems.push(`plugin ${name}: ${idleCheck}`);
+      const waiting = waitingOf(module.waiting);
+      if (typeof waiting === "string") problems.push(`plugin ${name}: ${waiting}`);
       const lineButton = lineButtonOf(module.lineButton);
       if (typeof lineButton === "string") problems.push(`plugin ${name}: ${lineButton}`);
       const { lineFilters, lineSender, lineSwitcher, usage } = module;
@@ -417,6 +421,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(validUsage && { usage: usage as UsageProvider }),
         ...(panel && typeof panel !== "string" && { panel, panelFile }),
         ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
+        ...(waiting && typeof waiting !== "string" && { waiting }),
         ...(settings && typeof settings !== "string" && { settings }),
         ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),
         ...(skillsDir && { skillsDir }),
@@ -431,6 +436,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
   if (senders.length > 1) problems.push(`more than one plugin provides lineSender: ${senders.map(plugin => plugin.name).join(", ")}.`);
   const idleChecks = plugins.filter(plugin => plugin.idleCheck);
   if (idleChecks.length > 1) problems.push(`more than one plugin provides idleCheck: ${idleChecks.map(plugin => plugin.name).join(", ")}.`);
+  const waitings = plugins.filter(plugin => plugin.waiting);
+  if (waitings.length > 1) problems.push(`more than one plugin provides waiting: ${waitings.map(plugin => plugin.name).join(", ")}; passe uses its own.`);
   const histories = plugins.filter(plugin => plugin.doneHistory);
   if (histories.length > 1) problems.push(`more than one plugin provides doneHistory: ${histories.map(plugin => plugin.name).join(", ")}.`);
   return { plugins, problems };
@@ -469,6 +476,11 @@ function bundledKeys(dir: string, name: string, defaults: Keymap): Keymap {
   } catch {
     return defaults;
   }
+}
+
+export function installedWaitingIn(loaded: Plugins): PluginWaiting | undefined {
+  const offering = loaded.plugins.filter(plugin => plugin.waiting);
+  return offering.length === 1 ? offering[0].waiting : undefined;
 }
 
 export function idleCheckIn(loaded: Plugins): { plugin: Plugin; idleCheck: PluginIdleCheck } | undefined {

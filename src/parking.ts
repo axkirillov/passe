@@ -118,7 +118,7 @@ export function parkCaller(session: Session, note: string, wake?: Wake): Result 
   const record = noted(key, note);
   if (!record) return { ok: false, why: `${session.worktree} lost its parking record; run this again.` };
   if (!record.wake) return { ok: true, note: `${session.worktree} is parked. Passe closes this session now; stop here.` };
-  return { ok: true, note: `${session.worktree} ${waiting().stopped(record)}. Passe closes this session now; stop here.` };
+  return { ok: true, note: `${session.worktree} ${waiting()?.stopped(record) ?? "is parked"}. Passe closes this session now; stop here.` };
 }
 
 export function askingFor(session: Session): { ok: true; record: Asking } | { ok: false; why: string } {
@@ -174,7 +174,7 @@ export function settleParking({ sessions, close = closeSession, alive = running,
     const live = sessions.find(s => sameOwner(s, one));
     if (one.notedAt === undefined) {
       if (live) {
-        if (waiting().abandoned(one, live)) discardStop(one, "the session moved past the relay");
+        if (waiting()?.abandoned(one, live)) discardStop(one, "the session moved past the relay");
         continue;
       }
       if (pendingProcessAlive(one, alive, hostFacts)) continue;
@@ -216,7 +216,7 @@ export function wakeMessage(record: Parked): string {
         ...logLines(record.log),
         ...doneLines(record.log),
       ].join(" ");
-  return `${head} ${note} is the instruction the parked session left for whoever picks it up — start there.${waiting().wokenBecause(record)}`;
+  return `${head} ${note} is the instruction the parked session left for whoever picks it up — start there.${waiting()?.wokenBecause(record) ?? ""}`;
 }
 
 function samePark(selected: Parked, current: Parked | undefined): current is Parked {

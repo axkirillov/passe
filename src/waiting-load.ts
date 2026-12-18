@@ -1,0 +1,39 @@
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+import { cli as bundledScheduleCli } from "../plugins/waiting/index.ts";
+import { cliCommandIn, installedWaitingIn, loadPlugins, pluginsDir, type PluginCli, type Plugins } from "./plugins.ts";
+import { bundledWaiting, useWaiting, waiting, waitingSettingsFile } from "./waiting.ts";
+
+const noPlugins: Plugins = { plugins: [], problems: [] };
+
+function anyInstalled(dir: string): boolean {
+  if (!existsSync(dir)) return false;
+  return readdirSync(dir).some(name => !name.startsWith(".") && existsSync(join(dir, name, "index.ts")));
+}
+
+export function initWaiting(loaded?: Plugins, dir = pluginsDir()): Plugins | Promise<Plugins> {
+  if (loaded) {
+    useWaiting(installedWaitingIn(loaded));
+    return loaded;
+  }
+  if (!anyInstalled(dir)) {
+    useWaiting(undefined);
+    return noPlugins;
+  }
+  return loadPlugins(dir).then(plugins => initWaiting(plugins));
+}
+
+export function readyWaiting(): Promise<void> {
+  return Promise.resolve().then(() => initWaiting()).then(() => undefined, (error: unknown) => {
+    process.stderr.write(`passe: the waiting plugin did not load: ${error instanceof Error ? error.message : String(error)}\n`);
+  });
+}
+
+export function waitingCliIn(loaded: Plugins, name: string): { ok: true; cli: PluginCli } | { ok: false; why: string } {
+  if (loaded.plugins.some(plugin => plugin.cli?.name === name)) return cliCommandIn(loaded, name);
+  const using = waiting();
+  if (using === bundledWaiting() && bundledScheduleCli.name === name) return { ok: true, cli: bundledScheduleCli };
+  if (!using) return { ok: false, why: `waiting is turned off in ${waitingSettingsFile()}, so there is no "passe ${name}".` };
+  return { ok: false, why: `the installed waiting plugin does not provide "passe ${name}".` };
+}

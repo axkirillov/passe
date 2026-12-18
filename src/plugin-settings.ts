@@ -12,6 +12,8 @@ import doneCardSchema from "../plugins/done-card/settings.schema.json" with { ty
 import expoSchema from "../plugins/expo/settings.schema.json" with { type: "json" };
 import piDefaults from "../plugins/pi/plugin.json" with { type: "json" };
 import piSchema from "../plugins/pi/settings.schema.json" with { type: "json" };
+import waitingDefaults from "../plugins/waiting/plugin.json" with { type: "json" };
+import waitingSchema from "../plugins/waiting/settings.schema.json" with { type: "json" };
 
 import type { SettingsCheck } from "./plugin-api.ts";
 export type { SettingsCheck };
@@ -31,6 +33,7 @@ export const bundledSettings: readonly SettingsOwner[] = [
   { name: "done-card", schema: doneCardSchema, defaults: doneCardDefaults },
   { name: "expo", schema: expoSchema, defaults: {} },
   { name: "pi", schema: piSchema, defaults: piDefaults },
+  { name: "waiting", schema: waitingSchema, defaults: waitingDefaults },
 ];
 
 const ajv = new Ajv({ allErrors: true, strict: false });
