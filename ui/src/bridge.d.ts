@@ -209,14 +209,6 @@ type ListedFile = { name: string; says?: string; why?: string };
 
 type WorkflowPage = { kind: "workflow" | "theme" | "plugin"; entries: ListedFile[] };
 
-type Problem = { text: string };
-
-type SettingsFile = { key: string; title: string; path: string; lang: "json" | "yaml"; workflow?: string; says: string; body: string; problems?: Problem[] };
-
-type Saved = { ok: true; unchanged?: boolean } | { ok: false; problems: Problem[] };
-
-type RenamedFile = { ok: true; key: string; title: string; path: string; workflow: string } | { ok: false; why: string };
-
 type Item = import("../../src/rowmenu.ts").Item;
 type Act = import("../../src/rowmenu.ts").Act;
 
@@ -370,14 +362,6 @@ declare const passe: {
     instantWorkflow(text: string): Promise<string | null>;
     cancel(): void;
     onWarned(handler: (warned: boolean) => void): void;
-  };
-  settings: {
-    onOpen(handler: (file: SettingsFile) => void): void;
-    save(key: string, text: string): Promise<Saved>;
-    rename(key: string, to: string): Promise<RenamedFile>;
-    revisions(key: string): Promise<number[]>;
-    revision(key: string, at: number): Promise<string>;
-    close(): void;
   };
   askCard: {
     onSet(handler: (face: import("../../src/plugins.ts").AskCardFace) => void): void;
