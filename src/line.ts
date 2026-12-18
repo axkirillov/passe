@@ -442,7 +442,7 @@ function readRows(
     const cwd = record.run.worktree;
     return [{ agent: record.agent, sessionId: record.id, cwd, name: "?", ...location(cwd), status: state.phase, seenAt: record.since, went: hostPhaseDetail(state), hostNotice: true }];
   });
-  const gone = [...hostNotices, ...lostToBringBack(sessionRecords, busyTasks, taskFor).map(lostRow)].sort((a, b) => b.seenAt - a.seenAt);
+  const gone = [...hostNotices, ...lostToBringBack(sessionRecords, busyTasks, taskFor).map(recordRow)].sort((a, b) => b.seenAt - a.seenAt);
   const expos = described.filter((session) => session.expo);
 
   sessions.sort((a, b) => a.bucket === b.bucket
@@ -512,7 +512,7 @@ function unseenRow(record: SessionRecord, task: string, inQueue: (Waiting & { si
   };
 }
 
-function lostRow(record: SessionRecord): Gone {
+export function recordRow(record: SessionRecord): Gone {
   const sessionId = record.harnessId!;
   const cwd = record.run.worktree;
   const savedModel = models.find(model => model.agent === record.agent && model.id === record.model)?.spec ?? record.model;

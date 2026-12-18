@@ -80,3 +80,16 @@ const quietly = new Map<string, Block>();
 assert.deepEqual(blockedWorkflowUpdates([missing("/e", 1_000)], quietly, shown, () => undefined, 1_000 + 59_999), [], "a session restarting in its pane is not reported yet");
 assert.deepEqual(blockedWorkflowUpdates([run("/e", "running")], quietly, shown, () => undefined, 1_000 + 59_999), [], "a session that came back in time leaves no trace");
 assert.equal(blockedWorkflowUpdates([missing("/e", 1_000)], quietly, shown, () => undefined, 1_000 + 60_000).length, 1, "a session missing for a minute is reported");
+
+const exitedRound = missing("/h", 1_000);
+exitedRound.owner = { pid: 1, sessionId: "s", cwd: "/t", agent: "codex", address: hostAddress("ab021ce4-480c-4861-b012-c7ce8325af21", "box") };
+const resumable = { "/h": "20261218-092721-1jep" };
+const offered = blockedWorkflowUpdates([exitedRound], new Map(), shown, () => undefined, 1_000 + 60_000, new Set(), resumable)[0];
+assert.equal(offered.action, "Resume", "a workflow whose owner run exited offers Resume");
+assert.equal(offered.actionRecord, "20261218-092721-1jep");
+assert.equal(offered.exclusiveAction, true);
+assert.ok(offered.detail?.includes("Resume checks that box answers"), "the guidance names the machine");
+assert.equal(blockedWorkflowUpdates([exitedRound], new Map(), shown, () => undefined, 1_000 + 60_000)[0].action, undefined, "an owner without a confirmed exit offers no Resume");
+const offers = new Map<string, Block>();
+blockedWorkflowUpdates([exitedRound], offers, shown, () => undefined, 1_000 + 60_000);
+assert.equal(blockedWorkflowUpdates([exitedRound], offers, shown, () => undefined, 1_000 + 60_000, new Set(), resumable)[0].action, "Resume", "a confirmed exit seen later updates the card");
