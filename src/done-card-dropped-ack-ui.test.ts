@@ -8,6 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { standInRelay } from "./fixture-relay.ts";
+import { seedModels } from "./fixture-models.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP Done card dropped reply: Electron needs a display");
@@ -47,7 +48,6 @@ const proxy = join(home, "host-proxy.mjs");
 writeFileSync(proxy, `import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { seedModels } from "./fixture-models.ts";
 const host = spawn(${JSON.stringify(realHost)}, process.argv.slice(2), { stdio: ["pipe", "pipe", "inherit"] });
 const drops = new Set();
 createInterface({ input: process.stdin }).on("line", line => {
