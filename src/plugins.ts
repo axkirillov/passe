@@ -47,7 +47,7 @@ function lineButtonOf(value: unknown): LineButton | string | undefined {
 }
 
 export const composeActions = ["open-task", "open-inbox", "start", "newline", "hold", "cancel", "up", "down", "less", "more", "erase", "edit", "remove", "models"] as const;
-export type ComposeCard = { plugin: string; page?: string; keys: ActionKeys; trouble?: string };
+export type ComposeCard = { plugin: string; page?: string; keys: ActionKeys; task?: string; trouble?: string };
 export type FramedPane = FramePane & { url: string };
 export type Plugin = {
   name: string;
@@ -501,13 +501,28 @@ export const bundledCompose: Plugin = {
   composeKeys: actionKeysOf(composeSettings.keys, composeActions) as ActionKeys,
 };
 
-export function composeCardIn(loaded: Plugins, bundled: Plugin = bundledCompose): ComposeCard {
+function composeTask(settings: unknown): { task?: string } {
+  const task = settings && typeof settings === "object" ? (settings as { task?: unknown }).task : undefined;
+  return typeof task === "string" && task ? { task } : {};
+}
+
+function bundledComposeSettings(dir: string, bundled: Plugin): { keys: ActionKeys; task?: string } {
+  const defaults = bundled.composeKeys ?? {};
+  let own: unknown;
+  try { own = userSettings(dir, bundled.name); } catch { return { keys: defaults }; }
+  const keys = own && typeof own === "object" ? actionKeysOf((own as { keys?: unknown }).keys, composeActions) : undefined;
+  return { keys: keys && typeof keys === "object" ? { ...defaults, ...keys } : defaults, ...composeTask(own) };
+}
+
+export function composeCardIn(loaded: Plugins, bundled: Plugin = bundledCompose, dir = pluginsDir()): ComposeCard {
   const offering = loaded.plugins.filter((plugin) => plugin.composeCard);
-  const fallback = { plugin: bundled.name, keys: bundled.composeKeys ?? {} };
+  const fallback = { plugin: bundled.name, ...bundledComposeSettings(dir, bundled) };
   if (offering.length > 1) return { ...fallback, trouble: `more than one plugin offers the new task card: ${offering.map((plugin) => plugin.name).join(", ")}. Passe shows its own.` };
   const one = offering[0];
   if (!one) return fallback;
-  return { plugin: one.name, page: join(one.dir, one.composeCard!.page), keys: one.composeKeys ?? {} };
+  let own: unknown;
+  try { own = pluginSettings(one.dir); } catch { own = undefined; }
+  return { plugin: one.name, page: join(one.dir, one.composeCard!.page), keys: one.composeKeys ?? {}, ...composeTask(own) };
 }
 
 export const bundledPanes: Plugin[] = [

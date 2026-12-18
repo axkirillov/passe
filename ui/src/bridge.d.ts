@@ -362,7 +362,7 @@ declare const passe: {
     dirty(dirty: boolean): void;
   };
   task: {
-    onOpen(handler: (open: { choice: ModelPick | null; workflows: WorkflowChoice[]; catalog: import("../../src/models.ts").Catalog | null; trouble: string | null; inbox: { items: InboxItem[]; focus: string | null } | null; keys?: Record<string, string[]>; mac?: boolean }) => void): void;
+    onOpen(handler: (open: { choice: ModelPick | null; workflows: WorkflowChoice[]; catalog: import("../../src/models.ts").Catalog | null; trouble: string | null; inbox: { items: InboxItem[]; focus: string | null } | null; keys?: Record<string, string[]>; task?: string; mac?: boolean }) => void): void;
     openModels(): void;
     start(text: string, choice: ModelPick, workflow: string | null, fromInbox?: string | null, ...pictures: ArrayBuffer[]): Promise<Started>;
     suggestWorkflow(text: string): Promise<string | null>;

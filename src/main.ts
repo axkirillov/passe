@@ -31,9 +31,10 @@ import { ComposeIntake } from "./compose-intake.ts";
 import { passEnv } from "./pass-env.ts";
 import { inServer, serverRestarted, stopServer } from "./tmux-restart.ts";
 import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
-import { currentPick, modelsTrouble, reloadModels } from "./model-config.ts";
+import { currentPick, editedCatalog, harnessOwning, modelConfigFile, modelsTrouble, reloadModels, type CatalogEdit } from "./model-config.ts";
+import { migrateModels } from "./model-migration.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
-import { checkModels, checkWorkflow, probeWith, run } from "./config-check.ts";
+import { checkModels, checkWorkflow, probeWith, run, type Probe } from "./config-check.ts";
 import { chordOf } from "./chord.ts";
 import { uiFile, uiScheme } from "./ui-scheme.ts";
 import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
@@ -101,7 +102,7 @@ import { chooseTabs, compilePanel, type PanelServer, type Tab } from "./panels.t
 import { flip } from "@axkirillov/relay-contract/priority";
 import { prOf, repr } from "./prs.ts";
 import { prLinkReporter } from "./pr-link-report.ts";
-import { harnesses } from "./harness-plugins.ts";
+import { harnessSettingsOf, harnesses, loadHarnesses } from "./harness-plugins.ts";
 import { builtCommit, ghRunner, newerBuild, startInstall, startRestart, updateCheckMs, updateOffer, type Newer } from "./app-update.ts";
 import { fseventsdCheckMs, fseventsdFootprint, watchFseventsd } from "./fseventsd-watch.ts";
 import { pluginCodeCheckMs, pluginCodeStamp, pluginsChangedCardId, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
@@ -212,8 +213,18 @@ function usageContext() {
   return { taskHome: taskHome(), relayHome: relayHome(), ...Object.assign({}, ...[...harnesses().values()].map(p => p.usageContext?.())), models: () => models };
 }
 
+moveModelsOnce();
 reloadModels();
 settleTasks();
+
+function moveModelsOnce(): void {
+  try {
+    const owners = [...loadHarnesses(pluginsDir()).values()].map((plugin) => harnessSettingsOf(plugin));
+    for (const note of migrateModels(modelConfigFile(), pluginsDir(), owners)) process.stderr.write(`passe: ${note}\n`);
+  } catch (e) {
+    process.stderr.write(`passe: models.json could not be moved into the harness settings: ${e instanceof Error ? e.message : String(e)}\n`);
+  }
+}
 
 function settleTasks(): void {
   for (const problem of settleLayout()) process.stderr.write(`passe: could not move ${problem}\n`);
@@ -643,7 +654,7 @@ function main() {
       reloadModels();
       event.returnValue = catalog();
     });
-    ipcMain.on("models:open", () => showSettings({ kind: "models" }));
+    ipcMain.on("models:open", () => void editListing("plugin"));
     create();
     reportTheme();
     createTray();
@@ -791,7 +802,7 @@ function main() {
     ipcMain.on("compose:cancel", () => endCompose());
     ipcMain.on("compose:models", () => {
       endCompose();
-      showSettings({ kind: "models" });
+      void editListing("plugin");
     });
 
     ipcMain.handle("workflow:pick", async (_event, kind: unknown, name: unknown, fresh: unknown) => pickListing(kind === "theme" || kind === "plugin" ? kind : "workflow", name, fresh === true));
@@ -1890,7 +1901,7 @@ function main() {
     composeDirty = false;
     const workflows = workflowList().map((w) => ({ name: w.name, phases: w.phases }));
     const inbox = mode === "inbox" ? { items: listedInbox(), focus: focus && inboxItem(focus) ? focus : null } : null;
-    whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox, keys: composeCard.keys, mac: process.platform === "darwin" }));
+    whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox, keys: composeCard.keys, ...(composeCard.task && { task: composeCard.task }), mac: process.platform === "darwin" }));
     composeView.webContents.focus();
   }
 
@@ -3269,7 +3280,7 @@ function main() {
       if (target.kind === "theme") return null;
       if (target.kind === "plugin") return JSON.stringify(bundledSettings.find((owner) => owner.name === target.name)?.defaults ?? {}, null, 2) + "\n";
       if (target.kind === "prices") return defaultPricesText();
-      return target.kind === "passe" ? JSON.stringify(defaultConfig, null, 2) + "\n" : readFileSync(join(__dirname, "..", "models.example.json"), "utf8");
+      return JSON.stringify(target.kind === "passe" ? defaultConfig : { aliases: {} }, null, 2) + "\n";
     }
   }
 
@@ -3419,16 +3430,24 @@ function main() {
     if (target.kind === "passe") return Promise.resolve(passConfigProblems(body));
     if (target.kind === "theme") return Promise.resolve(themeProblems(body));
     if (target.kind === "prices") return Promise.resolve(pricesProblems(body));
-    if (target.kind === "plugin") return pluginProblems(target.name, body);
-    if (target.kind === "models") return checkModels(body, saved, probe);
+    if (target.kind === "plugin") return pluginProblems(target.name, body, probe);
+    if (target.kind === "models") return catalogProblems({ aliases: body }, probe);
     reloadModels();
     return checkWorkflow(body, saved, probe);
   }
 
-  async function pluginProblems(name: string, body: string): Promise<Problem[]> {
+  async function pluginProblems(name: string, body: string, probe: Probe): Promise<Problem[]> {
     const owner = (await editable()).find((plugin) => plugin.name === name);
     if (!owner) return [{ text: `Plugin ${name} has no settings.schema.json, so passe cannot check its settings.` }];
-    return (await settingsProblems(body, owner)).map((text) => ({ text }));
+    const shaped = (await settingsProblems(body, owner)).map((text) => ({ text }));
+    if (shaped.length || !harnessOwning(name)) return shaped;
+    return catalogProblems({ plugin: name, settings: body }, probe);
+  }
+
+  function catalogProblems(edit: CatalogEdit, probe: Probe): Promise<Problem[]> {
+    const edited = editedCatalog(edit);
+    if ("why" in edited) return Promise.resolve([{ text: edited.why }]);
+    return checkModels(edited.text, edited.saved, probe);
   }
 
   function keepConfig(target: Target, body: string): { ok: true } | { ok: false; why: string } {
@@ -3439,7 +3458,7 @@ function main() {
     try {
       if (target.kind === "plugin") mkdirSync(dirname(configFile(target)), { recursive: true });
       atomic(configFile(target), body.endsWith("\n") ? body : body + "\n");
-      if (target.kind === "models") {
+      if (target.kind === "models" || (target.kind === "plugin" && harnessOwning(target.name))) {
         reloadModels();
         limits.modelsChanged();
       }
@@ -3915,7 +3934,7 @@ function main() {
     if (act === "ticket") return openTicket(sessionId);
     if (act === "first") return putFirst(sessionId);
     if (act === "models") {
-      showSettings({ kind: "models" });
+      void editListing("plugin");
       return;
     }
     const pick = pickFromAct(act);
@@ -4774,6 +4793,11 @@ function main() {
       case "models":
         void openSettings({ kind: "models" }).then((r) => {
           if (!r.drawn) process.stdout.write(`MODELS ${JSON.stringify(r)}\n`);
+        });
+        break;
+      case "plugin":
+        void openSettings({ kind: "plugin", name: c.name }).then((r) => {
+          if (!r.drawn) process.stdout.write(`PLUGIN ${JSON.stringify(r)}\n`);
         });
         break;
       case "run":

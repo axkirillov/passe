@@ -23,6 +23,7 @@ export type Command =
   | { do: "themes" }
   | { do: "plugins" }
   | { do: "models" }
+  | { do: "plugin"; name: string }
   | { do: "run"; id: string }
   | { do: "esc" }
   | { do: "shut" }
@@ -59,6 +60,8 @@ export function commandOf(line: string): Command | null {
       return { do: "plugins" };
     case "models":
       return { do: "models" };
+    case "plugin":
+      return rest ? { do: "plugin", name: rest } : { do: "unknown", said };
     case "run":
       return rest ? { do: "run", id: rest } : { do: "unknown", said };
     case "esc":

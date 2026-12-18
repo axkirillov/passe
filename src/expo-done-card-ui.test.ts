@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { standInRelay } from "./fixture-relay.ts";
+import { seedModels } from "./fixture-models.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP expo Done card UI: Electron needs a display");
@@ -21,7 +22,7 @@ const queue = join(home, "queue");
 process.env.RELAY_QUEUE_DIR = queue;
 mkdirSync(queue);
 mkdirSync(join(home, "task"));
-copyFileSync("models.example.json", join(home, "task", "models.json"));
+seedModels(join(home, "task"));
 const { roundDir } = await import("./paths.ts");
 
 const round = roundDir("20261216-142841-proj-7206-remove-the-legacy-api");

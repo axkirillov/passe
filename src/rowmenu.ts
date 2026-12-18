@@ -58,8 +58,8 @@ export type Act =
   | `wake:${PickModelId}:${PickEffortId}`;
 
 const noModels: Item[] = [
-  { kind: "note", label: "There is no models.json." },
-  { kind: "act", label: "Open models.json", act: "models" },
+  { kind: "note", label: "No harness has a model yet." },
+  { kind: "act", label: "Open plugin settings", act: "models" },
 ];
 
 const copyName: Item = { kind: "act", label: "Copy name", act: "copyName" };

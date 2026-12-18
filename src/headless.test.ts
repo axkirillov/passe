@@ -72,6 +72,7 @@ says("the workflow list has a verb of its own", "workflows", { do: "workflows" }
 says("and so does the theme list", "themes", { do: "themes" });
 says("and so does the plugin settings list", "plugins", { do: "plugins" });
 says("and so does the models page", "models", { do: "models" });
+says("one plugin's settings open by name", "plugin pi", { do: "plugin", name: "pi" });
 says("the worktrees card has one too", "worktrees", { do: "worktrees" });
 
 says("an unknown verb comes back", "composse", { do: "unknown", said: "composse" });

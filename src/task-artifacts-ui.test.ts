@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { exampleCatalog } from "./fixture-models.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP task artifacts UI: Electron needs a display");
@@ -13,7 +14,7 @@ if (process.platform !== "darwin" && !process.env.DISPLAY) {
 const home = mkdtempSync(join(tmpdir(), "passe-task-artifacts-"));
 const preload = join(home, "preload.cjs");
 const main = join(home, "main.cjs");
-const catalog = readFileSync("models.example.json", "utf8");
+const catalog = JSON.stringify(exampleCatalog);
 const book = { id: "artifacts", title: "A task with many files", path: "/fixture/log", parts: 1, writtenAt: Date.now(), text: "Look at the task's history." };
 const artifacts = Array.from({ length: 78 }, (_, i) => ({ name: i === 3 ? "<b>older</b>.md" : i === 4 ? "screenshots" : `report-${String(i).padStart(2, "0")}.log`, path: `/fixture/${i}`, folder: i === 4, size: 2048, writtenAt: Date.now() - i * 60000 }));
 const sessions = [

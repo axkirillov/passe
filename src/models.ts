@@ -9,17 +9,19 @@ export type ModelId = string;
 export type Model = { id: ModelId; label: string; agent: string; spec: string; efforts: readonly EffortId[] };
 export type Pinned = { agent: Model["agent"]; spec: string; effort: EffortId };
 export type ExpoPick = Pinned & { interactive: boolean };
-export type Catalog = { models: readonly Model[]; profiles?: HarnessModel[]; defaults: Record<string, ModelId>; expo?: ExpoPick; aliases?: Readonly<Record<string, ModelPick>> };
+export type Catalog = { models: readonly Model[]; profiles?: HarnessModel[]; defaults: Record<string, ModelId>; aliases?: Readonly<Record<string, ModelPick>> };
 export type ModelPick = { model: ModelId; effort: EffortId; chrome?: true };
 
 export function parseCatalog(input: unknown): Catalog {
-  if (!record(input) || !Array.isArray(input.models) || !record(input.defaults) || (input.expo !== undefined && !record(input.expo))) throw new Error("models and defaults are required.");
-  if (Object.keys(input).some((key) => !["models", "defaults", "expo", "aliases"].includes(key))) throw new Error("unknown catalog field.");
+  if (!record(input) || !Array.isArray(input.models) || !record(input.defaults)) throw new Error("models and defaults are required.");
+  if (Object.keys(input).some((key) => !["models", "defaults", "aliases"].includes(key))) throw new Error("unknown catalog field.");
   const models: Model[] = [];
   for (const value of input.models) {
-    if (!record(value) || Object.keys(value).some((key) => !["id", "label", "agent", "spec", "efforts"].includes(key))) throw new Error("each model needs id, label, agent, spec and efforts only.");
+    if (!record(value) || Object.keys(value).some((key) => !["id", "label", "agent", "spec", "efforts"].includes(key))) throw new Error("each model needs id, label, spec and efforts only.");
     const { id, label, agent, spec, efforts } = value;
-    if (typeof id !== "string" || !/^[a-z][a-z0-9_-]*$/.test(id) || models.some((model) => model.id === id)) throw new Error(`model id is invalid or duplicated: ${String(id)}.`);
+    if (typeof id !== "string" || !/^[a-z][a-z0-9_-]*$/.test(id)) throw new Error(`model id is invalid: ${String(id)}.`);
+    const twin = models.find((model) => model.id === id);
+    if (twin) throw new Error(twin.agent === agent ? `model id ${id} is listed twice.` : `model id ${id} is used by both ${twin.agent} and ${String(agent)}.`);
     if (!validHarnessId(agent)) throw new Error(`model ${id} needs a harness ID.`);
     const plugin = requireProfile(agent);
     if (typeof label !== "string" || !label.trim()) throw new Error(`model ${id} needs a label.`);
@@ -28,16 +30,12 @@ export function parseCatalog(input: unknown): Catalog {
     models.push({ id, label, agent, spec, efforts: [...efforts] });
   }
   if (!models.length) throw new Error("Add at least one model.");
-  const { task, fixer, ...defaults } = input.defaults;
-  for (const [agent, id] of Object.entries(defaults)) {
+  for (const [agent, id] of Object.entries(input.defaults)) {
     if (!validHarnessId(agent) || !profile(agent)) throw new Error("unknown default.");
-    if (!models.some(m => m.agent === agent && m.id === id)) throw new Error(`default ${agent} model must be in the catalog.`);
+    if (!models.some(m => m.agent === agent && m.id === id)) throw new Error(`default ${agent} model must be one of its models.`);
   }
   const aliases = input.aliases === undefined ? undefined : parseAliases(input.aliases, models);
-  const validTarget = (value: unknown): value is string => typeof value === "string" && ((aliases && Object.hasOwn(aliases, value)) || models.some((model) => model.id === value));
-  if (task !== undefined && !validTarget(task)) throw new Error("default task must name an alias or a model in the catalog.");
-  if (fixer !== undefined && !validTarget(fixer)) throw new Error("default fixer must name an alias or a model in the catalog.");
-  return { models, defaults: { ...defaults as Record<string, string>, ...(task !== undefined && { task }), ...(fixer !== undefined && { fixer }) }, ...(input.expo !== undefined && { expo: parseExpo(input.expo as Record<string, unknown>) }), ...(aliases && { aliases }) };
+  return { models, defaults: { ...input.defaults as Record<string, string> }, ...(aliases && { aliases }) };
 }
 
 function parseAliases(input: unknown, models: readonly Model[]): Record<string, ModelPick> {
@@ -49,12 +47,6 @@ function parseAliases(input: unknown, models: readonly Model[]): Record<string, 
     if (!pick) throw new Error(`alias ${name} must name a catalog model ID and one of its listed efforts.`);
     return [name, pick];
   }));
-}
-
-function parseExpo(value: Record<string, unknown>): ExpoPick {
-  const { interactive = true, ...pinned } = value;
-  if (typeof interactive !== "boolean") throw new Error("the expo's interactive must be true or false.");
-  return { ...pinnedOf(pinned), interactive };
 }
 
 export function pinnedOf(value: Record<string, unknown>): Pinned {
@@ -108,10 +100,6 @@ export function defaultModelId(agent = defaultHarness()): ModelId {
   return id;
 }
 
-export function legacyExpo(): ExpoPick | undefined {
-  return loaded().expo;
-}
-
 export function modelFor(id: ModelId): Model {
   const model = models.find((entry) => entry.id === id);
   if (!model) throw new Error(`unknown model: ${id}.`);
@@ -120,6 +108,10 @@ export function modelFor(id: ModelId): Model {
 
 export function defaultPick(id: ModelId): ModelPick {
   return { model: id, effort: modelFor(id).efforts[0] };
+}
+
+export function knownTarget(target: string): boolean {
+  return Boolean(modelAlias(target)) || models.some((model) => model.id === target);
 }
 
 export function targetPick(target?: string): ModelPick {
