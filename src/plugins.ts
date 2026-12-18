@@ -26,7 +26,7 @@ import {
   type AskCardFace, type DoneHistory, type ErrorAction, type InboxSource, type Keymap, type LineButton, type LineSender,
   type LineSwitcher, type LineNavigationAction, type LineNavigationGroup, type LineNavigationKeyEvent, type LineNavigationKeys,
   type LineNavigationRow, type LineNavigationState, type OnScreen, type PaneSettings, type PluginActivity, type PluginAskCard,
-  type PluginCli, type PluginComposeCard, type PluginIdleCheck, type PluginLineNavigation, type PluginPane, type PluginSkillDir,
+  type PluginCli, type PluginComposeCard, type PluginIdleCheck, type PluginNamedPicks, type PluginLineNavigation, type PluginPane, type PluginSkillDir,
   type SettingsCheck, type SettingsEditor, type UsageProvider,
 } from "./plugin-api.ts";
 export type {
@@ -34,7 +34,7 @@ export type {
   AskCardResult, AskCardRunResult, AskCardSession, EndTarget, ErrorAction, HandledErrors, IdleCheckApi, IdleNudge, IdleSession,
   Keymap, LineButton, LineButtonFace, LineNavigationAction, LineNavigationGroup, LineNavigationKeyEvent, LineNavigationKeys,
   LineNavigationRow, LineNavigationState, LineSender, PluginActivity, PluginActivityApi, PluginApi, PluginAskCard, PluginAskOptions,
-  PluginCli, PluginCliApi, PluginComposeCard, PluginIdleCheck, PluginLineNavigation, PluginPane, PluginSkillDir,
+  PluginCli, PluginCliApi, PluginComposeCard, PluginIdleCheck, PluginNamedPicks, NamedPick, PluginLineNavigation, PluginPane, PluginSkillDir,
 } from "./plugin-api.ts";
 
 function lineButtonOf(value: unknown): LineButton | string | undefined {
@@ -74,6 +74,7 @@ export type Plugin = {
   panel?: PluginPanel;
   panelFile?: string;
   idleCheck?: PluginIdleCheck;
+  namedPicks?: PluginNamedPicks;
   waiting?: PluginWaiting;
   settings?: { schema: object; check?: SettingsCheck };
   settingsEditor?: SettingsEditor;
@@ -177,6 +178,13 @@ function idleCheckOf(value: unknown): PluginIdleCheck | string | undefined {
   if (!value || typeof value !== "object") return "idleCheck must be an object.";
   if (typeof (value as Record<string, unknown>).nudge !== "function") return "idleCheck needs a nudge function.";
   return value as PluginIdleCheck;
+}
+
+function namedPicksOf(value: unknown): PluginNamedPicks | string | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object") return "namedPicks must be an object.";
+  if (typeof (value as Record<string, unknown>).picks !== "function") return "namedPicks needs a picks function.";
+  return value as PluginNamedPicks;
 }
 
 function lineNavigationOf(value: unknown): PluginLineNavigation | string | undefined {
@@ -370,6 +378,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       const lineNavigation = lineNavigationOf(module.lineNavigation);
       const idleCheck = idleCheckOf(module.idleCheck);
       if (typeof idleCheck === "string") problems.push(`plugin ${name}: ${idleCheck}`);
+      const namedPicks = namedPicksOf(module.namedPicks);
+      if (typeof namedPicks === "string") problems.push(`plugin ${name}: ${namedPicks}`);
       const waiting = waitingOf(module.waiting);
       if (typeof waiting === "string") problems.push(`plugin ${name}: ${waiting}`);
       const lineButton = lineButtonOf(module.lineButton);
@@ -421,6 +431,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(validUsage && { usage: usage as UsageProvider }),
         ...(panel && typeof panel !== "string" && { panel, panelFile }),
         ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
+        ...(namedPicks && typeof namedPicks !== "string" && { namedPicks }),
         ...(waiting && typeof waiting !== "string" && { waiting }),
         ...(settings && typeof settings !== "string" && { settings }),
         ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),
@@ -436,6 +447,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
   if (senders.length > 1) problems.push(`more than one plugin provides lineSender: ${senders.map(plugin => plugin.name).join(", ")}.`);
   const idleChecks = plugins.filter(plugin => plugin.idleCheck);
   if (idleChecks.length > 1) problems.push(`more than one plugin provides idleCheck: ${idleChecks.map(plugin => plugin.name).join(", ")}.`);
+  const pickers = plugins.filter(plugin => plugin.namedPicks);
+  if (pickers.length > 1) problems.push(`more than one plugin provides namedPicks: ${pickers.map(plugin => plugin.name).join(", ")}.`);
   const waitings = plugins.filter(plugin => plugin.waiting);
   if (waitings.length > 1) problems.push(`more than one plugin provides waiting: ${waitings.map(plugin => plugin.name).join(", ")}; passe uses its own.`);
   const histories = plugins.filter(plugin => plugin.doneHistory);
@@ -487,6 +500,12 @@ export function idleCheckIn(loaded: Plugins): { plugin: Plugin; idleCheck: Plugi
   const offering = loaded.plugins.filter(plugin => plugin.idleCheck);
   if (offering.length !== 1) return undefined;
   return { plugin: offering[0], idleCheck: offering[0].idleCheck! };
+}
+
+export function namedPicksIn(loaded: Plugins): { plugin: string; dir: string; namedPicks: PluginNamedPicks } | undefined {
+  const offering = loaded.plugins.filter(plugin => plugin.namedPicks);
+  if (offering.length !== 1) return undefined;
+  return { plugin: offering[0].name, dir: offering[0].dir, namedPicks: offering[0].namedPicks! };
 }
 
 export function settingsEditorIn(loaded: Plugins, bundled?: Plugin): { ok: true; plugin: Plugin; editor: SettingsEditor } | { ok: false; why: string } {

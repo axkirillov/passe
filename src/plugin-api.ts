@@ -115,6 +115,9 @@ export type IdleNudge = { after: number; message: string };
 export type IdleCheckApi = { taskHome: string };
 export type PluginIdleCheck = { nudge(session: IdleSession, passe: IdleCheckApi): IdleNudge | undefined };
 
+export type NamedPick = { model: string; effort: string };
+export type PluginNamedPicks = { picks(settings: unknown): Readonly<Record<string, NamedPick>> };
+
 export type Chord = { type: string; key: string; code?: string; meta?: boolean; control?: boolean; shift?: boolean; alt?: boolean };
 export type LineNavigationGroup = { id: string; title: string; count: number; active: boolean };
 export type LineNavigationRow = { key: string; ended: boolean };
@@ -307,6 +310,7 @@ export type PluginModule = {
   askCard?: PluginAskCard;
   activity?: PluginActivity;
   idleCheck?: PluginIdleCheck;
+  namedPicks?: PluginNamedPicks;
   lineNavigation?: PluginLineNavigation;
   lineFilters?: PluginLineFilters;
   lineSender?: PluginLineSender;

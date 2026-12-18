@@ -26,7 +26,7 @@ Everything else ships as a default plugin in `plugins/`. A default plugin is on 
 plugin replaces it, the way the expo is now. That includes relay, which draws the document; the
 line; the Activity, Inbox and Done tabs; the palette; the cards; parking, scheduling and waking;
 workflows; and the settings editor. Some opinions ship as optional plugins instead, off until a user
-installs them, such as the idle check. Parts of passe that are still built in are being
+installs them, such as the idle check and aliases. Parts of passe that are still built in are being
 moved out in this direction. See [Plugins](#plugins) for what a plugin can do today.
 
 A plugin is something an agent session writes for its user. The API lives in one typed module,
@@ -586,24 +586,16 @@ nothing, and the row menu's **Switch to** and the parked menu say the same in pl
 The model the ⌘N card opens with is the compose plugin's `task` setting (see
 [its README](plugins/compose/README.md)). The expo's model is the expo plugin's setting.
 
-To save a model and effort under one name, add an `aliases` object in **Task ▸ Aliases…**, which
-edits `~/.task/models.json`:
+To save a model and effort under one name, install the optional
+[aliases](plugins/aliases/README.md) plugin (`passe plugin install axkirillov/passe/plugins/aliases`)
+and add the names in **Task ▸ Plugin Settings… ▸ aliases**. Without it, or another plugin that
+exports `namedPicks`, passe knows no alias, and a workflow phase with `alias:` is refused.
 
-```json
-{
-  "aliases": {
-    "deep review": { "model": "sol", "effort": "xhigh" }
-  }
-}
-```
-
-Use a model ID from a harness and one of that model's listed efforts. Alias names start with a
-letter and can contain letters, digits, dashes, underscores and single spaces. Names are case-sensitive.
-
-An older passe kept models, defaults and the expo's pick in `~/.task/models.json`. The first start
-of this passe moves them into the harness plugins', the compose plugin's and the expo plugin's
-`plugin.json`, keeps the old file as `~/.task/models.json.migrated` and leaves only the aliases in
-`~/.task/models.json`.
+An older passe kept models, defaults, aliases and the expo's pick in `~/.task/models.json`. The
+first start of this passe moves the models and defaults into the harness plugins', the compose
+plugin's and the expo plugin's `plugin.json` and keeps the old file as
+`~/.task/models.json.migrated`. It does not move aliases: to keep them, install the aliases plugin
+and copy `aliases` from that file into its settings.
 
 **Writing a harness plugin.** Install a folder containing `index.ts` and a `harness.ts` that
 exports `harnessPlugin` implementing [the version 1 contract](src/plugin-api.ts) (`HarnessPlugin`). Give the
@@ -669,7 +661,7 @@ Renaming a workflow in the editor moves its history with it. Unchanged and rejec
 nothing. This history is independent of `keepsHistory`, which controls task archival.
 
 **The settings editor** is a full-window editor for `~/.task/workflows/*.yaml`,
-`~/.task/models.json`, themes, and the settings of any plugin with a schema (see
+`~/.task/passe.json`, prices, themes, and the settings of any plugin with a schema (see
 [Settings and their schema](#settings-and-their-schema)). It is CodeMirror with vim keys and relay's colours, and it opens over
 whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup says
 "Checking…", then "Saved" and the file closes, or it lists the problems and `↵` or Esc goes
@@ -1206,6 +1198,11 @@ The `line-filters` plugin reads `~/.task/plugins/line-filters/plugin.json`. List
 **`idleCheck`**: `{ nudge(session, passe) }` decides what an idle row is asked and after how long.
 One plugin may provide it, such as [idle-check](plugins/idle-check/README.md). Without one, no row
 is asked. Passe still decides which rows can be asked and asks each session once.
+
+**`namedPicks`**: `{ picks(settings) }` gives names for a model and an effort. Passe hands `picks`
+the plugin's parsed `plugin.json` and gets back `{ [name]: { model, effort } }`, which it checks
+against the models. One plugin may provide it, such as [aliases](plugins/aliases/README.md).
+Without one, passe knows no alias.
 
 9. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 

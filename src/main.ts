@@ -31,7 +31,7 @@ import { ComposeIntake } from "./compose-intake.ts";
 import { passEnv } from "./pass-env.ts";
 import { inServer, serverRestarted, stopServer } from "./tmux-restart.ts";
 import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
-import { currentPick, editedCatalog, harnessOwning, modelConfigFile, modelsTrouble, reloadModels, type CatalogEdit } from "./model-config.ts";
+import { currentPick, editedCatalog, harnessOwning, modelsTrouble, namedPicksPlugin, oldModelsFile, reloadModels, useNamedPicks, type CatalogEdit } from "./model-config.ts";
 import { migrateModels } from "./model-migration.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, checkWorkflow, probeWith, run, type Probe } from "./config-check.ts";
@@ -156,6 +156,7 @@ import {
   bundledAskCards,
   settingsEditorIn,
   idleCheckIn,
+  namedPicksIn,
   doneHistoryIn,
   keyed as withKeys,
   errorActionIn,
@@ -221,7 +222,7 @@ settleTasks();
 function moveModelsOnce(): void {
   try {
     const owners = [...loadHarnesses(pluginsDir()).values()].map((plugin) => harnessSettingsOf(plugin));
-    for (const note of migrateModels(modelConfigFile(), pluginsDir(), owners)) process.stderr.write(`passe: ${note}\n`);
+    for (const note of migrateModels(oldModelsFile(), pluginsDir(), owners)) process.stderr.write(`passe: ${note}\n`);
   } catch (e) {
     process.stderr.write(`passe: models.json could not be moved into the harness settings: ${e instanceof Error ? e.message : String(e)}\n`);
   }
@@ -1855,7 +1856,7 @@ function main() {
 
   function menu() {
     const keys = { newTask: accelerator(composeCard.keys, "open-task"), inbox: accelerator(composeCard.keys, "open-inbox") };
-    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => editListing("plugin"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
+    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => editListing("plugin"), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
   }
 
   function composeCancels(input: Electron.Input): boolean {
@@ -3284,7 +3285,7 @@ function main() {
       if (target.kind === "theme") return null;
       if (target.kind === "plugin") return JSON.stringify(bundledSettings.find((owner) => owner.name === target.name)?.defaults ?? {}, null, 2) + "\n";
       if (target.kind === "prices") return defaultPricesText();
-      return JSON.stringify(target.kind === "passe" ? defaultConfig : { aliases: {} }, null, 2) + "\n";
+      return JSON.stringify(defaultConfig, null, 2) + "\n";
     }
   }
 
@@ -3435,7 +3436,6 @@ function main() {
     if (target.kind === "theme") return Promise.resolve(themeProblems(body));
     if (target.kind === "prices") return Promise.resolve(pricesProblems(body));
     if (target.kind === "plugin") return pluginProblems(target.name, body, probe);
-    if (target.kind === "models") return catalogProblems({ aliases: body }, probe);
     reloadModels();
     return checkWorkflow(body, saved, probe);
   }
@@ -3444,7 +3444,7 @@ function main() {
     const owner = (await editable()).find((plugin) => plugin.name === name);
     if (!owner) return [{ text: `Plugin ${name} has no settings.schema.json, so passe cannot check its settings.` }];
     const shaped = (await settingsProblems(body, owner)).map((text) => ({ text }));
-    if (shaped.length || !harnessOwning(name)) return shaped;
+    if (shaped.length || !(harnessOwning(name) || namedPicksPlugin() === name)) return shaped;
     return catalogProblems({ plugin: name, settings: body }, probe);
   }
 
@@ -3462,7 +3462,7 @@ function main() {
     try {
       if (target.kind === "plugin") mkdirSync(dirname(configFile(target)), { recursive: true });
       atomic(configFile(target), body.endsWith("\n") ? body : body + "\n");
-      if (target.kind === "models" || (target.kind === "plugin" && harnessOwning(target.name))) {
+      if (target.kind === "plugin" && (harnessOwning(target.name) || namedPicksPlugin() === target.name)) {
         reloadModels();
         limits.modelsChanged();
       }
@@ -4162,6 +4162,8 @@ function main() {
       lineSender = lineSenderIn(loaded);
       lineSwitcher = lineSwitcherIn(loaded);
       idleCheck = checkingIdle(idleCheckIn(loaded));
+      useNamedPicks(namedPicksIn(loaded));
+      reloadModels();
       void initWaiting(loaded);
       const providers = loaded.plugins.filter(plugin => plugin.lineFilters);
       const filters = providers.length === 1 ? providers[0] : undefined;
@@ -4801,11 +4803,6 @@ function main() {
       case "plugins":
         void editListing("plugin");
         break;
-      case "models":
-        void openSettings({ kind: "models" }).then((r) => {
-          if (!r.drawn) process.stdout.write(`MODELS ${JSON.stringify(r)}\n`);
-        });
-        break;
       case "plugin":
         void openSettings({ kind: "plugin", name: c.name }).then((r) => {
           if (!r.drawn) process.stdout.write(`PLUGIN ${JSON.stringify(r)}\n`);
@@ -5070,7 +5067,6 @@ function createMenu(
   workflows: () => void,
   themes: () => void,
   plugins: () => void,
-  models: () => void,
   prices: () => void,
   usage: () => void,
   settings: () => void,
@@ -5083,7 +5079,7 @@ function createMenu(
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
-      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, plugins, models, prices, usage, settings, updates, restartTmux, installUpdate }, keys) },
+      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, plugins, prices, usage, settings, updates, restartTmux, installUpdate }, keys) },
       {
         label: "Edit",
         submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
