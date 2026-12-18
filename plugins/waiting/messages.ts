@@ -89,7 +89,7 @@ export async function askToWait(session: Session, ask: WaitAsk, send: SendLater,
 
 export function askToParkOnRelay(session: Session, round: string, send: SendLater): Promise<Result> {
   return askThisToStop(session, {
-    how: "wait", verb: "park", parkOnly: true, relay: round, message: relayParkMessage,
+    how: "wait", verb: "park", relay: round, message: relayParkMessage,
     wake: { relay: round, ...(session.relay?.document ? { document: session.relay.document } : {}) },
     asked: "is writing its handoff, then it stops; its relay window stays open.",
     step: { label: "Parking", doing: "writing its handoff, then it stops", menu: "Parking — waiting for its note." },

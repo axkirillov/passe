@@ -46,7 +46,6 @@ export type WaitStop = {
   step: WaitStep;
   wake?: Wake;
   condition?: string;
-  parkOnly?: true;
   relay?: string;
 };
 
@@ -80,7 +79,7 @@ async function askSelectedToStop(session: Session, stop: Stop, send: SendLater, 
   if (!relayStop && heldByRelay(session)) return { ok: false, why: `${session.worktree} has an unanswered relay; ${stop.how === "park" ? "parking" : stop.step.label.toLowerCase()} is held until you answer it.` };
   const asking = askingFor(session);
   if (!asking.ok) return asking;
-  const scheduling = stop.how === "wait" && !stop.parkOnly;
+  const scheduling = stop.how === "wait";
   const intent = scheduling ? "schedule" : "park";
   const detail = stop.how === "park" ? { how: "park" } : { how: verb, ...stop.step, ...(stop.relay !== undefined ? { round: stop.relay } : {}) };
   const begun = beginStep(session, intent, { recordId, exclusive, detail, cause: `${verb} asked` });
