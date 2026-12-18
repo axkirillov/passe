@@ -103,7 +103,7 @@ import { prLinkReporter } from "./pr-link-report.ts";
 import { harnesses } from "./harness-plugins.ts";
 import { builtCommit, ghRunner, newerBuild, startInstall, startRestart, updateCheckMs, updateOffer, type Newer } from "./app-update.ts";
 import { fseventsdCheckMs, fseventsdFootprint, watchFseventsd } from "./fseventsd-watch.ts";
-import { pluginCodeCheckMs, pluginCodeStamp, pluginsChangedCardId, watchPluginCode } from "./plugin-code-watch.ts";
+import { pluginCodeCheckMs, pluginCodeStamp, pluginsChangedCardId, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
 import { configuredJiraSite, reticket, ticketOf } from "./tickets.ts";
 import { rename as renameTask, type Renamed } from "./rename.ts";
 import { holdScreen, noteClosed, stillHere } from "@axkirillov/relay-contract/presence";
@@ -388,11 +388,12 @@ function main() {
   const offeredHarnessUpdates = new Set<string>();
   let restartingTmux = false;
   let buildOffered: Newer | undefined;
-  let buildPosted: string | undefined;
+  let installingBuild = false;
   const guestHostUpdates = new Set<string>();
   let fseventsdPosted = false;
   const pluginCodeLoaded = pluginCodeStamp(pluginsDir());
-  let pluginsChangedPosted = false;
+  let pluginsChanged = false;
+  let updateCards: UpdateCards = { restart: false };
   let configComplaint: string | undefined;
   const loadInboxSources = sourceCache();
   let inboxSources: Sources = [];
@@ -788,7 +789,7 @@ function main() {
       if (secondary) return;
       if (id.startsWith(guestHostPrefix)) void updateGuestHost(id.slice(guestHostPrefix.length));
       else if (updateOffers.has(id)) void runHarnessUpdate(updateOffers.get(id)!, id);
-      else if (id === buildPosted && buildOffered) installBuild(buildOffered);
+      else if (id === updateCards.build?.id && buildOffered) installBuild(buildOffered);
       else if (id === pluginsChangedCardId) startRestart();
       else if (id.startsWith("retry-wake:")) void retryWake(id.slice("retry-wake:".length));
       else void reloadActivityPlugins().then((plugins) => {
@@ -1172,7 +1173,7 @@ function main() {
     });
     if (!dark) view.webContents.once("did-finish-load", () => updatable().forEach(p => void checkHarness(p.model.id)));
     if (!dark) view.webContents.on("did-finish-load", () => {
-      buildPosted = undefined;
+      updateCards = { restart: false };
       void checkBuild();
     });
     view.webContents.on("focus", leaveLine);
@@ -2240,13 +2241,15 @@ function main() {
 
   async function checkBuild(): Promise<Newer | undefined> {
     const newer = await newerBuild(ghRunner, builtCommit(__dirname));
-    const update = newer && updateOffer(newer);
     buildOffered = newer;
-    if (update?.id === buildPosted) return newer;
-    if (buildPosted) post({ id: buildPosted, state: "offer", title: "", gone: true });
-    buildPosted = update?.id;
-    if (update) post(update);
+    showUpdates();
     return newer;
+  }
+
+  function showUpdates() {
+    const shown = showUpdateCards(updateCards, { build: buildOffered && updateOffer(buildOffered), pluginsChanged, installing: installingBuild });
+    updateCards = shown.shown;
+    for (const update of shown.posts) post(update);
   }
 
   function sessionHostAdapter() {
@@ -2286,17 +2289,16 @@ function main() {
   }
 
   function installBuild(build: Newer) {
-    if (buildPosted) post({ id: buildPosted, state: "offer", title: "", gone: true });
-    buildPosted = undefined;
     buildOffered = undefined;
+    installingBuild = true;
+    showUpdates();
     post({ id: `install-${build.tag}`, state: "running", title: "Installing passe", detail: build.tag });
     startInstall(build.tag);
   }
 
   function checkPluginCode() {
-    const watched = watchPluginCode(pluginCodeLoaded, pluginCodeStamp(pluginsDir()), pluginsChangedPosted);
-    pluginsChangedPosted = watched.posted;
-    if (watched.update) post(watched.update);
+    pluginsChanged = pluginCodeStamp(pluginsDir()) !== pluginCodeLoaded;
+    showUpdates();
   }
 
   async function checkFseventsd() {

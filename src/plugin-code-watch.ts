@@ -36,9 +36,26 @@ export function pluginsChangedCard(): ActivityUpdate {
   };
 }
 
-export type PluginWatch = { posted: boolean; update?: ActivityUpdate };
+export const pluginsChangedNote = "Plugins changed too. Installing restarts passe, which loads them.";
 
-export function watchPluginCode(loaded: string, current: string, posted: boolean): PluginWatch {
-  if (current !== loaded) return posted ? { posted } : { posted: true, update: pluginsChangedCard() };
-  return posted ? { posted: false, update: { id: pluginsChangedCardId, state: "offer", title: "", gone: true } } : { posted };
+export function withRestart(build: ActivityUpdate): ActivityUpdate {
+  return { ...build, detail: [build.detail, pluginsChangedNote].filter(Boolean).join("\n"), action: "Install and restart" };
+}
+
+export type UpdateCards = { build?: ActivityUpdate; restart: boolean };
+export type UpdateWants = { build?: ActivityUpdate; pluginsChanged: boolean; installing: boolean };
+
+function gone(id: string): ActivityUpdate {
+  return { id, state: "offer", title: "", gone: true };
+}
+
+export function showUpdateCards(shown: UpdateCards, want: UpdateWants): { shown: UpdateCards; posts: ActivityUpdate[] } {
+  const build = want.build && (want.pluginsChanged ? withRestart(want.build) : want.build);
+  const restart = want.pluginsChanged && !build && !want.installing;
+  const posts: ActivityUpdate[] = [];
+  if (shown.build && shown.build.id !== build?.id) posts.push(gone(shown.build.id));
+  if (shown.restart && !restart) posts.push(gone(pluginsChangedCardId));
+  if (build && JSON.stringify(build) !== JSON.stringify(shown.build)) posts.push(build);
+  if (restart && !shown.restart) posts.push(pluginsChangedCard());
+  return { shown: { ...(build ? { build } : {}), restart }, posts };
 }

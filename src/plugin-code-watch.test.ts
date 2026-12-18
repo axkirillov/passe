@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pluginCodeStamp, pluginsChangedCardId, watchPluginCode } from "./plugin-code-watch.ts";
+import type { ActivityUpdate } from "./activity.ts";
+import { pluginCodeStamp, pluginsChangedCardId, pluginsChangedNote, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "passe-plugin-code-"));
 try {
@@ -26,17 +27,6 @@ try {
   const changed = pluginCodeStamp(dir);
   assert.notEqual(changed, loaded, "a changed helper module is new plugin code");
 
-  const first = watchPluginCode(loaded, changed, false);
-  assert.equal(first.posted, true);
-  assert.equal(first.update?.id, pluginsChangedCardId);
-  assert.equal(first.update?.state, "offer");
-  assert.equal(first.update?.action, "Restart");
-  assert.deepEqual(watchPluginCode(loaded, changed, true), { posted: true }, "a posted card is not posted again");
-  assert.deepEqual(watchPluginCode(loaded, loaded, false), { posted: false }, "unchanged code posts nothing");
-  const back = watchPluginCode(loaded, loaded, true);
-  assert.equal(back.posted, false);
-  assert.equal(back.update?.gone, true, "code put back as it was loaded withdraws the card");
-
   const at = new Date(Date.now() - 60_000);
   utimesSync(join(dir, "provider", "index.ts"), at, at);
   assert.notEqual(pluginCodeStamp(dir), changed, "a reinstalled file with a new time counts as changed");
@@ -46,4 +36,37 @@ try {
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
-console.log("ok   passe offers a restart when plugin code changes after it was loaded");
+console.log("ok   plugin code counts as changed only when a loaded module changes");
+
+const build: ActivityUpdate = { id: "build-b", state: "offer", title: "A new passe build has 1 new commit", detail: "Newer change", action: "Install" };
+const none: UpdateCards = { restart: false };
+const quiet = { pluginsChanged: false, installing: false };
+
+const restartOnly = showUpdateCards(none, { ...quiet, pluginsChanged: true });
+assert.deepEqual(restartOnly.posts.map(p => [p.id, p.action]), [[pluginsChangedCardId, "Restart"]]);
+assert.deepEqual(showUpdateCards(restartOnly.shown, { ...quiet, pluginsChanged: true }).posts, [], "a shown restart card is not posted again");
+assert.deepEqual(showUpdateCards(restartOnly.shown, quiet).posts, [{ id: pluginsChangedCardId, state: "offer", title: "", gone: true }], "code put back withdraws the card");
+console.log("ok   changed plugin code alone offers a restart");
+
+const installOnly = showUpdateCards(none, { ...quiet, build });
+assert.deepEqual(installOnly.posts, [build], "a build alone keeps its own card");
+
+const merged = showUpdateCards(restartOnly.shown, { ...quiet, build, pluginsChanged: true });
+assert.deepEqual(merged.posts.map(p => [p.id, p.gone ?? false]), [[pluginsChangedCardId, true], ["build-b", false]], "a build arriving withdraws the restart card");
+const card = merged.posts[1];
+assert.equal(card.action, "Install and restart");
+assert.equal(card.detail, `Newer change\n${pluginsChangedNote}`);
+assert.equal(merged.shown.restart, false);
+assert.deepEqual(showUpdateCards(merged.shown, { ...quiet, build, pluginsChanged: true }).posts, [], "the merged card is not posted again");
+
+const lateChange = showUpdateCards(installOnly.shown, { ...quiet, build, pluginsChanged: true });
+assert.deepEqual(lateChange.posts.map(p => [p.id, p.action]), [["build-b", "Install and restart"]], "plugins changing under a shown build fold into its card");
+console.log("ok   a build offer and a plugin restart share one card");
+
+const installing = showUpdateCards(merged.shown, { pluginsChanged: true, installing: true });
+assert.deepEqual(installing.posts, [{ id: "build-b", state: "offer", title: "", gone: true }], "an install already restarts passe, so no restart card follows it");
+assert.deepEqual(installing.shown, { restart: false });
+
+const withdrawn = showUpdateCards(merged.shown, { ...quiet, pluginsChanged: true });
+assert.deepEqual(withdrawn.posts.map(p => [p.id, p.gone ?? false]), [["build-b", true], [pluginsChangedCardId, false]], "a withdrawn build leaves the restart card behind");
+console.log("ok   the restart card returns when the build offer goes without an install");

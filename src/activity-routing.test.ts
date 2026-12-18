@@ -47,7 +47,7 @@ const vmApi = runInNewContext(ts.transpileModule(listeners.join(";\n") + ";\n({ 
   pluginActivityApi,
   reloadActivityPlugins: async () => activityHooks,
   updateOffers: new Map([["update:local", "local"]]),
-  buildPosted: undefined,
+  updateCards: { restart: false },
   buildOffered: undefined,
   blockedReported,
   dismissBlocked: () => {},

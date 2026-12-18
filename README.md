@@ -104,7 +104,8 @@ Each link explains what to install on macOS and Linux. The app includes the adap
 Install the terminal executables separately. `passe plugin install axkirillov/passe/plugins/<name>`
 installs a separate copy of an adapter. Restart Passe after updating a plugin.
 When plugin code changes while Passe runs, Activity offers a **Restart**, because Passe keeps
-the plugin code it loaded at start.
+the plugin code it loaded at start. When a new build is offered at the same time, the build card
+takes the restart in with **Install and restart**, since installing replaces the window anyway.
 Removing a separate copy restores the included adapter. Existing terminals stay where they are.
 
 Set `"multiplexer": "session-host"` in `~/.task/config.json`, or set `PASSE_MULTIPLEXER=session-host` for one launcher. The default is still tmux. The pinned host keeps the screen in libghostty-vt even when no viewer is attached. Existing workers keep their original engine until their runs end. The same setting selects new runs on the Mac and on configured machines. An existing row uses its saved address even after the setting changes. A guest needs its own host executable and a machine runner that forwards stdin and stdout without allocating a terminal. The agent's Passe record and plugins must be visible to the guest, as for other machine launches.
