@@ -1,4 +1,4 @@
-import { nineTomorrow, parseWhen } from "../../src/wake-times.ts";
+import { nineTomorrow, parseWhen } from "../../plugins/waiting/times.ts";
 import { moveOf } from "./keys.ts";
 
 type PickRow = { check: HTMLInputElement; details?: HTMLDetailsElement };

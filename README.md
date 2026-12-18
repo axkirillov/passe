@@ -1225,7 +1225,9 @@ is asked. Passe still decides which rows can be asked and asks each session once
    key. To change the built-in card's keys, install it with
    `passe plugin install axkirillov/passe/plugins/compose` and edit its `plugin.json`.
 
-13. **`panel`**: a tab in the left column. `index.ts` exports `panel = { id, title, serve? }`, and a
+13. **`pane`**: `{ page }` puts a page in the window beside the document. See [Panes](#panes).
+
+14. **`panel`**: a tab in the left column. `index.ts` exports `panel = { id, title, serve? }`, and a
    `panel.ts` or `panel.js` beside it exports `mount(element, api)`. Passe gives `mount` the tab's empty
    panel and calls the function it returns, if any, when the tab goes away. Passe strips the types from
    `panel.ts` and loads it in the window as it is, so it is one file with no imports. The API (types in
@@ -1269,6 +1271,51 @@ dismiss its notification.
 
 A message that a session did not show after passe pasted it is not grouped. Its item has
 **go to it**, which shows the session's pane, and no action button.
+
+### Panes
+
+The window is a frame: one row of panes with the document in the middle. The document takes the
+room the panes leave. Passe draws no pane of its own; plugins fill the row.
+
+A plugin adds a pane by exporting `pane`:
+
+```ts
+export const pane = { page: "notes.html" };
+```
+
+`page` is an `.html` file in the plugin's folder, or one of passe's own pages under
+`passe-ui://app/`. A page in the plugin's folder can call `passe.pane.show(true)` or
+`passe.pane.show(false)`. There is no other bridge yet.
+
+Where the pane goes lives in the plugin's `plugin.json`, not in code:
+
+```json
+{ "pane": { "side": "right", "order": 20, "width": 200, "shown": true } }
+```
+
+- `side`: `left` or `right` of the document.
+- `order`: panes on one side sit in this order, lowest at the window's edge. Two panes with the
+  same number go in plugin-name order.
+- `width`: pixels. `0` leaves the pane out and gives its room to the document.
+- `shown` (optional, default `true`): `false` starts the pane hidden. A hidden pane takes no room
+  until its page shows it.
+
+A plugin that exports `pane` without a valid `pane` entry is refused, and Activity says why.
+
+The window can be no narrower than the shown panes' widths plus 400 pixels for the document.
+
+Passe ships three panes as default plugins, which together give the usual layout:
+[activity](plugins/activity/README.md) on the left at the edge, [log-shelf](plugins/log-shelf/README.md)
+next to it while a log page is open, and [line](plugins/line/README.md) on the right.
+
+- **Move or resize a default pane:** write `~/.task/plugins/<name>/plugin.json` with a `pane` entry.
+  The folder needs no `index.ts`. For example, `{"pane": {"side": "left", "order": 30, "width": 300}}`
+  in `~/.task/plugins/line/plugin.json` puts the line on the left, after the shelf.
+- **Remove one:** set its `width` to `0`.
+- **Replace one:** install a plugin with the same name that exports its own `pane`.
+- **Add a panel:** install a plugin with any other name that exports `pane`.
+
+A change applies on the next refresh, without a restart.
 
 ## tasks — the thread across handoffs
 

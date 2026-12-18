@@ -3,6 +3,7 @@ import type { Agent, TaskChoice } from "./agent.ts";
 import { isExpoCwd } from "./expo.ts";
 import type { Processes, Session } from "./line.ts";
 import type { Stalled } from "./parked.ts";
+import type { WaitStep } from "./parking.ts";
 import { recordOfSession, type Identity } from "./record-steps.ts";
 import type { Restart } from "./rowmenu.ts";
 import { current, isHandedOffProcess, startTimeSlackMs, type SessionRecord } from "./session-record.ts";
@@ -10,7 +11,7 @@ import { current, isHandedOffProcess, startTimeSlackMs, type SessionRecord } fro
 export type StepLabels = {
   parking?: boolean;
   scheduling?: boolean;
-  snoozeUntil?: number;
+  waitStep?: WaitStep;
   archiving?: boolean;
   closing?: boolean;
   stalled?: Stalled;
@@ -26,9 +27,9 @@ export function stepOf(record: SessionRecord | undefined, agent: Agent): StepLab
   const detail = leaving.detail ?? {};
   switch (leaving.intent) {
     case "park":
-      return { parking: true };
+      return { parking: true, ...waitStepOf(detail) };
     case "schedule":
-      return { parking: true, scheduling: true, ...(typeof detail.until === "number" ? { snoozeUntil: detail.until } : {}) };
+      return { parking: true, scheduling: true, ...waitStepOf(detail) };
     case "archive":
       return { archiving: true, ...stalledOf(detail) };
     case "close":
@@ -44,6 +45,11 @@ export function stepOf(record: SessionRecord | undefined, agent: Agent): StepLab
       return want?.label ? { restarting: want.label, pendingRestart: want } : {};
     }
   }
+}
+
+function waitStepOf(detail: Record<string, unknown>): { waitStep?: WaitStep } {
+  const { label, doing, menu } = detail;
+  return typeof label === "string" && typeof doing === "string" && typeof menu === "string" ? { waitStep: { label, doing, menu } } : {};
 }
 
 function stalledOf(detail: Record<string, unknown>): { stalled?: Stalled } {

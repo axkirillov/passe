@@ -7,7 +7,7 @@ import { opened, stamped, taskOf } from "./about.ts";
 import type { Session } from "./line.ts";
 import { all as archivedRows, daysLeft } from "./archived.ts";
 import { all as parkedRows, keyOf as parkKeyOf } from "./parked.ts";
-import { rowWait, wakeGroup } from "./wake-times.ts";
+import { waiting } from "./waiting.ts";
 import { claimed, dir, idOf, read, roundFor, roundsByTree, treeOf } from "./log.ts";
 import { artifactsDir, conversationsDir, requestOf, roundDir } from "./paths.ts";
 import { answerOf, relaysFiledUnder, type Answer, type Relay } from "./relays.ts";
@@ -156,12 +156,10 @@ export function taskHistory(id: string, live: Session[], rounds: Relay[] | typeo
   }
   const occupied = new Set(live.map(session => parkKeyOf(session.cwd)));
   for (const parked of parkedRows()) {
-    const group = parked.mode === "park" && parked.parkedAt !== undefined ? wakeGroup(parked.wake) : undefined;
+    const group = parked.mode === "park" && parked.parkedAt !== undefined ? waiting().groupOf(parked) : undefined;
     const row = add(parked, group ?? (parked.parkedAt !== undefined ? "parked" : "parking"), parked.log, parked.transcript);
     if (row && group && parked.wake && !occupied.has(parked.key) && (!parked.log || idOf(parked.log) === id)) {
-      const summary = rowWait(parked);
-      const label = "command" in parked.wake && parked.readyAt === undefined ? `Waiting for ${summary}` : summary;
-      row.schedule = { key: parked.key, label };
+      row.schedule = { key: parked.key, label: waiting().historyLabel(parked) };
     }
   }
   for (const session of live) {

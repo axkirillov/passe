@@ -11,7 +11,8 @@ import type { Opened, OpenRequest, Runtime } from "./lifecycle.ts";
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-parking-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
-const { askToParkOnRelay, logOr, park, parkCaller, parkMessage, running, settleParking, unpark, wakeMessage } = await import("./parking.ts");
+const { logOr, park, parkCaller, parkMessage, running, settleParking, unpark, wakeMessage } = await import("./parking.ts");
+const { askToParkOnRelay } = await import("../plugins/waiting/messages.ts");
 const { ask, forget, keyOf, noted, notePath, read, settled } = await import("./parked.ts");
 const { claim, idOf, start } = await import("./log.ts");
 const { memberships } = await import("./task-history.ts");
