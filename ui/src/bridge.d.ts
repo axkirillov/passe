@@ -42,7 +42,7 @@ type Session = {
   tooFull: boolean;
   parking?: boolean;
   scheduling?: boolean;
-  snoozeUntil?: number;
+  waitStep?: { label: string; doing: string; menu: string };
   archiving?: boolean;
   bucket: Bucket;
   since?: number;
@@ -208,15 +208,7 @@ type WorkflowChoice = { name: string; phases: WorkflowPhase[] };
 
 type ListedFile = { name: string; says?: string; why?: string };
 
-type WorkflowPage = { kind: "workflow" | "theme"; entries: ListedFile[] };
-
-type Problem = { text: string };
-
-type SettingsFile = { key: string; title: string; path: string; lang: "json" | "yaml"; workflow?: string; says: string; body: string; problems?: Problem[] };
-
-type Saved = { ok: true; unchanged?: boolean } | { ok: false; problems: Problem[] };
-
-type RenamedFile = { ok: true; key: string; title: string; path: string; workflow: string } | { ok: false; why: string };
+type WorkflowPage = { kind: "workflow" | "theme" | "plugin"; entries: ListedFile[] };
 
 type Item = import("../../src/rowmenu.ts").Item;
 type Act = import("../../src/rowmenu.ts").Act;
@@ -296,6 +288,9 @@ declare const passe: {
     act(reports: ErrorReport | ErrorReport[]): void;
     action(): Promise<OfferedAction | undefined>;
   };
+  pane: {
+    show(shown: boolean): void;
+  };
   logPages: {
     onSet(handler: (page: Shelf) => void): void;
     show(path: string): Promise<Read>;
@@ -345,6 +340,12 @@ declare const passe: {
     pick(kind: string, name: string, fresh: boolean): Promise<{ drawn: true } | { drawn: false; why: string }>;
     close(): void;
   };
+  panels: {
+    onTabs(handler: (tabs: import("../../src/panels.ts").Tab[]) => void): void;
+    send(id: string, message: unknown): Promise<unknown>;
+    onMessage(handler: (id: string, message: unknown) => void): void;
+    openUrl(url: string): void;
+  };
   done: {
     onItems(handler: (items: DoneItem[] | null) => void): void;
     open(id: string): void;
@@ -368,14 +369,6 @@ declare const passe: {
     instantWorkflow(text: string): Promise<string | null>;
     cancel(): void;
     onWarned(handler: (warned: boolean) => void): void;
-  };
-  settings: {
-    onOpen(handler: (file: SettingsFile) => void): void;
-    save(key: string, text: string): Promise<Saved>;
-    rename(key: string, to: string): Promise<RenamedFile>;
-    revisions(key: string): Promise<number[]>;
-    revision(key: string, at: number): Promise<string>;
-    close(): void;
   };
   askCard: {
     onSet(handler: (face: import("../../src/plugins.ts").AskCardFace) => void): void;

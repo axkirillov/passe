@@ -6,7 +6,7 @@ import { taskHome } from "./paths.ts";
 import { themeName } from "./themes.ts";
 
 export type Schedule = { everySeconds: number; timeoutSeconds: number };
-export type PassConfig = { schedule: Schedule; handoffLimit: number; theme: string; harnesses?: string[] };
+export type PassConfig = { schedule: Schedule; handoffLimit: number; theme: string; harnesses?: string[]; tabs?: string[] };
 
 export const defaultConfig: PassConfig = {
   schedule: { everySeconds: 60, timeoutSeconds: 30 },
@@ -32,12 +32,14 @@ export function loadPassConfig(file = passConfigFile()): PassConfig {
 export function parsePassConfig(input: unknown): PassConfig {
   if (!isRecord(input)) throw new Error("expected an object.");
   if ("vm" in input || "machines" in input || "route" in input) throw new Error("install the machines plugin and move machines and route to plugins/machines/plugin.json.");
-  const unknown = Object.keys(input).filter((key) => !["schedule", "handoffLimit", "mergeMethod", "theme", "jira", "harnesses"].includes(key));
+  const unknown = Object.keys(input).filter((key) => !["schedule", "handoffLimit", "mergeMethod", "theme", "jira", "harnesses", "tabs"].includes(key));
   if (unknown.length) throw new Error(`unknown field ${unknown[0]}.`);
   const { harnesses } = input;
   if (harnesses !== undefined && (!Array.isArray(harnesses) || !harnesses.every(validHarnessId) || new Set(harnesses).size !== harnesses.length)) throw new Error("harnesses must be a list of distinct harness IDs.");
+  const tabs = tabsOrderOf(input.tabs);
   return {
     ...(harnesses && { harnesses }),
+    ...(tabs && { tabs }),
     schedule: scheduleOf(input.schedule),
     handoffLimit: handoffLimitOf(input.handoffLimit),
     theme: themeOf(input.theme),
@@ -86,4 +88,12 @@ function seconds(value: unknown, name: string, fallback: number): number {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function tabsOrderOf(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.every((id) => typeof id === "string" && /^[a-z][a-z0-9-]*$/.test(id)) || new Set(value).size !== value.length) {
+    throw new Error("tabs must be a list of distinct tab IDs.");
+  }
+  return value;
 }

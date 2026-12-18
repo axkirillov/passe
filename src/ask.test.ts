@@ -42,7 +42,7 @@ const session = { sessionId: "s1", worktree: "tree" } as Session;
 
 {
   const press = (key: string, extra = {}) => ({ type: "keyDown", key, meta: true, ...extra });
-  const doneButtons = keyed(doneFace({ kind: "ready" }), bundledAskCards[0]!.keys).buttons;
+  const doneButtons = keyed(doneFace({ kind: "ready" }), bundledAskCards()[0]!.keys).buttons;
   assert.equal(askKey(doneButtons, press("d")), "done");
   assert.equal(askKey(doneButtons, press("y")), "not-done");
   assert.equal(askKey(doneButtons, press("y", { meta: false })), undefined, "typing y does not answer the card");

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -49,6 +49,8 @@ try {
   assert.equal(existsSync(join(pluginsDir(), "fixer", "index.test.ts")), false, "test files are excluded from installed plugins");
   assert.equal(JSON.parse(readFileSync(join(pluginsDir(), "fixer", "package.json"), "utf8")).type, "module", "installed plugins get type module");
   assert.equal(existsSync(join(pluginsDir(), "merge", ".claude-plugin", "plugin.json")), true, "plugins with skills get a Claude plugin manifest");
+  const [api] = JSON.parse(readFileSync(join(pluginsDir(), "fixer", "tsconfig.json"), "utf8")).compilerOptions.paths["passe/plugin-api"];
+  assert.equal(existsSync(api), true, "installed plugins get a tsconfig that finds passe's plugin API");
   assert.equal(readInstallMeta(join(pluginsDir(), "fixer"))?.source, join(repo, "fixer"));
   console.log("ok installing a local multi-plugin repo copies plugins, generates manifests, and skips tests");
 
@@ -60,11 +62,36 @@ try {
   assert.match(readFileSync(join(pluginsDir(), "fixer", "index.ts"), "utf8"), /label: "mend"/);
   console.log("ok updating a local plugin refreshes code and keeps plugin.json");
 
+  const schema = { type: "object", additionalProperties: false, properties: { model: { type: "string" }, drivers: { type: "object" } } };
+  writeFileSync(join(repo, "fixer", "settings.schema.json"), JSON.stringify(schema));
+  writeFileSync(join(pluginsDir(), "fixer", "plugin.json"), JSON.stringify({ model: "user-model", drivers: {} }));
+  updatePlugins("fixer");
+  writeFileSync(join(repo, "fixer", "settings.schema.json"), JSON.stringify({ ...schema, properties: { model: { type: "string" } } }));
+  writeFileSync(join(repo, "fixer", "index.ts"), `export const errorAction = { label: "patch", key: "f", run: () => ({ ok: false, why: "x" }) };\n`);
+  assert.throws(() => updatePlugins("fixer"), /kept plugin\.json of "fixer" does not fit the new build: .*drivers.*unchanged/);
+  assert.match(readFileSync(join(pluginsDir(), "fixer", "index.ts"), "utf8"), /label: "mend"/, "a misfit keeps the old build");
+  assert.equal(readdirSync(pluginsDir()).some((entry) => entry.startsWith(".installing-")), false);
+  writeFileSync(join(pluginsDir(), "fixer", "plugin.json"), JSON.stringify({ model: "user-model" }));
+  updatePlugins("fixer");
+  assert.match(readFileSync(join(pluginsDir(), "fixer", "index.ts"), "utf8"), /label: "patch"/);
+  console.log("ok an update whose new settings schema rejects the kept plugin.json keeps the old build");
+
+  writeFileSync(join(pluginsDir(), "fixer", "index.ts"), `export const errorAction = { label: "local", key: "f", run: () => ({ ok: false, why: "x" }) };\n`);
+  writeFileSync(join(pluginsDir(), "fixer", "extra.ts"), "export {};\n");
+  assert.throws(() => updatePlugins("fixer"), /"fixer" was edited in place \(extra\.ts, index\.ts\).*--force/);
+  assert.match(readFileSync(join(pluginsDir(), "fixer", "index.ts"), "utf8"), /label: "local"/);
+  updatePlugins("fixer", { force: true });
+  assert.match(readFileSync(join(pluginsDir(), "fixer", "index.ts"), "utf8"), /label: "patch"/);
+  assert.equal(existsSync(join(pluginsDir(), "fixer", "extra.ts")), false);
+  writeFileSync(join(pluginsDir(), "fixer", "plugin.json"), JSON.stringify({ model: "other-model" }));
+  updatePlugins("fixer");
+  console.log("ok an update refuses to replace files edited in place unless forced, and settings edits do not count");
+
   const listed = await listInstalledPlugins();
   assert.deepEqual(listed.problems, []);
   assert.deepEqual(listed.plugins.map((one) => ({ name: one.name, provides: one.provides })), [
     { name: "error-ledger", provides: ["activity"] },
-    { name: "fixer", provides: ["errorAction (mend)"] },
+    { name: "fixer", provides: ["errorAction (patch)"] },
     { name: "line-keys", provides: ["lineNavigation"] },
     { name: "merge", provides: ["cli (passe merge)", "skills"] },
   ]);

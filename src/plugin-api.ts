@@ -1,0 +1,532 @@
+export type Result = { ok: true; note: string; awaitsNote?: true } | { ok: false; why: string; uncertain?: true };
+
+export type PluginSession = {
+  agent: string;
+  pid: number;
+  sessionId: string;
+  cwd: string;
+  name: string;
+  named?: string;
+  repo?: string;
+  worktree: string;
+  status: string;
+  model?: string;
+  provider?: string;
+  effort?: string;
+  machine?: string;
+  record?: string;
+  workflow?: { name: string; phase: string; status: string; why?: string };
+};
+
+export type ActivityUpdate = {
+  id: string;
+  title: string;
+  state: "running" | "success" | "attention" | "offer" | "standing" | "tracked";
+  icon?: string;
+  target?: string;
+  detail?: string;
+  action?: string;
+  secondaryAction?: string;
+  actionRecord?: string;
+  exclusiveAction?: boolean;
+  pane?: string;
+  error?: string;
+  gone?: true;
+};
+
+export type ErrorReport = { title: string; detail: string; where: string; target?: string; error?: string; item?: string };
+
+export type TaskStart = { request: string; worktree: string; repo: string; model?: string };
+export type Started = { ok: true; worktree: string; dir: string; task: string; pane: string } | { ok: false; why: string };
+export type PluginApi = { taskHome: string; startTask(start: TaskStart): Promise<Started> };
+export type ErrorAction = { label: string; key?: string; run(reports: ErrorReport[], passe: PluginApi): Promise<Started> | Started };
+
+export type PluginAskOptions = { kind: string; message: string; data?: unknown; declinedText?: string };
+export type PluginCliApi = { taskHome: string; caller(): PluginSession; ask(options: PluginAskOptions): Promise<number> };
+export type PluginCli = { name: string; summary: string; run(args: string[], passe: PluginCliApi): Promise<number> | number };
+
+export type AskCardButton = { id: string; label: string; key?: string; tone?: "primary" | "default"; disabled?: boolean };
+export type AskCardPrompt = { label: string; icon: "key" | "clock"; requester?: string; message: string; note?: string };
+export type AskCardFace = {
+  heading: string;
+  subtitle?: string;
+  subtitleKind?: "command";
+  prompt?: AskCardPrompt;
+  buttons: AskCardButton[];
+  trouble?: string;
+};
+export type AskCardResult = { ok: true } | { ok: false; why: string };
+export type AskCardRunResult = { ok: true; note: string } | { ok: false; why: string };
+export type DiffReviewResult = { edited: true; diff: string } | { edited: false } | { error: string };
+export type DiffReviewOptions = { content: string; name?: string; cwd?: string };
+export type DiffReviewContext = { env: NodeJS.ProcessEnv; shown(source: string): void };
+export type PluginDiffReview = { open(options: DiffReviewOptions, ctx: DiffReviewContext): Promise<DiffReviewResult> };
+export type AskCardActivity = { title: string; detail: string; doneTitle: string };
+export type AskCardSession = { sessionId: string; cwd: string; worktree: string; named?: string };
+export type EndTarget =
+  | { kind: "ready" }
+  | { kind: "successor"; id: string; label: string }
+  | { kind: "moving" }
+  | { kind: "unavailable" };
+export type AskCardContext = {
+  sessionId: string;
+  file: string;
+  data: unknown;
+  taskHome: string;
+  session(): Promise<AskCardSession | undefined>;
+  update(face?: AskCardFace): void;
+  decline(): Promise<AskCardResult>;
+  complete(run: () => Promise<AskCardRunResult>, activity: AskCardActivity): Promise<AskCardResult>;
+  openUrl(url: string): void;
+  reviewDiff?(options: DiffReviewOptions): Promise<DiffReviewResult>;
+  replyAndClose(text: string): Promise<AskCardResult>;
+  text(): Promise<string | undefined>;
+  endTarget(): EndTarget;
+  endTask(seen: EndTarget): Promise<AskCardResult>;
+};
+export type AskCardInstance = {
+  face(): AskCardFace;
+  press(buttonId: string): Promise<AskCardResult> | AskCardResult;
+  dispose?(): void;
+};
+export type PluginAskCard = { kind: string; open(ctx: AskCardContext): AskCardInstance };
+
+export type PluginActivityApi = {
+  harnessEnabled(id: string): boolean;
+  taskHome: string;
+  post(update: ActivityUpdate): void;
+  settingsProblems(dir: string): string[];
+};
+export type HandledErrors = {
+  reports: ErrorReport[];
+  task: string;
+  worktree: string;
+  dir: string;
+  pane: string;
+};
+export type PluginActivity = {
+  onReady?(passe: PluginActivityApi): void;
+  onPost?(update: ActivityUpdate, passe: PluginActivityApi): ActivityUpdate | null | undefined;
+  onAction?(id: string, passe: PluginActivityApi): void;
+  onDismiss?(id: string, passe: PluginActivityApi): void;
+  onErrorHandled?(event: HandledErrors, passe: PluginActivityApi): void;
+  onTaskDone?(event: { task: string }, passe: PluginActivityApi): void;
+};
+
+export type IdleSession = { sessionId: string; worktree: string; workflow?: { name: string; phase: string; status: string } };
+export type IdleNudge = { after: number; message: string };
+export type IdleCheckApi = { taskHome: string };
+export type PluginIdleCheck = { nudge(session: IdleSession, passe: IdleCheckApi): IdleNudge | undefined };
+
+export type Chord = { type: string; key: string; code?: string; meta?: boolean; control?: boolean; shift?: boolean; alt?: boolean };
+export type LineNavigationGroup = { id: string; title: string; count: number; active: boolean };
+export type LineNavigationRow = { key: string; ended: boolean };
+export type LineNavigationState = { groups: LineNavigationGroup[]; rows: LineNavigationRow[] };
+export type LineNavigationKeys = { groups?: Record<string, string>; rows?: Record<string, string> };
+export type LineNavigationKeyEvent = { key: string; shift: boolean };
+export type LineNavigationAction =
+  | { kind: "group"; id: string; release?: boolean }
+  | { kind: "row"; key: string; release?: boolean }
+  | { kind: "release" }
+  | { kind: "none" };
+export type PluginLineNavigation = {
+  chord(press: Chord, mac: boolean): boolean;
+  keys(state: LineNavigationState): LineNavigationKeys;
+  onKey(event: LineNavigationKeyEvent, state: LineNavigationState): LineNavigationAction;
+};
+
+export const lineFilterFields = ["group", "workflow.phase", "workflow.name", "status", "agent", "model"] as const;
+export type LineFilterField = typeof lineFilterFields[number];
+export type LineFilter = { field: LineFilterField; label: string; foldable: boolean };
+export type PluginLineFilters = () => readonly LineFilter[];
+
+export type OnScreen = { document?: string; task?: string; sessionId?: string; card?: string };
+export type LineSender = { label: string; inlineGroup?: string };
+export type PluginLineSender = (onScreen: OnScreen) => LineSender | undefined;
+
+export type EffortId = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export type Model = { id: string; label: string; agent: string; spec: string; efforts: readonly EffortId[] };
+export type SwitchGroup = { label: string; models: readonly string[] } | { label: string; aliases: readonly string[] };
+export type LineSwitcher = (catalog: { models: readonly Model[]; aliases: readonly string[] }) => readonly SwitchGroup[];
+
+export const lineButtonGroups = ["working", "idle", "relay", "promptUp", "noWindow"] as const;
+export type LineButtonGroup = typeof lineButtonGroups[number];
+export type LineButtonFace = { id: string; label: string; group: LineButtonGroup };
+export type LineButtonRow = { worktree: string; park(): Promise<Result> };
+export type LineButton = Omit<LineButtonFace, "id"> & { run(rows: readonly LineButtonRow[]): Result | Promise<Result> };
+
+export type UsageFact = { label: string; value: string };
+export type UsageQuota = { label: string; pct: number; notes?: string[]; estimate?: string; detail?: UsageFact };
+export type UsageGroup = { label: string; style: "funding" | "additional"; rows: (UsageFact | UsageQuota)[] };
+export type UsageSection = {
+  name: string;
+  why?: string;
+  rows: (UsageQuota | UsageFact | UsageGroup)[];
+  summary?: { parts: UsageFact[]; title: string };
+};
+export type UsageContext = { taskHome: string; relayHome: string; models(): readonly { agent: string; spec: string }[] };
+export type UsageWatch = { dispose(): void; modelsChanged?(): void };
+export type UsageProvider = {
+  read(ctx: UsageContext): Promise<{ text: string; hasValues: boolean }>;
+  watch(ctx: UsageContext, publish: (sections: UsageSection[]) => void): UsageWatch;
+};
+
+export type DoneItem = { id: string; name: string; link?: { label: string; url: string }; task?: string; doneAt: number };
+export type Completion = { session: PluginSession; task?: string; doneAt: number };
+export type DoneHistory = {
+  list(taskHome: string): DoneItem[];
+  record(event: Completion, taskHome: string): void;
+  directory?(taskHome: string): string;
+};
+
+export type InboxItem = { id: string; text: string; addedAt: number; editedAt?: number };
+export type Inbox = {
+  list(): InboxItem[];
+  add(text: string, timestampMs: number): InboxItem;
+  remove(id: string): boolean;
+  rewrite(id: string, text: string): boolean;
+};
+export type InboxContext = { taskHome: string; inbox: Inbox };
+export type InboxSyncContext = InboxContext & { openRequests(): string[]; manual?: boolean };
+export type InboxSource = {
+  sync?(context: InboxSyncContext): Promise<boolean>;
+  priority?(context: InboxContext, items: InboxItem[]): string[];
+  take?(context: InboxContext, text: string): boolean;
+};
+
+export type PluginComposeCard = { page: string };
+
+export type PaneSide = "left" | "right";
+export type PaneSettings = { side: PaneSide; order: number; width: number; shown: boolean };
+export type PluginPane = { page: string };
+
+export type PanelServeApi = { taskHome: string; send(message: unknown): void; openUrl(url: string): void };
+export type PanelServer = { receive?(message: unknown): unknown; dispose?(): void };
+export type PluginPanel = { id: string; title: string; serve?(api: PanelServeApi): PanelServer | void };
+
+export type Unsubscribe = () => void;
+export type ListedInboxItem = InboxItem & { onTop?: true };
+export type PanelApi = {
+  count(n: number): void;
+  hide(hidden: boolean): void;
+  style(css: string): void;
+  send(message: unknown): Promise<unknown>;
+  onMessage(handler: (message: unknown) => void): Unsubscribe;
+  openUrl(url: string): void;
+  focus(pane: string): void;
+  activity: {
+    onUpdate(handler: (update: ActivityUpdate) => void): Unsubscribe;
+    onSay(handler: (words: string) => void): Unsubscribe;
+    take(id: string, secondary: boolean, record?: string): void;
+    dismiss(id: string): void;
+    errorAction(): Promise<{ label: string; key?: string } | undefined>;
+    act(reports: ErrorReport[]): void;
+  };
+  inbox: {
+    onItems(handler: (items: ListedInboxItem[]) => void): Unsubscribe;
+    open(id?: string): void;
+    openTicket(id: string): void;
+    refresh(): Promise<void>;
+  };
+  done: {
+    onItems(handler: (items: DoneItem[] | null) => void): Unsubscribe;
+    open(id: string): void;
+    openLink(id: string): void;
+  };
+};
+export type PanelMount = (element: HTMLElement, api: PanelApi) => void | (() => void);
+
+export type PluginPage = {
+  send(channel: string, data?: unknown): void;
+  on(channel: string, handler: (data: unknown) => unknown): void;
+  focus(): void;
+  close(): void;
+  onClose(handler: () => void): void;
+};
+
+export type PluginTerminalOptions = { cwd?: string; title?: string };
+export type PluginTerminal = {
+  onExit(handler: (code: number) => void): void;
+  close(): void;
+};
+
+export type SettingsProblem = { text: string };
+export type SettingsAction = { id: string; label: string };
+export type SettingsFile = {
+  key: string;
+  title: string;
+  path: string;
+  lang: "json" | "yaml";
+  says: string;
+  body: string;
+  name?: string;
+  actions: SettingsAction[];
+  problems?: SettingsProblem[];
+};
+export type Saved = { ok: true; unchanged?: boolean } | { ok: false; problems: SettingsProblem[] };
+
+export type SettingsEditorApi = {
+  save(key: string, text: string): Promise<Saved>;
+  act(key: string, action: string, input?: unknown): Promise<unknown>;
+  page(file: string): PluginPage;
+  terminal(command: string, args: string[], options?: PluginTerminalOptions): PluginTerminal;
+};
+
+export type SettingsEditor = { open(file: SettingsFile, passe: SettingsEditorApi): void };
+
+export type SettingsCheck = (value: unknown) => readonly string[] | Promise<readonly string[]>;
+
+export type WorktreeReady = { worktree: string; main: string; machine?: string; how: "created" | "restored" | "rebuilt" };
+export type WorktreeHook = { worktreeReady(event: WorktreeReady): void };
+
+export type Keymap = Record<string, string>;
+
+export type OnMachine = { machine: string; inside: string };
+export type Places = { root: string; repos: string };
+export type RunOptions = { cwd?: string; env?: Record<string, string> };
+export type MachineProvider = {
+  onMachine(path: string): OnMachine | undefined;
+  onMac(machine: string, inside: string): string;
+  routeFor(repo: string): string | undefined;
+  places(machine: string): Places;
+  localPlaces(): Places;
+  treeFor(repo: string, machine: string, repos?: string): { clone: string; root: string };
+  cloneOnto(source: string, clone: string): void;
+  gitArgv(dir: string, args: string[], git?: string, env?: Record<string, string>): [string, string[]];
+  macLines(dir: string, output: string): string;
+  makeFolder(path: string): void;
+  existsThere(path: string): boolean | undefined;
+  machineRunning(args: string, agent: string): string | undefined;
+  machineOfPidDomain(domain: string | undefined): string | undefined;
+  runWords(machine: string, argv: readonly string[], options?: RunOptions): string[];
+  sessionEnv(machine: string): Record<string, string>;
+  initialPrompt(machine: string): string | undefined;
+  launchPrefix?(machine: string): string[];
+};
+
+export type PluginModule = {
+  errorAction?: ErrorAction;
+  cli?: PluginCli;
+  askCard?: PluginAskCard;
+  diffReview?: PluginDiffReview;
+  activity?: PluginActivity;
+  idleCheck?: PluginIdleCheck;
+  lineNavigation?: PluginLineNavigation;
+  lineFilters?: PluginLineFilters;
+  lineSender?: PluginLineSender;
+  lineSwitcher?: LineSwitcher;
+  lineButton?: LineButton;
+  usage?: UsageProvider;
+  doneHistory?: DoneHistory;
+  inboxSource?: InboxSource;
+  composeCard?: PluginComposeCard;
+  pane?: PluginPane;
+  panel?: PluginPanel;
+  checkSettings?: SettingsCheck;
+  settingsEditor?: SettingsEditor;
+};
+
+export type ExpoTask = {
+  dir: string;
+  request: string;
+  workflowOnly: boolean;
+  workflowFile: string;
+  sessions: readonly string[];
+};
+export type ExpoPick = { agent: string; spec: string; effort: string; interactive: boolean };
+export type ExpoContext = {
+  taskHome: string;
+  fallback: ExpoPick;
+  passeCommands: readonly string[];
+  doneCardGuide: string;
+};
+export type ExpoPlan = ExpoPick & {
+  folder: string;
+  prompt: string;
+  commands: readonly string[];
+};
+export type ExpoPlugin = {
+  version: 1;
+  id: string;
+  plan(task: ExpoTask, passe: ExpoContext): ExpoPlan;
+};
+
+export type Pane = { target: string; pid?: number; cwd?: string; startedAt?: number; journalTranscript?: string };
+export type Reading = { live: Set<string> | undefined; panes: Pane[]; takenAt?: number };
+export type Sent = { ok: true } | { ok: false; why: string; uncertain?: true };
+export type Respawned = { ok: true; address: string } | { ok: false; why: string };
+export type Runner = (args: string[], cwd?: string) => string;
+export type Runners = Record<string, Runner | undefined>;
+export type PaneLaunch = { session: string; window: string; cwd: string; env: Record<string, string>; command: string; alongside: boolean; sized: boolean };
+export type Multiplexer = {
+  hasSession(name: string): boolean;
+  launch(launch: PaneLaunch): string;
+  tag(address: string, name: string, value: string): void;
+  paneExists(address: string): boolean;
+  panePid(address: string): number | undefined;
+  screen(address: string): string;
+  bringForward(from: string, to: string): void;
+  closePane(address: string): void;
+  closeSession(name: string): void;
+  windowPane(session: string, window: string): string;
+};
+export type GuestBoot = { machineId: string; bootId: string };
+export type LaunchTrace = { stage?: string; exitCode?: number; signal?: string; error?: string };
+export type HostState = {
+  guestBoot?: GuestBoot;
+  phase: "unknown-run" | "started" | "ready" | "stopping" | "ended" | "launch-error" | "outcome-unknown";
+  pid?: number; ready?: boolean; exitCode?: number; signal?: number | null; reason?: string; stop?: string;
+  launch?: LaunchTrace;
+};
+export type HostSupport = { state: "current" } | { state: "outdated"; why: string } | { state: "unreachable"; why: string };
+export type HostUpdate = { ok: true } | { ok: false; why: string };
+export type HostScreen = { cols: number; rows: number; ansi: string };
+export type HostEvent = { seq: number; type: "snapshot" | "state" | "screen"; screen?: HostScreen; state?: HostState };
+export type Viewer = { close(): void; input(data: string): void; resize(cols: number, rows: number): void };
+export type RunAdapter = {
+  kind: "run";
+  sendMessage?(address: string, text: string): Promise<Sent>;
+  allocate(cwd: string): string;
+  inspect(address: string): HostState;
+  inspectAsync?(address: string, signal: AbortSignal): Promise<HostState>;
+  sealLaunch?(address: string): HostState;
+  launch(address: string, cwd: string, argv: string[], env: Record<string, string>): HostState;
+  stop(address: string): boolean;
+  attach(address: string, event: (e: HostEvent) => void, disconnected: (note: string) => void): Viewer;
+  hostSupport?(machine: string): Promise<HostSupport>;
+  updateHost?(machine: string, source: string, release: string): Promise<HostUpdate>;
+};
+export type Paste = { steps: string[][]; run: Runner; runLater: (args: string[]) => Promise<string> };
+export type PaneAdapter = {
+  kind: "pane";
+  guest: boolean;
+  panes(run?: Runner): Multiplexer;
+  session(address: string): string;
+  focus(address: string): void;
+  stop(address: string): boolean;
+  respawn(address: string, command: string, cwd: string): Respawned;
+  read(): Reading | undefined;
+  readAsync(signal?: AbortSignal): Promise<Reading | undefined>;
+  paste(address: string, file: string, text: string): Paste;
+};
+export type Adapter = PaneAdapter | RunAdapter;
+export type AdapterContext = {
+  searchPath(path?: string): string;
+  taskHome(): string;
+  onMachine(path: string): OnMachine | undefined;
+  runWords(machine: string, argv: readonly string[], options?: RunOptions): string[];
+  sessionEnv(machine: string): Record<string, string>;
+  machineStateEnv(machine: string, env: Record<string, string>): Record<string, string>;
+  launchPrefix(machine: string): string[];
+  withoutSessionMarkers(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
+  unsettingSessionMarkers(command: readonly string[]): string[];
+  forgetPanes(): void;
+  quote(word: string): string;
+};
+export type MultiplexerPlugin = { version: 1; id: string; create(context: AdapterContext): Adapter };
+
+export type HarnessModel = {
+  id: string;
+  label: string;
+  effortFlag: string;
+  efforts: string[];
+  pattern: string;
+  chrome?: boolean;
+  explicitDefault?: boolean;
+  badge?: readonly (readonly [string, string])[];
+  maker?: string;
+  requireModel?: boolean;
+  aliases?: Record<string, string>;
+};
+export type Spec = { argv: string[]; env: Record<string, string> };
+export type PluginSkillDir = { name: string; pluginDir: string; skillsDir: string; manifest?: boolean };
+export type LaunchDirs = { relay: string; agent: string; extra?: readonly PluginSkillDir[] };
+export type Launch = {
+  role: "session" | "expo";
+  model?: string;
+  effort?: string;
+  flags: readonly string[];
+  sessionId?: string;
+  resume?: string;
+  message?: string;
+  interactive: boolean;
+  commands?: readonly string[];
+  record?: string;
+  dirs: LaunchDirs;
+  taskHome: string;
+  sessionsDir: string;
+  stateDir: string;
+};
+export type SessionRecord = {
+  agent?: string;
+  pid: number;
+  sessionId: string;
+  cwd: string;
+  name?: string;
+  status?: string;
+  kind?: string;
+  tmux?: string;
+  waitingFor?: string;
+  statusUpdatedAt?: number;
+  startedAt?: number;
+  pidDomain?: string;
+  file: string;
+  seenAt: number;
+  machine?: string;
+  live?: boolean;
+};
+export type Step = { label: string; at?: number; running: boolean };
+export type Tail = {
+  lastWords?: string;
+  spokeAt?: number;
+  steps: Step[];
+  context?: number;
+  model?: string;
+  provider?: string;
+  effort?: string;
+  cacheLifeMs?: number;
+};
+export type Turn = { start: number; end: number };
+export type Tokens = { input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number };
+export type ModelCount = { tokens: Tokens; recordedCost?: number };
+export type TranscriptCount = Record<string, ModelCount>;
+export type HarnessUpdates = {
+  label: string;
+  every: number;
+  check(env: NodeJS.ProcessEnv): Promise<ActivityUpdate | undefined>;
+  run(env: NodeJS.ProcessEnv): Promise<{ ok: true; detail: string } | { ok: false; why: string }>;
+};
+export type HarnessPlugin = {
+  version: 1;
+  model: HarnessModel;
+  resumeBy: "id" | "transcript";
+  beforeWorktree?(target: { machine?: string; taskHome: string; run(argv: string[]): Promise<string> }): Promise<void>;
+  launch(request: Launch): Spec;
+  matches(args: string): boolean;
+  sessionsDir?(): string;
+  stateDir?(): string;
+  trust?(cwd: string, expo: boolean): void;
+  defaultModel?(): { provider: string; model: string } | undefined;
+  resumeArgument?(args: string): string | undefined;
+  legacyOwners?: string[];
+  legacyAgent?: string;
+  legacySessionsDir?(): string;
+  legacyStateDir?(): string;
+  legacyEffortFlag?: string;
+  machineCommand?: string;
+  records?(): SessionRecord[];
+  transcriptFile?(sessionId: string, cwd: string): string;
+  tail?(file: string, cwd: string): Tail;
+  forget?(session: { pid: number; record?: string; machine?: string }): void;
+  dropProjectLink?(worktree: string): void;
+  turns?(cwds: string[], since: number): Turn[];
+  count?(text: string): TranscriptCount;
+  additionalTranscripts?(path: string): string[];
+  prepareSkills?(staging: string, name: string): void;
+  usageContext?(): Record<string, string>;
+  updates?: HarnessUpdates;
+  legacyDefault?: boolean;
+  apiError?(text: string): string | undefined;
+  env?(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
+  probe?: { list: string[] } | { args(spec: string): string[]; label: string };
+};

@@ -6,7 +6,7 @@ import { isAbsolute, join } from "node:path";
 import { conversationFile, conversationTail } from "./conversation.ts";
 import type { Agent } from "./agent.ts";
 import { defaultModelId, legacyExpo, modelFor, pinnedOf, type ExpoPick as ModelsExpoPick, type Pinned } from "./models.ts";
-import type { ExpoPick, ExpoPlan, ExpoPlugin, ExpoTask } from "./expo-api.ts";
+import type { ExpoPick, ExpoPlan, ExpoPlugin, ExpoTask } from "./plugin-api.ts";
 import { loadExpo } from "./expo-plugins.ts";
 import { expoPrompt as bundledExpoPrompt, routingFile as bundledRoutingFile } from "../plugins/expo/expo.ts";
 import { backendOf, chosen, multiplexer, sessionOf } from "./multiplexer.ts";

@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import { expoPlugin as bundled } from "../plugins/expo/expo.ts";
-import type { ExpoPlugin } from "./expo-api.ts";
+import type { ExpoPlugin } from "./plugin-api.ts";
 import { pluginsDir } from "./plugins.ts";
 
 export type LoadedExpo = { plugin: ExpoPlugin; from?: string };

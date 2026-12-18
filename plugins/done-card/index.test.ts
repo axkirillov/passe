@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import type { AskCardContext, AskCardResult, EndTarget } from "../../src/plugins.ts";
+import type { AskCardContext, AskCardResult, EndTarget } from "passe/plugin-api";
 import { bundledAskCards, keyed } from "../../src/plugins.ts";
 import { askCard, doneFace } from "./index.ts";
 
@@ -19,7 +19,7 @@ import { askCard, doneFace } from "./index.ts";
 }
 
 {
-  const bundled = bundledAskCards.find(plugin => plugin.askCard?.kind === "done")!;
+  const bundled = bundledAskCards().find(plugin => plugin.askCard?.kind === "done")!;
   assert.deepEqual(bundled.keys, { done: "d", end: "d", "not-done": "y" });
   assert.deepEqual(keyed(doneFace({ kind: "ready" }), bundled.keys).buttons.map(button => button.key), ["d", "y"]);
   assert.deepEqual(keyed(doneFace({ kind: "moving" }), bundled.keys).buttons.map(button => button.key), ["d", "y"]);

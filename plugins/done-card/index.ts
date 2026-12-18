@@ -1,4 +1,4 @@
-import type { AskCardFace, EndTarget, PluginAskCard } from "../../src/plugins.ts";
+import type { AskCardFace, EndTarget, PluginAskCard } from "passe/plugin-api";
 
 export function doneFace(target: EndTarget): AskCardFace {
   const notDone = { id: "not-done", label: "Not yet" };

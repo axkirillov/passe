@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: passe-ui:; style-src 'self' file: passe-ui: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="passe-ui://app/design.css">
+<title>settings</title>
+<style>
+  body {
+    background: var(--deep);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    font-size: 13px;
+    user-select: auto;
+    cursor: auto;
+  }
+
+  header {
+    -webkit-app-region: drag;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    height: var(--band);
+    padding: 0 var(--gutter) 0 88px;
+    background: var(--pane);
+    color: var(--dim);
+    user-select: none;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  header .name { color: var(--title); font-weight: 600; }
+  header .button, header input { -webkit-app-region: no-drag; }
+  header input {
+    width: 24ch;
+    padding: 2px 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    background: var(--deep);
+    color: var(--title);
+    font: inherit;
+    font-weight: 600;
+  }
+  header input:focus { outline: 1px solid var(--accent); outline-offset: 0; }
+  header .spacer { flex: 1 1 auto; }
+  #path, #under, #history-title { overflow: hidden; text-overflow: ellipsis; }
+  header .button { flex-shrink: 0; }
+
+  #editor { flex: 1 1 auto; min-height: 0; position: relative; }
+  .cm-editor { height: 100%; }
+
+  footer {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 1rem;
+    min-height: var(--band);
+    padding: 6px var(--gutter);
+    background: var(--pane);
+    color: var(--dim);
+    user-select: none;
+  }
+  footer .spacer { flex: 1 1 auto; }
+  #mode { min-width: 6.5ch; font-weight: 600; color: var(--dim); }
+  #mode.insert { color: var(--working); }
+  #mode.visual { color: var(--needs); }
+  #note { color: var(--needs); }
+
+  #history-panel {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--deep);
+    color: var(--fg);
+  }
+  #history-panel[open] { display: flex; flex-direction: column; }
+  #compare {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
+    padding: 10px var(--gutter);
+    background: var(--pane);
+  }
+  #compare label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  #compare select { min-width: 0; font-size: 13px; }
+  #restore { margin-left: auto; }
+  #changes {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 0 0 var(--gutter);
+    font-size: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  #changes:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+  #changes > div { padding: 0 var(--gutter); }
+  #changes .location { padding-block: 10px 6px; font-size: 11px; color: var(--ref); }
+  #changes .removed { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+  #changes .added { background: color-mix(in srgb, var(--working) 12%, transparent); }
+  .removed::first-letter, .minus { color: var(--danger); }
+  .added::first-letter, .plus { color: var(--working); }
+  #changes .message { padding-block: 16px; color: var(--said); }
+  #changes .warning { padding-block: 16px; }
+
+  #overlay {
+    position: fixed;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .75rem;
+    padding: 2rem;
+    background: color-mix(in srgb, var(--crust) 94%, transparent);
+    z-index: 10;
+    text-align: center;
+  }
+  #overlay[data-show] { display: flex; }
+  #overlay .mark { font-size: 56px; line-height: 1; color: var(--working); }
+  #overlay .title { font-size: 22px; font-weight: 600; color: var(--title); }
+  #overlay .note { font-size: 14px; color: var(--dim); max-width: 60ch; }
+  #overlay[data-tone="error"] .mark { color: var(--danger); }
+  #overlay[data-tone="wait"] .mark { color: var(--idle); }
+  #overlay ul {
+    max-width: 72ch;
+    max-height: 50vh;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0 0 0 20px;
+    color: var(--needs);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  #overlay li + li { margin-top: 6px; }
+</style>
+</head>
+<body>
+  <header>
+    <span class="name" id="name"></span>
+    <input id="rename-to" spellcheck="false" autocomplete="off" data-hidden>
+    <button class="button" id="rename" data-hidden>Rename</button>
+    <button class="button" id="history" title=":history" data-hidden>History</button>
+    <span id="path"></span>
+    <span class="spacer"></span>
+    <span id="under"></span>
+  </header>
+
+  <div id="editor"></div>
+
+  <footer>
+    <span id="mode">NORMAL</span>
+    <span id="says"></span>
+    <span id="note"></span>
+    <span class="spacer"></span>
+    <span><kbd>ZZ</kbd> or <kbd>:w</kbd> save</span>
+    <span><kbd>:q</kbd> close without saving</span>
+  </footer>
+
+  <dialog id="history-panel" aria-labelledby="history-title">
+    <header>
+      <span class="name" id="history-title"></span>
+      <span class="spacer"></span>
+      <button class="button" id="back">Back to editor</button>
+    </header>
+    <div id="compare" data-hidden>
+      <label><span class="minus">− From</span><select class="field" id="from"></select></label>
+      <label><span class="plus">+ To</span><select class="field" id="to"></select></label>
+      <button class="button" id="restore" disabled>Restore to editor</button>
+    </div>
+    <div id="changes" tabindex="0" aria-label="Workflow differences"></div>
+    <footer>
+      <span><kbd>Esc</kbd> back</span>
+      <span>Restore replaces the editor text. <kbd>u</kbd> undoes it. <kbd>:w</kbd> checks and saves.</span>
+    </footer>
+  </dialog>
+
+  <div id="overlay">
+    <div class="mark"></div>
+    <div class="title"></div>
+    <ul data-hidden></ul>
+    <div class="note"></div>
+  </div>
+
+  <script src="passe-ui://app/assets/settings-editor.js"></script>
+</body>
+</html>

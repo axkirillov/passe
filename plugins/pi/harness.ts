@@ -3,7 +3,7 @@ import { delimiter, dirname, join } from "node:path";
 
 import { offerOf, piBehind, piCheckMs, piDevLatest, piRunner, updatePi } from "./update.ts";
 import { model } from "./model.ts";
-import type { HarnessPlugin } from "../../src/harness-api.ts";
+import type { HarnessPlugin } from "passe/plugin-api";
 import { piSessionsDir, piSettingsFile, piStateDir, piTrustFile } from "./paths.ts";
 import { insidePath, onMachine } from "../../src/machine.ts";
 

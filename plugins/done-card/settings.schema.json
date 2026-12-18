@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Done card",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "keys": {
+      "description": "The ⌘ letter or digit for each button.",
+      "type": "object",
+      "propertyNames": { "enum": ["done", "end", "not-done"] },
+      "additionalProperties": { "type": "string", "pattern": "^[a-z0-9]$" }
+    }
+  }
+}

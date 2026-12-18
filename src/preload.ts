@@ -179,6 +179,11 @@ contextBridge.exposeInMainWorld("passe", {
       return ipcRenderer.invoke("errors:action");
     },
   },
+  pane: {
+    show(shown: boolean) {
+      ipcRenderer.send("pane:show", shown);
+    },
+  },
   logPages: {
     onSet(handler: (page: unknown) => void) {
       ipcRenderer.on("logPages:set", (_event, page: unknown) => handler(page));
@@ -302,26 +307,6 @@ contextBridge.exposeInMainWorld("passe", {
       ipcRenderer.send("workflow:close");
     },
   },
-  settings: {
-    onOpen(handler: (file: unknown) => void) {
-      ipcRenderer.on("settings:open", (_event, file: unknown) => handler(file));
-    },
-    save(key: string, text: string) {
-      return ipcRenderer.invoke("settings:save", key, text);
-    },
-    rename(key: string, to: string) {
-      return ipcRenderer.invoke("settings:rename", key, to);
-    },
-    revisions(key: string) {
-      return ipcRenderer.invoke("settings:revisions", key);
-    },
-    revision(key: string, at: number) {
-      return ipcRenderer.invoke("settings:revision", key, at);
-    },
-    close() {
-      ipcRenderer.send("settings:close");
-    },
-  },
   askCard: {
     onSet(handler: (face: AskCardFace) => void) {
       ipcRenderer.on("askCard:set", (_event, face) => handler(face));
@@ -334,6 +319,21 @@ contextBridge.exposeInMainWorld("passe", {
     },
     press(buttonId: string) {
       return ipcRenderer.invoke("askCard:press", buttonId);
+    },
+  },
+  panels: {
+    onTabs(handler: (tabs: import("./panels.ts").Tab[]) => void) {
+      ipcRenderer.on("tabs:list", (_event, tabs: import("./panels.ts").Tab[]) => handler(tabs));
+      ipcRenderer.send("tabs:want");
+    },
+    send(id: string, message: unknown): Promise<unknown> {
+      return ipcRenderer.invoke("panel:send", id, message);
+    },
+    onMessage(handler: (id: string, message: unknown) => void) {
+      ipcRenderer.on("panel:message", (_event, id: string, message: unknown) => handler(id, message));
+    },
+    openUrl(url: string) {
+      ipcRenderer.send("panel:openUrl", url);
     },
   },
   done: {

@@ -6,7 +6,7 @@ import { slug, taskOf } from "./about.ts";
 import { askOf } from "./ask.ts";
 import type { Session } from "./line.ts";
 import { binary, firstLine, runGit } from "./git.ts";
-import { waiting as queue, type Waiting } from "./waiting.ts";
+import { userQueue as queue, type Waiting } from "./user-queue.ts";
 import { forget as forgetParked, read as readParked } from "./parked.ts";
 import { binary as ghBinary } from "./prs.ts";
 import { isHost } from "./session-host.ts";

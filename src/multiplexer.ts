@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import { taskHome } from "./paths.ts";
-import type { Multiplexer, Respawned, Runners } from "./multiplexer-api.ts";
+import type { Multiplexer, Respawned, Runners } from "./plugin-api.ts";
 import { adapterFor, adapters, addressBackend } from "./multiplexer-plugins.ts";
 
-export type { Launch, Multiplexer, Runners } from "./multiplexer-api.ts";
+export type { PaneLaunch as Launch, Multiplexer, Runners } from "./plugin-api.ts";
 export type Backend = string;
 export { addressBackend as backendOf };
 

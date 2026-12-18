@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { once } from "node:events";
-import type { PluginCliApi } from "../../src/plugins.ts";
+import type { PluginCliApi } from "passe/plugin-api";
 import { run, settings } from "./commands.ts";
 import { loginPlugin } from "./index.ts";
 

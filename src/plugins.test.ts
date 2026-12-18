@@ -25,6 +25,7 @@ const {
   pluginsDir,
   pluginSkillDirs,
   pluginsStamp,
+  settingsEditorIn,
   keyed,
 } = await import("./plugins.ts");
 
@@ -94,15 +95,15 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
   }]);
   console.log("ok a plugin can export cli, askCard, and skills");
 
-  const bundledDone = askCardIn(withMerge, "done", bundledAskCards);
+  const bundledDone = askCardIn(withMerge, "done", bundledAskCards());
   assert.equal(bundledDone.ok && bundledDone.plugin.name, "done-card", "passe falls back to its own Done card");
   plugin("my-done", `export const askCard = { kind: "done", open: () => ({ face: () => ({ heading: "Finished?", buttons: [] }), press: () => ({ ok: true }) }) };`);
   writeFileSync(join(dir, "my-done", "plugin.json"), JSON.stringify({ keys: { done: "f" } }));
-  const replaced = askCardIn(await loadPlugins(), "done", bundledAskCards);
+  const replaced = askCardIn(await loadPlugins(), "done", bundledAskCards());
   assert.equal(replaced.ok && replaced.plugin.name, "my-done", "an installed Done card replaces the bundled one");
   assert.deepEqual(replaced.ok && replaced.plugin.keys, { done: "f" });
   plugin("other-done", `export const askCard = { kind: "done", open: () => ({}) };`);
-  const twoDone = askCardIn(await loadPlugins(), "done", bundledAskCards);
+  const twoDone = askCardIn(await loadPlugins(), "done", bundledAskCards());
   assert.equal(twoDone.ok ? "" : twoDone.why, 'more than one plugin handles "done" cards: my-done, other-done.');
   rmSync(join(dir, "other-done"), { recursive: true });
   writeFileSync(join(dir, "my-done", "plugin.json"), JSON.stringify({ keys: { done: "ff" } }));
@@ -142,6 +143,29 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
   rmSync(join(dir, "second-compose"), { recursive: true });
   rmSync(join(dir, "my-compose"), { recursive: true });
   console.log("ok passe ships the new task card, an installed plugin replaces its page, and its keys come from that plugin's plugin.json");
+
+  mkdirSync(join(dir, "done-card"), { recursive: true });
+  writeFileSync(join(dir, "done-card", "plugin.json"), JSON.stringify({ keys: { "not-done": "n" } }));
+  const own = askCardIn(await loadPlugins(), "done", bundledAskCards());
+  assert.equal(own.ok && own.plugin.name, "done-card", "a folder with only plugin.json does not replace the default plugin");
+  assert.deepEqual(own.ok && own.plugin.keys, { done: "d", end: "d", "not-done": "n" });
+  rmSync(join(dir, "done-card"), { recursive: true });
+  console.log("ok a plugin.json alone gives settings to the default plugin of that name");
+
+  plugin("schemed", `export const checkSettings = (value) => value.size > 3 ? ["size is too big."] : [];`);
+  writeFileSync(join(dir, "schemed", "settings.schema.json"), JSON.stringify({ type: "object", additionalProperties: false, properties: { size: { type: "number" } } }));
+  writeFileSync(join(dir, "schemed", "plugin.json"), JSON.stringify({ size: 2 }));
+  const schemed = (await loadPlugins()).plugins.find(p => p.name === "schemed");
+  assert.deepEqual(schemed?.settings?.schema, { type: "object", additionalProperties: false, properties: { size: { type: "number" } } });
+  assert.deepEqual(await schemed?.settings?.check?.({ size: 5 }), ["size is too big."]);
+  writeFileSync(join(dir, "schemed", "plugin.json"), JSON.stringify({ size: "big", colour: 1 }));
+  assert.deepEqual((await loadPlugins()).problems, ["plugin schemed: plugin.json: The settings must NOT have additional properties (colour). size must be number."]);
+  writeFileSync(join(dir, "schemed", "settings.schema.json"), JSON.stringify({ type: "nonsense" }));
+  assert.match((await loadPlugins()).problems.join("\n"), /plugin schemed: settings.schema.json is not a valid JSON Schema/);
+  rmSync(join(dir, "schemed", "settings.schema.json"));
+  assert.deepEqual((await loadPlugins()).problems, ["plugin schemed: checkSettings needs a settings.schema.json beside index.ts."]);
+  rmSync(join(dir, "schemed"), { recursive: true });
+  console.log("ok a plugin's settings.schema.json checks its plugin.json when it loads");
 
   const face = { heading: "Merge?", buttons: [{ id: "merge", label: "Merge", key: "m" }, { id: "diff", label: "Diff" }, { id: "open", label: "Open" }] };
   assert.deepEqual(keyed(face, undefined).buttons.map(b => b.key), [undefined, undefined, undefined], "a letter in code is ignored");
@@ -309,6 +333,22 @@ export const lineNavigation = {
   assert.deepEqual(lineNavigationActionOf({ kind: "release" }), { kind: "release" });
   assert.deepEqual(lineNavigationActionOf({ kind: "group", id: "" }), { kind: "none" });
   console.log("ok lineNavigation plugins load, validate, conflict-check, and sanitize payloads");
+
+  const shipped = { name: "settings-editor", dir: "/app/plugins/settings-editor", settingsEditor: { open() {} } };
+  const fallback = settingsEditorIn(await loadPlugins(), shipped);
+  assert.equal(fallback.ok && fallback.plugin.name, "settings-editor", "passe uses its own settings editor when no plugin offers one");
+  assert.deepEqual(settingsEditorIn(await loadPlugins()), { ok: false, why: `no plugin in ${pluginsDir()} provides a settings editor.` });
+  plugin("nvim-settings", `export const settingsEditor = { open() {} };`);
+  const installed = settingsEditorIn(await loadPlugins(), shipped);
+  assert.equal(installed.ok && installed.plugin.name, "nvim-settings", "an installed settings editor replaces passe's");
+  plugin("other-settings", `export const settingsEditor = { open() {} };`);
+  assert.deepEqual(settingsEditorIn(await loadPlugins(), shipped), { ok: false, why: "more than one plugin provides the settings editor: nvim-settings, other-settings." });
+  rmSync(join(dir, "other-settings"), { recursive: true });
+  plugin("broken-settings", `export const settingsEditor = { show() {} };`);
+  assert.match((await loadPlugins()).problems.join("\n"), /plugin broken-settings: settingsEditor needs an open function/);
+  rmSync(join(dir, "broken-settings"), { recursive: true });
+  rmSync(join(dir, "nvim-settings"), { recursive: true });
+  console.log("ok passe ships a settings editor that one installed plugin replaces");
 } finally {
   rmSync(home, { recursive: true, force: true });
 }

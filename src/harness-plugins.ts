@@ -7,7 +7,7 @@ import { pluginsDir } from "./plugins.ts";
 import { bundledHarnesses } from "../plugins/harnesses.ts";
 import { loadPassConfig, passConfigFile } from "./passe-config.ts";
 import { bundledModels, validHarnessId } from "./harness-models.ts";
-import type { HarnessPlugin, Launch } from "./harness-api.ts";
+import type { HarnessPlugin, Launch } from "./plugin-api.ts";
 
 export function loadHarnesses(dir: string, bundled: HarnessPlugin[] = bundledHarnesses(), enabled?: string[]) {
   const found = new Map(bundled.map(plugin => [plugin.model.id, plugin]));
