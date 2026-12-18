@@ -3,7 +3,7 @@ import { createLineMenu } from "./menu.ts";
 import { profile } from "../../src/harness-models.ts";
 import { makerMark, makerOf, harnessMark } from "./maker.ts";
 import { idleDetail, relayDetail } from "../../src/line-detail.ts";
-import { rowWait, stalledCheck, wakeGroup, wakeGroups, type WakeGroup } from "../../src/wake-times.ts";
+import { rowWait, stalledCheck, wakeGroup, wakeGroups, type WakeGroup } from "../../plugins/waiting/times.ts";
 import { createChips, selectChip } from "./chips.ts";
 import { createFilterBar } from "./filter-bar.ts";
 
