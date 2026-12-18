@@ -194,22 +194,26 @@ function asSession(on: { run: string; address: string }, ...args: string[]) {
   return once(cli, "close").then(([code]) => ({ code: code as number | null, said }));
 }
 
-async function clickDone(on: { run: string; address: string }) {
+function cardOf(sessionId: string): string | undefined {
+  const dir = join(taskHome(), "cards");
+  if (!existsSync(dir)) return undefined;
+  return readdirSync(dir).find(name => {
+    try { return String(JSON.parse(readFileSync(join(dir, name), "utf8")).file).includes(sessionId); } catch { return false; }
+  });
+}
+async function clickDone(on: { run: string; address: string; session: { sessionId: string } }) {
   const reason = join(home, `done-${on.run}.md`);
   writeFileSync(reason, "The change landed and CI is green.\n");
   const cli = asSession(on, "task", "done", "--message", reason);
+  await wait(async () => {
+    const name = cardOf(on.session.sessionId);
+    return !!name && String(await ask("doc", "location.search")).includes(name);
+  }, "this request's card on screen");
   await wait(async () => await ask("askCard", 'document.getElementById("heading")?.textContent ?? ""') === "Task done?", "the Done card");
   await wait(async () => await ask("askCard", '(() => { const b = document.querySelector("#buttons [data-tone=primary]"); return !!b && !b.disabled; })()') === true, "an enabled Done button");
   const before = droppedCount();
   await ask("askCard", '(document.querySelector("#buttons [data-tone=primary]").click(), true)');
-  try {
-    await wait(() => droppedCount() > before, "the dropped reply to the Done card's request");
-  } catch (e) {
-    const trouble = await ask("askCard", 'document.body.innerText.slice(0, 400)');
-    const again = await ask("askCard", '(async () => JSON.stringify(await Promise.race([passe.askCard.press("done"), new Promise(r => setTimeout(() => r("still pending after 5s"), 5000))])))()');
-    process.stderr.write(`AGAIN ${again}\nSTDERR ${errors.slice(-4000)}\n`);
-    throw new Error(`${e instanceof Error ? e.message : e}\nCARD ${JSON.stringify(trouble)}\nATTENTION ${JSON.stringify(await activity("attention"))}\nRUNNING ${JSON.stringify(await activity("running"))}\nCARDS ${JSON.stringify(existsSync(join(taskHome(), "cards")) ? readdirSync(join(taskHome(), "cards")) : null)}`);
-  }
+  await wait(() => droppedCount() > before, "the dropped reply to the Done card's request");
   return cli;
 }
 async function writeNote(on: { run: string; address: string }) {
