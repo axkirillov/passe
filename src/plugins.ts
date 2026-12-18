@@ -4,7 +4,6 @@ import { pathToFileURL } from "node:url";
 
 import { askCard as doneCard } from "../plugins/done-card/index.ts";
 import doneCardSettings from "../plugins/done-card/plugin.json" with { type: "json" };
-import { idleCheck as bundledIdleCheck } from "../plugins/idle-check/index.ts";
 import { composeCard as bundledComposeCard } from "../plugins/compose/index.ts";
 import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
 import { lineWith } from "../plugins/line/index.ts";
@@ -487,13 +486,10 @@ export const bundledAskCards: Plugin[] = [
   { name: "done-card", dir: "bundled:done-card", askCard: doneCard, keys: keymapOf(doneCardSettings.keys) as Keymap },
 ];
 
-export const bundledIdleCheckPlugin: Plugin = { name: "idle-check", dir: "bundled:idle-check", idleCheck: bundledIdleCheck };
-
-export function idleCheckIn(loaded: Plugins, bundled: Plugin = bundledIdleCheckPlugin): { plugin: Plugin; idleCheck: PluginIdleCheck } | undefined {
+export function idleCheckIn(loaded: Plugins): { plugin: Plugin; idleCheck: PluginIdleCheck } | undefined {
   const offering = loaded.plugins.filter(plugin => plugin.idleCheck);
-  if (offering.length > 1) return undefined;
-  const plugin = offering[0] ?? bundled;
-  return { plugin, idleCheck: plugin.idleCheck! };
+  if (offering.length !== 1) return undefined;
+  return { plugin: offering[0], idleCheck: offering[0].idleCheck! };
 }
 
 export function askCardIn(loaded: Plugins, kind: string, bundled: readonly Plugin[] = []): { ok: true; plugin: Plugin; askCard: PluginAskCard } | { ok: false; why: string } {

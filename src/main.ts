@@ -527,7 +527,7 @@ function main() {
   let activeLine: PluginLine = bundledLine.line!;
   let lineSwitcher: LineSwitcher | string | undefined;
   let lineTrouble: string | undefined;
-  let idleCheck: IdleCheck | undefined = checkingIdle(idleCheckIn({ plugins: [], problems: [] }));
+  let idleCheck: IdleCheck | undefined;
   let trackerPluginsStamp: string | undefined;
   let loadingTrackerPlugins = false;
   let activeHistory: DoneHistory | undefined;
