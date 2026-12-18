@@ -36,7 +36,8 @@ import { sealFirstLaunch, taskRound, type FirstLaunch } from "./first-launch.ts"
 import { agentSpec, paneCommand, recordEnv, type Plugins } from "./agent-launch.ts";
 import { initialTaskPrompt, onMachine } from "./machine.ts";
 import { recordFailed, recordFound, recordLaunch, recordPane } from "./launch-record.ts";
-import { current as activeStates, endUnstartedLaunch, recordsAt, updateRecord, type SessionRecord } from "./session-record.ts";
+import { allRecords, current as activeStates, endUnstartedLaunch, recordsAt, updateRecord, type SessionRecord } from "./session-record.ts";
+import { wokenOwner } from "./workflow-heir.ts";
 import { abandonStep, advanceStep, beginStep, finishStep, leftPaneOf, recordExpoHandoff, recordOfSession } from "./record-steps.ts";
 
 export type OpenRequest = {
@@ -803,7 +804,7 @@ export function retryWorkflow(round: string, io: Runtime = runtime, expectedAddr
     if (run.status !== "blocked" || (!p && !next) || p?.ready) return { ok: false, why: `workflow ${run.name} has no stuck handoff to retry; it is ${run.status}.` };
     if (!existsSync(join(run.round, "worktree"))) return { ok: false, why: `workflow ${run.name} never started its first session; inspect the task before starting it again.` };
     const sessions = io.sessions();
-    const owner = sessions.find((s) => workflows.matches(s, run.owner)) ?? onlySessionAfterHostOwner(run, sessions);
+    const owner = sessions.find((s) => workflows.matches(s, run.owner)) ?? onlySessionAfterHostOwner(run, sessions) ?? (p ? wokenOwner(run.owner, sessions, allRecords()) : undefined);
     if (!owner) return { ok: false, why: `the session that owns workflow ${run.name} is not running; nothing was retried.` };
     if (!p) {
       if (!owner.address || leftPaneOf(owner) || sessions.some(s => s !== owner && s.cwd === owner.cwd)) return { ok: false, why: "Cannot confirm the owner is the only session in the worktree; nothing was retried." };
