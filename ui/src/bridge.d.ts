@@ -148,7 +148,6 @@ type Answer = {
 
 type Read = { drawn: true } | { drawn: false; why: string };
 
-type CommandId = import("../../src/palette.ts").CommandId;
 type TaskHistory = import("../../src/task-history.ts").TaskHistory;
 type TaskArtifact = import("../../src/artifacts.ts").TaskArtifact;
 type LineNavigationState = import("../../src/plugins.ts").LineNavigationState;
@@ -156,7 +155,7 @@ type LineNavigationKeys = import("../../src/plugins.ts").LineNavigationKeys;
 type LineNavigationKeyEvent = import("../../src/plugins.ts").LineNavigationKeyEvent;
 type LineNavigationAction = import("../../src/plugins.ts").LineNavigationAction;
 
-type Command = { id: CommandId; name: string; letter: string; says: string; was: string };
+type PaletteRow = import("../../src/palette.ts").PaletteRow;
 
 type LogPage = { title: string; depth: number; path: string };
 
@@ -279,8 +278,8 @@ declare const passe: {
   endStray(sessionId: string): Promise<Ended>;
   reviveStray(sessionId: string): Promise<Brought>;
   palette: {
-    onOpen(handler: (open: { commands: Command[] }) => void): void;
-    run(id: CommandId): Promise<Read>;
+    onOpen(handler: (open: { commands: PaletteRow[]; trouble?: string }) => void): void;
+    run(id: string): Promise<Read>;
     close(): void;
   };
   actions: {

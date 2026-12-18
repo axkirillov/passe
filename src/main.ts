@@ -32,7 +32,6 @@ import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./model
 import { currentPick, modelsTrouble, reloadModels } from "./model-config.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, checkWorkflow, probeWith, run } from "./config-check.ts";
-import { chordOf } from "./chord.ts";
 import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
 import { doneItems, type DoneHistory } from "./done.ts";
 import type { DoneItem } from "./done-item.ts";
@@ -111,7 +110,9 @@ import { relaysOwnWindow } from "./presence.ts";
 import type { Log, Owner } from "./logs.ts";
 import { logId as validLogId } from "./log-browser.ts";
 import { taskReader } from "./task-reader.ts";
-import { commands, plainPalette, type CommandId } from "./palette.ts";
+import { commandOfChord, registryOf, registrySignature, type Command as RegisteredCommand, type CommandApi, type CommandResult } from "./commands.ts";
+import { coreCommands, describedOnly } from "./core-commands.ts";
+import { paletteRows, plainPalette } from "./palette.ts";
 import { taskIdFor, type Conversation, type TaskHistory } from "./task-history.ts";
 import { everyArtifact, markdownFile, opensInChrome, taskOfArtifact, writePreview } from "./artifacts.ts";
 import { requireWorktree } from "./worktree.ts";
@@ -158,7 +159,9 @@ import {
   lineSenderIn,
   lineSwitcherIn,
   loadPlugins,
+  commandSourcesIn,
   offeredOf,
+  paletteProvider,
   pluginsDir,
   pluginsStamp,
   type AskCardActivity,
@@ -245,6 +248,14 @@ if (process.argv.includes("--print")) {
     if (report.text) console.log(report.text);
     process.exitCode = report.hasValues ? 0 : 1;
   }).catch(error => { console.error(`passe: ${error.message}`); process.exitCode = 1; });
+} else if (process.argv.includes("--palette")) {
+  void loadPlugins().then(loaded => {
+    const registry = registryOf(coreCommands(describedOnly), commandSourcesIn(loaded), () => { throw new Error("--palette runs nothing."); });
+    const shown = paletteRows(registry.commands, paletteProvider(loaded));
+    for (const problem of [...loaded.problems, ...registry.problems, ...shown.problems]) console.error(`passe: ${problem}`);
+    console.log(plainPalette(shown.rows));
+    process.exit(0);
+  }).catch(error => { console.error(`passe: ${error.message}`); process.exit(1); });
 } else if (process.argv.includes("--worktrees")) {
   void worktrees(scan().sessions)
     .then(confirmLanded)
@@ -277,11 +288,6 @@ if (process.argv.includes("--print")) {
     } else {
       console.log(openLogFile(task));
     }
-    process.exit(0);
-  }
-
-  if (process.argv.includes("--palette")) {
-    console.log(plainPalette());
     process.exit(0);
   }
 
@@ -458,7 +464,12 @@ function main() {
   const themed = new Map<WebContents, string>();
   let checkingWorkflows = false;
   const stuckLocksPosted = new Set<string>();
-  let handedOff: CommandId | null = null;
+  let handedOff: string | null = null;
+  let loadedPlugins: Plugins = { plugins: [], problems: [] };
+  let registry: RegisteredCommand[] = [];
+  let registryProblems: string[] = [];
+  let registrySaid = "";
+  let menuSignature = "";
   let books: Log[] | null = null;
   let taskReads: ReturnType<typeof taskReader> | undefined;
   const startTaskReads = () => taskReads ??= taskReader(join(__dirname, "task-worker.cjs"));
@@ -594,7 +605,7 @@ function main() {
     } else {
       app.dock?.setIcon(join(__dirname, "icon.png"));
     }
-    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate());
+    rebuildCommands();
     release = holdScreen();
     app.on("web-contents-created", (_event, contents) => {
       contents.on("dom-ready", () => {
@@ -2069,7 +2080,9 @@ function main() {
       layout(win);
     }
     if (!windowUp()) raise();
-    whenLoaded(paletteView, () => paletteView?.webContents.send("palette:open", { commands }));
+    const shown = paletteRows(registry, paletteProvider(loadedPlugins));
+    const trouble = [...registryProblems, ...shown.problems].join(" ");
+    whenLoaded(paletteView, () => paletteView?.webContents.send("palette:open", { commands: shown.rows, ...(trouble && { trouble }) }));
     paletteView.webContents.focus();
   }
 
@@ -2495,13 +2508,56 @@ function main() {
 
   function runCommand(id: unknown): Read {
     if (typeof id !== "string") return { drawn: false, why: "no command was named." };
-    if (id !== "tasks" && id !== "worktrees" && id !== "artifacts") return { drawn: false, why: `there is no command called \`${id}\`.` };
+    const command = registry.find(one => one.id === id);
+    if (!command) return { drawn: false, why: `there is no command called \`${id}\`.` };
     endPalette();
-    handedOff = id;
-    if (id === "tasks") browse();
-    else if (id === "artifacts") browse(null, "artifacts");
-    else prune();
+    handedOff = id === "tasks" || id === "artifacts" || id === "worktrees" ? id : null;
+    void runRegistered(command);
     return { drawn: true };
+  }
+
+  function commandApi(): CommandApi {
+    return { taskHome: taskHome(), startTask: lifecycle.startTask, post, openPalette };
+  }
+
+  function rebuildCommands(): void {
+    const core = coreCommands({
+      "new-task": () => compose(),
+      inbox: () => compose("inbox"),
+      tasks: () => browse(),
+      artifacts: () => browse(null, "artifacts"),
+      worktrees: () => prune(),
+      workflows: () => editListing("workflow"),
+      themes: () => editListing("theme"),
+      models: () => showSettings({ kind: "models" }),
+      prices: () => showSettings({ kind: "prices" }),
+      settings: () => showSettings({ kind: "passe" }),
+      usage: () => browse(null, "usage"),
+      "restart-tmux": () => void restartTmux(),
+      "install-update": () => void installUpdate(),
+    }, updatable().map(p => ({ id: p.model.id, label: p.updates!.label, run: () => void runHarnessUpdate(p.model.id) })));
+    const built = registryOf(core, commandSourcesIn(loadedPlugins), commandApi);
+    registry = built.commands;
+    const twoPalettes = paletteProvider(loadedPlugins).problem;
+    registryProblems = [...(twoPalettes ? [twoPalettes] : []), ...built.problems];
+    const said = registryProblems.join("\n");
+    if (said && said !== registrySaid) for (const problem of registryProblems) process.stderr.write(`passe: ${problem}\n`);
+    registrySaid = said;
+    const signature = registrySignature(registry);
+    if (signature === menuSignature) return;
+    menuSignature = signature;
+    createMenu(registry, command => void runRegistered(command));
+  }
+
+  async function runRegistered(command: RegisteredCommand): Promise<void> {
+    let done: unknown;
+    try { done = await command.run(); }
+    catch (e) { done = { ok: false, why: e instanceof Error ? e.message : String(e) }; }
+    if (command.from === "passe" || !done || typeof done !== "object") return;
+    const result = done as Partial<CommandResult> & { why?: unknown; note?: unknown };
+    const id = `command:${command.from}:${command.id}`;
+    if (result.ok === false) post({ id, state: "attention", title: `${command.name} failed`, detail: typeof result.why === "string" ? result.why : "the command gave no reason.", error: id });
+    else if (result.ok === true && typeof result.note === "string" && result.note) post({ id, state: "success", title: command.name, detail: result.note });
   }
 
   function backToPalette(): boolean {
@@ -3312,12 +3368,10 @@ function main() {
         event.preventDefault();
         return endRead();
       }
-      const opens = chordOf(input, process.platform === "darwin");
-      if (opens !== "through") {
+      const command = commandOfChord(registry, input, process.platform === "darwin");
+      if (command) {
         event.preventDefault();
-        if (opens === "compose") compose();
-        else if (opens === "inbox") compose("inbox");
-        else openPalette();
+        void runRegistered(command);
         return;
       }
       if (!overlayUp() && matchesLineNavChord(input)) {
@@ -3865,6 +3919,8 @@ function main() {
       const stamp = `${pluginsStamp()}:${filterSettings ? statSync(filterSettings, { throwIfNoEntry: false })?.mtimeMs : ""}`;
       if (stamp === trackerPluginsStamp) return;
       const loaded = await loadPlugins();
+      loadedPlugins = loaded;
+      rebuildCommands();
       if (!dark && !quitting) {
         try { limits.use(usageProviderIn(loaded)); }
         catch (error) { limits.dispose(); console.error(`passe: ${error}`); }
@@ -4756,25 +4812,12 @@ function main() {
   }
 }
 
-function createMenu(
-  newTask: () => void,
-  inbox: () => void,
-  palette: () => void,
-  workflows: () => void,
-  themes: () => void,
-  models: () => void,
-  prices: () => void,
-  usage: () => void,
-  settings: () => void,
-  updates: { label: string; click: () => void }[],
-  restartTmux: () => void,
-  installUpdate: () => void,
-) {
+function createMenu(commands: readonly RegisteredCommand[], run: (command: RegisteredCommand) => void) {
   if (process.platform !== "darwin") return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
-      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, models, prices, usage, settings, updates, restartTmux, installUpdate }) },
+      { label: "Task", submenu: taskMenu(commands, run, true) },
       {
         label: "Edit",
         submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],

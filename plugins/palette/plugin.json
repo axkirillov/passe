@@ -1,0 +1,10 @@
+{
+  "commands": {
+    "palette": "p"
+  },
+  "letters": {
+    "tasks": "t",
+    "artifacts": "a",
+    "worktrees": "w"
+  }
+}

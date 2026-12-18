@@ -4,10 +4,14 @@ import { pathToFileURL } from "node:url";
 
 import { askCard as doneCard } from "../plugins/done-card/index.ts";
 import doneCardSettings from "../plugins/done-card/plugin.json" with { type: "json" };
+import { commands as paletteCommands, palette as bundledPaletteProvider } from "../plugins/palette/index.ts";
+import paletteSettings from "../plugins/palette/plugin.json" with { type: "json" };
 
 import type { ActivityUpdate } from "./activity.ts";
 import type { Chord } from "./chord.ts";
+import { commandKeysOf, pluginCommandsOf, type CommandSource, type PluginCommand } from "./commands.ts";
 import { doneHistoryOf, type DoneHistory } from "./done.ts";
+import { paletteOf, type PluginPalette } from "./palette.ts";
 import type { ErrorReport } from "./error-report.ts";
 import type { OnScreen, Session } from "./line.ts";
 import type { Result } from "./lifecycle.ts";
@@ -125,6 +129,10 @@ export type Plugin = {
   name: string;
   dir: string;
   keys?: Keymap;
+  commands?: PluginCommand[];
+  commandKeys?: Keymap;
+  palette?: PluginPalette;
+  settings?: unknown;
   doneHistory?: DoneHistory;
   inboxSource?: InboxSource;
   errorAction?: ErrorAction;
@@ -231,15 +239,17 @@ export function pluginSettings(dir: string): unknown {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
-function settingsKeys(dir: string): Keymap | string | undefined {
-  let settings: unknown;
+function settingsOf(dir: string): { settings?: unknown; problem?: string } {
   try {
-    settings = pluginSettings(dir);
+    return { settings: pluginSettings(dir) };
   } catch (e) {
-    return `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`;
+    return { problem: `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}` };
   }
+}
+
+function settingsField(settings: unknown, field: string): unknown {
   if (!settings || typeof settings !== "object" || Array.isArray(settings)) return undefined;
-  return keymapOf((settings as { keys?: unknown }).keys);
+  return (settings as Record<string, unknown>)[field];
 }
 
 export function keyed(face: AskCardFace, keys: Keymap | undefined): AskCardFace {
@@ -268,7 +278,7 @@ export function pluginsStamp(dir = pluginsDir()): string {
     const entry = join(dir, name, "index.ts");
     if (!existsSync(entry)) continue;
     try {
-      stamps.push(`${name}:${statSync(entry).mtimeMs}`);
+      stamps.push(`${name}:${statSync(entry).mtimeMs}:${statSync(join(dir, name, "plugin.json"), { throwIfNoEntry: false })?.mtimeMs ?? ""}`);
     } catch {}
   }
   return stamps.join(",");
@@ -367,14 +377,27 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       if (typeof askCard === "string") problems.push(`plugin ${name}: ${askCard}`);
       if (typeof activity === "string") problems.push(`plugin ${name}: ${activity}`);
       if (typeof lineNavigation === "string") problems.push(`plugin ${name}: ${lineNavigation}`);
-      const keys = askCard && typeof askCard !== "string" ? settingsKeys(pluginDir) : undefined;
+      const commands = pluginCommandsOf(module.commands);
+      if (typeof commands === "string") problems.push(`plugin ${name}: ${commands}`);
+      const palette = paletteOf(module.palette);
+      if (typeof palette === "string") problems.push(`plugin ${name}: ${palette}`);
+      const wantsSettings = (askCard && typeof askCard !== "string") || (commands && typeof commands !== "string") || (palette && typeof palette !== "string");
+      const { settings, problem } = wantsSettings ? settingsOf(pluginDir) : {};
+      if (problem) problems.push(`plugin ${name}: ${problem}`);
+      const keys = askCard && typeof askCard !== "string" ? keymapOf(settingsField(settings, "keys")) : undefined;
       if (typeof keys === "string") problems.push(`plugin ${name}: ${keys}`);
+      const commandKeys = commands && typeof commands !== "string" ? commandKeysOf(settingsField(settings, "commands")) : undefined;
+      if (typeof commandKeys === "string") problems.push(`plugin ${name}: ${commandKeys}`);
       const skills = join(pluginDir, "skills");
       const skillsDir = existsSync(skills) ? skills : undefined;
       plugins.push({
         name,
         dir: pluginDir,
         ...(keys && typeof keys !== "string" && { keys }),
+        ...(commands && typeof commands !== "string" && { commands }),
+        ...(commandKeys && typeof commandKeys !== "string" && { commandKeys }),
+        ...(palette && typeof palette !== "string" && { palette }),
+        ...(settings !== undefined && { settings }),
         ...(history && typeof history !== "string" && { doneHistory: history }),
         ...(errorAction && typeof errorAction !== "string" && { errorAction }),
         ...(cli && typeof cli !== "string" && { cli }),
@@ -424,6 +447,33 @@ export function cliCommandIn(loaded: Plugins, name: string): { ok: true; plugin:
 export const bundledAskCards: Plugin[] = [
   { name: "done-card", dir: "bundled:done-card", askCard: doneCard, keys: keymapOf(doneCardSettings.keys) as Keymap },
 ];
+
+export const bundledPalette: Plugin = {
+  name: "palette",
+  dir: "bundled:palette",
+  commands: paletteCommands,
+  commandKeys: commandKeysOf(paletteSettings.commands) as Keymap,
+  palette: bundledPaletteProvider,
+  settings: paletteSettings,
+};
+
+export function paletteIn(loaded: Plugins, bundled: Plugin = bundledPalette): { plugin: Plugin & { palette: PluginPalette }; problem?: string } {
+  const offering = loaded.plugins.filter((plugin): plugin is Plugin & { palette: PluginPalette } => Boolean(plugin.palette));
+  const fallback = bundled as Plugin & { palette: PluginPalette };
+  if (offering.length > 1) return { plugin: fallback, problem: `more than one plugin provides the palette: ${offering.map((plugin) => plugin.name).join(", ")}.` };
+  return { plugin: offering[0] ?? fallback };
+}
+
+export function paletteProvider(loaded: Plugins, bundled: Plugin = bundledPalette): { name: string; palette: PluginPalette; settings: unknown; problem?: string } {
+  const { plugin, problem } = paletteIn(loaded, bundled);
+  return { name: plugin.name, palette: plugin.palette, settings: plugin.settings, ...(problem && { problem }) };
+}
+
+export function commandSourcesIn(loaded: Plugins, bundled: Plugin = bundledPalette): CommandSource[] {
+  const palette = paletteIn(loaded, bundled).plugin;
+  const plugins = palette === bundled ? [bundled, ...loaded.plugins] : loaded.plugins;
+  return plugins.flatMap((plugin) => plugin.commands ? [{ name: plugin.name, commands: plugin.commands, ...(plugin.commandKeys && { keys: plugin.commandKeys }) }] : []);
+}
 
 export function askCardIn(loaded: Plugins, kind: string, bundled: readonly Plugin[] = []): { ok: true; plugin: Plugin; askCard: PluginAskCard } | { ok: false; why: string } {
   const offering = loaded.plugins.filter((plugin) => plugin.askCard?.kind === kind);

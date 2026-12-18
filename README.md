@@ -809,8 +809,14 @@ removing its server and files, including after a failed assertion.
 ```
    ⬤ ⬤ ⬤
 
-   COMMAND PALETTE                                                    3 commands
+   COMMAND PALETTE                                                   13 commands
 
+      New Task
+   write a request and start a task
+   ───────────────────────────────────────────────────────────────────────────
+      Inbox
+   work saved for later
+   ───────────────────────────────────────────────────────────────────────────
    T  Tasks
    the original request, conversations, relays and log together
    ───────────────────────────────────────────────────────────────────────────
@@ -819,31 +825,45 @@ removing its server and files, including after a failed assertion.
    ───────────────────────────────────────────────────────────────────────────
    W  Worktrees
    every worktree on disk, ⌃D to tear one down and ⌃⇧D the finished ones
+   ───────────────────────────────────────────────────────────────────────────
+   …
 
    t a w or ↵ run   ↑↓ move                                           esc close
 ```
 
-**One key, three commands, and the sections below are those commands.** `⌘P` opens this card.
-Each command has a letter, drawn in front of its name: `t` tasks, `a` artifacts, `w` worktrees.
-The letter runs it at once; `↵` runs the one the highlight is
-on. There is no search field: three commands do not need one. The archived, relays and logs commands are gone: each of them is part of a
-task now, on the task's page.
+**The palette lists the command registry.** Passe registers its own commands: New Task, Inbox,
+Tasks, Artifacts, Worktrees, Workflows, Themes, Models, Prices, Settings, Token Usage, the harness
+updates, Restart tmux Server and Install Update. Plugins add theirs with `commands` (see
+[Plugins](#plugins)). The Task menu reads the same registry, so the menu and the palette list the
+same commands.
 
-**`⌘R`, `⌘⇧P` and `⌘O` are not keys.** Off a Mac the chord is `⌃⇧P` and the shift is already
-spent there, so it opens the palette; on a Mac `⌘⇧P` does nothing at all. `src/chord.ts` is the
-whole of that decision, as a pure function over a keypress.
+**The palette is a default plugin.** [palette](plugins/palette/README.md) decides which commands the
+palette shows, in what order, and which letter runs each one. Passe draws the card and runs the
+command picked. The default lists every command but its own, in registry order, with `t` Tasks, `a`
+Artifacts and `w` Worktrees. Its letters and its own key are in its `plugin.json`. The letter runs
+a command at once; `↵` runs the one the highlight is on. A command without a letter is reached with
+`↑↓`. There is no search field. An installed plugin that exports `palette` replaces the default, and
+the default's Command Palette command goes with it.
 
-**Nothing is read on the keystroke.** The commands are a literal in `src/palette.ts`. A list behind
-a command is read when the command is **run**, not when the key is pressed.
+**A command's key works anywhere in the window.** A key is one letter or digit pressed with `⌘`, or
+with `⌃⇧` off a Mac, where `⌃` alone belongs to the terminal. It is also the command's shortcut in the
+Task menu. Passe keeps `⌘N` for New Task and `⌘I` for Inbox, and the palette plugin gives
+Command Palette `⌘P`. `⌘⇧P`, `⌘R` and `⌘O` are not keys. While a card is up, its button letters come
+first. `letterOfChord` in `src/commands.ts` decides which press is a key, as a pure function.
+
+**Nothing is read on the keystroke.** Passe rebuilds the registry when a plugin's `index.ts` or
+`plugin.json` changes, and a key looks the command up there. A list behind a command is read when
+the command is **run**, not when the key is pressed. When a plugin's command or key is refused, the
+palette opens with the reason on its trouble line; `esc` clears it.
 
 **`⌃J` is `↵` wherever a row is chosen.** The compose box has taken it as *accept* since `⌘N` was
 built (`intentOf`, and `⌃⇧J` too, where `⌘J` and `⌃⌥J` are nobody's); it now means the same in the
 palette, in both lists and in a read. One `isCtrlJ` in `ui/src/keys.ts` answers for all of them, so
 the chord cannot mean *run this* in one card and nothing in the next.
 
-**A command hands the palette off, and `esc` comes back.** `runCommand()` closes the palette, records
-which command it was in `handedOff`, and opens that kind's own card. `esc` on one of them reopens the palette rather than leaving the window
-bare; `esc` on the palette closes everything, because the palette is the front door and there is
+**A command hands the palette off, and `esc` comes back.** `runCommand()` closes the palette and runs
+the command. For Tasks, Artifacts and Worktrees it records which one it was in `handedOff`, and `esc`
+on that card reopens the palette rather than leaving the window bare; `esc` on the palette closes everything, because the palette is the front door and there is
 nothing behind it. The cross-calls between the overlays pass through the same end functions without
 the flag, so they never bounce back.
 
@@ -1125,7 +1145,35 @@ export const errorAction = {
    with `passe plugin install axkirillov/passe/plugins/done-card` and edit its `plugin.json`. Two
    installed plugins for `done` cards are an error that names both.
 
-4. **`activity`**: observes and posts Activity items across passe's lifecycle. Any number of plugins
+4. **`commands`**: an array of `{ id, name, says?, run(passe) }` that joins the command registry,
+   which the [⌘P palette](#p--the-command-palette) and the Task menu list.
+
+   ```ts
+   export const commands = [
+     { id: "standup", name: "Standup notes", says: "open today's notes", run: (passe) => ({ ok: true, note: "opened" }) },
+   ];
+   ```
+
+   `id` is lowercase letters, digits and hyphens, starting with a letter. `run` gets `{ taskHome,
+   startTask, post, openPalette }`: `startTask` and `post` are the ones `errorAction` and `activity`
+   get, and `openPalette()` opens the palette. It may return nothing, `{ ok: true, note? }` or
+   `{ ok: false, why }`. A note or a reason shows in Activity.
+
+   **Keys are settings here too.** `commands` in the plugin's `plugin.json` maps a command ID to one
+   lowercase letter or digit, pressed with ⌘ (⌃⇧ off a Mac) anywhere in the window, and shown as the
+   command's Task menu shortcut. For example, `{"commands": {"standup": "j"}}`. Passe refuses a key
+   that a command already holds, `n` and `i`, and the letters the system menus use (`a`, `c`, `h`,
+   `q`, `v`, `w`, `x`, `z`). A command whose ID passe or another plugin already registered is left
+   out. Each refusal names the plugin and shows on the palette's trouble line.
+
+5. **`palette`**: `{ rows(commands, settings) }` decides what the ⌘P palette lists. `commands` is the
+   registry in order, each `{ id, name, says, key? }`; `settings` is the plugin's parsed
+   `plugin.json`. Return `[{ id, letter? }]` in the order to show. A letter is one lowercase letter or
+   digit, pressed inside the palette. Passe ships [palette](plugins/palette/README.md) and uses it
+   unless an installed plugin exports `palette`; two installed ones are an error that names both,
+   and passe falls back to its own.
+
+6. **`activity`**: observes and posts Activity items across passe's lifecycle. Any number of plugins
    may export `activity`, with one or more hooks:
    - `onReady(passe)` runs when the Activity panel loads.
    - `onPost(update, passe)` inspects every Activity update before it reaches the panel; returning
@@ -1143,7 +1191,7 @@ export const errorAction = {
    panel without re-entering `onPost`, including quiet `state: "tracked"` items (accent-coloured,
    optional `icon`, not counted in the tab badge, no `×`, supporting `pane` and an `action` button).
 
-5. **`lineNavigation`**: one plugin can supply the keyboard controls for the session line. Its three
+7. **`lineNavigation`**: one plugin can supply the keyboard controls for the session line. Its three
    functions are synchronous:
    - `chord(press, mac)` returns `true` to focus the line. `press` has `type`, `key`, and the `meta`,
      `control`, `alt` and `shift` modifiers. Built-in shortcuts take precedence.
@@ -1154,11 +1202,11 @@ export const errorAction = {
      `{ kind: "row", key }` to open a live row's menu, `{ kind: "release" }` to leave navigation,
      or `{ kind: "none" }` to ignore the key. An unhandled `Escape` releases the line.
 
-6. **`lineSwitcher({ models, aliases })`**: adds **Switch to** to live row menus. The synchronous function receives the catalog models and an array of alias names. It returns an ordered array of groups, each either `{ label, models: [modelId, ...] }` or `{ label, aliases: [aliasName, ...] }`. Passe supplies the model versions’ effort choices, current and pending checkmarks, Chrome variants on pane-backed rows, and restart or handoff actions. Only one plugin may provide this menu. With no provider the menu is absent.
+8. **`lineSwitcher({ models, aliases })`**: adds **Switch to** to live row menus. The synchronous function receives the catalog models and an array of alias names. It returns an ordered array of groups, each either `{ label, models: [modelId, ...] }` or `{ label, aliases: [aliasName, ...] }`. Passe supplies the model versions’ effort choices, current and pending checkmarks, Chrome variants on pane-backed rows, and restart or handoff actions. Only one plugin may provide this menu. With no provider the menu is absent.
 
-7. **`usage`**: one plugin may provide Limits and `passe --usage`. `read(ctx)` returns `{ text, hasValues }` for the CLI. `watch(ctx, publish)` sends arrays of `UsageSection` (quotas, facts, groups or an inline summary) to the pane. Return a `dispose()` method to stop watching, and optionally `modelsChanged()` to refresh on model edits. The context provides `taskHome`, `relayHome`, `piSessionsDir` and `models()`. See `src/usage.ts` for the types. With no provider the Limits section is hidden and the CLI exits 1.
+9. **`usage`**: one plugin may provide Limits and `passe --usage`. `read(ctx)` returns `{ text, hasValues }` for the CLI. `watch(ctx, publish)` sends arrays of `UsageSection` (quotas, facts, groups or an inline summary) to the pane. Return a `dispose()` method to stop watching, and optionally `modelsChanged()` to refresh on model edits. The context provides `taskHome`, `relayHome`, `piSessionsDir` and `models()`. See `src/usage.ts` for the types. With no provider the Limits section is hidden and the CLI exits 1.
 
-8. **`lineButton`**: `{ group, label, run(rows) }` adds an action to a live group’s right-click menu. Right-click a nonempty group’s chip to see its actions without switching groups. Use `working`, `idle`, `relay`, `promptUp`, or `noWindow`. When you choose the action, Passe reads the group again. Each row has `worktree` and `park()`, which checks the session still belongs to the group before requesting its handoff. No open relay is accepted. Return `{ ok: true, note }` or `{ ok: false, why }` for Activity. Install `passe plugin install axkirillov/passe-plugins park-working` to add **Park all** to the **Working** group’s menu. This includes working sessions in triage workflows.
+10. **`lineButton`**: `{ group, label, run(rows) }` adds an action to a live group’s right-click menu. Right-click a nonempty group’s chip to see its actions without switching groups. Use `working`, `idle`, `relay`, `promptUp`, or `noWindow`. When you choose the action, Passe reads the group again. Each row has `worktree` and `park()`, which checks the session still belongs to the group before requesting its handoff. No open relay is accepted. Return `{ ok: true, note }` or `{ ok: false, why }` for Activity. Install `passe plugin install axkirillov/passe-plugins park-working` to add **Park all** to the **Working** group’s menu. This includes working sessions in triage workflows.
 
 **`lineSender(onScreen)`**: one plugin can describe the sender of the current document. The synchronous function receives `sessionId`, `document`, `card` and `task` when known. Return `{ label, inlineGroup? }` to pin the session with a caption, or `undefined` to show nothing. If the named group is selected and contains the visible sender, Passe highlights its row instead. An unknown sender gets the caption without session actions. The `line-relay` plugin uses `inlineGroup: "relay"`.
 
@@ -1166,9 +1214,9 @@ export const errorAction = {
 
 The `line-filters` plugin reads `~/.task/plugins/line-filters/plugin.json`. List `group`, `phase`, `workflow`, `status`, `harness` and `model` in display order. `always` starts a field on; `foldable` starts it off. Either can be toggled. `inactive` and omitted fields have no chip. For example, `{"group":"always","phase":"foldable"}` shows Group and Phase in the Filters row and initially filters by Group alone. The stock configuration shows Group only. Changes apply on refresh and plugin updates preserve this file.
 
-9. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
+11. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 
-10. **`worktree-hook.ts`**: a file beside `index.ts` exporting `worktreeReady(event)`. Passe loads
+12. **`worktree-hook.ts`**: a file beside `index.ts` exporting `worktreeReady(event)`. Passe loads
    it synchronously and calls it in every plugin that has it after it creates a worktree, restores
    one from the archive, or rebuilds one on reopen. `event` is `{ worktree, main, machine?, how }`:
    `main` is the Git main checkout, `machine` names the machine the worktree is on, and `how` is
@@ -1177,12 +1225,12 @@ The `line-filters` plugin reads `~/.task/plugins/line-filters/plugin.json`. List
    files such as `AGENTS.md` and skills into local worktrees, and the `machines` plugin into a
    machine's worktrees.
 
-11. **`skills/`**: passe passes every installed plugin's `skills/` directory to Claude sessions
+13. **`skills/`**: passe passes every installed plugin's `skills/` directory to Claude sessions
    (`--plugin-dir`) and pi sessions (`PASSE_PLUGIN_SKILLS`).
 
 **`inboxSource`**: a source can export any of `sync(context)`, `priority(context, items)` and `take(context, text)`. The context includes `taskHome` and an `inbox` with `list()`, `add(text, timestampMs)`, `rewrite(id, text)` and `remove(id)`. In windowed mode, Passe calls `sync` periodically, with `openRequests()` for running or parked tasks. The source controls its own polling interval and returns whether the list changed. When the user clicks **refresh**, `context.manual` is true: skip the polling delay, but still respect the source’s enabled setting. `priority` returns IDs to pin in order. `take` runs on an accepted task start from the composer or `passe inbox start`; it returns whether it removed an item.
 
-Only one plugin may offer an error action, a given CLI subcommand name, or a given ask-card kind.
+Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind, or a given command ID.
 With two, or with a plugin that does not load or offers a malformed export, passe reports the
 problem.
 

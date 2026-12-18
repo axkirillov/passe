@@ -1,28 +1,23 @@
 import assert from "node:assert/strict";
 
-import { taskMenu, type TaskMenuActions } from "./app-menu.ts";
+import { taskMenu } from "./app-menu.ts";
+import { registryOf, type Command } from "./commands.ts";
+import { coreCommands, describedOnly } from "./core-commands.ts";
 
-const called: string[] = [];
-const actions: TaskMenuActions = {
-  newTask: () => called.push("new task"),
-  inbox: () => called.push("inbox"),
-  palette: () => called.push("palette"),
-  workflows: () => called.push("workflows"),
-  themes: () => called.push("themes"),
-  models: () => called.push("models"),
-  prices: () => called.push("prices"),
-  usage: () => called.push("usage"),
-  settings: () => called.push("settings"),
-  updates: [{ label: "Update Pi", click: () => called.push("update pi") }],
-  restartTmux: () => called.push("restart tmux"),
-  installUpdate: () => called.push("install update"),
-};
-const items = taskMenu(actions);
+const core = coreCommands(describedOnly, [{ id: "pi", label: "Update Pi", run: () => {} }]);
+const { commands } = registryOf(core, [
+  { name: "palette", commands: [{ id: "palette", name: "Command Palette…", run: () => {} }], keys: { palette: "p" } },
+  { name: "notes", commands: [{ id: "standup", name: "Standup", run: () => {} }] },
+], () => ({ taskHome: "", startTask: async () => ({}), post: () => {}, openPalette: () => {} }));
+const ran: string[] = [];
+const items = taskMenu(commands, (command: Command) => ran.push(command.id), true);
 
 assert.deepEqual(items.map((item) => item.type === "separator" ? "-" : item.label), [
   "New Task",
   "Inbox",
-  "Command Palette…",
+  "Tasks",
+  "Artifacts",
+  "Worktrees",
   "Workflows…",
   "Themes…",
   "Models…",
@@ -30,25 +25,24 @@ assert.deepEqual(items.map((item) => item.type === "separator" ? "-" : item.labe
   "Settings…",
   "Token Usage…",
   "-",
+  "Command Palette…",
+  "Standup",
+  "-",
   "Update Pi",
   "Restart tmux Server…",
   "Install Update",
 ]);
-console.log("ok   Update Pi and Restart tmux Server sit above Install Update at the bottom of the Task menu");
+console.log("ok   the Task menu lists the registry: passe's commands, then plugin commands, then upkeep");
+
+assert.deepEqual(items.filter((item) => item.accelerator).map((item) => [item.label, item.accelerator]), [["New Task", "Cmd+N"], ["Inbox", "Cmd+I"], ["Command Palette…", "Cmd+P"]]);
+assert.equal(taskMenu(commands, () => {}, false).find((item) => item.label === "Command Palette…")?.accelerator, "Ctrl+Shift+P");
+console.log("ok   a command's key is its menu shortcut");
 
 for (const item of items) {
   if (typeof item.click === "function") (item.click as () => void)();
 }
-assert.deepEqual(called, ["new task", "inbox", "palette", "workflows", "themes", "models", "prices", "settings", "usage", "update pi", "restart tmux", "install update"]);
-console.log("ok   every Task item runs its assigned action");
+assert.deepEqual(ran, commands.map((command) => command.id));
+console.log("ok   every Task item runs its command");
 
-for (const removed of [
-  "Pause / Resume All Sessions",
-  "Pause Now",
-  "Switch Agents on Handoff",
-  "Park Every Session",
-  "Bring Back Everything That Was Open",
-]) {
-  assert.equal(items.some((item) => item.label === removed), false);
-}
-console.log("ok   the retired line-wide controls are absent from the Task menu");
+assert.deepEqual(taskMenu(registryOf(core, [], () => { throw new Error("unused"); }).commands, () => {}, true).filter((item) => item.type === "separator").length, 1);
+console.log("ok   with no plugin commands there is one separator, before upkeep");

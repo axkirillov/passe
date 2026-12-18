@@ -1,34 +1,14 @@
 import type { MenuItemConstructorOptions } from "electron";
 
-export type TaskMenuActions = {
-  newTask: () => void;
-  inbox: () => void;
-  palette: () => void;
-  workflows: () => void;
-  themes: () => void;
-  models: () => void;
-  prices: () => void;
-  usage: () => void;
-  settings: () => void;
-  updates: { label: string; click: () => void }[];
-  restartTmux: () => void;
-  installUpdate: () => void;
-};
+import { acceleratorOf, type Command } from "./commands.ts";
 
-export function taskMenu(actions: TaskMenuActions): MenuItemConstructorOptions[] {
-  return [
-    { label: "New Task", accelerator: "CmdOrCtrl+N", click: actions.newTask },
-    { label: "Inbox", accelerator: "CmdOrCtrl+I", click: actions.inbox },
-    { label: "Command Palette…", accelerator: "CmdOrCtrl+P", click: actions.palette },
-    { label: "Workflows…", click: actions.workflows },
-    { label: "Themes…", click: actions.themes },
-    { label: "Models…", click: actions.models },
-    { label: "Prices…", click: actions.prices },
-    { label: "Settings…", click: actions.settings },
-    { label: "Token Usage…", click: actions.usage },
-    { type: "separator" },
-    ...actions.updates,
-    { label: "Restart tmux Server…", click: actions.restartTmux },
-    { label: "Install Update", click: actions.installUpdate },
-  ];
+export function taskMenu(commands: readonly Command[], run: (command: Command) => void, mac: boolean): MenuItemConstructorOptions[] {
+  const items: MenuItemConstructorOptions[] = [];
+  let group: Command["group"] | undefined;
+  for (const command of commands) {
+    if (group && command.group !== group) items.push({ type: "separator" });
+    group = command.group;
+    items.push({ label: command.name, ...(command.key && { accelerator: acceleratorOf(command.key, mac) }), click: () => run(command) });
+  }
+  return items;
 }

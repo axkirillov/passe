@@ -294,6 +294,8 @@ export async function listInstalledPlugins(dir = pluginsDir()): Promise<{ plugin
     if (plugin.errorAction) provides.push(`errorAction (${plugin.errorAction.label})`);
     if (plugin.cli) provides.push(`cli (passe ${plugin.cli.name})`);
     if (plugin.askCard) provides.push(`askCard (${plugin.askCard.kind})`);
+    if (plugin.commands) provides.push(`commands (${plugin.commands.map((command) => command.id).join(", ")})`);
+    if (plugin.palette) provides.push("palette (replaces the default)");
     if (plugin.activity) provides.push("activity");
     if (plugin.inboxSource) provides.push("inboxSource");
     if (existsSync(join(plugin.dir, "machine-provider.ts"))) provides.push("machines");

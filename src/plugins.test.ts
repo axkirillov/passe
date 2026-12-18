@@ -24,6 +24,8 @@ const {
   pluginSkillDirs,
   pluginsStamp,
   keyed,
+  commandSourcesIn,
+  paletteProvider,
 } = await import("./plugins.ts");
 
 const dir = pluginsDir();
@@ -111,6 +113,32 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
   assert.match((await loadPlugins()).problems.join("\n"), /plugin my-done: plugin.json is not JSON/);
   rmSync(join(dir, "my-done"), { recursive: true });
   console.log("ok passe ships a Done card that an installed one replaces, with keys read from plugin.json");
+
+  assert.equal(paletteProvider(await loadPlugins()).name, "palette", "passe falls back to its own palette");
+  assert.deepEqual(commandSourcesIn(await loadPlugins()).map(source => [source.name, source.commands.map(c => c.id), source.keys]), [["palette", ["palette"], { palette: "p" }]]);
+  plugin("notes", `export const commands = [{ id: "standup", name: "Standup", run: () => ({ ok: true }) }];`);
+  writeFileSync(join(dir, "notes", "plugin.json"), JSON.stringify({ commands: { standup: "j" } }));
+  const withNotes = await loadPlugins();
+  assert.deepEqual(withNotes.problems, []);
+  assert.deepEqual(commandSourcesIn(withNotes).map(source => [source.name, source.keys]), [["palette", { palette: "p" }], ["notes", { standup: "j" }]]);
+  plugin("my-palette", `export const palette = { rows: (all) => all.map(c => ({ id: c.id })) };`);
+  writeFileSync(join(dir, "my-palette", "plugin.json"), JSON.stringify({ letters: {} }));
+  const replacedPalette = await loadPlugins();
+  assert.equal(paletteProvider(replacedPalette).name, "my-palette", "an installed palette replaces the bundled one");
+  assert.deepEqual(paletteProvider(replacedPalette).settings, { letters: {} });
+  assert.deepEqual(commandSourcesIn(replacedPalette).map(source => source.name), ["notes"], "the bundled palette's ⌘P goes with it");
+  plugin("other-palette", `export const palette = { rows: () => [] };`);
+  assert.equal(paletteProvider(await loadPlugins()).problem, "more than one plugin provides the palette: my-palette, other-palette.");
+  plugin("bad-commands", `export const commands = { id: "x" }; export const palette = {};`);
+  writeFileSync(join(dir, "notes", "plugin.json"), JSON.stringify({ commands: { standup: "JJ" } }));
+  const badCommands = await loadPlugins();
+  assert.deepEqual(badCommands.problems, [
+    "plugin bad-commands: commands must be an array.",
+    "plugin bad-commands: palette needs a rows function.",
+    "plugin notes: commands.standup in plugin.json must be one lowercase letter or digit.",
+  ]);
+  for (const name of ["notes", "my-palette", "other-palette", "bad-commands"]) rmSync(join(dir, name), { recursive: true });
+  console.log("ok plugins register commands with keys from plugin.json, and an installed palette replaces passe's");
 
   const face = { heading: "Merge?", buttons: [{ id: "merge", label: "Merge", key: "m" }, { id: "diff", label: "Diff" }, { id: "open", label: "Open" }] };
   assert.deepEqual(keyed(face, undefined).buttons.map(b => b.key), [undefined, undefined, undefined], "a letter in code is ignored");
