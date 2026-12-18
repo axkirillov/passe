@@ -44,6 +44,10 @@ export function reserveWorker(run) {
   return stored(run).phase === 'claimed' && reserve(run.dir, 'worker');
 }
 
+export function confirmWorker(run) {
+  return reserve(run.dir, 'stage-worker-reserved');
+}
+
 export function save(run, state) {
   const tmp = join(run.dir, randomUUID());
   writeFileSync(tmp, JSON.stringify(state), { mode: 0o600, flag: 'wx', flush: true });
