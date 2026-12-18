@@ -20,7 +20,6 @@ const saysEl = document.getElementById("says")!;
 const modeEl = document.getElementById("mode")!;
 const noteEl = document.getElementById("note")!;
 const overlayEl = document.getElementById("overlay")!;
-const requestEl = overlayEl.querySelector(".request") as HTMLElement;
 const listEl = overlayEl.querySelector("ul")!;
 
 const stack: Open[] = [];
@@ -161,13 +160,11 @@ function close(key: string) {
   passe.settings.close();
 }
 
-function overlay(o: { mark: string; title: string; note: string; tone?: "ok" | "error" | "wait"; request?: string; problems?: Problem[] }) {
+function overlay(o: { mark: string; title: string; note: string; tone?: "ok" | "error" | "wait"; problems?: Problem[] }) {
   overlayEl.querySelector(".mark")!.textContent = o.mark;
   overlayEl.querySelector(".title")!.textContent = o.title;
   overlayEl.querySelector(".note")!.textContent = o.note;
   overlayEl.dataset.tone = o.tone ?? "ok";
-  requestEl.textContent = o.request ?? "";
-  requestEl.toggleAttribute("data-hidden", o.request === undefined);
   listEl.replaceChildren(
     ...(o.problems ?? []).map((p) => {
       const li = document.createElement("li");
@@ -192,7 +189,7 @@ function problems(file: Open, found: Problem[]) {
     title: `${file.title}: not saved`,
     problems: found,
     tone: "error",
-    note: `Fix these, or press ⌘A and ask ${file.editor} to. ↵ or esc goes back.`,
+    note: "Fix these. ↵ or esc goes back.",
   });
 }
 
@@ -273,31 +270,11 @@ passe.settings.onOpen((file) => {
   if (file.problems?.length && !popup) problems(fresh, file.problems);
 });
 
-passe.settings.onAsked((said) => {
-  const file = stack.find((f) => f.key === said.key);
-  if (!file) return;
-  raise(file);
-  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: said.body } });
-  keep();
-  popup = "shown";
-  overlay({
-    mark: "✎",
-    title: `${said.editor}'s version`,
-    request: said.request.trim(),
-    problems: said.problems,
-    tone: said.problems.length ? "error" : "ok",
-    note: `${said.problems.length ? "" : "Every check passed. "}Nothing is saved until you save. u undoes it. ↵ or esc goes back.`,
-  });
-});
-
 Object.assign(window, {
   settingsTop() {
     if (historyPanel.open) return null;
     keep();
     const file = top();
     return file ? { key: file.key, text: file.state.doc.toString() } : null;
-  },
-  settingsHas(key: string) {
-    return stack.some((f) => f.key === key);
   },
 });

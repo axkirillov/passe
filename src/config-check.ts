@@ -5,8 +5,7 @@ import { harnessOf } from "./agent.ts";
 import type { Problem } from "./config-page.ts";
 import { parseCatalog, type Catalog } from "./models.ts";
 import { parse as parseWorkflow } from "./workflow.ts";
-import { harnessFor, harnesses } from "./harness-plugins.ts";
-import { catalog as current } from "./models.ts";
+import { harnessFor } from "./harness-plugins.ts";
 
 export type Probe = {
   list(agent: string, command: string[]): Promise<Set<string> | { why: string }>;
@@ -40,19 +39,6 @@ export function probeWith(env: NodeJS.ProcessEnv): Probe {
   };
 }
 
-export async function modelListings(env: NodeJS.ProcessEnv) {
-  const catalog = current();
-  const used = new Set(catalog ? [...catalog.models, ...(catalog.expo ? [catalog.expo] : []), catalog.editor].map(m => m.agent) : []);
-  const results: string[] = [];
-  for (const { model, probe } of harnesses().values()) {
-    if (!used.has(model.id) || !probe || !("list" in probe)) continue;
-    const [bin, ...args] = probe.list;
-    const result = await run(bin, args, env, 60_000);
-    results.push(result.ok ? result.out : result.why);
-  }
-  return results.join("\n");
-}
-
 export function listed(out: string): Set<string> {
   const found = new Set<string>();
   for (const line of out.split("\n")) {
@@ -71,8 +57,8 @@ export async function checkModels(text: string, saved: string | null, probe: Pro
     return [{ text: `The file is not a valid catalog: ${message(e)}` }];
   }
   const old = savedCatalog(saved);
-  const uses = [...catalog.models.map(m => ({ who: `Model ${m.id}`, agent: m.agent, spec: m.spec })), ...(catalog.expo ? [{ who: "The expo", ...catalog.expo }] : []), { who: "The editor", ...catalog.editor }];
-  return problems(uses, old ? [...old.models, ...(old.expo ? [old.expo] : []), old.editor] : [], probe);
+  const uses = [...catalog.models.map(m => ({ who: `Model ${m.id}`, agent: m.agent, spec: m.spec })), ...(catalog.expo ? [{ who: "The expo", ...catalog.expo }] : [])];
+  return problems(uses, old ? [...old.models, ...(old.expo ? [old.expo] : [])] : [], probe);
 }
 
 export async function checkWorkflow(text: string, saved: string | null, probe: Probe): Promise<Problem[]> {

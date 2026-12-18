@@ -93,7 +93,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(await bridge!.unpark("parked-one", { 
 supplied = { models: [
   { id: "verse", label: "Verse", agent: "claude", spec: "claude-verse-6", efforts: ["low"] },
   { id: "swift", label: "Swift", agent: "pi", spec: "another/swift-3", efforts: ["off"] },
-], defaults: { claude: "verse", pi: "swift" }, expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "xhigh", interactive: true }, editor: { agent: "pi", spec: "another/swift-3", effort: "off" } };
+], defaults: { claude: "verse", pi: "swift" }, expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "xhigh", interactive: true } };
 runInNewContext(compiled.outputFiles[0].text, sandbox);
 assert.deepEqual(JSON.parse(JSON.stringify(bridge!.modelCatalog)), supplied);
 bridge!.task.onOpen(value => { opened = JSON.parse(JSON.stringify(value)); });
@@ -105,7 +105,7 @@ assert.deepEqual(opened, { choice: { model: "verse", effort: "low" }, workflows:
 const edited = { models: [
   { id: "verse", label: "Verse", agent: "claude", spec: "claude-verse-6", efforts: ["medium", "low"] },
   { id: "swift", label: "Swift", agent: "pi", spec: "another/swift-3", efforts: ["off"] },
-], defaults: { claude: "verse", pi: "swift" }, expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "xhigh", interactive: true }, editor: { agent: "pi", spec: "another/swift-3", effort: "off" } };
+], defaults: { claude: "verse", pi: "swift" }, expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "xhigh", interactive: true } };
 handlers.get("compose:open")!(null, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: edited, trouble: null });
 assert.deepEqual(opened, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: edited, trouble: null, inbox: null });
 let tasksWith: unknown;

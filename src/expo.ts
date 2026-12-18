@@ -112,7 +112,7 @@ function fallbackPick(): ExpoPick {
 
 export function checkedPlan(plan: ExpoPlan): ExpoPlan & ModelsExpoPick {
   if (!plan || typeof plan !== "object") throw new Error("The expo plugin returned no plan.");
-  const pinned = pinnedOf({ agent: plan.agent, spec: plan.spec, effort: plan.effort }, "expo");
+  const pinned = pinnedOf({ agent: plan.agent, spec: plan.spec, effort: plan.effort });
   if (typeof plan.interactive !== "boolean") throw new Error("The expo plugin's interactive must be true or false.");
   if (typeof plan.folder !== "string" || !isAbsolute(plan.folder)) throw new Error("The expo plugin's folder must be an absolute path.");
   if (typeof plan.prompt !== "string" || !plan.prompt.trim()) throw new Error("The expo plugin returned no prompt.");

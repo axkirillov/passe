@@ -212,13 +212,11 @@ type WorkflowPage = { kind: "workflow" | "theme"; entries: ListedFile[] };
 
 type Problem = { text: string };
 
-type SettingsFile = { key: string; title: string; path: string; lang: "json" | "yaml"; workflow?: string; says: string; body: string; editor: string; problems?: Problem[] };
+type SettingsFile = { key: string; title: string; path: string; lang: "json" | "yaml"; workflow?: string; says: string; body: string; problems?: Problem[] };
 
 type Saved = { ok: true; unchanged?: boolean } | { ok: false; problems: Problem[] };
 
 type RenamedFile = { ok: true; key: string; title: string; path: string; workflow: string } | { ok: false; why: string };
-
-type AskedSaid = { key: string; body: string; request: string; problems: Problem[]; editor: string };
 
 type Item = import("../../src/rowmenu.ts").Item;
 type Act = import("../../src/rowmenu.ts").Act;
@@ -373,7 +371,6 @@ declare const passe: {
   };
   settings: {
     onOpen(handler: (file: SettingsFile) => void): void;
-    onAsked(handler: (said: AskedSaid) => void): void;
     save(key: string, text: string): Promise<Saved>;
     rename(key: string, to: string): Promise<RenamedFile>;
     revisions(key: string): Promise<number[]>;
@@ -385,10 +382,5 @@ declare const passe: {
     onPlace(handler: (card: { x: number; y: number; width: number; height: number }) => void): void;
     headerHeight(height: number): void;
     press(buttonId: string): Promise<{ ok: true } | { ok: false; why: string }>;
-  };
-  ask: {
-    onOpen(handler: (open: { title: string; editor: string }) => void): void;
-    send(text: string): Promise<{ ok: true } | { ok: false; why: string }>;
-    cancel(): void;
   };
 };

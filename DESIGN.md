@@ -198,7 +198,7 @@ default cursor. Its top 44px is the drag region. Its scrollbars are the language
 **A card** `.card` stands over a scrim at 7vh from the top, `min(760px, 88%)` wide, at most 80vh
 tall, on base with a surface0 line, radius 10 and the card shadow, 13px text. The label is first
 and the key line is last; between them, a list, a field, or a question. Every card is this card:
-the palette, the tasks, the worktrees, the workflows, a new task, a question to the editor, a
+the palette, the tasks, the worktrees, the workflows, a new task, a
 session's actions.
 
 **The scrim** `.scrim` dims the panes behind a card and closes it on a click. The wake card is the

@@ -9,7 +9,7 @@ import { modelOf, pickOf, taskAgentOf } from "./agent.ts";
 import { astraSpec, modelFor as switchToAstra, onAstra } from "../plugins/pi/astra.ts";
 import { loadModels, modelConfigFile, modelsTrouble } from "./model-config.ts";
 import { fixtureCatalog } from "./fixture-catalog.ts";
-import { catalog, configureModels, defaultModelId, editorName, defaultPick, modelPick, models, parseCatalog, pickFlags } from "./models.ts";
+import { catalog, configureModels, defaultModelId, defaultPick, modelPick, models, parseCatalog, pickFlags } from "./models.ts";
 import { switcherRowItems as rowItems } from "./fixture-line-switcher.ts";
 import { parkedItems, restartFor } from "./rowmenu.ts";
 import { blank, parse } from "./workflow.ts";
@@ -31,7 +31,6 @@ const custom = {
   ],
   defaults: { claude: "verse", pi: "swift" },
   expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "xhigh" },
-  editor: { agent: "claude", spec: "claude-verse-6", effort: "low" },
 };
 
 const parsedCustom = { ...custom, expo: { ...custom.expo, interactive: true } };
@@ -57,12 +56,10 @@ try {
   assert.equal(modelsTrouble(), null);
   assert.deepEqual(catalog(), parsedCustom, "an expo is interactive unless models.json says otherwise");
   assert.equal(models.length, 3);
-  assert.equal(editorName(), "claude-verse-6");
-  const { editor: _, ...noEditor } = custom;
-  writeFileSync(file, JSON.stringify(noEditor));
-  assert.match(loadModels()!, /defaults and editor are required/);
+  writeFileSync(file, JSON.stringify({ ...custom, editor: { agent: "claude", spec: "claude-verse-6", effort: "low" } }));
+  assert.match(loadModels()!, /unknown catalog field/);
   assert.equal(modelsTrouble(), null);
-  assert.equal(editorName(), "claude-verse-6");
+  assert.deepEqual(catalog(), parsedCustom, "a refused file keeps the catalog that was loaded");
   writeFileSync(file, JSON.stringify(custom));
   loadModels();
   assert.equal(defaultModelId("claude"), "verse");

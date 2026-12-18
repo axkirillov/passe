@@ -312,9 +312,6 @@ contextBridge.exposeInMainWorld("passe", {
     onOpen(handler: (file: unknown) => void) {
       ipcRenderer.on("settings:open", (_event, file: unknown) => handler(file));
     },
-    onAsked(handler: (said: unknown) => void) {
-      ipcRenderer.on("settings:asked", (_event, said: unknown) => handler(said));
-    },
     save(key: string, text: string) {
       return ipcRenderer.invoke("settings:save", key, text);
     },
@@ -329,20 +326,6 @@ contextBridge.exposeInMainWorld("passe", {
     },
     close() {
       ipcRenderer.send("settings:close");
-    },
-  },
-  ask: {
-    onOpen(handler: (open: { title: string; editor: string }) => void) {
-      ipcRenderer.on("ask:open", (_event, open: unknown) => {
-        const { title, editor } = (open ?? {}) as { title?: unknown; editor?: unknown };
-        handler({ title: typeof title === "string" ? title : "", editor: typeof editor === "string" ? editor : "" });
-      });
-    },
-    send(text: string) {
-      return ipcRenderer.invoke("ask:send", text);
-    },
-    cancel() {
-      ipcRenderer.send("ask:cancel");
     },
   },
   askCard: {

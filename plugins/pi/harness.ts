@@ -85,7 +85,6 @@ export const harnessPlugin: HarnessPlugin = {
   probe: { list: ["pi", "--list-models"] },
   matches: args => /^(?:\S*\/)?(?:pi|node\s+\S*pi-coding-agent\/dist\/(?:bundle\/)?cli\.js)(?:\s|$)/.test(args.trimStart()),
   launch({ role, dirs, flags, model, effort, sessionId, resume, commands, interactive, message, stateDir }) {
-    if (role === "editor") return { argv: ["pi", "-p", "--no-tools", "--no-session", "--no-extensions", "--no-skills", "--no-context-files", "--model", model!, "--thinking", effort!, message!], env: {} };
     const env: Record<string, string> = { PASSE_PI_STATE_DIR: stateDir };
     if (role === "expo") return { argv: [
       "pi", ...(interactive ? [] : ["-p"]), "--model", model!, "--thinking", effort!, "--session-id", sessionId!,
