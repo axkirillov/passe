@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
-import type { ActivityUpdate } from "../../src/activity.ts";
+import type { ActivityUpdate } from "passe/plugin-api";
 
 const exec = promisify(execFile);
 export type RunPi = (args: string[]) => Promise<string>;

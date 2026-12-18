@@ -13,127 +13,26 @@ import logShelfSettings from "../plugins/log-shelf/plugin.json" with { type: "js
 import { lineWith, pane as linePane, type LineSettings } from "../plugins/line/index.ts";
 import lineSettings from "../plugins/line/plugin.json" with { type: "json" };
 
-import type { ActivityUpdate } from "./activity.ts";
-import type { Chord } from "./chord.ts";
-import { doneHistoryOf, type DoneHistory } from "./done.ts";
-import type { ErrorReport } from "./error-report.ts";
-import { paneSettingsOf, type FramePane, type PaneSettings } from "./frame.ts";
-import type { Line, OnScreen, Session } from "./line.ts";
-import type { Result } from "./lifecycle.ts";
+import { doneHistoryOf } from "./done.ts";
+import { paneSettingsOf, type FramePane } from "./frame.ts";
+import { settingsEditorOf } from "./settings-editor-api.ts";
 import { taskHome } from "./paths.ts";
-import { readSchema, replaces, schemaProblems, settingsFileOf, userSettings, type SettingsCheck } from "./plugin-settings.ts";
-import type { InboxSource } from "./inbox-sources.ts";
+import { readSchema, replaces, schemaProblems, settingsFileOf, userSettings } from "./plugin-settings.ts";
 import { actionKeysOf, type ActionKeys } from "./keymap.ts";
-import type { LineSwitcher } from "./rowmenu.ts";
-import type { UsageProvider } from "./usage.ts";
-import type { Started } from "./start-task.ts";
-
-export type PluginApi = { taskHome: string; startTask(start: unknown): Promise<Started> };
-export type ErrorAction = { label: string; key?: string; run(reports: ErrorReport[], passe: PluginApi): Promise<Started> | Started };
-
-export type PluginAskOptions = { kind: string; message: string; data?: unknown; declinedText?: string };
-export type PluginCliApi = { taskHome: string; caller(): Session; ask(options: PluginAskOptions): Promise<number> };
-export type PluginCli = { name: string; summary: string; run(args: string[], passe: PluginCliApi): Promise<number> | number };
-
-export type AskCardButton = { id: string; label: string; key?: string; tone?: "primary" | "default"; disabled?: boolean };
-export type AskCardPrompt = { label: string; icon: "key" | "clock"; requester?: string; message: string; note?: string };
-export type AskCardFace = {
-  heading: string;
-  subtitle?: string;
-  subtitleKind?: "command";
-  prompt?: AskCardPrompt;
-  buttons: AskCardButton[];
-  trouble?: string;
-};
-export type AskCardResult = { ok: true } | { ok: false; why: string };
-export type AskCardRunResult = { ok: true; note: string } | { ok: false; why: string };
-export type AskCardRelayResult = { edited: true; diff: string } | { edited: false } | { error: string };
-export type AskCardActivity = { title: string; detail: string; doneTitle: string };
-export type AskCardSession = { sessionId: string; cwd: string; worktree: string; named?: string };
-export type EndTarget =
-  | { kind: "ready" }
-  | { kind: "successor"; id: string; label: string }
-  | { kind: "moving" }
-  | { kind: "unavailable" };
-export type AskCardContext = {
-  sessionId: string;
-  file: string;
-  data: unknown;
-  taskHome: string;
-  session(): Promise<AskCardSession | undefined>;
-  update(face?: AskCardFace): void;
-  decline(): Promise<AskCardResult>;
-  complete(run: () => Promise<AskCardRunResult>, activity: AskCardActivity): Promise<AskCardResult>;
-  openUrl(url: string): void;
-  openRelay(options: { content: string; name?: string; cwd?: string }): Promise<AskCardRelayResult>;
-  replyAndClose(text: string): Promise<AskCardResult>;
-  text(): Promise<string | undefined>;
-  endTarget(): EndTarget;
-  endTask(seen: EndTarget): Promise<AskCardResult>;
-};
-export type AskCardInstance = {
-  face(): AskCardFace;
-  press(buttonId: string): Promise<AskCardResult> | AskCardResult;
-  dispose?(): void;
-};
-export type PluginAskCard = { kind: string; open(ctx: AskCardContext): AskCardInstance };
-
-export type PluginActivityApi = {
-  harnessEnabled(id: string): boolean;
-  taskHome: string;
-  post(update: ActivityUpdate): void;
-};
-export type HandledErrors = {
-  reports: ErrorReport[];
-  task: string;
-  worktree: string;
-  dir: string;
-  pane: string;
-};
-export type PluginActivity = {
-  onReady?(passe: PluginActivityApi): void;
-  onPost?(update: ActivityUpdate, passe: PluginActivityApi): ActivityUpdate | null | undefined;
-  onAction?(id: string, passe: PluginActivityApi): void;
-  onDismiss?(id: string, passe: PluginActivityApi): void;
-  onErrorHandled?(event: HandledErrors, passe: PluginActivityApi): void;
-  onTaskDone?(event: { task: string }, passe: PluginActivityApi): void;
-};
-
-export type IdleSession = { sessionId: string; worktree: string; workflow?: { name: string; phase: string; status: string } };
-export type IdleNudge = { after: number; message: string };
-export type IdleCheckApi = { taskHome: string };
-export type PluginIdleCheck = { nudge(session: IdleSession, passe: IdleCheckApi): IdleNudge | undefined };
-
-export type LineSender = { label: string; inlineGroup?: string };
-export type LineNavigationGroup = { id: string; title: string; count: number; active: boolean };
-export type LineNavigationRow = { key: string; ended: boolean };
-export type LineNavigationState = { groups: LineNavigationGroup[]; rows: LineNavigationRow[] };
-export type LineNavigationKeys = { groups?: Record<string, string>; rows?: Record<string, string> };
-export type LineNavigationKeyEvent = { key: string; shift: boolean };
-export type LineNavigationAction =
-  | { kind: "group"; id: string; release?: boolean }
-  | { kind: "row"; key: string; release?: boolean }
-  | { kind: "release" }
-  | { kind: "none" };
-export type PluginLineNavigation = {
-  chord(press: Chord, mac: boolean): boolean;
-  keys(state: LineNavigationState): LineNavigationKeys;
-  onKey(event: LineNavigationKeyEvent, state: LineNavigationState): LineNavigationAction;
-};
-
-export type LineRowRef = { kind: "session" | "expo" | "scheduled" | "parked" | "lost"; id: string };
-export type LineGroup = { id: string; title: string; empty: string; leaveWhenEmpty?: boolean; rows: LineRowRef[] };
-export type PluginLine = {
-  groups(line: Line): LineGroup[];
-  filters?(): unknown;
-  sender?(onScreen: OnScreen): unknown;
-  navigation?(): PluginLineNavigation | undefined;
-  switcher?(): LineSwitcher | undefined;
-};
-
-export type LineButtonFace = { id: string; label: string; group: string };
-type ButtonRow = { worktree: string; park(): Promise<Result> };
-export type LineButton = Omit<LineButtonFace, "id"> & { run(rows: readonly ButtonRow[]): Result | Promise<Result> };
+import {
+  type AskCardFace, type DoneHistory, type ErrorAction, type InboxSource, type Keymap, type LineButton, type LineGroup, type LineRowRef, type LineSender,
+  type LineNavigationAction, type LineNavigationGroup, type LineNavigationKeyEvent, type LineNavigationKeys,
+  type LineNavigationRow, type LineNavigationState, type OnScreen, type PaneSettings, type PluginActivity, type PluginAskCard,
+  type PluginCli, type PluginComposeCard, type PluginIdleCheck, type PluginLine, type PluginPane, type PluginSkillDir,
+  type SettingsCheck, type SettingsEditor, type UsageProvider,
+} from "./plugin-api.ts";
+export type {
+  ActivityUpdate, AskCardActivity, AskCardButton, AskCardContext, AskCardFace, AskCardInstance, AskCardPrompt, AskCardRelayResult,
+  AskCardResult, AskCardRunResult, AskCardSession, EndTarget, ErrorAction, HandledErrors, IdleCheckApi, IdleNudge, IdleSession,
+  Keymap, LineButton, LineButtonFace, LineGroup, LineNavigationAction, LineNavigationGroup, LineNavigationKeyEvent, LineNavigationKeys,
+  LineNavigationRow, LineNavigationState, LineRowRef, LineSender, PluginActivity, PluginActivityApi, PluginApi, PluginAskCard, PluginAskOptions,
+  PluginCli, PluginCliApi, PluginComposeCard, PluginIdleCheck, PluginLine, PluginLineNavigation, PluginPane, PluginSkillDir,
+} from "./plugin-api.ts";
 
 function lineButtonOf(value: unknown): LineButton | string | undefined {
   if (value === undefined) return undefined;
@@ -145,11 +44,8 @@ function lineButtonOf(value: unknown): LineButton | string | undefined {
   return { group, label, run };
 }
 
-export type Keymap = Record<string, string>;
 export const composeActions = ["open-task", "open-inbox", "start", "newline", "hold", "cancel", "up", "down", "less", "more", "erase", "edit", "remove", "models"] as const;
-export type PluginComposeCard = { page: string };
 export type ComposeCard = { plugin: string; page?: string; keys: ActionKeys; trouble?: string };
-export type PluginPane = { page: string };
 export type FramedPane = FramePane & { url: string };
 export type Plugin = {
   name: string;
@@ -171,11 +67,11 @@ export type Plugin = {
   usage?: UsageProvider;
   idleCheck?: PluginIdleCheck;
   settings?: { schema: object; check?: SettingsCheck };
+  settingsEditor?: SettingsEditor;
   skillsDir?: string;
 };
 export type Plugins = { plugins: Plugin[]; problems: string[] };
 export type OfferedAction = { label: string; key?: string };
-export type PluginSkillDir = { name: string; pluginDir: string; skillsDir: string; manifest?: boolean };
 
 const slugPattern = /^[a-z][a-z0-9-]*$/;
 const activityHooks = ["onReady", "onPost", "onAction", "onDismiss", "onErrorHandled", "onTaskDone"] as const;
@@ -482,6 +378,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       if (typeof askCard === "string") problems.push(`plugin ${name}: ${askCard}`);
       if (typeof activity === "string") problems.push(`plugin ${name}: ${activity}`);
       const settings = settingsOf(pluginDir, module.checkSettings);
+      const settingsEditor = settingsEditorOf(module.settingsEditor);
+      if (typeof settingsEditor === "string") problems.push(`plugin ${name}: ${settingsEditor}`);
       if (typeof settings === "string") problems.push(`plugin ${name}: ${settings}`);
       const keys = askCard && typeof askCard !== "string" ? settingsKeys(pluginDir) : undefined;
       if (typeof keys === "string") problems.push(`plugin ${name}: ${keys}`);
@@ -505,6 +403,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(validUsage && { usage: usage as UsageProvider }),
         ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
         ...(settings && typeof settings !== "string" && { settings }),
+        ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),
         ...(skillsDir && { skillsDir }),
       });
     } catch (e) {
@@ -559,6 +458,14 @@ export function idleCheckIn(loaded: Plugins): { plugin: Plugin; idleCheck: Plugi
   const offering = loaded.plugins.filter(plugin => plugin.idleCheck);
   if (offering.length !== 1) return undefined;
   return { plugin: offering[0], idleCheck: offering[0].idleCheck! };
+}
+
+export function settingsEditorIn(loaded: Plugins, bundled?: Plugin): { ok: true; plugin: Plugin; editor: SettingsEditor } | { ok: false; why: string } {
+  const offering = loaded.plugins.filter((plugin) => plugin.settingsEditor);
+  if (offering.length > 1) return { ok: false, why: `more than one plugin provides the settings editor: ${offering.map((plugin) => plugin.name).join(", ")}.` };
+  const chosen = offering[0] ?? (bundled?.settingsEditor ? bundled : undefined);
+  if (!chosen) return { ok: false, why: `no plugin in ${pluginsDir()} provides a settings editor.` };
+  return { ok: true, plugin: chosen, editor: chosen.settingsEditor! };
 }
 
 export function askCardIn(loaded: Plugins, kind: string, bundled: readonly Plugin[] = []): { ok: true; plugin: Plugin; askCard: PluginAskCard } | { ok: false; why: string } {

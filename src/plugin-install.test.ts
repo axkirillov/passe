@@ -49,6 +49,8 @@ try {
   assert.equal(existsSync(join(pluginsDir(), "fixer", "index.test.ts")), false, "test files are excluded from installed plugins");
   assert.equal(JSON.parse(readFileSync(join(pluginsDir(), "fixer", "package.json"), "utf8")).type, "module", "installed plugins get type module");
   assert.equal(existsSync(join(pluginsDir(), "merge", ".claude-plugin", "plugin.json")), true, "plugins with skills get a Claude plugin manifest");
+  const [api] = JSON.parse(readFileSync(join(pluginsDir(), "fixer", "tsconfig.json"), "utf8")).compilerOptions.paths["passe/plugin-api"];
+  assert.equal(existsSync(api), true, "installed plugins get a tsconfig that finds passe's plugin API");
   assert.equal(readInstallMeta(join(pluginsDir(), "fixer"))?.source, join(repo, "fixer"));
   console.log("ok installing a local multi-plugin repo copies plugins, generates manifests, and skips tests");
 

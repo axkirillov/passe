@@ -614,7 +614,7 @@ default to `defaults.codex` and update or remove `defaults.pi`. Existing aliases
 IDs. Saved conversations still use the harness that wrote the transcript.
 
 **Writing a harness plugin.** Install a folder containing `index.ts` and a `harness.ts` that
-exports `harnessPlugin` implementing [the version 1 contract](src/harness-api.ts). Give the
+exports `harnessPlugin` implementing [the version 1 contract](src/plugin-api.ts) (`HarnessPlugin`). Give the
 plugin a unique model profile with serializable metadata for the UI, a process matcher and
 a launch function returning the argument vector and environment for each role. The plugin
 enforces the role’s tool restrictions, including the expo command list.
@@ -1065,14 +1065,17 @@ A plugin is a folder in `~/.task/plugins/<name>/` with an `index.ts`, plus whate
 
 - `passe plugin install <source> [<name>...]` copies one or more plugins from a local folder, git
   URL, or GitHub `owner/repo[/subpath]` into `~/.task/plugins/<name>/`, records the source in
-  `.passe-plugin.json`, and generates `package.json` (`{"type":"module"}`) and
-  `.claude-plugin/plugin.json` (when `skills/` exists) if missing.
-- `passe plugin list` shows separately installed plugins, what they provide, and their source. A terminal plugin has an `index.ts` and a synchronous `multiplexer.ts` entry exporting `multiplexerPlugin` (`version: 1`, a stable `id`, and `create(context)`). See the [adapter types](src/multiplexer-api.ts). Use `<id>/…` addresses; unprefixed addresses belong to tmux. A pane provider lists local panes; a run provider opens, inspects and stops an exact saved address. Two installed providers cannot claim the same ID.
+  `.passe-plugin.json`, and generates `package.json` (`{"type":"module"}`),
+  `.claude-plugin/plugin.json` (when `skills/` exists) and `tsconfig.json` (see
+  [Writing a plugin](#writing-a-plugin)) when they are missing.
+- `passe plugin list` shows separately installed plugins, what they provide, and their source. A terminal plugin has an `index.ts` and a synchronous `multiplexer.ts` entry exporting `multiplexerPlugin` (`version: 1`, a stable `id`, and `create(context)`). See `MultiplexerPlugin` in [the plugin API](src/plugin-api.ts). Use `<id>/…` addresses; unprefixed addresses belong to tmux. A pane provider lists local panes; a run provider opens, inspects and stops an exact saved address. Two installed providers cannot claim the same ID.
 - An expo plugin has an `index.ts` and an `expo.ts` exporting `expoPlugin` (`version: 1`, an `id`,
   and `plan(task, passe)`). See [the expo plugin](plugins/expo/README.md).
 - `passe plugin update [<name>]` refreshes one or all installed plugins without overwriting
   existing `plugin.json` settings.
 - `passe plugin remove <name>` uninstalls a plugin.
+- `passe plugin check <folder> [--data <json>]` loads a plugin you are writing against a stand-in
+  passe and reports what is wrong. See [Writing a plugin](#writing-a-plugin).
 
 Plugins come in two kinds:
 
@@ -1179,7 +1182,7 @@ export const errorAction = {
    leaveWhenEmpty?, rows }`, each row a `{ kind, id }` reference to a `session`, `expo`,
    `scheduled`, `parked` or `lost` entry of the line passe read. Optional `filters()`,
    `sender(onScreen)`, `navigation()` and `switcher()` supply the Filters row, the sender pin,
-   keyboard navigation and **Switch to**; see `PluginLine` in `src/plugins.ts`. A plugin that
+   keyboard navigation and **Switch to**; see `PluginLine` in `src/plugin-api.ts`. A plugin that
    still exports `lineFilters`, `lineSender`, `lineNavigation` or `lineSwitcher` is told that they
    are now settings of the line plugin.
 
@@ -1192,7 +1195,7 @@ export const errorAction = {
    `passe plugin install axkirillov/passe-plugins park-working` to add **Park all** to the
    **Working** group's menu. This includes working sessions in triage workflows.
 
-7. **`usage`**: one plugin may provide Limits and `passe --usage`. `read(ctx)` returns `{ text, hasValues }` for the CLI. `watch(ctx, publish)` sends arrays of `UsageSection` (quotas, facts, groups or an inline summary) to the pane. Return a `dispose()` method to stop watching, and optionally `modelsChanged()` to refresh on model edits. The context provides `taskHome`, `relayHome`, `piSessionsDir` and `models()`. See `src/usage.ts` for the types. With no provider the Limits section is hidden and the CLI exits 1.
+7. **`usage`**: one plugin may provide Limits and `passe --usage`. `read(ctx)` returns `{ text, hasValues }` for the CLI. `watch(ctx, publish)` sends arrays of `UsageSection` (quotas, facts, groups or an inline summary) to the pane. Return a `dispose()` method to stop watching, and optionally `modelsChanged()` to refresh on model edits. The context provides `taskHome`, `relayHome`, `piSessionsDir` and `models()`. See `UsageProvider` in [the plugin API](src/plugin-api.ts). With no provider the Limits section is hidden and the CLI exits 1.
 
 **`idleCheck`**: `{ nudge(session, passe) }` decides what an idle row is asked and after how long.
 One plugin may provide it, such as [idle-check](plugins/idle-check/README.md). Without one, no row
@@ -1288,6 +1291,37 @@ next to it while a log page is open, and [line](plugins/line/README.md) on the r
 - **Add a panel:** install a plugin with any other name that exports `pane`.
 
 A change applies on the next refresh, without a restart.
+
+### Writing a plugin
+
+Every capability's types live in one module, [`src/plugin-api.ts`](src/plugin-api.ts). A plugin
+imports them by name:
+
+```ts
+import type { PluginAskCard, PluginCli } from "passe/plugin-api";
+```
+
+Use `import type`. Node drops the line when it runs the plugin, so nothing has to resolve at run
+time. `passe plugin install` writes a `tsconfig.json` that maps `passe/plugin-api` to the copy
+shipped with passe, so an editor or `tsc` can check the plugin. It leaves an existing
+`tsconfig.json` alone.
+
+`passe plugin check <folder>` loads the folder with passe's own loader, in a temporary task home,
+and reports every problem the loader finds. Then it calls each export with sample input and
+checks what comes back: the ask card's face and each button, `cli.run(["--help"])`, the Activity
+hooks, the line hooks, `usage`, `inboxSource`, `doneHistory`, and the `worktree-hook.ts`,
+`harness.ts`, `multiplexer.ts`, `expo.ts` and `machine-provider.ts` entries. For a `pane` it
+reports where the pane goes, or why the loader refuses it: a page that does not exist or a bad
+`pane` entry in `plugin.json`. With a `settings.schema.json` it checks `plugin.json` against the
+schema and then runs `checkSettings` on it, which passe itself does only when you save in the
+settings editor. Calls the plugin makes
+to passe, such as `startTask`, `ask`, `complete` or `post`, are recorded and printed, and none of
+them run. The plugin's own code does run, so a hook that calls another program will call it.
+`--data` gives the ask card its `data`. A hook that does not settle within ten seconds fails. The
+command exits 0 when every line is ok.
+
+Passe ships a `plugin-authoring` skill to its sessions. It explains the module and the
+write, check, install loop.
 
 ## tasks — the thread across handoffs
 

@@ -33,5 +33,5 @@ A plugin that exports `line` replaces this one. It provides `groups(line)`, whic
 groups in order as `{ id, title, empty, leaveWhenEmpty?, rows }`, each row a
 `{ kind, id }` reference to a `session`, `expo`, `scheduled`, `parked` or `lost` entry of the
 line. It may also provide `filters()`, `sender(onScreen)`, `navigation()` and `switcher()`. See
-`PluginLine` in `src/plugins.ts`. A plugin named `line` that exports its own `pane` also replaces
+`PluginLine` in `src/plugin-api.ts`. A plugin named `line` that exports its own `pane` also replaces
 this plugin's pane.

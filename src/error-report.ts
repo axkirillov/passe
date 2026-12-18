@@ -1,6 +1,7 @@
 import { stableError } from "./activity.ts";
+import type { ErrorReport } from "./plugin-api.ts";
+export type { ErrorReport };
 
-export type ErrorReport = { title: string; detail: string; where: string; target?: string; error?: string; item?: string };
 
 export function reportOf(value: unknown): ErrorReport | undefined {
   if (!value || typeof value !== "object") return undefined;

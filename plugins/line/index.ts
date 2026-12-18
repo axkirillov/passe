@@ -1,8 +1,10 @@
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import type { Line, OnScreen, ParkedRow, Session } from "../../src/line.ts";
 import type {
+  Chord,
+  LineEntryView,
+  LineFilterField,
   LineGroup,
   LineNavigationAction,
   LineNavigationKeyEvent,
@@ -10,20 +12,22 @@ import type {
   LineNavigationState,
   LineRowRef,
   LineSender,
+  LineSessionView,
+  LineView,
+  OnScreen,
   PluginLine,
   PluginLineNavigation,
   PluginPane,
-} from "../../src/plugins.ts";
-import type { SwitchGroup } from "../../src/rowmenu.ts";
+  SwitchGroup,
+} from "passe/plugin-api";
 
-type Chord = { type: string; key: string; meta?: boolean; control?: boolean; shift?: boolean; alt?: boolean };
 type Catalog = { models: readonly { id: string }[]; aliases: readonly string[] };
-type Rule = { title: string; empty: string; leaveWhenEmpty?: boolean; rows(line: Line): LineRowRef[] };
+type Rule = { title: string; empty: string; leaveWhenEmpty?: boolean; rows(line: LineView): LineRowRef[] };
 
-const sessions = (line: Line, keep: (session: Session) => boolean): LineRowRef[] =>
+const sessions = (line: LineView, keep: (session: LineSessionView) => boolean): LineRowRef[] =>
   (line.sessions ?? []).filter(keep).map(session => ({ kind: "session", id: session.sessionId }));
-const wakes = (line: Line, timed: boolean): LineRowRef[] =>
-  (line.scheduled ?? []).filter((one: ParkedRow) => one.wake && ("at" in one.wake) === timed).map(one => ({ kind: "scheduled", id: one.key }));
+const wakes = (line: LineView, timed: boolean): LineRowRef[] =>
+  (line.scheduled ?? []).filter((one: LineEntryView) => one.wake && ("at" in one.wake) === timed).map(one => ({ kind: "scheduled", id: one.key }));
 
 export const groupRules: Record<string, Rule> = {
   relay: { title: "relay", empty: "nothing on a relay", leaveWhenEmpty: true, rows: line => sessions(line, s => s.bucket === "needsYou" && s.relay !== undefined) },
@@ -38,7 +42,7 @@ export const groupRules: Record<string, Rule> = {
   lost: { title: "lost", empty: "nothing lost", rows: line => (line.gone ?? []).map(gone => ({ kind: "lost", id: gone.sessionId })) },
 };
 
-const filterFields = new Map([
+const filterFields = new Map<string, LineFilterField>([
   ["group", "group"], ["phase", "workflow.phase"], ["workflow", "workflow.name"],
   ["status", "status"], ["harness", "agent"], ["model", "model"],
 ]);
@@ -148,7 +152,7 @@ export function switchGroups({ models, aliases }: Catalog, settings: LineSetting
 
 export function lineWith(read: () => LineSettings): PluginLine {
   return {
-    groups(line: Line): LineGroup[] {
+    groups(line: LineView): LineGroup[] {
       return groupsOf(read()).map(id => {
         const { rows, ...rule } = groupRules[id];
         return { id, ...rule, rows: rows(line) };

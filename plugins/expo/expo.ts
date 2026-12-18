@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
-import type { ExpoContext, ExpoPick, ExpoPlan, ExpoPlugin, ExpoTask } from "../../src/expo-api.ts";
+import type { ExpoContext, ExpoPick, ExpoPlan, ExpoPlugin, ExpoTask } from "passe/plugin-api";
 
 export type Settings = ExpoPick & { folder: string; commands: string[]; promptFile?: string };
 
