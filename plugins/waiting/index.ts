@@ -3,7 +3,7 @@ import { checkSchedules, snooze } from "./checks.ts";
 import { wakeDetail } from "./detail.ts";
 import { abandoned, askToWait, stopped, wokenBecause } from "./messages.ts";
 import { askToScheduleLongWait, parkOnUnansweredRelay } from "./nudges.ts";
-import { scheduleFromCli } from "./cli.ts";
+import { scheduleCommand } from "./cli.ts";
 import { rowWait, waitLine, wakeGroup } from "./times.ts";
 import type { Parked } from "../../src/parked.ts";
 import type { PluginCli } from "../../src/plugins.ts";
@@ -35,5 +35,5 @@ export const waiting: PluginWaiting = {
 export const cli: PluginCli = {
   name: "schedule",
   summary: "end a session and start the next one when a time comes or a command exits 0",
-  run: (args, passe) => scheduleFromCli(args, () => passe.caller()),
+  run: (args) => scheduleCommand(args),
 };
