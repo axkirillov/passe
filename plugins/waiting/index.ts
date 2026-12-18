@@ -22,7 +22,7 @@ export const waiting: PluginWaiting = {
   groupOf: (record: Pick<Parked, "wake">): string | undefined => wakeGroup(record.wake),
   printLine: waitLine,
   rowText: rowWait,
-  stalledText: stalledCheck,
+  stalledText: (record, now) => stalledCheck(record, now),
   historyLabel,
   startsAtOnce: (record: Parked): boolean => !!record.wake && "relay" in record.wake,
   askToWait,

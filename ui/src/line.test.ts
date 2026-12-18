@@ -202,7 +202,7 @@ const context = createContext({
     notify: (words: string, bad: boolean) => {
       if (words) activity({ id: `line-${words}`, title: bad ? "Needs attention" : "Done", state: bad ? "attention" : "success", detail: words });
     },
-    onLine: (callback: typeof render) => { render = line => callback({ lineFilters: groupFilters, ...line, ...placeWaits([...line.parked, ...line.scheduled], waitingOn ? bundledWaiting() : undefined, line.scannedAt, 60_000) }); },
+    onLine: (callback: typeof render) => { render = line => callback({ lineFilters: groupFilters, ...line, ...placeWaits([...line.parked, ...line.scheduled], waitingOn ? bundledWaiting() : undefined, line.scannedAt) }); },
     pressLineButton: async (id: string, group: string) => { actions.push(`button:${id}:${group}`); return { ok: true, note: "requests sent" }; },
     groupMenuOpened: () => actions.push("groupMenuOpened"),
     onMenuClose() {},

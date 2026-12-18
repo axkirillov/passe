@@ -45,7 +45,7 @@ const workflow: Run = {
 const manual = { ...parked, note: "Check the build output" };
 const unrelated = { ...parked, key: "other", sessionId: "other", worktree: "other" };
 const manualWorkflow: Run = { ...workflow, id: "manual-run", owner: manual, index: 0, completed: [] };
-const placed = (...rows: ParkedRow[]) => placeWaits(rows, bundledWaiting(), 120_000, 60_000);
+const placed = (...rows: ParkedRow[]) => placeWaits(rows, bundledWaiting(), 120_000);
 const line = withWorkflows({ ...lineOf([]), scannedAt: 120_000, ...placed(manual, unrelated, byCondition, byTime) }, [workflow, manualWorkflow]);
 assert.equal(line.scheduled[1]?.workflow?.phase, "review");
 assert.equal(line.parked[0]?.workflow?.name, "release");
@@ -61,7 +61,7 @@ assert.match(text, /PARKED — 2 to bring back\n {2}manual[^\n]*\n {4}release ·
 assert.doesNotMatch(plainText({ ...lineOf([]), ...placed(byCondition) }), /SCHEDULED —/);
 assert.doesNotMatch(plainText({ ...lineOf([]), ...placed(byTime) }), /WAITING —/);
 assert.deepEqual(placed(byTime).waitGroups, [{ id: "scheduled", title: "scheduled" }, { id: "waiting", title: "waiting" }]);
-assert.deepEqual(placeWaits([byTime, byCondition], undefined, 120_000, 60_000), { parked: [byTime, byCondition], scheduled: [] }, "with waiting off, every row with a wake is parked");
+assert.deepEqual(placeWaits([byTime, byCondition], undefined, 120_000), { parked: [byTime, byCondition], scheduled: [] }, "with waiting off, every row with a wake is parked");
 console.log("ok   the text line separates time, condition and manual return");
 
 const home = mkdtempSync(join(tmpdir(), "passe-line-parked-"));

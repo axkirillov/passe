@@ -4612,12 +4612,10 @@ function main() {
   async function checkWakes() {
     const wait = waiting();
     if (!line || !wait) return;
-    const { schedule } = passSettings();
     const occupied = occupiedParkKeys(line);
     const records = scheduledRecords().filter((one) => !occupied.has(one.key));
     if (records.length === 0) return;
-    const woke = await wait.check(
-      { now: Date.now(), everyMs: schedule.everySeconds * 1000, timeoutMs: schedule.timeoutSeconds * 1000, busy: checkingWakes, records });
+    const woke = await wait.check({ now: Date.now(), busy: checkingWakes, records });
     const stillOccupied = occupiedParkKeys(line);
     const ready = woke.filter((one) => !stillOccupied.has(one.key));
     if (ready.length === 0) return;

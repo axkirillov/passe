@@ -471,18 +471,18 @@ function readRows(
     gone,
     ...(failedWakes.length ? { failedWakes } : {}),
     ...(firstLaunches.length ? { firstLaunches } : {}),
-    ...placeWaits(parkedRows, waitingPlugin(), now, config.schedule.everySeconds * 1000),
+    ...placeWaits(parkedRows, waitingPlugin(), now),
     scannedAt: now,
     readAge: readAge(),
   };
 }
 
-export function placeWaits(rows: readonly ParkedRow[], wait: PluginWaiting | undefined, now: number, everyMs: number): Pick<Line, "parked" | "scheduled" | "waitGroups"> {
+export function placeWaits(rows: readonly ParkedRow[], wait: PluginWaiting | undefined, now: number): Pick<Line, "parked" | "scheduled" | "waitGroups"> {
   const placed = rows.map((row): ParkedRow => {
     const { waitGroup: _group, waitText: _text, waitStalled: _stalled, ...plain } = row;
     const waitGroup = wait && plain.wake ? wait.groupOf(plain) : undefined;
     if (!wait || !waitGroup) return plain;
-    const waitStalled = wait.stalledText(plain, now, everyMs);
+    const waitStalled = wait.stalledText(plain, now);
     return { ...plain, waitGroup, waitText: wait.rowText(plain), ...(waitStalled ? { waitStalled } : {}) };
   });
   return {

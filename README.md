@@ -2417,7 +2417,7 @@ asked. A session already being parked or archived is left alone and reported, an
 then exits 1.
 
 **Checking.** Every 60 seconds passe runs each command with `zsh -c` in the session's worktree.
-`schedule.everySeconds` in passe's settings changes that default. A schedule can give its own
+`everySeconds` in the waiting plugin's settings changes that default (see *Settings*). A schedule can give its own
 cadence with `--every`: a whole number and one unit, `30m`, `2h` or `1d`, and nothing shorter than a minute.
 Use it when the check calls a rate-limited service or the thing waited for is slow, such as a comment on a
 Jira ticket checked once a day. The first check runs at once either way, then once per interval.
@@ -2481,15 +2481,23 @@ the condition is not checked again. A schedule has no expiry.
 
 Scheduled and Waiting come before Parked. `passe --print` uses the same groups.
 
-**Settings.** `~/.task/passe.json` holds passe's settings, including the context handoff limit,
-how often to check scheduled sessions, and how long one check may run:
+**Settings.** `~/.task/passe.json` holds passe's settings, including the context handoff limit:
 
 ```json
 {
-  "schedule": { "everySeconds": 60, "timeoutSeconds": 30 },
   "handoffLimit": 200000
 }
 ```
+
+How often scheduled sessions are checked, and how long one check may run, are the waiting plugin's
+settings, in `~/.task/plugins/waiting/plugin.json`:
+
+```json
+{ "enabled": true, "everySeconds": 60, "timeoutSeconds": 30 }
+```
+
+When that file does not set `everySeconds` or `timeoutSeconds`, passe still reads them from an older
+`"schedule": { "everySeconds": …, "timeoutSeconds": … }` key in `passe.json`.
 
 A missing file or key means these values. `handoffLimit` is the context size in tokens at which
 passe sends its first handoff reminder (repeating every 10k tokens after a turn ends); a row

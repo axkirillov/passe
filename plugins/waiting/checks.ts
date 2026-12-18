@@ -5,6 +5,7 @@ import { checked, read, scheduleOn, scheduled, unschedule, type Parked } from ".
 import { outcomeOf, type Outcome } from "../../src/relays.ts";
 import { onMachine, runWords } from "../../src/machine.ts";
 import { when } from "./times.ts";
+import { waitingSettings } from "../../src/waiting-settings.ts";
 
 export type Run = (command: string, cwd: string, timeoutMs: number) => Promise<boolean>;
 
@@ -30,9 +31,9 @@ export function conditionArgv(command: string, cwd: string): [string, string[], 
   return [file, args, undefined];
 }
 
-export type Checking = { now: number; everyMs: number; timeoutMs: number; run?: Run; answer?: (round: string) => Outcome; busy?: Set<string>; records?: Parked[] };
+export type Checking = { now: number; everyMs?: number; timeoutMs?: number; run?: Run; answer?: (round: string) => Outcome; busy?: Set<string>; records?: Parked[] };
 
-export async function checkSchedules({ now, everyMs, timeoutMs, run = runCondition, answer = outcomeOf, busy = new Set(), records = scheduled() }: Checking): Promise<Parked[]> {
+export async function checkSchedules({ now, everyMs = waitingSettings().everySeconds * 1000, timeoutMs = waitingSettings().timeoutSeconds * 1000, run = runCondition, answer = outcomeOf, busy = new Set(), records = scheduled() }: Checking): Promise<Parked[]> {
   const due = records.filter((one) => one.wake && one.readyAt === undefined && !busy.has(one.key) && dueToCheck(one, now, everyMs));
   const results = await Promise.all(due.map(async (one) => {
     busy.add(one.key);

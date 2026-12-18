@@ -8,6 +8,7 @@ process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { waiting: bundled, cli: bundledCli } = await import("../plugins/waiting/index.ts");
 const { useWaiting, waiting, waitingSettingsFile } = await import("./waiting.ts");
 const { waitingOf } = await import("./waiting-api.ts");
+const { readWaitingSettings } = await import("./waiting-settings.ts");
 const { installedWaitingIn, loadPlugins } = await import("./plugins.ts");
 const { waitingCliIn } = await import("./waiting-load.ts");
 type Plugins = Awaited<ReturnType<typeof loadPlugins>>;
@@ -30,6 +31,21 @@ try {
   assert.equal(waiting(), bundled, "settings the schema refuses leave waiting on");
   rmSync(settings);
   console.log("ok   waiting is on by default, and enabled: false in its plugin.json turns it off");
+
+  const settingsDir = join(home, "settings-plugins");
+  const legacy = () => ({ everySeconds: 120, timeoutSeconds: 45 });
+  const writeOwn = (value: unknown) => {
+    mkdirSync(join(settingsDir, "waiting"), { recursive: true });
+    writeFileSync(join(settingsDir, "waiting", "plugin.json"), JSON.stringify(value));
+  };
+  assert.deepEqual(readWaitingSettings(settingsDir, legacy), { enabled: true, everySeconds: 120, timeoutSeconds: 45 }, "without its own values, waiting keeps the old schedule key");
+  writeOwn({ everySeconds: 300 });
+  assert.deepEqual(readWaitingSettings(settingsDir, legacy), { enabled: true, everySeconds: 300, timeoutSeconds: 45 });
+  writeOwn({ enabled: false, everySeconds: 300, timeoutSeconds: 10 });
+  assert.deepEqual(readWaitingSettings(settingsDir, () => { throw new Error("not read"); }), { enabled: false, everySeconds: 300, timeoutSeconds: 10 }, "its own values win, and the old key is not read");
+  writeOwn({ everySeconds: 0 });
+  assert.throws(() => readWaitingSettings(settingsDir, legacy), /plugin\.json/);
+  console.log("ok   the wake-check cadence and limit come from the waiting plugin's settings, else the old schedule key");
 
   assert.equal(waitingOf(undefined), undefined);
   assert.equal(waitingOf(3), "waiting must be an object.");

@@ -7,7 +7,7 @@ import type { SendLater } from "./send.ts";
 
 export type WaitAsk = { how: "snooze"; at: number } | { how: "schedule"; condition: string } | { how: "until"; command: string; waitingOn: string; everyMs?: number };
 export type StopAsk = { how: "park" } | WaitAsk;
-export type WaitCheck = { now: number; everyMs: number; timeoutMs: number; busy?: Set<string>; records?: Parked[] };
+export type WaitCheck = { now: number; busy?: Set<string>; records?: Parked[] };
 export type WaitGroup = { id: string; title: string; print: string };
 
 export const coreLineGroups = ["relay", "working", "parked", "promptUp", "idle", "expos", "noWindow", "lost"] as const;
@@ -17,7 +17,7 @@ export type PluginWaiting = {
   groupOf(record: Pick<Parked, "wake">): string | undefined;
   printLine(record: Pick<Parked, "wake" | "checkedAt" | "readyAt">, now: number): string;
   rowText(record: Pick<Parked, "wake" | "readyAt">): string;
-  stalledText(record: Pick<Parked, "wake" | "checkedAt" | "readyAt" | "parkedAt">, now: number, everyMs: number): string | undefined;
+  stalledText(record: Pick<Parked, "wake" | "checkedAt" | "readyAt" | "parkedAt">, now: number): string | undefined;
   historyLabel(record: Parked): string;
   stopped(record: Parked): string;
   wokenBecause(record: Parked): string;
