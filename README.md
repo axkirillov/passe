@@ -1,5 +1,36 @@
 # passe
 
+## Capabilities first
+
+> The biggest selling point of any ADE should be it's maleability becase the most common feature
+> of agentic setups is that each one is highly taiored to the individual driving it, so a good ADE
+> should prioritise capabilities over an opinionated UI / workflow. The more generic, buildable it
+> is, the more value it gives to the user.
+>
+> — the user, 2026-12-18
+
+Passe's core gives capabilities. Anything that carries an opinion about how a person works is a
+default plugin or a setting, and a user can replace it.
+
+The core keeps only what every setup needs and nothing else can own:
+
+- starting, recording, handing off and ending sessions;
+- tasks, their logs and artifacts as stored data;
+- worktrees;
+- the window as a frame: the slots panes go into, keyboard routing, and the place cards appear;
+- the plugin loader, plugin settings and the plugin API;
+- the event bus that plugins watch and post to (what Activity shows);
+- the `passe` command as a frame for subcommands.
+
+Everything else ships as a default plugin in `plugins/`. A default plugin is on unless an installed
+plugin replaces it, the way the expo is now. That includes relay, which draws the document; the
+line; the Activity, Inbox and Done tabs; the palette; the cards; parking, scheduling and waking; the
+idle check; workflows; and the settings editor. Parts of passe that are still built in are being
+moved out in this direction. See [Plugins](#plugins) for what a plugin can do today.
+
+A plugin is something an agent session writes for its user. The API lives in one typed module,
+a plugin-authoring skill explains it, and a test harness loads a plugin against a stand-in passe.
+
 ## Passe owns handoffs
 
 The expo chooses a repository and a semantic name, then makes one call:
@@ -207,8 +238,6 @@ A session that has only just launched has reported no state yet — Claude Code 
 `status` on the first change, while a fresh pi has no transcript entry to identify yet — so it says
 `starting up` and carries no age at all, and sorts first, being the newest thing there is. Pi rows
 carry a dim `pi` after the repo; Claude rows keep the established unlabelled form.
-
-See [BRIEF.md](BRIEF.md) for what was decided and why.
 
 ## Right-click — session actions
 
@@ -1431,7 +1460,7 @@ first line, and `roundFor` matches through the symlink and refuses a round with 
 `⌘P` opened a card — a floating window in the middle of passe's, carrying one paragraph an agent
 had written about what its session was about, out of `~/.task/about/<task>.md`. The card is gone
 and so is the file: `--about`, the ⌘P card, `~/.task/about/`, and relay's own `--about` flag and the
-line it printed about it. `BRIEF.md` has the reasoning; the short version is that the card answered
+line it printed about it. The card answered
 one question about a session, the log answers all of them, and two documents to keep current is
 one too many.
 
