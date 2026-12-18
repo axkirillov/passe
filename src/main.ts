@@ -176,7 +176,7 @@ import {
 import { runLineButton } from "./line-buttons.ts";
 import { readLineFilters, type LineFilter } from "./line-filters.ts";
 import type { Started } from "./start-task.ts";
-import { filedAs, plainTiming, timing } from "./timing.ts";
+import { plainTiming, timing } from "./timing.ts";
 import { hostWindows } from "./host-windows.ts";
 import { terminals } from "./terminal.ts";
 import { terminalKey } from "./terminal-keys.ts";
@@ -289,7 +289,7 @@ if (process.argv.includes("--print")) {
     const asked = argument("--time");
     const where = asked && !asked.startsWith("-") ? resolve(asked) : process.cwd();
     const at = Date.now();
-    console.log(plainTiming(timing(() => at, filedAs(where)), at));
+    console.log(plainTiming(timing(() => at, taskOf(where)), at));
     process.exit(0);
   }
 
