@@ -67,12 +67,12 @@ await build({
   logLevel: "info",
 });
 
-for (const name of ["file-editor", "terminal", "host-terminal", "line", "compose", "logs", "worktrees", "palette", "actions", "tracker", "activity-panel", "log-pages", "workflow", "settings", "ask-card"]) {
+for (const name of ["file-editor", "terminal", "host-terminal", "line", "compose", "logs", "worktrees", "palette", "actions", "tracker", "tabs", "log-pages", "workflow", "settings", "ask-card"]) {
   await build({
     entryPoints: [`ui/src/${name}.ts`],
     bundle: true,
     format: "iife",
-    loader: { ".wasm": "binary" },
+    loader: { ".wasm": "binary", ".css": "text" },
     target: "es2022",
     outfile: `dist/assets/${name}.js`,
     minify: !dev,
