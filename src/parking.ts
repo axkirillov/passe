@@ -23,7 +23,7 @@ import { waitingFor, when } from "./wake-times.ts";
 import { closeSession } from "./teardown.ts";
 import type { SendLater, Sent } from "./send.ts";
 import { sameParkingSession, withParkingTarget, type ParkingLookup } from "./parking-target.ts";
-import { beginStep, currentStop, discardStop, finishStep, noteStep, pendingProcessAlive, requestStop } from "./record-steps.ts";
+import { beginStep, currentStop, discardStop, finishStep, noteStep, pendingProcessAlive, requestStop, type HostFacts } from "./record-steps.ts";
 
 const wakeNote = 'Start the note with “Why wake: ” and one sentence on what happens if the work waits and what needs checking when it resumes.';
 
@@ -190,6 +190,7 @@ export type Settling = {
   sessions: Session[];
   close?: (session: Session) => { ok: boolean; why?: string };
   alive?: (pid: number) => boolean;
+  hostFacts?: HostFacts;
 };
 
 export function running(pid: number): boolean {
@@ -207,20 +208,20 @@ function staleRelayPark(one: Parked, live: Session): boolean {
   return !live.relay && live.status === "idle" && outcomeOf(one.wake.relay).kind !== "open";
 }
 
-export function settleParking({ sessions, close = closeSession, alive = running }: Settling): Result[] {
+export function settleParking({ sessions, close = closeSession, alive = running, hostFacts }: Settling): Result[] {
   const out: Result[] = [];
   const held = waiting("park");
   if (held.length === 0) return out;
   for (const one of held) {
-    if (!currentStop(one, sessions)) continue;
+    if (!currentStop(one, sessions, hostFacts)) continue;
     const live = sessions.find(s => sameOwner(s, one));
     if (one.notedAt === undefined) {
       if (live) {
         if (staleRelayPark(one, live)) discardStop(one, "the session moved past the relay");
         continue;
       }
-      if (pendingProcessAlive(one, alive)) continue;
-      finishStep(one, "parked", "ended before it ran passe park; parked without a handoff");
+      if (pendingProcessAlive(one, alive, hostFacts)) continue;
+      finishStep(one, "parked", "ended before it ran passe park; parked without a handoff", {}, hostFacts);
       const why = finishParking(one.key);
       out.push(why ? { ok: false, why } : { ok: true, note: `${one.worktree} ended before it ran passe park; it is parked without a handoff.` });
       continue;

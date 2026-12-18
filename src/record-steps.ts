@@ -1,6 +1,6 @@
 import type { Agent } from "./agent.ts";
 import { launcher } from "./launch-record.ts";
-import { inspectHost, isHost } from "./session-host.ts";
+import { inspectHost, isHost, type HostState } from "./session-host.ts";
 import type { Session } from "./line.ts";
 import type { Restart } from "./rowmenu.ts";
 import { ask, completedStop, followsStep, keyOf, ownsRequest, pendingRequest, read as readStop, sameOwner, unask, type Asking, type Parked } from "./parked.ts";
@@ -10,6 +10,12 @@ import {
 } from "./session-record.ts";
 
 const minute = 60_000;
+
+export type HostFacts = Readonly<Record<string, HostState>>;
+
+function hostStateOf(record: SessionRecord | undefined, pane: string, facts?: HostFacts): HostState {
+  return record?.run.hostExit ?? (record && facts?.[record.id]) ?? inspectHost(pane);
+}
 
 export const stepWithin: Record<Intent, number> = {
   park: 60 * minute,
@@ -123,7 +129,7 @@ export function discardStop(one: Parked, why: string): void {
   unask(one);
 }
 
-export function currentStop(one: Parked, sessions: readonly Session[]): boolean {
+export function currentStop(one: Parked, sessions: readonly Session[], facts?: HostFacts): boolean {
   if (!pendingRequest(one)) return false;
   if (sessions.some(s => !s.unseen && !sameOwner(s, one) && keyOf(s.cwd) === one.key)) {
     discardStop(one, "another session occupies the worktree");
@@ -132,7 +138,7 @@ export function currentStop(one: Parked, sessions: readonly Session[]): boolean 
   const record = one.recordId ? readRecord(one.recordId) : allRecords().filter(r => ownsRequest(r, one) && keyOf(r.run.worktree) === one.key).sort((a, b) => b.since - a.since)[0];
   const pane = record?.run.pane;
   if (pane && isHost(pane) && !sessions.some(s => s.address === pane)) {
-    const state = record?.run.hostExit ?? inspectHost(pane);
+    const state = hostStateOf(record, pane, facts);
     if (state.phase !== "ended" && state.phase !== "launch-error") return false;
   }
   const legacy = !one.recordId && (!record || record.state === "live" && record.since <= one.askedAt);
@@ -143,10 +149,11 @@ export function currentStop(one: Parked, sessions: readonly Session[]): boolean 
   return true;
 }
 
-export function pendingProcessAlive(one: Parked, localAlive: (pid: number) => boolean): boolean {
-  const pane = one.recordId && readRecord(one.recordId)?.run.pane;
+export function pendingProcessAlive(one: Parked, localAlive: (pid: number) => boolean, facts?: HostFacts): boolean {
+  const record = one.recordId ? readRecord(one.recordId) : undefined;
+  const pane = record?.run.pane;
   if (!pane || !isHost(pane)) return localAlive(one.pid);
-  return !["ended", "launch-error"].includes(inspectHost(pane).phase);
+  return !["ended", "launch-error"].includes(hostStateOf(record, pane, facts).phase);
 }
 
 export function abandonStep(session: Identity, why: string, patch: Partial<SessionRecord> = {}, only?: readonly Intent[]): void {
@@ -158,13 +165,14 @@ export function abandonStep(session: Identity, why: string, patch: Partial<Sessi
   });
 }
 
-export function finishStep(session: Identity & { recordId?: string }, to: Extract<RecordState, "parked" | "archived" | "ended">, cause: string, patch: Partial<SessionRecord> = {}): void {
+export function finishStep(session: Identity & { recordId?: string }, to: Extract<RecordState, "parked" | "archived" | "ended">, cause: string, patch: Partial<SessionRecord> = {}, facts?: HostFacts): void {
   quietly(`record that the session is ${to}`, () => {
     const record = session.recordId ? readRecord(session.recordId) : recordOfSession(session);
     if (!record || !current.includes(record.state)) return;
     const pane = record.run.pane;
     if (pane && isHost(pane)) {
-      const hostExit = inspectHost(pane);
+      const known = facts?.[record.id];
+      const hostExit = known && ["ended", "launch-error"].includes(known.phase) ? known : inspectHost(pane);
       if (hostExit.phase !== "ended" && hostExit.phase !== "launch-error") return;
       patch = { ...patch, run: { ...record.run, hostExit } };
     }

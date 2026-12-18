@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -103,5 +104,15 @@ assert.ok(steps.restartsWanted().some((one) => one.harnessId === "h-wait-again")
 changeState(ending.id, "ended", by);
 assert.ok(!mayLeave().includes("h-ending"), "an ended record can never leave again");
 assert.ok(!mayLeave().includes(found.harnessId), "nor can a parked one");
+
+const { hostAddress } = await import("./session-host.ts");
+const hosted = createRecord({ origin: "launched", agent: "claude", harnessId: "h-hosted", state: "live", run: { worktree: home, startedAt: at, pane: hostAddress(randomUUID()) } }, by, at);
+const hostedStop = { recordId: hosted.id, pid: 0 } as Parameters<typeof steps.pendingProcessAlive>[0];
+assert.equal(steps.pendingProcessAlive(hostedStop, () => true, { [hosted.id]: { phase: "ended" } }), false, "the tick's host status settles a pending stop without asking the host again");
+assert.equal(steps.pendingProcessAlive(hostedStop, () => false, { [hosted.id]: { phase: "outcome-unknown", reason: "passe-linux did not answer" } }), true, "a host that did not answer the tick keeps the stop waiting");
+beginLeaving(hosted.id, { intent: "park", within: 60_000, by: "window" }, by, at);
+steps.finishStep({ ...session("h-hosted", 0), recordId: hosted.id }, "parked", "ended before park", {}, { [hosted.id]: { phase: "ended", exitCode: 0 } });
+assert.equal(readRecord(hosted.id)!.state, "parked");
+assert.deepEqual(readRecord(hosted.id)!.run.hostExit, { phase: "ended", exitCode: 0 }, "an ended host status from the tick is recorded as the exit");
 
 console.log("record-steps: ok");
