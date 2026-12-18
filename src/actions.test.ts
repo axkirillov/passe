@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { actionOfKey, cardOf, notDone, readyOf } from "./actions.ts";
+import { cardOf, notDone, readyOf } from "./actions.ts";
 import type { Session } from "./line.ts";
 import type { Parked } from "./parked.ts";
 
@@ -15,14 +15,13 @@ assert.equal(notDone("done", { why: "Disconnected", uncertain: true }), "Waiting
 assert.equal(notDone("done", { why: "Refused" }), "The task was not ended");
 
 const card = cardOf(session())!;
-assert.deepEqual(card.actions.map((a) => a.label), ["Park it", "Snooze it…", "Schedule it…", "Archive it", "Close"]);
-assert.deepEqual(card.actions.map((a) => a.letter), ["p", "s", "w", "a", "c"]);
+assert.deepEqual(card.actions.map((a) => a.act), ["snooze", "schedule"]);
 assert.equal(card.title, "tree");
 assert.equal(card.meta, "passe · claude · needs you");
 assert.equal(card.note, undefined);
 assert.equal(card.cwd, "/fixture/tree");
 assert.equal(cardOf(session({ named: "the cache" }))!.title, "the cache");
-console.log("ok   a session with a pane gets five lettered actions under its name");
+console.log("ok   a session with a pane can be snoozed or scheduled from its card");
 
 const parking = cardOf(session({ parking: true }))!;
 assert.equal(parking.note, "Parking — waiting for its note.");
@@ -35,26 +34,14 @@ const closing = cardOf(session({ archiving: true, closing: true }))!;
 assert.equal(closing.note, "Closing — waiting for its note.");
 assert.equal(closing.meta, "passe · claude · closing");
 assert.deepEqual(closing.actions, []);
-console.log("ok   while parking, archiving or closing, no action is offered, Close included");
+console.log("ok   while parking, archiving or closing, no action is offered");
 
 assert.equal(cardOf(session({ bucket: "noWindow" })), undefined);
 console.log("ok   a session with no pane gets no card");
 
-const ticketed = cardOf(session({ ticket: { key: "PROJ-104", url: "https://example.atlassian.net/browse/PROJ-104" } }))!;
-assert.deepEqual(ticketed.actions.map((a) => a.letter), ["p", "s", "w", "a", "c"], "without a workflow Done is Close, so only Close is offered");
 const flowing = cardOf(session({ workflow: { name: "feature", phase: "cleanup", status: "running" } }))!;
-assert.deepEqual(flowing.actions.map((a) => a.letter), ["p", "s", "w", "a", "d", "c"]);
-assert.deepEqual(actionOfKey(flowing.actions, "D"), { act: "done", letter: "d", label: "Done", says: "ends the workflow, then archives or closes it, as the workflow says" });
-assert.deepEqual(cardOf(session({ archiving: true, ticket: { key: "PROJ-1", url: "u" } }))!.actions.map((a) => a.act), []);
-console.log("ok   a session on a workflow gets D, Done, after Archive it; one without has only Close");
-
-assert.equal(actionOfKey(card.actions, "M"), undefined);
-assert.equal(actionOfKey(card.actions, "p")?.act, "park");
-assert.equal(actionOfKey(card.actions, "C")?.act, "close");
-assert.equal(actionOfKey(card.actions, "t"), undefined);
-assert.equal(actionOfKey(card.actions, "x"), undefined);
-assert.equal(actionOfKey(parking.actions, "p"), undefined);
-console.log("ok   a letter picks its action, and a letter that is not on the card picks nothing");
+assert.deepEqual(flowing.actions.map((a) => a.act), ["snooze", "schedule"]);
+console.log("ok   a workflow does not change what the card offers");
 
 function record(over: Partial<Parked> = {}): Parked {
   return {

@@ -10,7 +10,9 @@ const { workerLine } = await import("./line.ts");
 const { adapterFor } = await import("./multiplexer-plugins.ts");
 const { hostAddress, inspectHosts } = await import("./session-host.ts");
 const { createRecord } = await import("./session-record.ts");
-const { doneTarget, targetFace } = await import("./done-target.ts");
+const { doneTarget, endTargetOf } = await import("./done-target.ts");
+const { doneFace } = await import("../plugins/done-card/index.ts");
+const targetFace = (target: Parameters<typeof endTargetOf>[0]) => doneFace(endTargetOf(target));
 const { slowHostChanges } = await import("./slow-log.ts");
 
 const host = adapterFor("session-host");

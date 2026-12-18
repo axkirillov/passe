@@ -19,7 +19,7 @@ const unexpected = (): never => { throw new Error("unexpected request"); };
 const context = {
   taskHome, sessionId: "session", file: "card.md", session: async () => undefined, update() {},
   openUrl: unexpected, openRelay: unexpected, replyAndClose: unexpected, text: unexpected,
-  decline: unexpected, complete: unexpected,
+  decline: unexpected, complete: unexpected, endTarget: unexpected, endTask: unexpected,
 };
 
 async function scenario(mode: "login" | "cancel" | "unchanged" | "failed" | "invalid" | "changed" | "refreshed") {
@@ -138,6 +138,9 @@ try {
     save(bad);
     assert.throws(() => settings(file));
   }
+  save({ ...config, keys: { login: "l", cancel: "y" } });
+  assert.equal(settings(file).has("keys"), false, "the card's keymap is not a login");
+  assert.ok(settings(file).has("a"));
   save(config);
   const login = settings(file).get("a")!;
   const check = [process.execPath, "-e", 'console.error("Session expired"); process.exit(1)'];

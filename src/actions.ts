@@ -6,16 +6,12 @@ export type Lifecycle = "park" | "snooze" | "schedule" | "archive" | "done" | "c
 
 export type Step = "snooze" | "schedule";
 
-export type Action = { act: Lifecycle; letter: string; label: string; says: string };
+export type Action = { act: Lifecycle; label: string; says: string };
 
 export type Card = { sessionId: string; cwd: string; title: string; meta: string; note?: string; actions: Action[] };
 
-const park: Action = { act: "park", letter: "p", label: "Park it", says: "asks it to write the note and stop; the worktree stays" };
-const snooze: Action = { act: "snooze", letter: "s", label: "Snooze it…", says: "as Park, and it comes back at a time you choose" };
-const schedule: Action = { act: "schedule", letter: "w", label: "Schedule it…", says: "as Park, and it comes back when a condition you write is true" };
-const archive: Action = { act: "archive", letter: "a", label: "Archive it", says: "as Park, then the worktree is captured and removed" };
-const done: Action = { act: "done", letter: "d", label: "Done", says: "ends the workflow, then archives or closes it, as the workflow says" };
-const close: Action = { act: "close", letter: "c", label: "Close", says: "as Archive, but the worktree goes to the bin for 7 days" };
+const snooze: Action = { act: "snooze", label: "Snooze it…", says: "as Park, and it comes back at a time you choose" };
+const schedule: Action = { act: "schedule", label: "Schedule it…", says: "as Park, and it comes back when a condition you write is true" };
 
 export const underway: Record<Lifecycle, string> = {
   park: "Parking",
@@ -51,7 +47,7 @@ export function cardOf(session: Session): Card | undefined {
     title: session.named ?? session.worktree,
     meta: [session.repo, session.agent, state].filter(Boolean).join(" · "),
     note,
-    actions: note ? [] : [park, snooze, schedule, archive, ...(session.workflow ? [done] : []), close],
+    actions: note ? [] : [snooze, schedule],
   };
 }
 
@@ -77,7 +73,3 @@ export function readyOf(scheduled: readonly ParkedRow[], detail?: (one: ParkedRo
     }));
 }
 
-export function actionOfKey(actions: readonly Action[], key: string): Action | undefined {
-  const letter = key.toLowerCase();
-  return actions.find((action) => action.letter === letter);
-}

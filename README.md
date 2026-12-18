@@ -216,9 +216,7 @@ The menu names its task, repository, agent and state. The items used most come f
 holds **Task**, **Log**, the row's PR and its ticket. Then **Switch to** if a switcher plugin is installed, and **Show relay**
 when the session has a relay open that is not on screen. Then **Park it**, **Snooze it…**, **Schedule it…**,
 **Archive it**, **Done** and **Close**, or **Bring it back** for a session with no window. **Copy
-name** and **More** come last; **More** holds **Rename…** and **Relays first**. Park it through
-Close are on ⌘K for the session whose document is on screen; see *⌘K — end the
-session on screen*.
+name** and **More** come last; **More** holds **Rename…** and **Relays first**.
 Available actions still depend on the session.
 
 Every item has a key, drawn in front of its label, and passe assigns them in menu order: an item
@@ -246,12 +244,12 @@ and Archive leave the menu and a line reads *Parking — waiting for its note.* 
 parking cannot be taken back; asking again is refused as already being parked. See *Parking a
 session*.
 
-**Snooze it…** sits under Park it. It is parking with a time: the ⌘K card opens on the snooze
+**Snooze it…** sits under Park it. It is parking with a time: a card opens on the snooze
 step (9:00 tomorrow, 9:00 next Monday, or a time you type), the session writes its note and stops,
 and at that time it comes back on the wake card. While it writes, its row reads *writing its
 handoff, then it sleeps until …*.
 
-**Schedule it…** is under Snooze it. It is parking with a condition: the ⌘K card opens on a field
+**Schedule it…** is under Snooze it. It is parking with a condition: a card opens on a field
 where you write, in plain words, what the session waits for. The session turns exactly those words
 into a shell command, and passe offers to wake it once that command exits 0. The Waiting group
 shows your words. See *Scheduling a session*.
@@ -798,7 +796,7 @@ removing its server and files, including after a failed assertion.
 
 **One key, three commands, and the sections below are those commands.** `⌘P` opens this card.
 Each command has a letter, drawn in front of its name: `t` tasks, `a` artifacts, `w` worktrees.
-The letter runs it at once, the way the ⌘K card's letters do; `↵` runs the one the highlight is
+The letter runs it at once; `↵` runs the one the highlight is
 on. There is no search field: three commands do not need one. The archived, relays and logs commands are gone: each of them is part of a
 task now, on the task's page.
 
@@ -1016,7 +1014,7 @@ a new item. Passe ships no error action of its own: with no plugin, there is onl
 A detail longer than three lines is cut to three, with **more** to open the rest and **less** to
 close it again.
 
-The red line at the foot of ⌘N, ⌘K, ⌘P, Worktrees, Logs, the ask card, the workflow card and the
+The red line at the foot of ⌘N, the session card, ⌘P, Worktrees, Logs, the ask card, the workflow card and the
 pages panel has its own action button, for that line alone, with the plugin's key marked.
 
 ### Plugins
@@ -1075,15 +1073,28 @@ export const errorAction = {
    inline edits.
 
 3. **`askCard`**: `{ kind, open(ctx) }` renders and handles the card above `~/.task/<kind>-asks/`
-   documents (`done` is built into passe). `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
+   documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
    where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble? }`. For a decision that
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
    The card shows the prompt in place of the editable document. Use `key` or `clock` for the
    icon. Keep `ask`'s message useful for clients that display the document. `ctx` gives `session()`,
    `update(face?)`, `decline()`, `complete(run, activity)`, `openUrl(url)`, `openRelay({ content,
-   name?, cwd? })`, `replyAndClose(text)`, and `text()`. `text()` resolves to what the document
-   on screen holds now, including unsaved edits, or `undefined` when the card is not on screen or
-   Relay is too old to tell.
+   name?, cwd? })`, `replyAndClose(text)`, `text()`, `endTarget()` and `endTask(seen)`. `text()`
+   resolves to what the document on screen holds now, including unsaved edits, or `undefined` when
+   the card is not on screen or Relay is too old to tell. `endTarget()` says which session ending
+   the task would end: `{ kind: "ready" }`, `{ kind: "successor", id, label }` after a move, or
+   `moving` or `unavailable` while none is confirmed. `endTask(seen)` ends the task when the target
+   is still the one the card drew, and otherwise redraws the card.
+
+   **Keys are settings.** A button has a letter only when the plugin's `plugin.json` names one in
+   `keys`, which maps button IDs to one lowercase letter or digit, pressed with ⌘. A `key` in the
+   plugin's code is ignored. When two buttons on one card get the same letter, the first keeps it
+   and the card says so. For example, `{"keys": {"merge": "m", "not-yet": "y"}}`.
+
+   **The Done card is a plugin too.** Passe ships [done-card](plugins/done-card/README.md) and uses
+   it for `done` cards unless an installed plugin handles them. To change its letters, install it
+   with `passe plugin install axkirillov/passe/plugins/done-card` and edit its `plugin.json`. Two
+   installed plugins for `done` cards are an error that names both.
 
 4. **`activity`**: observes and posts Activity items across passe's lifecycle. Any number of plugins
    may export `activity`, with one or more hooks:
@@ -1154,38 +1165,6 @@ dismiss its notification.
 
 A message that a session did not show after passe pasted it is not grouped. Its item has
 **go to it**, which shows the session's pane, and no action button.
-
-## ⌘K — end the session on screen
-
-While a document is on screen, ⌘K (⌃⇧K off a Mac) opens a card in the center of the window. It acts
-on the session that document came from, so you do not have to find its row in the line. A
-log on screen counts too: the card acts on the session that keeps it. With nothing on screen,
-⌘K does nothing.
-
-The card names the session, its repository, agent and state, and lists five actions, and **Done**
-as a sixth when the session runs a workflow:
-
-| Key | Action | What it does |
-|---|---|---|
-| `P` | Park it | asks it to write the note and stop; the worktree stays |
-| `S` | Snooze it… | as Park, and it comes back at a time you choose |
-| `W` | Schedule it… | as Park, and it comes back when a condition you write is true |
-| `A` | Archive it | as Park, then the worktree is captured and removed |
-| `D` | Done | ends the workflow, then archives or closes the session; see *Right-click — session actions* |
-| `C` | Close | as Archive, but the worktree goes to the bin for 7 days |
-
-Park, Archive and Done accept the document on screen as it stands, with any edits you made, before they
-ask the session to stop. Pressing P on a question is the decision not to answer it further.
-
-Press the letter, or move with `↑↓` and press `↵`. `esc` or a click outside closes the card. While
-the session is parking, archiving or closing, the card says so and offers nothing — not even Close,
-which would only ask for the same note again. The card closes as soon
-as you pick an action, and the action goes on without it: an entry under Activity shows its current
-step. When it works, the result is said at the foot of the line. When it fails, Activity
-says why. A second action on the same session waits until the first has finished.
-
-Opening the card closes the palette and the compose overlay, and opening either of those closes the
-card.
 
 ## tasks — the thread across handoffs
 
@@ -1912,7 +1891,7 @@ from the same session does not hold the Done card: **Done** accepts the card and
 session's other Relays without a reply, because they end with the session.
 
 When that document is on screen, it sits in a popup, so it does not pass for any other relay: a
-card in the middle of the window, like ⌘K, with a frame round it, a header that asks *Task done?*,
+card in the middle of the window, like the wake card, with a frame round it, a header that asks *Task done?*,
 and large buttons under it. The card is at most 760 px wide and only as tall as the text, up to
 80 % of the window's height. The rest of the window, side panels too, is dimmed, and nothing
 behind the popup can be clicked. Inside the card, relay's footer and line numbers are hidden, and
@@ -1922,7 +1901,8 @@ any relay on screen.
 Whether the document is a done ask is read from the shown document itself, so a second done ask
 queued behind the first keeps its card.
 
-The card offers two buttons: **Done** (`⌘D`) and **Not yet** (`⌘Y`). `⌘N` opens New Task over
+The card offers two buttons: **Done** (`⌘D`) and **Not yet** (`⌘Y`). The [done-card](plugins/done-card/README.md)
+plugin draws it, and these letters come from its `plugin.json`. `⌘N` opens New Task over
 the card, as it does everywhere else, and the card is back when New Task closes.
 
 - **Done** ends the workflow and archives or closes the session according to the workflow’s history setting. It acts on the line already on screen and does not wait for a fresh status read, so the card goes at once.
@@ -2028,7 +2008,7 @@ first.
 
 ## Closing a session, and the bin
 
-**Close** is one item, on the row menu and on ⌘K as `C`. What it does depends on where the
+**Close** is an item on the row menu. What it does depends on where the
 session runs:
 
 - **The main checkout.** `killSession` on the row's pane, and then the Claude live-session record
@@ -2102,7 +2082,7 @@ shows *Parking — waiting for its note.* where Park, Archive and Close were. No
 asking a second time is refused as already being parked. A session
 holding an unanswered relay is refused rather than asked — answer that window first, or the
 question dies with the pane. The one exception is that session's own document on screen: parking
-from ⌘K or from the row's menu accepts it as it stands, waits for its relay to end, and then asks.
+from the row's menu accepts it as it stands, waits for its relay to end, and then asks.
 A second relay the session opens before that is refused as usual.
 
 **The command is the signal.** `passe park --message <file.md>` finds the session it runs in,
@@ -2165,7 +2145,7 @@ with its wake time. If you set a condition, it appears under **Waiting** with wh
 If the session belongs to a workflow, its row also shows the workflow name and current phase.
 In either group, passe asks whether to wake it when the time comes or the condition is met.
 
-**Schedule it…** is in the row menu under **Snooze it…**, and on ⌘K as `W` ("wait for"). It asks
+**Schedule it…** is in the row menu under **Snooze it…**. It asks
 what the session should wait for, in plain words, such as `CI on PR 412 is green`; an empty answer
 is refused. Then it pastes one paragraph into the pane: here is the condition in the user's words,
 bring the log up to date, write the note to a markdown file, and run
@@ -2213,7 +2193,7 @@ intervals, not three minutes. A session scheduled before
 `--waiting-on` existed has no words, so its row shows the command. When a command exits 0, passe stops checking it and the row turns ready.
 
 **Waking asks first.** When a session turns ready, a card opens in the middle of passe's
-window, like the ⌘K card. With several ready sessions, check the ones to wake. None start checked.
+window. With several ready sessions, check the ones to wake. None start checked.
 Each row shows the task and one reason to wake it: the `Why wake: ` sentence from its handoff,
 if present, or the reason it became ready. Expand **Details** for the full note, wake reason and
 identifiers such as the worktree, repository and PR.

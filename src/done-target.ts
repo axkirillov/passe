@@ -1,6 +1,5 @@
-import { doneFace } from "./ask.ts";
 import type { Session } from "./line.ts";
-import type { AskCardFace } from "./plugins.ts";
+import type { EndTarget } from "./plugins.ts";
 import { readRecord, type SessionRecord } from "./session-record.ts";
 
 export type DoneTarget = { kind: "source" | "successor"; session: Session } | { kind: "moving" | "unavailable" };
@@ -26,17 +25,12 @@ export function doneTarget(sessionId: string, recordId: string | undefined, sess
   return original.length === 1 ? { kind: "source", session: original[0]! } : { kind: "unavailable" };
 }
 
-export function targetFace(target: DoneTarget): AskCardFace {
-  const face = doneFace();
-  if (target.kind === "source") return face;
-  const button = face.buttons[0]!;
-  if (target.kind === "successor") {
-    face.subtitle = `${target.session.named ?? target.session.worktree} · ${target.session.agent}`;
-    face.buttons[0] = { ...button, id: `end:${target.session.recordId}`, label: "End task" };
-  } else {
-    face.heading = target.kind === "moving" ? "Move in progress" : "Session unavailable";
-    face.subtitle = target.kind === "moving" ? "Waiting for the confirmed successor." : "No live session is confirmed for this card.";
-    face.buttons[0] = { ...button, label: "End task", disabled: true };
-  }
-  return face;
+export function endTargetOf(target: DoneTarget): EndTarget {
+  if (target.kind === "source") return { kind: "ready" };
+  if (target.kind === "successor") return { kind: "successor", id: target.session.recordId!, label: `${target.session.named ?? target.session.worktree} · ${target.session.agent}` };
+  return { kind: target.kind };
+}
+
+export function sameTarget(seen: EndTarget, now: EndTarget): boolean {
+  return seen.kind === now.kind && (seen.kind !== "successor" || now.kind === "successor" && seen.id === now.id);
 }

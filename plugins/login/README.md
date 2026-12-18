@@ -25,6 +25,12 @@ Add named entries to `~/.task/plugins/login/plugin.json`. The shipped file is em
 }
 ```
 
+The name `keys` is not a login: it holds the card's letters, which are pressed with ⌘. The button IDs are `login`, `cancel` and, on an expired request, `cancel` again for **Dismiss**. With no `keys`, the card's buttons have no letters.
+
+```json
+{ "keys": { "login": "l", "cancel": "y" } }
+```
+
 From a Passe session, list the configured names and request one.
 
 ```sh

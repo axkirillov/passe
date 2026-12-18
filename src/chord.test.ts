@@ -30,8 +30,7 @@ mac("⌘R was a past round and is now the palette's to give", press("r", { meta:
 
 mac("a letter on its own is the field's", press("p"), "through");
 mac("so is a letter nothing is bound to", press("j", { meta: true }), "through");
-mac("⌘K is the session's actions", press("k", { meta: true }), "actions");
-mac("and the case is folded", press("K", { meta: true }), "actions");
+mac("⌘K opens nothing", press("k", { meta: true }), "through");
 mac("⌘⇧K is not ⌘K", press("K", { meta: true, shift: true }), "through");
 mac("⌘F is no longer claimed globally", press("f", { meta: true }), "through");
 mac("and the case is folded", press("F", { meta: true }), "through");
@@ -47,7 +46,7 @@ other("and the case is folded there too", press("P", { control: true, shift: tru
 other("⌘P off a mac is nobody's", press("p", { meta: true }), "through");
 other("and ⌃P alone is the terminal's", press("p", { control: true }), "through");
 other("⌃⇧O is nobody's now", press("o", { control: true, shift: true }), "through");
-other("off a mac the actions are ⌃⇧K", press("K", { control: true, shift: true }), "actions");
+other("nor does ⌃⇧K off a mac", press("K", { control: true, shift: true }), "through");
 other("⌃⇧N is still the field", press("n", { control: true, shift: true }), "compose");
 other("⌃⇧F is nobody's now", press("F", { control: true, shift: true }), "through");
 other("⌘F off a mac is nobody's", press("f", { meta: true }), "through");
