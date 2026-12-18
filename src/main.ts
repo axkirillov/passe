@@ -523,7 +523,7 @@ function main() {
   let activeLineNav: PluginLineNavigation | undefined;
   let lineSender: ReturnType<typeof lineSenderIn>;
   let lineSwitcher: ReturnType<typeof lineSwitcherIn>;
-  let idleCheck: IdleCheck | undefined = checkingIdle(idleCheckIn({ plugins: [], problems: [] }));
+  let idleCheck: IdleCheck | undefined;
   let trackerPluginsStamp: string | undefined;
   let loadingTrackerPlugins = false;
   let activeHistory: DoneHistory | undefined;

@@ -1,19 +1,24 @@
 # Idle check
 
-Asks a session that passe started, and that has sat **Idle**, whether its task is done. Passe ships
-this plugin and uses it unless an installed plugin exports `idleCheck`.
+Asks a session that passe started, and that has sat **Idle**, whether its task is done. The plugin
+is optional: passe asks no idle session until a plugin that exports `idleCheck` is installed.
+
+```sh
+passe plugin install axkirillov/passe/plugins/idle-check
+```
+
+To turn the check off again, run `passe plugin remove idle-check`.
 
 ## Settings
 
-Put them in `~/.task/plugins/idle-check/plugin.json`. Every key is optional; a missing one keeps
-its default, which `defaults` in [index.ts](index.ts) holds. The folder needs no `index.ts` for
-this: a folder with only `plugin.json` changes the bundled check.
+Put them in the installed plugin's `~/.task/plugins/idle-check/plugin.json`. Every key is
+optional; a missing one keeps its default, which `defaults` in [index.ts](index.ts) holds.
+`passe plugin update` keeps this file.
 
 ```json
-{ "enabled": true, "after": 20, "message": "…", "phaseMessage": "…" }
+{ "after": 20, "message": "…", "phaseMessage": "…" }
 ```
 
-- `enabled` (default `true`): `false` turns the check off.
 - `after` (default `20`): seconds a row stays Idle before passe pastes the message.
 - `message`: what a session gets when it is not in the middle of a workflow phase, or when its
   workflow has completed.
@@ -22,9 +27,9 @@ this: a folder with only `plugin.json` changes the bundled check.
 
 A change applies on the next refresh, without a restart.
 
-## Replacing it
+## Writing your own
 
-Install a plugin whose `index.ts` exports `idleCheck`:
+Install a plugin whose `index.ts` exports `idleCheck` in place of this one:
 
 ```ts
 import type { PluginIdleCheck } from "passe/src/plugins.ts";

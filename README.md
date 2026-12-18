@@ -24,8 +24,9 @@ The core keeps only what every setup needs and nothing else can own:
 
 Everything else ships as a default plugin in `plugins/`. A default plugin is on unless an installed
 plugin replaces it, the way the expo is now. That includes relay, which draws the document; the
-line; the Activity, Inbox and Done tabs; the palette; the cards; parking, scheduling and waking; the
-idle check; workflows; and the settings editor. Parts of passe that are still built in are being
+line; the Activity, Inbox and Done tabs; the palette; the cards; parking, scheduling and waking;
+workflows; and the settings editor. Some opinions ship as optional plugins instead, off until a user
+installs them, such as the idle check. Parts of passe that are still built in are being
 moved out in this direction. See [Plugins](#plugins) for what a plugin can do today.
 
 A plugin is something an agent session writes for its user. The API lives in one typed module,
@@ -1171,8 +1172,8 @@ export const errorAction = {
 The `line-filters` plugin reads `~/.task/plugins/line-filters/plugin.json`. List `group`, `phase`, `workflow`, `status`, `harness` and `model` in display order. `always` starts a field on; `foldable` starts it off. Either can be toggled. `inactive` and omitted fields have no chip. For example, `{"group":"always","phase":"foldable"}` shows Group and Phase in the Filters row and initially filters by Group alone. The stock configuration shows Group only. Changes apply on refresh and plugin updates preserve this file.
 
 **`idleCheck`**: `{ nudge(session, passe) }` decides what an idle row is asked and after how long.
-One plugin may provide it; passe ships [idle-check](plugins/idle-check/README.md) and uses it unless
-an installed plugin replaces it. Passe still decides which rows can be asked and asks each session once.
+One plugin may provide it, such as [idle-check](plugins/idle-check/README.md). Without one, no row
+is asked. Passe still decides which rows can be asked and asks each session once.
 
 9. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 
@@ -1922,9 +1923,10 @@ also has another relay waiting. The card needs a live session to end the task.
 Every session that is not on a workflow is told in its first prompt to write why the task is done
 into a markdown file and run `passe task done --message <file.md>` in the background once it is finished.
 
-A session should not sit idle with its task half done. The [idle-check](plugins/idle-check/README.md)
-plugin, which passe ships, asks it: when a row started by passe has been **Idle** for 20 seconds,
-passe pastes this in, once for the life of the session:
+A session should not sit idle with its task half done. The optional
+[idle-check](plugins/idle-check/README.md) plugin asks it. Install it with
+`passe plugin install axkirillov/passe/plugins/idle-check`. Then, when a row started by passe has
+been **Idle** for 20 seconds, passe pastes this in, once for the life of the session:
 
 > You are idle, and a session should not be idle until its task is finished. If it is finished,
 > write why into a markdown file and run passe task done --message <file.md> in the background, as you would run
@@ -1932,10 +1934,10 @@ passe pastes this in, once for the life of the session:
 
 A row in the middle of a workflow phase gets a nudge of its own: finish the phase and run
 `passe phase done --message <file.md>`, or carry on, or ask through relay. A row whose workflow has
-completed gets the nudge above. The wait, both messages, and whether the check runs at all are
-settings in `~/.task/plugins/idle-check/plugin.json`; an installed plugin that exports `idleCheck`
-replaces it. An expo whose Done card closed without confirmation is reminded after 20 seconds
-whatever the settings say, because that reminder belongs to the expo.
+completed gets the nudge above. The wait and both messages are settings in
+`~/.task/plugins/idle-check/plugin.json`. `passe plugin remove idle-check` turns the check off.
+Without the plugin, an expo whose Done card closed without confirmation is still reminded after
+20 seconds, because that reminder belongs to the expo.
 
 A row waiting on its relay window is not nudged, and the window
 does not earn it another nudge. Sessions passe did not start (origin `found`, or not yet recorded),
