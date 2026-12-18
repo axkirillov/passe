@@ -15,7 +15,7 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-task-history-ui-")))
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
-mkdirSync(join(home, "task"));
+mkdirSync(join(home, "task"), { recursive: true });
 copyFileSync("models.example.json", join(home, "task", "models.json"));
 installPlacesFixture(join(home, "task"), home);
 const { start } = await import("./log.ts");
