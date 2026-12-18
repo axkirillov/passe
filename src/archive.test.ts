@@ -542,11 +542,11 @@ try {
   console.log("ok   an archive ask that never arrived is sent once more, then the row waits for the user to ask again");
 
   const heardTree = tree("heard-ask", false);
-  const transcript = join(home, "heard.jsonl");
-  writeFileSync(transcript, "{}\n");
+  const heardTranscript = join(home, "heard.jsonl");
+  writeFileSync(heardTranscript, "{}\n");
   const heardRow = session(heardTree, "sid-heard", { statusUpdatedAt: 1_000 });
-  ask({ mode: "archive", cwd: heardTree, agent: "claude", worktree: "heard-ask", sessionId: "sid-heard", pid: 4_000, transcript, transcriptFrom: 3 }, 5_000);
-  writeFileSync(transcript, `{}\n${JSON.stringify({ message: { content: archiveMessage() } })}\n`);
+  ask({ mode: "archive", cwd: heardTree, agent: "claude", worktree: "heard-ask", sessionId: "sid-heard", pid: 4_000, transcript: heardTranscript, transcriptFrom: 3 }, 5_000);
+  writeFileSync(heardTranscript, `{}\n${JSON.stringify({ message: { content: archiveMessage() } })}\n`);
   sent = [];
   assert.deepEqual(await chaseEnds({ sessions: [heardRow], send, now: () => 5_000 + endChaseMs }), [{ worktree: "heard-ask", stalled: "ignored" }]);
   assert.deepEqual(sent, [], "a session that got the ask is not sent it again");
