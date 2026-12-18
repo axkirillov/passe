@@ -15,7 +15,7 @@ import { archiveCaller, archiveMessage, close, settleArchiving } from "./archive
 import { binned } from "./archived.ts";
 import { checked, keyOf, notePath, read as readPark } from "./parked.ts";
 import { parkCaller, retryWake, settleParking } from "./parking.ts";
-import { wake } from "./scheduling.ts";
+import { wakeAsParked as wake } from "./parking.ts";
 import { wakeUpdates } from "./wake-launch.ts";
 import { recoverGuest } from "./guest-recovery.ts";
 import { allRecords, createRecord, guestRestarted, observeGuestBoot, readRecord, updateRecord } from "./session-record.ts";

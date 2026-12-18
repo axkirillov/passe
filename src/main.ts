@@ -46,8 +46,7 @@ import { dismissOf } from "./dismiss.ts";
 import { menuBarTitle, plainText, readLineSnapshot, readOldMs, scan, scanAsync, scanKey, stale, type ScanArgs, type Agent, type Line, type LineScan, type Session } from "./line.ts";
 import { refreshQueue } from "./refresh-queue.ts";
 import { front } from "./front.ts";
-import { decideWakes } from "./wake-choices.ts";
-import { wakeDetail } from "./wake-detail.ts";
+import { waiting, type StopAsk } from "./waiting.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
 import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
@@ -59,7 +58,6 @@ import { recordChecker, wentDown } from "./record-check.ts";
 import { abandonStep, beginStep, restartAnswered, restartRecord, restartedRun, restartsWanted, restartWanted, wantRestart } from "./record-steps.ts";
 import { settleLayout } from "./task-layout.ts";
 import { askToMove, remindToHandOff } from "./handoff-watch.ts";
-import { askToScheduleLongWait, parkOnUnansweredRelay } from "./long-wait.ts";
 import { expoSessions, markEnded, markUnrouted, readExpo, stopExpo, verdict, type Ending, type ExpoCandidate, type ObservedExpo } from "./expo.ts";
 import { expoEnder } from "./expo-ender.ts";
 import { roundReader } from "./round-reader.ts";
@@ -92,9 +90,8 @@ import {
   writtenAt as logWrittenAt,
 } from "./log.ts";
 import { forget as forgetParked, keyOf as parkKeyOf, read as parkedRecord, sameOwner, scheduled as scheduledRecords, unschedule, type Parked } from "./parked.ts";
-import { askToStop, parkCurrentSession, settleParking, unpark as unparkSession, type Stop } from "./parking.ts";
+import { askToStop, parkCurrentSession, settleParking, unpark as unparkSession, wakeAsParked as wakeScheduled } from "./parking.ts";
 import { sameParkingSession } from "./parking-target.ts";
-import { checkSchedules, snooze, wake as wakeScheduled } from "./scheduling.ts";
 import { defaultPricesText, pricesProblems, sowPrices } from "./prices.ts";
 import { passConfigProblems, defaultConfig, loadPassConfig, type PassConfig } from "./passe-config.ts";
 import { flip } from "@axkirillov/relay-contract/priority";
@@ -764,7 +761,7 @@ function main() {
     ipcMain.on("actions:close", () => endActions());
     ipcMain.handle("actions:decide", (_event, choices: unknown, until: unknown) => {
       const available = waking ? readyRecords() : [];
-      const result = decideWakes(choices, until, available, key => wakeAside(key, undefined, false), snooze);
+      const result = waiting().decideWakes(choices, until, available, key => wakeAside(key, undefined, false), waiting().snooze);
       if (waking) openWake(true);
       refresh();
       return result;
@@ -2384,7 +2381,7 @@ function main() {
 
   function openWake(asked = false) {
     if (!win || quitting) return;
-    const ready = readyOf(readyRecords(), wakeDetail);
+    const ready = readyOf(readyRecords(), waiting().wakeDetail);
     if (ready.length === 0) {
       wakePending = false;
       if (waking) endActions();
@@ -2478,7 +2475,7 @@ function main() {
     tell("running", underway[act], "Starting…");
     try {
       await redrawn();
-      const stop: Stop | undefined = act === "snooze" ? { how: "snooze", at: offer as number }
+      const stop: StopAsk | undefined = act === "snooze" ? { how: "snooze", at: offer as number }
         : act === "schedule" ? { how: "schedule", condition: offer as string } : act === "park" ? { how: "park" } : undefined;
       const done = stop ? await parkRow(session.sessionId, stop, session)
         : await rowAct(session.sessionId, act, (step) => tell("running", underway[act], step), id);
@@ -3654,8 +3651,8 @@ function main() {
   function scheduleLongWaits(seen: Line): void {
     for (const session of seen.sessions) {
       sendFromRedraw(session, longWaitErrors, (why) => `asking ${session.worktree} to schedule its wait: ${why}`, async (send) => {
-        await askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, send);
-        await parkOnUnansweredRelay(session, askedToParkOnRelay, send);
+        await waiting().askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, send);
+        await waiting().parkOnUnansweredRelay(session, askedToParkOnRelay, send);
       });
     }
   }
@@ -4036,12 +4033,13 @@ function main() {
   }
 
 
-  async function parkRow(sessionId: string, stop: Stop, selected?: Session) {
+  async function parkRow(sessionId: string, stop: StopAsk, selected?: Session) {
     const sessions = async () => (await sweepLater()).sessions;
     const found = (await sessions()).find(s => selected ? sameParkingSession(s, selected) : s.sessionId === sessionId);
     const source = found && selected?.recordId ? { ...found, recordId: selected.recordId } : found ?? selected;
     if (!source) return { ok: false as const, why: "that session is not there any more." };
-    const done = await askToStop(source, stop, sendFromClick, { sessions, missing: !found, acceptOriginal: acceptOnScreen });
+    const lookup = { sessions, missing: !found, acceptOriginal: acceptOnScreen };
+    const done = stop.how === "park" ? await askToStop(source, stop, sendFromClick, lookup) : await waiting().askToWait(source, stop, sendFromClick, lookup);
     if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
     refresh();
     return done;
@@ -4312,7 +4310,7 @@ function main() {
   function snoozeOne(key: unknown, at: unknown): Result {
     if (typeof key !== "string" || !key) return { ok: false, why: "no scheduled session was named." };
     if (typeof at !== "number" || !Number.isFinite(at) || at <= Date.now()) return { ok: false, why: "choose a time that has not passed yet." };
-    const done = snooze(key, at);
+    const done = waiting().snooze(key, at);
     refresh();
     return done;
   }
@@ -4337,13 +4335,13 @@ function main() {
     const occupied = occupiedParkKeys(line);
     const records = scheduledRecords().filter((one) => !occupied.has(one.key));
     if (records.length === 0) return;
-    const woke = await checkSchedules(
+    const woke = await waiting().check(
       { now: Date.now(), everyMs: schedule.everySeconds * 1000, timeoutMs: schedule.timeoutSeconds * 1000, busy: checkingWakes, records });
     const stillOccupied = occupiedParkKeys(line);
     const ready = woke.filter((one) => !stillOccupied.has(one.key));
     if (ready.length === 0) return;
     for (const one of ready) process.stderr.write(`passe: ${one.worktree} is ready to wake.\n`);
-    const answered = ready.filter((one) => one.wake && "relay" in one.wake);
+    const answered = ready.filter((one) => waiting().startsAtOnce(one));
     for (const one of answered) wakeAside(one.key);
     if (answered.length < ready.length) wakePending = true;
     refresh();

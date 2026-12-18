@@ -42,7 +42,7 @@ type Session = {
   tooFull: boolean;
   parking?: boolean;
   scheduling?: boolean;
-  snoozeUntil?: number;
+  waitStep?: { label: string; doing: string; menu: string };
   archiving?: boolean;
   bucket: Bucket;
   since?: number;

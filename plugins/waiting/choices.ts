@@ -1,7 +1,7 @@
-import { validHarnessId } from "./harness-models.ts";
-import type { WakeChoice } from "./actions.ts";
-import type { Result } from "./lifecycle.ts";
-import type { Parked } from "./parked.ts";
+import { validHarnessId } from "../../src/harness-models.ts";
+import type { WakeChoice } from "../../src/actions.ts";
+import type { Result } from "../../src/lifecycle.ts";
+import type { Parked } from "../../src/parked.ts";
 
 export function decideWakes(input: unknown, until: unknown, available: readonly Parked[], wake: (key: string) => Result, snooze: (key: string, at: number) => Result): Result {
   if (!Array.isArray(input) || !input.length || !input.every(isChoice)) return { ok: false, why: "Choose sessions from the wake card." };
