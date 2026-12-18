@@ -5,10 +5,12 @@ import { pathToFileURL } from "node:url";
 import { askCard as doneCard } from "../plugins/done-card/index.ts";
 import doneCardSettings from "../plugins/done-card/plugin.json" with { type: "json" };
 import { idleCheck as bundledIdleCheck } from "../plugins/idle-check/index.ts";
+import { cli as bundledScheduleCli, waiting as bundledWaiting } from "../plugins/waiting/index.ts";
 import { composeCard as bundledComposeCard } from "../plugins/compose/index.ts";
 import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
 
 import type { ActivityUpdate } from "./activity.ts";
+import { useWaiting, waiting as currentWaiting, waitingOf, waitingSettingsFile, type PluginWaiting } from "./waiting.ts";
 import type { Chord } from "./chord.ts";
 import { doneHistoryOf, type DoneHistory } from "./done.ts";
 import type { ErrorReport } from "./error-report.ts";
@@ -152,6 +154,7 @@ export type Plugin = {
   lineButton?: LineButton;
   usage?: UsageProvider;
   idleCheck?: PluginIdleCheck;
+  waiting?: PluginWaiting;
   skillsDir?: string;
 };
 export type Plugins = { plugins: Plugin[]; problems: string[] };
@@ -405,6 +408,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       const lineNavigation = lineNavigationOf(module.lineNavigation);
       const idleCheck = idleCheckOf(module.idleCheck);
       if (typeof idleCheck === "string") problems.push(`plugin ${name}: ${idleCheck}`);
+      const waiting = waitingOf(module.waiting);
+      if (typeof waiting === "string") problems.push(`plugin ${name}: ${waiting}`);
       const lineButton = lineButtonOf(module.lineButton);
       if (typeof lineButton === "string") problems.push(`plugin ${name}: ${lineButton}`);
       const { lineFilters, lineSender, lineSwitcher, usage } = module;
@@ -440,6 +445,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(lineButton && typeof lineButton !== "string" && { lineButton }),
         ...(validUsage && { usage: usage as UsageProvider }),
         ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
+        ...(waiting && typeof waiting !== "string" && { waiting }),
         ...(skillsDir && { skillsDir }),
       });
     } catch (e) {
@@ -452,6 +458,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
   if (senders.length > 1) problems.push(`more than one plugin provides lineSender: ${senders.map(plugin => plugin.name).join(", ")}.`);
   const idleChecks = plugins.filter(plugin => plugin.idleCheck);
   if (idleChecks.length > 1) problems.push(`more than one plugin provides idleCheck: ${idleChecks.map(plugin => plugin.name).join(", ")}.`);
+  const waitings = plugins.filter(plugin => plugin.waiting);
+  if (waitings.length > 1) problems.push(`more than one plugin provides waiting: ${waitings.map(plugin => plugin.name).join(", ")}; passe uses its own.`);
   const histories = plugins.filter(plugin => plugin.doneHistory);
   if (histories.length > 1) problems.push(`more than one plugin provides doneHistory: ${histories.map(plugin => plugin.name).join(", ")}.`);
   return { plugins, problems };
@@ -487,6 +495,11 @@ export function idleCheckIn(loaded: Plugins, bundled: Plugin = bundledIdleCheckP
   if (offering.length > 1) return undefined;
   const plugin = offering[0] ?? bundled;
   return { plugin, idleCheck: plugin.idleCheck! };
+}
+
+export function installedWaitingIn(loaded: Plugins): PluginWaiting | undefined {
+  const offering = loaded.plugins.filter(plugin => plugin.waiting);
+  return offering.length === 1 ? offering[0].waiting : undefined;
 }
 
 export function askCardIn(loaded: Plugins, kind: string, bundled: readonly Plugin[] = []): { ok: true; plugin: Plugin; askCard: PluginAskCard } | { ok: false; why: string } {
@@ -570,4 +583,26 @@ export function pluginSkillDirs(dir = pluginsDir()): PluginSkillDir[] {
 
 export function offeredOf(action: ErrorAction): OfferedAction {
   return { label: action.label, ...(action.key && { key: action.key }) };
+}
+
+export async function initWaiting(loaded?: Plugins): Promise<Plugins> {
+  const plugins = loaded ?? await loadPlugins();
+  useWaiting(installedWaitingIn(plugins));
+  return plugins;
+}
+
+export function waitingCliIn(loaded: Plugins, name: string): { ok: true; cli: PluginCli } | { ok: false; why: string } {
+  const found = cliCommandIn(loaded, name);
+  if (found.ok) return found;
+  if (loaded.plugins.some(plugin => plugin.cli?.name === name)) return found;
+  const using = currentWaiting();
+  if (using === bundledWaiting && bundledScheduleCli.name === name) return { ok: true, cli: bundledScheduleCli };
+  if (!using) return { ok: false, why: `waiting is turned off in ${waitingSettingsFile()}, so there is no "passe ${name}".` };
+  return { ok: false, why: `the installed waiting plugin does not provide "passe ${name}".` };
+}
+
+export function readyWaiting(): Promise<void> {
+  return initWaiting().then(() => undefined, (error: unknown) => {
+    process.stderr.write(`passe: the waiting plugin did not load: ${error instanceof Error ? error.message : String(error)}\n`);
+  });
 }

@@ -5,6 +5,7 @@ import { askThisToStop, askToStop, type WaitStop } from "../../src/parking.ts";
 import type { ParkingLookup } from "../../src/parking-target.ts";
 import { outcomeOf } from "../../src/relays.ts";
 import type { SendLater } from "../../src/send.ts";
+import type { WaitAsk } from "../../src/waiting.ts";
 import { waitingFor, when } from "./times.ts";
 
 const wakeNote = 'Start the note with “Why wake: ” and one sentence on what happens if the work waits and what needs checking when it resumes.';
@@ -51,8 +52,6 @@ export const relayParkMessage = [
   "The window stays open, and the user's answer starts the next session.",
   "Bring your log up to date and run `passe park --message <file.md>` as your last action.",
 ].join(" ");
-
-export type WaitAsk = { how: "snooze"; at: number } | { how: "schedule"; condition: string } | { how: "until"; command: string; waitingOn: string; everyMs?: number };
 
 export function stopFor(ask: WaitAsk): WaitStop | { ok: false; why: string } {
   if (ask.how === "snooze") {

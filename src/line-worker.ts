@@ -2,10 +2,14 @@ import { parentPort } from "node:worker_threads";
 
 import { workerLine, type LineScan } from "./line.ts";
 import { configureModels, type Catalog } from "./models.ts";
+import { readyWaiting } from "./plugins.ts";
+
+const waitingReady = readyWaiting();
 
 parentPort!.on("message", async ({ id, input, catalog }: { id: number; input: LineScan; catalog: Catalog | null }) => {
   let phase = "setup";
   try {
+    await waitingReady;
     configureModels(catalog);
     const line = await workerLine(input, name => {
       phase = name;

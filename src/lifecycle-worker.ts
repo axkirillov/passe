@@ -6,6 +6,9 @@ import { configureModels } from "./models.ts";
 import { startTask } from "./start-task.ts";
 import { runTask } from "./task.ts";
 import type { LifecycleJob } from "./window-lifecycle.ts";
+import { readyWaiting } from "./plugins.ts";
+
+const waitingReady = readyWaiting();
 
 function run(request: LifecycleJob) {
   configureModels(request.models);
@@ -25,6 +28,9 @@ function run(request: LifecycleJob) {
 }
 
 parentPort!.on("message", async ({ id, request }: { id: number; request: LifecycleJob }) => {
-  try { parentPort!.postMessage({ id, value: await run(request) }); }
+  try {
+    await waitingReady;
+    parentPort!.postMessage({ id, value: await run(request) });
+  }
   catch (error) { parentPort!.postMessage({ id, error: error instanceof Error ? error.message : String(error) }); }
 });

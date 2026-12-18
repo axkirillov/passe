@@ -456,6 +456,7 @@ function readRows(
     : buckets.indexOf(a.bucket) - buckets.indexOf(b.bucket));
   const mine = new Set(sessions.map((session) => slug(taskFor(session.cwd))));
   const parkedAddresses = new Map(sessionRecords.filter(record => record.state === "parked").map(({ id, run }) => [id, run.pane]));
+  const waits = waitingPlugin() !== undefined;
   const parkedRows = settledParks().filter(row => !mine.has(row.key)).map(row => {
     const address = row.recordId && parkedAddresses.get(row.recordId);
     return address ? { ...row, address } : row;
@@ -469,8 +470,8 @@ function readRows(
     gone,
     ...(failedWakes.length ? { failedWakes } : {}),
     ...(firstLaunches.length ? { firstLaunches } : {}),
-    parked: parkedRows.filter(row => row.wake === undefined),
-    scheduled: parkedRows.filter(row => row.wake !== undefined),
+    parked: parkedRows.filter(row => row.wake === undefined || !waits),
+    scheduled: parkedRows.filter(row => row.wake !== undefined && waits),
     checkEveryMs: config.schedule.everySeconds * 1000,
     scannedAt: Date.now(),
     readAge: readAge(),
@@ -978,8 +979,8 @@ export function plainText(line: Line): string {
   }
 
   const wait = waitingPlugin();
-  for (const group of wait.groups) {
-    const rows = line.scheduled.filter((one) => wait.groupOf(one) === group.id);
+  for (const group of wait?.groups ?? []) {
+    const rows = line.scheduled.filter((one) => wait?.groupOf(one) === group.id);
     if (rows.length === 0) continue;
     lines.push("", `${group.id.toUpperCase()} — ${rows.length} ${group.print}`);
     for (const one of rows) {
@@ -988,7 +989,7 @@ export function plainText(line: Line): string {
       const pr = (one.pr ? `  #${one.pr.number}` : "") + (one.ticket ? `  ${one.ticket.key}` : "");
       lines.push(`  ${one.worktree}${repo}${agent}${pr}  stopped ${ago(line.scannedAt - one.parkedAt!)} ago`);
       if (one.workflowPhase) lines.push(`    ${one.workflowPhase}`);
-      lines.push(`    ${wait.printLine(one, line.scannedAt)}`);
+      lines.push(`    ${wait?.printLine(one, line.scannedAt)}`);
       if (one.note) lines.push(`    > ${one.note}`);
     }
   }
