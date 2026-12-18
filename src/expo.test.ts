@@ -125,9 +125,9 @@ try {
   assert.equal(opened?.command[0], "claude");
   assert.ok(!opened?.command.includes("-p"), "an interactive expo is not run with -p");
   assert.ok(opened?.command.includes("auto"));
-  const expoSettings = JSON.parse(readFileSync(opened!.command[opened!.command.indexOf("--settings") + 1]!, "utf8"));
-  assert.deepEqual(expoSettings.permissions, JSON.parse(readFileSync(sessionSettings(), "utf8")).permissions, "the expo denies what would prompt, as every passe session does");
-  assert.ok(expoSettings.hooks.SessionStart && expoSettings.hooks.SessionEnd, "the expo reports to its record");
+  const launched = JSON.parse(readFileSync(opened!.command[opened!.command.indexOf("--settings") + 1]!, "utf8"));
+  assert.deepEqual(launched.permissions, JSON.parse(readFileSync(sessionSettings(), "utf8")).permissions, "the expo denies what would prompt, as every passe session does");
+  assert.ok(launched.hooks.SessionStart && launched.hooks.SessionEnd, "the expo reports to its record");
   assert.match(opened?.env.PASSE_SESSION ?? "", /^\d{8}-\d{6}-/, "an interactive expo gets its record id");
   assert.deepEqual(spawned, { pid: process.pid, sessionId: spawned.sessionId, started: spawned.started, cwd: realTree, agent: "claude", address: "expo-20261029-110009-real:@1.%1" });
   assert.deepEqual(O.readExpo(real), spawned);

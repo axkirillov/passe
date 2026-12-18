@@ -264,7 +264,7 @@ phases:
   assert.match(readFileSync(join(workflowFailed.dir, "failed.md"), "utf8"), /claude refused/);
   assert.equal(acceptTask("", "claude").ok, false);
   assert.equal(acceptTask("named wrong", "other").ok, false);
-  configureModels({ ...fixtureCatalog, expo: { agent: "pi", spec: "openai-codex/gpt-6.2-sol", effort: "xhigh", interactive: false } });
+  writeFileSync(expoSettingsFile, JSON.stringify({ agent: "pi", spec: "openai-codex/gpt-6.2-sol", effort: "xhigh", interactive: false }));
   const repeat = await startTask("", inventory, launch);
   assert.ok(repeat.ok);
   assert.notEqual(repeat.dir, blank.dir);
