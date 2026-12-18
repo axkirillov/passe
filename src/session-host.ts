@@ -1,7 +1,7 @@
-import type { HostEvent, HostState } from "./multiplexer-api.ts";
+import type { HostEvent, HostState } from "./plugin-api.ts";
 import { adapterFor, adapters, addressBackend } from "./multiplexer-plugins.ts";
 
-export type { HostEvent, HostScreen, HostState } from "./multiplexer-api.ts";
+export type { HostEvent, HostScreen, HostState } from "./plugin-api.ts";
 import { hostDetail } from "../plugins/session-host/multiplexer.ts";
 export { hostAddress, hostDetail, hostLive, hostPhaseDetail } from "../plugins/session-host/multiplexer.ts";
 

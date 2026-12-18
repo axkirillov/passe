@@ -7,6 +7,8 @@ import { byFile, harnessFor, launchHarness, savedHarness, resumeFlags } from "./
 import { flagValue } from "./launch-record.ts";
 import { unsettingSessionMarkers } from "./session-markers.ts";
 import { launchPrefix, machineStateEnv, onMachine, runWords, sessionEnv } from "./machine.ts";
+import type { Spec } from "./plugin-api.ts";
+export type { Spec };
 
 export type AgentStart = {
   agent: string;
@@ -16,7 +18,6 @@ export type AgentStart = {
   record?: string;
 };
 
-export type Spec = { argv: string[]; env: Record<string, string> };
 
 export type Plugins = { relay: string; agent: string; extra?: readonly PluginSkillDir[] };
 

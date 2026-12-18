@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import type { CommandApi } from "../../src/commands.ts";
+import type { CommandApi } from "passe/plugin-api";
 import { bundledPalette } from "../../src/plugins.ts";
 import { commands, palette } from "./index.ts";
 import settings from "./plugin.json" with { type: "json" };

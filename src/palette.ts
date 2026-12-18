@@ -1,8 +1,7 @@
 import type { Command } from "./commands.ts";
+import type { PaletteChoice, PaletteEntry, PluginPalette } from "./plugin-api.ts";
 
-export type PaletteEntry = { id: string; name: string; says: string; keys?: string[] };
-export type PaletteChoice = { id: string; letter?: string };
-export type PluginPalette = { rows(commands: PaletteEntry[], settings: unknown): PaletteChoice[] };
+export type { PaletteChoice, PaletteEntry, PluginPalette };
 export type PaletteRow = { id: string; name: string; says: string; letter?: string };
 export type Palette = { rows: PaletteRow[]; problems: string[] };
 

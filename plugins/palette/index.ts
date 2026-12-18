@@ -1,5 +1,4 @@
-import type { PluginCommand } from "../../src/commands.ts";
-import type { PluginPalette } from "../../src/palette.ts";
+import type { PluginCommand, PluginPalette } from "passe/plugin-api";
 
 export const commands: PluginCommand[] = [
   {

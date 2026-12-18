@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { guestHarness, harnesses, journalDir, stateDir as pluginStateDir } from "./harness-plugins.ts";
-import type { HarnessPlugin } from "./harness-api.ts";
+import type { HarnessPlugin } from "./plugin-api.ts";
 import type { Processes, Status } from "./line.ts";
 import type { Pane } from "./tmux.ts";
 import { condense, labelOf, when, type Tail } from "./transcript.ts";

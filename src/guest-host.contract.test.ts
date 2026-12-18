@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import type { ActivityUpdate } from "./activity.ts";
 import { installMachineFixture, machineFolders, placesUnder } from "./fixture-machines.ts";
 import { checkGuestHosts, guestMachines } from "./guest-host-check.ts";
-import type { RunAdapter } from "./multiplexer-api.ts";
+import type { RunAdapter } from "./plugin-api.ts";
 import { loadMultiplexers } from "./multiplexer-plugins.ts";
 import { taskHome } from "./paths.ts";
 import { installPlugins } from "./plugin-install.ts";

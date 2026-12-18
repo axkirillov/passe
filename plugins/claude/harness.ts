@@ -8,7 +8,7 @@ import { turns } from "./turns.ts";
 import { claudeConfigFile } from "./paths.ts";
 import { prepareSkills } from "./skills.ts";
 import { model } from "./model.ts";
-import type { HarnessPlugin } from "../../src/harness-api.ts";
+import type { HarnessPlugin } from "passe/plugin-api";
 import { agentDir } from "../../src/paths.ts";
 import { mainCheckout } from "../../src/worktree.ts";
 import { insidePath, machineExtension, onMachine } from "../../src/machine.ts";

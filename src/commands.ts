@@ -1,20 +1,7 @@
-import type { ActivityUpdate } from "./activity.ts";
-import type { Chord } from "./chord.ts";
+import type { Chord, CommandApi, CommandResult, PluginCommand } from "./plugin-api.ts";
 import { keyLabel, parseKey, pressed, type ActionKeys } from "./keymap.ts";
 
-export type CommandResult = { ok: true; note?: string } | { ok: false; why: string };
-export type CommandApi = {
-  taskHome: string;
-  startTask(start: unknown): Promise<unknown>;
-  post(update: ActivityUpdate): void;
-  openPalette(): void;
-};
-export type PluginCommand = {
-  id: string;
-  name: string;
-  says?: string;
-  run(passe: CommandApi): CommandResult | void | Promise<CommandResult | void>;
-};
+export type { CommandApi, CommandResult, PluginCommand };
 
 export type CommandGroup = "passe" | "plugins" | "upkeep";
 export type Command = {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import type { AdapterContext, Launch, Multiplexer, MultiplexerPlugin, Pane, Reading, Respawned } from "../../src/multiplexer-api.ts";
+import type { AdapterContext, PaneLaunch as Launch, Multiplexer, MultiplexerPlugin, Pane, Reading, Respawned } from "passe/plugin-api";
 
 const exec = promisify(execFile);
 

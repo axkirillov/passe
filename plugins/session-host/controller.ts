@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
-import type { HostEvent, Sent, Viewer } from "../../src/multiplexer-api.ts";
+import type { HostEvent, Sent, Viewer } from "passe/plugin-api";
 
 export type Controller = Viewer & { message(text: string): Promise<Sent> };
 
