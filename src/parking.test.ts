@@ -10,6 +10,8 @@ import type { Opened, OpenRequest, Runtime } from "./lifecycle.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-parking-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
 
 const { askToParkOnRelay, logOr, park, parkCaller, parkMessage, running, settleParking, unpark, wakeMessage } = await import("./parking.ts");
 const { ask, forget, keyOf, noted, notePath, read, settled } = await import("./parked.ts");

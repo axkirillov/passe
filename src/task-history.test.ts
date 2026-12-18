@@ -145,7 +145,7 @@ try {
   assert.equal(memberships(id).warnings.length, 1);
   assert.throws(() => rememberSession(id, first));
   assert.equal(readFileSync(file, "utf8"), "{broken", "a damaged membership is never silently overwritten");
-  assert.ok(existsSync(join(log, "prompted.md")));
+  assert.ok(existsSync(log));
   console.log("ok   durable task membership, cross-harness continuity, moves, archive survival, scoped relays and corruption reporting");
 } finally {
   rmSync(home, { recursive: true, force: true });

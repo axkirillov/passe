@@ -9,7 +9,7 @@ import { heldByRelay } from "./border.ts";
 import { binary, runGit } from "./git.ts";
 import { announceWorktree } from "./worktree-hooks.ts";
 import type { Session } from "./line.ts";
-import { doneLines, handoffPrompt, logLines, transcriptList } from "./handoff-context.ts";
+import { openingMessage } from "./handoff-context.ts";
 import { openSession, type Result } from "./lifecycle.ts";
 import { pickFlags, type ModelPick } from "./models.ts";
 import { idOf } from "./log.ts";
@@ -452,19 +452,12 @@ export async function emptyBin(now: number = Date.now(), trash?: (path: string) 
 }
 
 export function wakeMessage(record: Archived, applied: string): string {
-  const chain = record.transcript && existsSync(record.transcript) ? transcriptList(record.transcript) : undefined;
-  const head = chain
-    ? handoffPrompt(record.log, chain, record.task)
-    : [
-        "passe handoff.",
-        ...(record.task ? [`Read ${record.task} first; it is the original task.`] : []),
-        ...logLines(record.log),
-        ...doneLines(record.log),
-      ].join(" ");
+  const transcript = record.transcript && existsSync(record.transcript) ? record.transcript : undefined;
+  const head = openingMessage({ kind: "reopen", log: record.log, task: record.task, transcript });
   if (record.binned) {
-    return [head, `This worktree was closed into the bin and has just been restored. ${applied}`, ...(record.note === undefined ? [] : [handoffLine(record.key)])].join(" ");
+    return [head, [`This worktree was closed into the bin and has just been restored. ${applied}`, ...(record.note === undefined ? [] : [handoffLine(record.key)])].join(" ")].filter(Boolean).join("\n\n");
   }
-  return [head, `This worktree was archived and has just been restored. ${applied}`, handoffLine(record.key)].join(" ");
+  return [head, [`This worktree was archived and has just been restored. ${applied}`, handoffLine(record.key)].join(" ")].filter(Boolean).join("\n\n");
 }
 
 function handoffLine(key: string): string {

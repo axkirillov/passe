@@ -1,44 +1,23 @@
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { StringDecoder } from "node:string_decoder";
-import { readSlackConversation, slackMessagesIn } from "./inbox-item.ts";
+import { bodyOf } from "./front-matter.ts";
+import type { NewSession, NewSessionKind } from "./handoff-api.ts";
+import { loadHandoff, loadLog, sessionPluginContext } from "./handoff-plugins.ts";
 import { idOf } from "./log.ts";
 import { artifactsDir, roundDir, taskHome } from "./paths.ts";
+import { pluginsDir } from "./plugins.ts";
+import { memberships } from "./task-history.ts";
 
-export function transcriptChain(transcript: string): string[] {
-  const prior: string[] = [];
-  for (const line of lines(transcript)) {
-    let entry: { type?: string; message?: { role?: string; content?: unknown } };
-    try { entry = JSON.parse(line); } catch { continue; }
-    if (!entry || entry.message?.role !== "user" || (entry.type !== "user" && entry.type !== "message")) continue;
-    const content = entry.message.content;
-    const text = typeof content === "string" ? content : Array.isArray(content)
-      ? content.filter((b) => b?.type === "text" && typeof b.text === "string").map((b) => b.text).join(" ") : "";
-    const list = text.match(/Prior (?:sessions )?transcript list \(oldest→newest\): ("(?:\\.|[^"\\])*")/)?.[1];
-    if (list) {
-      const paths: unknown = JSON.parse(readFileSync(JSON.parse(list), "utf8"));
-      if (!Array.isArray(paths) || !paths.every((path) => typeof path === "string" && path.startsWith("/") && path.endsWith(".jsonl"))) {
-        throw new Error("the prior transcript list must contain absolute transcript paths.");
-      }
-      return [...new Set(paths.filter((path) => path !== transcript)), transcript];
-    }
-    const named = text.match(/Prior transcripts[^:]*:\s*([\s\S]*?)(?=\. (?:Continue|The session|Start)|$)/)?.[1];
-    for (const item of named?.split(";") ?? []) {
-      const path = item.trim().replace(/\.$/, "");
-      if (path.startsWith("/") && path.endsWith(".jsonl") && path !== transcript && !prior.includes(path)) prior.push(path);
-    }
-    if (prior.length === 0) {
-      for (const match of text.matchAll(/[\w./~-]+\.jsonl/g)) {
-        if (match[0] !== transcript && !prior.includes(match[0])) prior.push(match[0]);
-      }
-    }
-    break;
-  }
-  return [...prior, transcript];
+export function transcriptChain(taskId: string | undefined, current?: string): string[] {
+  const recorded = taskId ? memberships(taskId).sessions : [];
+  const ordered = [...recorded].sort((a, b) => a.startedAt - b.startedAt).flatMap((session) => session.transcripts);
+  const chain = [...new Set(ordered.filter((path) => path !== current))];
+  return current ? [...chain, current] : chain;
 }
 
-export function transcriptList(transcript: string): string {
-  const chain = transcriptChain(transcript);
+export function transcriptList(taskId: string | undefined, current?: string): string | undefined {
+  const chain = transcriptChain(taskId, current);
+  if (!chain.length) return undefined;
   const directory = join(taskHome(), "handoff-context");
   mkdirSync(directory, { recursive: true });
   const path = join(mkdtempSync(join(directory, "handoff-")), "transcripts.json");
@@ -46,57 +25,47 @@ export function transcriptList(transcript: string): string {
   return path;
 }
 
-export function handoffPrompt(log: string | undefined, list: string, task?: string, prepared?: string, said?: string, unread?: string): string {
-  return [
-    "passe handoff.",
-    ...(task ? [`Read ${task} first; it is the original task.`] : []),
-    ...(task && linksSlack(task) ? [readSlackConversation] : []),
-    ...logLines(log),
-    ...doneLines(log),
-    `Prior sessions transcript list (oldest→newest): ${JSON.stringify(list)}.`,
-    ...(said ? [said] : []),
-  ].join(" ")
-    + (prepared === undefined ? "" : `\n\nMessage from the previous session (for context):\n${prepared}`)
-    + (unread === undefined ? "" : `\n\n${unread}`);
+export type Opening = {
+  kind: NewSessionKind;
+  log?: string;
+  task?: string;
+  transcript?: string;
+  note?: string;
+  said?: string;
+  unread?: string;
+};
+
+export function openingMessage(opening: Opening, dir = pluginsDir()): string {
+  const passe = sessionPluginContext();
+  const id = opening.log ? idOf(opening.log) ?? undefined : undefined;
+  const handoff = loadHandoff(dir);
+  const log = loadLog(dir);
+  const transcripts = transcriptList(id, opening.transcript);
+  const session: NewSession = {
+    kind: opening.kind,
+    ...(opening.task && { task: opening.task }),
+    ...(transcripts && { transcripts }),
+    workflow: inWorkflow(id),
+    ...(opening.note !== undefined && { note: opening.note }),
+    ...(opening.said && { said: opening.said }),
+    ...(opening.unread !== undefined && { unread: opening.unread }),
+  };
+  const head = handoff ? handoff.prompt(session, passe) : withoutHandoff(opening);
+  const pointer = log && opening.log && id ? log.prompt({ dir: opening.log, artifacts: artifactsDir(id) }, passe) : "";
+  return [head, pointer].map((part) => part.trim()).filter(Boolean).join("\n\n");
 }
 
-function linksSlack(task: string): boolean {
-  try { return slackMessagesIn(readFileSync(task, "utf8")).length > 0; }
-  catch { return false; }
+function withoutHandoff(opening: Opening): string {
+  const parts = [opening.note ?? requestText(opening.task), opening.said, opening.unread];
+  return parts.filter((part): part is string => !!part?.trim()).join("\n\n");
 }
 
-export function logLines(log: string | undefined): string[] {
-  if (!log) return [];
-  const id = idOf(log);
-  return [
-    `Your log is ${log}. Read it and keep it current.`,
-    ...(id ? [`Files you make that the log points to, or that a later session needs, go in ${artifactsDir(id)}.`] : []),
-  ];
+function requestText(task: string | undefined): string | undefined {
+  if (!task) return undefined;
+  try { return bodyOf(readFileSync(task, "utf8")); }
+  catch { return undefined; }
 }
 
-export const doneLine = "When the task is finished, write why it is done into a markdown file and run `passe task done --message <file.md>` in the background.";
-
-export function doneLines(log: string | undefined): string[] {
-  const id = log ? idOf(log) : null;
-  return id && existsSync(join(roundDir(id), "workflow-state.json")) ? [] : [doneLine];
-}
-
-function* lines(path: string): Generator<string> {
-  let fd: number;
-  try { fd = openSync(path, "r"); } catch { return; }
-  try {
-    const bytes = Buffer.alloc(262_144);
-    const decoder = new StringDecoder("utf8");
-    const size = statSync(path).size;
-    let pending = "";
-    for (let offset = 0; offset < size;) {
-      const read = readSync(fd, bytes, 0, Math.min(bytes.length, size - offset), offset);
-      if (!read) break;
-      offset += read;
-      const parts = (pending + decoder.write(bytes.subarray(0, read))).split("\n");
-      pending = parts.pop()!;
-      yield* parts;
-    }
-    yield pending + decoder.end();
-  } finally { closeSync(fd); }
+function inWorkflow(id: string | undefined): boolean {
+  return !!id && existsSync(join(roundDir(id), "workflow-state.json"));
 }

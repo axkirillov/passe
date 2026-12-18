@@ -22,7 +22,7 @@ const { claimed, open: logFor } = await import("./log.ts");
 const { memberships } = await import("./task-history.ts");
 const { taskRounds } = await import("./paths.ts");
 const { slug } = await import("./about.ts");
-const { handoffPrompt, transcriptChain } = await import("./handoff-context.ts");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 const { messagePath, saveMessage } = await import("./continuation.ts");
 const { ensureRecord, recordOfSession } = await import("./record-steps.ts");
 const { beginLeaving, changeState, updateRecord } = await import("./session-record.ts");
@@ -76,6 +76,12 @@ function fake(successor = next): { io: Runtime; calls: string[][] } {
   };
 }
 try {
+  const unplugged = fake();
+  const refused = await handoffSession(source, { cwd }, unplugged.io);
+  assert.equal(refused.ok, false);
+  if (!refused.ok) assert.match(refused.why, /needs a handoff plugin/);
+  assert.deepEqual(unplugged.calls, []);
+  installSessionPlugins();
   const ok = fake();
   const moved = await handoffSession(source, { cwd, flags: ["--model", "opus", "--effort", "max"] }, ok.io);
   assert.equal(moved.ok, true);
@@ -92,12 +98,12 @@ try {
   assert.deepEqual(members.find(member => member.sessionId === "new")!.previous, { agent: "claude", sessionId: "old" });
   assert.ok(members.find(member => member.sessionId === "old")!.endedAt);
   const message = specOf(spawn).argv.at(-1)!;
-  assert.match(message, /log.*Prior sessions transcript list/);
+  assert.match(message, /Prior sessions transcript list[\s\S]*Your log is/);
   assert.ok(message.includes(join(originalRound, "accepted.md")), "ordinary handoffs retain the original request");
   const list = JSON.parse(message.match(/Prior sessions transcript list \(oldest→newest\): ("(?:\\.|[^"\\])*")/)![1]);
   assert.deepEqual(JSON.parse(readFileSync(list, "utf8")), [transcript]);
   assert.ok(!message.includes(transcript));
-  assert.ok(message.endsWith(prepared));
+  assert.ok(message.includes(prepared.trim()));
   assert.doesNotMatch(message, /Last agent turn|tool_use|Ignore this old log message/);
   assert.deepEqual(ok.calls.at(-1), ["kill-pane", "-t", source.address]);
   assert.deepEqual(ok.calls.slice(-2), [["cont", String(source.pid)], ["kill-pane", "-t", source.address]]);
@@ -302,15 +308,6 @@ try {
   const piLaunch = launchCommand({ cwd, agent: "pi", resume: "/tmp/session.jsonl", log: "/tmp/note's.md" });
   assert.deepEqual(specIn(piLaunch)!.argv.slice(0, 3), ["pi", "--session", "/tmp/session.jsonl"]);
   assert.ok(!piLaunch.includes("note"), "the pane runs the agent alone; the log is not opened in it");
-  const prompt = "passe handoff. Prior transcripts oldest→newest, read them for what the log omits: /tmp/first.jsonl; /tmp/second.jsonl. The session is rooted in its worktree.";
-  writeFileSync(transcript, JSON.stringify({ type: "user", message: { role: "user", content: prompt } }) + "\n");
-  assert.deepEqual(transcriptChain(transcript), ["/tmp/first.jsonl", "/tmp/second.jsonl", transcript]);
-  writeFileSync(transcript, JSON.stringify({ type: "user", message: { role: "user", content: handoffPrompt(undefined, join(home, "missing-list.json")) } }) + "\n");
-  const lostHistory = fake();
-  const blocked = await handoffSession(source, { cwd }, lostHistory.io);
-  assert.equal(blocked.ok, false);
-  if (!blocked.ok) assert.match(blocked.why, /missing-list\.json/);
-  assert.deepEqual(lostHistory.calls, []);
 
   const slow = join(home, "slow");
   mkdirSync(slow);

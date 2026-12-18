@@ -4,7 +4,7 @@ import { linked, taskOf } from "./about.ts";
 import { harnessOf } from "./agent.ts";
 import { heldByRelay } from "./border.ts";
 import type { Session } from "./line.ts";
-import { doneLines, handoffPrompt, logLines, transcriptList } from "./handoff-context.ts";
+import { openingMessage } from "./handoff-context.ts";
 import { openSession, runtime, transcriptOf, type Result, type Runtime } from "./lifecycle.ts";
 import { modelFor, modelPick, pickFlags, type ModelPick } from "./models.ts";
 import { claimed, dir as logDir, idOf, open as logFor, roundFor } from "./log.ts";
@@ -250,16 +250,9 @@ function finishParking(key: string): string | undefined {
 
 export function wakeMessage(record: Parked): string {
   const note = notePath(record.key);
-  const chain = record.transcript && existsSync(record.transcript) ? transcriptList(record.transcript) : undefined;
-  const head = chain
-    ? handoffPrompt(record.log, chain, record.task)
-    : [
-        "passe handoff.",
-        ...(record.task ? [`Read ${record.task} first; it is the original task.`] : []),
-        ...logLines(record.log),
-        ...doneLines(record.log),
-      ].join(" ");
-  return `${head} ${note} is the instruction the parked session left for whoever picks it up — start there.${wokenBecause(record)}`;
+  const transcript = record.transcript && existsSync(record.transcript) ? record.transcript : undefined;
+  const head = openingMessage({ kind: "wake", log: record.log, task: record.task, transcript });
+  return `${head ? `${head}\n\n` : ""}${note} is the instruction the parked session left for whoever picks it up — start there.${wokenBecause(record)}`;
 }
 
 function wokenBecause(record: Parked): string {

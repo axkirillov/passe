@@ -7,7 +7,10 @@ const home = mkdtempSync(join(tmpdir(), "passe-border-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
 const { heldByRelay, movesWaiting, wantMove } = await import("./border.ts");
-const { askToMove, handoffRequest } = await import("./handoff-watch.ts");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
+const { askToMove } = await import("./handoff-watch.ts");
+const handoffRequest = (await import("./handoff-plugins.ts")).handoffRequest();
 
 let fails = 0;
 function check(label: string, got: unknown, want: unknown) {

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,6 +9,7 @@ const { logPages, claim, claimed, dir, first, idOf, open, read, roundFor, save, 
   await import("./log.ts");
 const { name, slug } = await import("./about.ts");
 const { logAtDir, roundDir, logDir } = await import("./paths.ts");
+const { installSessionPlugin } = await import("./fixture-session-plugins.ts");
 
 let fails = 0;
 function check(label: string, got: unknown, want: unknown) {
@@ -38,6 +39,19 @@ check("and the id is read back out of the directory", idOf(dir("some-id")), "som
 check("as it is out of a page inside it", idOf(join(logDir("some-id"), "goal.md")), "some-id");
 check("a path from anywhere else is not a log", idOf(join(home, "elsewhere", "some-id.md")), null);
 check("and the claims directory is not one either", idOf(logDir("at")), null);
+
+const unplugged = join(home, "development", "worktrees", "billing", "proj-100-no-log-plugin");
+mkdirSync(unplugged, { recursive: true });
+writeFileSync(join(unplugged, ".git"), "gitdir: /somewhere/.git/worktrees/proj-100-no-log-plugin\n");
+const bare = open(unplugged);
+check("with no log plugin, asking for a log makes an empty folder", readdirSync(bare), []);
+check("which is still the worktree's log", [claimed(unplugged), open(unplugged)], [slug(unplugged), bare]);
+check("and has no pages", logPages(slug(unplugged)), []);
+installSessionPlugin("log", { pages: [{ title: "Notes", file: "notes.md", text: "Asked: {request}" }], summary: "" });
+const custom = start("20260908-100000-custom-layout", "keep notes");
+check("a log plugin's settings decide the first files", readdirSync(custom), ["notes.md"]);
+check("and what is in them", read(join(custom, "notes.md")), "# Notes\n\nAsked: keep notes\n");
+installSessionPlugin("log", {});
 
 const book = open(physical);
 check("asking for one writes a directory", book, dir(slug(physical)));
