@@ -91,7 +91,7 @@ try {
   assert.deepEqual(listed.problems, []);
   assert.deepEqual(listed.plugins.map((one) => ({ name: one.name, provides: one.provides })), [
     { name: "error-ledger", provides: ["activity"] },
-    { name: "fixer", provides: ["errorAction (mend)"] },
+    { name: "fixer", provides: ["errorAction (patch)"] },
     { name: "line-keys", provides: ["lineNavigation"] },
     { name: "merge", provides: ["cli (passe merge)", "skills"] },
   ]);
