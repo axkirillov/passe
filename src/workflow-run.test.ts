@@ -906,6 +906,7 @@ try {
   await heirEnds.start();
   const parkedPane = "session-host/machine/box/11111111-1111-4111-8111-111111111111";
   const wokenPane = "session-host/machine/box/22222222-2222-4222-8222-222222222222";
+  const ownerSession = heirEnds.current();
   const hostRun = heirEnds.state();
   hostRun.owner = { ...hostRun.owner!, address: parkedPane };
   W.persist(hostRun);
@@ -916,7 +917,7 @@ try {
     heirRecord("parked-owner", "parked", parkedPane, { harnessId: hostRun.owner!.sessionId }),
     heirRecord("woken-owner", "live", wokenPane, { harnessId: "woken-conversation", previous: "parked-owner" }),
   ];
-  const heir = { ...heirEnds.current(), sessionId: "woken-conversation", address: wokenPane };
+  const heir = { ...ownerSession, sessionId: "woken-conversation", address: wokenPane };
   W.finishFinal({ ...heir, recordId: "stranger" } as Session, heirRecords);
   assert.equal(heirEnds.state().status, "blocked", "a session not woken from the owner does not end its workflow");
   assert.equal(W.finishFinal({ ...heir, recordId: "woken-owner" } as Session, heirRecords)?.keepsHistory, true);
