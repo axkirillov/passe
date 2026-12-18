@@ -562,6 +562,40 @@ try {
       assert.ok(retryWorkflow(hosted.round, hosted.io).ok, "a confirmed failure still permits Retry");
     } finally { Object.assign(host, { sealLaunch, inspect }); hosted.dispose(); }
 
+    const woken = fixture();
+    await woken.start();
+    const wokenSession = woken.current();
+    assert.ok(W.phaseDone(wokenSession, "Research complete").ok);
+    const wokenRun = woken.state();
+    W.prepare(wokenRun, wokenSession, woken.cwd, true, "Continue");
+    const wokenTarget = hostAddress(randomUUID(), "box");
+    W.targeted(wokenRun, wokenTarget);
+    W.block(wokenRun, "Interrupted launch");
+    const parkedOwner = hostAddress(randomUUID(), "box");
+    const beforeWake = woken.state();
+    beforeWake.owner = { ...beforeWake.owner!, sessionId: "parked-owner", address: parkedOwner };
+    W.persist(beforeWake);
+    const blockedBeforeWake = woken.state();
+    const wokenHost = adapterFor("session-host");
+    assert.ok(wokenHost.kind === "run");
+    const original = { sealLaunch: wokenHost.sealLaunch, inspect: wokenHost.inspect };
+    try {
+      let ownerPhase: "ready" | "ended" = "ready";
+      wokenHost.inspect = target => ({ phase: target === parkedOwner ? ownerPhase : "launch-error" });
+      wokenHost.sealLaunch = () => ({ phase: "launch-error" });
+      const live = retryWorkflow(woken.round, woken.io);
+      assert.ok(!live.ok && /is not running/.test(live.why), JSON.stringify(live));
+      assert.deepEqual(woken.state(), blockedBeforeWake, "a parked owner whose run is still live is not replaced");
+      ownerPhase = "ended";
+      const crowded = retryWorkflow(woken.round, { ...woken.io, sessions: () => [wokenSession, { ...wokenSession, sessionId: "another" }] });
+      assert.equal(crowded.ok, false, "two sessions in the worktree leave the owner unknown");
+      const adopted = retryWorkflow(woken.round, woken.io);
+      assert.ok(adopted.ok, JSON.stringify(adopted));
+      assert.equal(woken.state().status, "running");
+      assert.equal(woken.state().pending, undefined);
+      assert.ok(W.matches(wokenSession, woken.state().owner), "the session woken in the worktree owns the workflow");
+    } finally { Object.assign(wokenHost, original); woken.dispose(); }
+
     const slowStart = await stuckHandoff();
     const before = slowStart.state();
     const refused = retryWorkflow(slowStart.round, slowStart.io);
