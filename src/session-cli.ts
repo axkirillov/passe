@@ -20,13 +20,13 @@ import { expoEndAsk, expoFeedbackGuide, expoIdentity, recordExpoFeedback, saveEx
 import { passEnv } from "./pass-env.ts";
 import { roundDir, roundIdOf, taskHome } from "./paths.ts";
 import { runPluginCli } from "./plugin-install.ts";
-import { cliCommandIn, loadPlugins } from "./plugins.ts";
+import { cliCommandIn, type PluginAskOptions } from "./plugins.ts";
+import { initWaiting, waitingCliIn } from "./waiting-load.ts";
 import { byFile, harnesses } from "./harness-plugins.ts";
 import { requireProfile } from "./harness-models.ts";
 import { defaultHarness } from "./models.ts";
 import { conversationFile } from "./conversation.ts";
 import { enterCard, takeAnswer } from "./cards.ts";
-import { scheduleFromCli } from "../plugins/waiting/cli.ts";
 import { sessionsFromCli } from "./sessions-cli.ts";
 import { framed, liveTransport, parseSend, sendTo } from "./send-cli.ts";
 import { createRoutedWorktree, requireWorktree } from "./worktree.ts";
@@ -174,7 +174,18 @@ export function roundFlags(agent: string, model: unknown, effort: unknown, expli
 export async function runSessionCli(args: string[]): Promise<number> {
   let round: string | undefined;
   try {
-    if (args[0] === "schedule") return await scheduleFromCli(args.slice(1), caller);
+    const starting = initWaiting();
+    const loaded = starting instanceof Promise ? await starting : starting;
+    const pluginApi = {
+      taskHome: taskHome(),
+      caller,
+      ask: (options: PluginAskOptions) => ask(options.kind, options.message, options.data, undefined, options.declinedText ?? "not done"),
+    };
+    if (args[0] === "schedule") {
+      const found = waitingCliIn(loaded, "schedule");
+      if (!found.ok) throw new Error(found.why);
+      return await found.cli.run(args.slice(1), pluginApi);
+    }
     if (args[0] === "park") return await parkFromCli(args.slice(1));
     if (args[0] === "unpark") {
       if (args.length !== 2 || args[1]!.startsWith("-")) throw new Error(unparkUsage);
@@ -205,19 +216,15 @@ export async function runSessionCli(args: string[]): Promise<number> {
     if (args[0] === "task") return await taskDoneFromCli(args.slice(1));
     if (args[0] === "plugin") return await runPluginCli(args.slice(1));
     if (args[0] === "inbox") {
-      const sources = args[1] === "start" ? sourcesIn(await loadPlugins()) : [];
+      const sources = args[1] === "start" ? sourcesIn(loaded) : [];
       return inboxFromCli(args.slice(1), undefined, undefined, undefined, sources);
     }
     if (args[0] === "sessions") return sessionsFromCli(args.slice(1));
     if (args[0] === "expo") return await expoDoneFromCli(args.slice(1));
     if (args[0] && !["handoff", "move", "open", "start"].includes(args[0])) {
-      const found = cliCommandIn(await loadPlugins(), args[0]);
+      const found = cliCommandIn(loaded, args[0]);
       if (!found.ok) throw new Error(found.why);
-      return await found.cli.run(args.slice(1), {
-        taskHome: taskHome(),
-        caller,
-        ask: (options) => ask(options.kind, options.message, options.data, undefined, options.declinedText ?? "not done"),
-      });
+      return await found.cli.run(args.slice(1), pluginApi);
     }
     const options = parse(args);
     if (options.action === "open") {

@@ -7,7 +7,13 @@ import { dirname, join } from "node:path";
 const home = mkdtempSync(join(tmpdir(), "expo-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const O = await import("./expo.ts");
-const { roundDir } = await import("./paths.ts");
+const { roundDir, taskHome } = await import("./paths.ts");
+const expoSettingsFile = join(taskHome(), "plugins", "expo", "plugin.json");
+function expoSettings(value?: object): void {
+  if (!value) return rmSync(expoSettingsFile, { force: true });
+  mkdirSync(dirname(expoSettingsFile), { recursive: true });
+  writeFileSync(expoSettingsFile, JSON.stringify(value));
+}
 const { sessionSettings } = await import("../plugins/claude/harness.ts");
 const { transcriptFile } = await import("../plugins/claude/transcript.ts");
 
@@ -119,9 +125,9 @@ try {
   assert.equal(opened?.command[0], "claude");
   assert.ok(!opened?.command.includes("-p"), "an interactive expo is not run with -p");
   assert.ok(opened?.command.includes("auto"));
-  const expoSettings = JSON.parse(readFileSync(opened!.command[opened!.command.indexOf("--settings") + 1]!, "utf8"));
-  assert.deepEqual(expoSettings.permissions, JSON.parse(readFileSync(sessionSettings(), "utf8")).permissions, "the expo denies what would prompt, as every passe session does");
-  assert.ok(expoSettings.hooks.SessionStart && expoSettings.hooks.SessionEnd, "the expo reports to its record");
+  const launched = JSON.parse(readFileSync(opened!.command[opened!.command.indexOf("--settings") + 1]!, "utf8"));
+  assert.deepEqual(launched.permissions, JSON.parse(readFileSync(sessionSettings(), "utf8")).permissions, "the expo denies what would prompt, as every passe session does");
+  assert.ok(launched.hooks.SessionStart && launched.hooks.SessionEnd, "the expo reports to its record");
   assert.match(opened?.env.PASSE_SESSION ?? "", /^\d{8}-\d{6}-/, "an interactive expo gets its record id");
   assert.deepEqual(spawned, { pid: process.pid, sessionId: spawned.sessionId, started: spawned.started, cwd: realTree, agent: "claude", address: "expo-20261029-110009-real:@1.%1" });
   assert.deepEqual(O.readExpo(real), spawned);
@@ -153,16 +159,14 @@ try {
   assert.equal(O.expoSessions().get(spawned.sessionId)?.routed, true);
 
   const detachedRound = round("20261029-110011-detached", { "accepted.md": "a task\n" });
-  const { configureModels } = await import("./models.ts");
-  const { fixtureCatalog } = await import("./fixture-catalog.ts");
-  configureModels({ ...fixtureCatalog, expo: { ...fixtureCatalog.expo, interactive: false } });
+  expoSettings({ interactive: false });
   let args: string[] = [];
   const detached = O.startExpo(detachedRound, (_command, given, options) => {
     args = given;
     assert.equal(options.env.PASSE_TASK_ROUND, detachedRound);
     return { pid: process.pid };
   }, unused, makeTree, () => []);
-  configureModels(fixtureCatalog);
+  expoSettings();
   assert.equal(args[0], "-p", "interactive false brings back claude -p");
   assert.equal(detached.address, undefined);
   assert.deepEqual(O.readExpo(detachedRound), detached);
@@ -170,14 +174,14 @@ try {
 
   const piRound = round("20261029-110012-on-pi", { "accepted.md": "a task\n" });
   const piTree = join(trees, "expo-20261029-110012-on-pi");
-  configureModels({ ...fixtureCatalog, expo: { agent: "pi", spec: "openai-codex/gpt-6.2-sol", effort: "xhigh", interactive: true } });
+  expoSettings({ agent: "pi", spec: "openai-codex/gpt-6.2-sol", effort: "xhigh" });
   let onPi: { name: string; command: string[]; cwd: string; env: Record<string, string> } | undefined;
   const piExpo = O.startExpo(piRound, unused, (name, command, options) => {
     onPi = { name, command, ...options };
     return { pid: process.pid, address: `${name}:@1.%1` };
   }, makeTree, () => []);
   assert.ok(onPi?.command.includes("--no-skills"), "a pi expo loads no skills");
-  configureModels(fixtureCatalog);
+  expoSettings();
   assert.equal(onPi?.command[0], "pi");
   assert.ok(!onPi?.command.includes("-p"), "an interactive pi expo is not run with -p");
   assert.deepEqual(onPi?.command.slice(onPi.command.indexOf("--model"), onPi.command.indexOf("--session-id")), ["--model", "openai-codex/gpt-6.2-sol", "--thinking", "xhigh"]);

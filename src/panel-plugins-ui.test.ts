@@ -1,10 +1,11 @@
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { seedModels } from "./fixture-models.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP panel plugins UI: Electron needs a display");
@@ -13,7 +14,7 @@ if (process.platform !== "darwin" && !process.env.DISPLAY) {
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-panel-plugins-ui-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 mkdirSync(join(home, "task"));
-copyFileSync("models.example.json", join(home, "task", "models.json"));
+seedModels(join(home, "task"));
 const { taskHome } = await import("./paths.ts");
 
 function install(name: string, index: string, panel: string) {

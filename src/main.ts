@@ -31,9 +31,10 @@ import { ComposeIntake } from "./compose-intake.ts";
 import { passEnv } from "./pass-env.ts";
 import { inServer, serverRestarted, stopServer } from "./tmux-restart.ts";
 import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
-import { currentPick, modelsTrouble, reloadModels } from "./model-config.ts";
+import { currentPick, editedCatalog, harnessOwning, modelConfigFile, modelsTrouble, reloadModels, type CatalogEdit } from "./model-config.ts";
+import { migrateModels } from "./model-migration.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
-import { checkModels, checkWorkflow, probeWith, run } from "./config-check.ts";
+import { checkModels, checkWorkflow, probeWith, run, type Probe } from "./config-check.ts";
 import { chordOf } from "./chord.ts";
 import { uiFile, uiScheme } from "./ui-scheme.ts";
 import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
@@ -50,6 +51,7 @@ import { menuBarTitle, plainText, readLineSnapshot, readOldMs, scan, scanAsync, 
 import { refreshQueue } from "./refresh-queue.ts";
 import { front } from "./front.ts";
 import { waiting, type StopAsk } from "./waiting.ts";
+import { initWaiting } from "./waiting-load.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
 import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
@@ -101,7 +103,7 @@ import { chooseTabs, compilePanel, type PanelServer, type Tab } from "./panels.t
 import { flip } from "@axkirillov/relay-contract/priority";
 import { prOf, repr } from "./prs.ts";
 import { prLinkReporter } from "./pr-link-report.ts";
-import { harnesses } from "./harness-plugins.ts";
+import { harnessSettingsOf, harnesses, loadHarnesses } from "./harness-plugins.ts";
 import { builtCommit, ghRunner, newerBuild, startInstall, startRestart, updateCheckMs, updateOffer, type Newer } from "./app-update.ts";
 import { fseventsdCheckMs, fseventsdFootprint, watchFseventsd } from "./fseventsd-watch.ts";
 import { pluginCodeCheckMs, pluginCodeStamp, pluginsChangedCardId, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
@@ -216,8 +218,18 @@ function usageContext() {
   return { taskHome: taskHome(), relayHome: relayHome(), ...Object.assign({}, ...[...harnesses().values()].map(p => p.usageContext?.())), models: () => models };
 }
 
+moveModelsOnce();
 reloadModels();
 settleTasks();
+
+function moveModelsOnce(): void {
+  try {
+    const owners = [...loadHarnesses(pluginsDir()).values()].map((plugin) => harnessSettingsOf(plugin));
+    for (const note of migrateModels(modelConfigFile(), pluginsDir(), owners)) process.stderr.write(`passe: ${note}\n`);
+  } catch (e) {
+    process.stderr.write(`passe: models.json could not be moved into the harness settings: ${e instanceof Error ? e.message : String(e)}\n`);
+  }
+}
 
 function settleTasks(): void {
   for (const problem of settleLayout()) process.stderr.write(`passe: could not move ${problem}\n`);
@@ -646,7 +658,7 @@ function main() {
       reloadModels();
       event.returnValue = catalog();
     });
-    ipcMain.on("models:open", () => showSettings({ kind: "models" }));
+    ipcMain.on("models:open", () => void editListing("plugin"));
     create();
     reportTheme();
     createTray();
@@ -802,7 +814,7 @@ function main() {
     ipcMain.on("compose:cancel", () => endCompose());
     ipcMain.on("compose:models", () => {
       endCompose();
-      showSettings({ kind: "models" });
+      void editListing("plugin");
     });
 
     ipcMain.handle("workflow:pick", async (_event, kind: unknown, name: unknown, fresh: unknown) => pickListing(kind === "theme" || kind === "plugin" ? kind : "workflow", name, fresh === true));
@@ -815,8 +827,10 @@ function main() {
       runAction(sessionId, act, offer));
     ipcMain.on("actions:close", () => endActions());
     ipcMain.handle("actions:decide", (_event, choices: unknown, until: unknown) => {
+      const wait = waiting();
+      if (!wait) return { ok: false as const, why: "waiting is turned off." };
       const available = waking ? readyRecords() : [];
-      const result = waiting().decideWakes(choices, until, available, key => wakeAside(key, undefined, false), waiting().snooze);
+      const result = wait.decideWakes(choices, until, available, key => wakeAside(key, undefined, false), wait.snooze);
       if (waking) openWake(true);
       refresh();
       return result;
@@ -1847,7 +1861,7 @@ function main() {
     composeDirty = false;
     const workflows = workflowList().map((w) => ({ name: w.name, phases: w.phases }));
     const inbox = mode === "inbox" ? { items: listedInbox(), focus: focus && inboxItem(focus) ? focus : null } : null;
-    whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox, keys: composeCard.keys, mac: process.platform === "darwin" }));
+    whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox, keys: composeCard.keys, ...(composeCard.task && { task: composeCard.task }), mac: process.platform === "darwin" }));
     composeView.webContents.focus();
   }
 
@@ -2520,7 +2534,8 @@ function main() {
 
   function openWake(asked = false) {
     if (!win || quitting) return;
-    const ready = readyOf(readyRecords(), waiting().wakeDetail);
+    const wait = waiting();
+    const ready = wait ? readyOf(readyRecords(), wait.wakeDetail) : [];
     if (ready.length === 0) {
       wakePending = false;
       if (waking) endActions();
@@ -3234,7 +3249,7 @@ function main() {
       if (target.kind === "theme") return null;
       if (target.kind === "plugin") return JSON.stringify(bundledSettings.find((owner) => owner.name === target.name)?.defaults ?? {}, null, 2) + "\n";
       if (target.kind === "prices") return defaultPricesText();
-      return target.kind === "passe" ? JSON.stringify(defaultConfig, null, 2) + "\n" : readFileSync(join(__dirname, "..", "models.example.json"), "utf8");
+      return JSON.stringify(target.kind === "passe" ? defaultConfig : { aliases: {} }, null, 2) + "\n";
     }
   }
 
@@ -3384,16 +3399,24 @@ function main() {
     if (target.kind === "passe") return Promise.resolve(passConfigProblems(body));
     if (target.kind === "theme") return Promise.resolve(themeProblems(body));
     if (target.kind === "prices") return Promise.resolve(pricesProblems(body));
-    if (target.kind === "plugin") return pluginProblems(target.name, body);
-    if (target.kind === "models") return checkModels(body, saved, probe);
+    if (target.kind === "plugin") return pluginProblems(target.name, body, probe);
+    if (target.kind === "models") return catalogProblems({ aliases: body }, probe);
     reloadModels();
     return checkWorkflow(body, saved, probe);
   }
 
-  async function pluginProblems(name: string, body: string): Promise<Problem[]> {
+  async function pluginProblems(name: string, body: string, probe: Probe): Promise<Problem[]> {
     const owner = (await editable()).find((plugin) => plugin.name === name);
     if (!owner) return [{ text: `Plugin ${name} has no settings.schema.json, so passe cannot check its settings.` }];
-    return (await settingsProblems(body, owner)).map((text) => ({ text }));
+    const shaped = (await settingsProblems(body, owner)).map((text) => ({ text }));
+    if (shaped.length || !harnessOwning(name)) return shaped;
+    return catalogProblems({ plugin: name, settings: body }, probe);
+  }
+
+  function catalogProblems(edit: CatalogEdit, probe: Probe): Promise<Problem[]> {
+    const edited = editedCatalog(edit);
+    if ("why" in edited) return Promise.resolve([{ text: edited.why }]);
+    return checkModels(edited.text, edited.saved, probe);
   }
 
   function keepConfig(target: Target, body: string): { ok: true } | { ok: false; why: string } {
@@ -3404,7 +3427,7 @@ function main() {
     try {
       if (target.kind === "plugin") mkdirSync(dirname(configFile(target)), { recursive: true });
       atomic(configFile(target), body.endsWith("\n") ? body : body + "\n");
-      if (target.kind === "models") {
+      if (target.kind === "models" || (target.kind === "plugin" && harnessOwning(target.name))) {
         reloadModels();
         limits.modelsChanged();
       }
@@ -3841,10 +3864,12 @@ function main() {
   }
 
   function scheduleLongWaits(seen: Line): void {
+    const wait = waiting();
+    if (!wait) return;
     for (const session of seen.sessions) {
       sendFromRedraw(session, longWaitErrors, (why) => `asking ${session.worktree} to schedule its wait: ${why}`, async (send) => {
-        await waiting().askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, send);
-        await waiting().parkOnUnansweredRelay(session, askedToParkOnRelay, send);
+        await wait.askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, send);
+        await wait.parkOnUnansweredRelay(session, askedToParkOnRelay, send);
       });
     }
   }
@@ -3880,7 +3905,7 @@ function main() {
     if (act === "ticket") return openTicket(sessionId);
     if (act === "first") return putFirst(sessionId);
     if (act === "models") {
-      showSettings({ kind: "models" });
+      void editListing("plugin");
       return;
     }
     const pick = pickFromAct(act);
@@ -4102,6 +4127,7 @@ function main() {
       lineSender = lineSenderIn(loaded);
       lineSwitcher = lineSwitcherIn(loaded);
       idleCheck = checkingIdle(idleCheckIn(loaded));
+      void initWaiting(loaded);
       const providers = loaded.plugins.filter(plugin => plugin.lineFilters);
       const filters = providers.length === 1 ? providers[0] : undefined;
       filterSettings = filters ? join(filters.dir, "plugin.json") : undefined;
@@ -4274,7 +4300,8 @@ function main() {
     const source = found && selected?.recordId ? { ...found, recordId: selected.recordId } : found ?? selected;
     if (!source) return { ok: false as const, why: "that session is not there any more." };
     const lookup = { sessions, missing: !found, acceptOriginal: acceptOnScreen };
-    const done = stop.how === "park" ? await askToStop(source, stop, sendFromClick, lookup) : await waiting().askToWait(source, stop, sendFromClick, lookup);
+    const wait = waiting();
+    const done = stop.how === "park" ? await askToStop(source, stop, sendFromClick, lookup) : wait ? await wait.askToWait(source, stop, sendFromClick, lookup) : { ok: false as const, why: "waiting is turned off." };
     if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
     refresh();
     return done;
@@ -4550,7 +4577,9 @@ function main() {
   function snoozeOne(key: unknown, at: unknown): Result {
     if (typeof key !== "string" || !key) return { ok: false, why: "no scheduled session was named." };
     if (typeof at !== "number" || !Number.isFinite(at) || at <= Date.now()) return { ok: false, why: "choose a time that has not passed yet." };
-    const done = waiting().snooze(key, at);
+    const wait = waiting();
+    if (!wait) return { ok: false as const, why: "waiting is turned off." };
+    const done = wait.snooze(key, at);
     refresh();
     return done;
   }
@@ -4570,18 +4599,19 @@ function main() {
   }
 
   async function checkWakes() {
-    if (!line) return;
+    const wait = waiting();
+    if (!line || !wait) return;
     const { schedule } = passSettings();
     const occupied = occupiedParkKeys(line);
     const records = scheduledRecords().filter((one) => !occupied.has(one.key));
     if (records.length === 0) return;
-    const woke = await waiting().check(
+    const woke = await wait.check(
       { now: Date.now(), everyMs: schedule.everySeconds * 1000, timeoutMs: schedule.timeoutSeconds * 1000, busy: checkingWakes, records });
     const stillOccupied = occupiedParkKeys(line);
     const ready = woke.filter((one) => !stillOccupied.has(one.key));
     if (ready.length === 0) return;
     for (const one of ready) process.stderr.write(`passe: ${one.worktree} is ready to wake.\n`);
-    const answered = ready.filter((one) => waiting().startsAtOnce(one));
+    const answered = ready.filter((one) => wait.startsAtOnce(one));
     for (const one of answered) wakeAside(one.key);
     if (answered.length < ready.length) wakePending = true;
     refresh();
@@ -4744,6 +4774,11 @@ function main() {
       case "models":
         void openSettings({ kind: "models" }).then((r) => {
           if (!r.drawn) process.stdout.write(`MODELS ${JSON.stringify(r)}\n`);
+        });
+        break;
+      case "plugin":
+        void openSettings({ kind: "plugin", name: c.name }).then((r) => {
+          if (!r.drawn) process.stdout.write(`PLUGIN ${JSON.stringify(r)}\n`);
         });
         break;
       case "run":
