@@ -10,7 +10,7 @@ import { modelFor, modelPick, pickFlags, type ModelPick } from "./models.ts";
 import { claimed, dir as logDir, idOf, open as logFor, roundFor } from "./log.ts";
 import { adopt, handOver, matches, read as readWorkflow, type Owner, type Run } from "./workflow-run.ts";
 import { endSession, rememberSession, taskIdFor } from "./task-history.ts";
-import { forget, keyOf, noted, notePath, parked, pendingIntent, read, sameOwner, scheduleOn, settled, waiting, type Asking, type Parked, type Wake } from "./parked.ts";
+import { forget, keyOf, noted, notePath, parked, pendingIntent, read, sameOwner, scheduleOn, settled, waiting as waitingStops, type Asking, type Parked, type Wake } from "./parked.ts";
 import { backendOf } from "./multiplexer.ts";
 import { onMachine } from "./machine.ts";
 import { endUnstartedLaunch, readRecord, recordsAt } from "./session-record.ts";
@@ -18,8 +18,8 @@ import { confirmLaunchFailure, hostDetail } from "./session-host.ts";
 import { wakeAttempt, wakeFingerprint } from "./wake-launch.ts";
 import { lockFolder, lockWorkflow } from "./workflow-lock.ts";
 import { parkedDir, requestOf, roundDir } from "./paths.ts";
-import { outcomeOf } from "./relays.ts";
-import { waitingFor, when } from "./wake-times.ts";
+import { waiting } from "./waiting.ts";
+import { parkedPick } from "./rowmenu.ts";
 import { closeSession } from "./teardown.ts";
 import type { SendLater, Sent } from "./send.ts";
 import { sameParkingSession, withParkingTarget, type ParkingLookup } from "./parking-target.ts";
@@ -36,7 +36,20 @@ export const parkMessage = [
   "Do not open a relay window and do not reply.",
 ].join(" ");
 
-export type Stop = { how: "park" } | { how: "snooze"; at: number } | { how: "schedule"; condition: string } | { how: "until"; command: string; waitingOn: string; everyMs?: number };
+export type WaitStep = { label: string; doing: string; menu: string };
+
+export type WaitStop = {
+  how: "wait";
+  verb: string;
+  message: string;
+  asked: string;
+  step: WaitStep;
+  wake?: Wake;
+  condition?: string;
+  relay?: string;
+};
+
+export type Stop = { how: "park" } | WaitStop;
 
 export function park(session: Session, send: SendLater): Promise<Result> {
   return askToStop(session, { how: "park" }, send);
@@ -55,83 +68,36 @@ export function parkCurrentSession(row: Session, send: SendLater): Promise<Resul
   return askSelectedToStop(row, { how: "park" }, send, row.recordId, true);
 }
 
-type SelectedStop = Stop | { how: "relay"; round: string };
+export function askThisToStop(session: Session, stop: WaitStop, send: SendLater): Promise<Result> {
+  return askSelectedToStop(session, stop, send, session.recordId, !!stop.relay);
+}
 
-async function askSelectedToStop(session: Session, stop: SelectedStop, send: SendLater, recordId?: string, exclusive = stop.how === "relay"): Promise<Result | { ok: false; why: string; refusedId: string }> {
-  const done = stop.how === "park" ? "parked" : stop.how === "snooze" ? "snoozed" : "scheduled";
-  const doing = stop.how === "park" ? "parking" : stop.how === "snooze" ? "snoozing" : "scheduling";
-  if (!session.address) return { ok: false, why: `${session.worktree} has no pane — nothing was ${done}.` };
-  if (stop.how !== "relay" && heldByRelay(session)) return { ok: false, why: `${session.worktree} has an unanswered relay; ${doing} is held until you answer it.` };
-  if (stop.how === "schedule" && !stop.condition.trim()) return { ok: false, why: "write what the session should wait for." };
-  if (stop.how === "until" && (!stop.command.trim() || !stop.waitingOn.trim())) return { ok: false, why: "give the command and, in plain words, what it waits for." };
+async function askSelectedToStop(session: Session, stop: Stop, send: SendLater, recordId?: string, exclusive = false): Promise<Result | { ok: false; why: string; refusedId: string }> {
+  const verb = stop.how === "park" ? "park" : stop.verb;
+  if (!session.address) return { ok: false, why: `${session.worktree} has no pane — nothing was ${verb.endsWith("e") ? `${verb}d` : `${verb}ed`}.` };
+  const relayStop = stop.how === "wait" && stop.relay !== undefined;
+  if (!relayStop && heldByRelay(session)) return { ok: false, why: `${session.worktree} has an unanswered relay; ${stop.how === "park" ? "parking" : stop.step.label.toLowerCase()} is held until you answer it.` };
   const asking = askingFor(session);
   if (!asking.ok) return asking;
-  const intent = stop.how === "park" ? "park" : "schedule";
-  const begun = beginStep(session, intent, { recordId, exclusive, detail: { how: stop.how, ...(stop.how === "snooze" ? { until: stop.at } : {}), ...(stop.how === "relay" ? { round: stop.round } : {}) }, cause: `${stop.how} asked` });
-  if (!begun.ok) return { ok: false, why: `${session.worktree} was not asked to ${stop.how}: ${begun.why}`, ...(begun.refusedId ? { refusedId: begun.refusedId } : {}) };
+  const scheduling = stop.how === "wait";
+  const intent = scheduling ? "schedule" : "park";
+  const detail = stop.how === "park" ? { how: "park" } : { how: verb, ...stop.step, ...(stop.relay !== undefined ? { round: stop.relay } : {}) };
+  const begun = beginStep(session, intent, { recordId, exclusive, detail, cause: `${verb} asked` });
+  if (!begun.ok) return { ok: false, why: `${session.worktree} was not asked to ${verb}: ${begun.why}`, ...(begun.refusedId ? { refusedId: begun.refusedId } : {}) };
   const request = requestStop({
     ...asking.record,
-    ...(stop.how === "relay" ? { wake: { relay: stop.round, document: session.relay?.document } } : {}),
-    ...(stop.how === "snooze" ? { wake: { at: stop.at } } : {}),
-    ...(stop.how === "until" ? { wake: { command: stop.command, waitingOn: stop.waitingOn.trim(), everyMs: stop.everyMs } } : {}),
-    ...(stop.how === "park" ? {} : { scheduling: true }),
-    ...(stop.how === "schedule" ? { condition: stop.condition.trim() } : {}),
+    ...(stop.how === "wait" && stop.wake ? { wake: stop.wake } : {}),
+    ...(scheduling ? { scheduling: true } : {}),
+    ...(stop.how === "wait" && stop.condition ? { condition: stop.condition } : {}),
   }, begun);
-  const sent: Sent = await send(session, stop.how === "relay" ? relayParkMessage : stopMessage(stop)).catch(error => ({ ok: false as const, why: String(error) }));
+  const sent: Sent = await send(session, stop.how === "park" ? parkMessage : stop.message).catch(error => ({ ok: false as const, why: String(error) }));
   if (!sent.ok) {
-    if (sent.uncertain) return { ok: false, uncertain: true, why: `${sent.why} The ${stop.how} request is still waiting for its handoff note.` };
-    discardStop(request, `the ${stop.how} message was not sent: ${sent.why}`);
-    return { ok: false, why: `${session.worktree} was not asked to ${stop.how}: ${sent.why}` };
+    if (sent.uncertain) return { ok: false, uncertain: true, why: `${sent.why} The ${verb} request is still waiting for its handoff note.` };
+    discardStop(request, `the ${verb} message was not sent: ${sent.why}`);
+    return { ok: false, why: `${session.worktree} was not asked to ${verb}: ${sent.why}` };
   }
-  if (stop.how === "relay") return { ok: true, note: `${session.worktree} is writing its handoff, then it stops; its relay window stays open.` };
   if (stop.how === "park") return { ok: true, note: `${session.worktree} is writing its handoff, then it stops.` };
-  if (stop.how === "snooze") return { ok: true, note: `${session.worktree} is writing its handoff, then it sleeps until ${when(stop.at)}.` };
-  if (stop.how === "until") return { ok: true, note: `${session.worktree} is writing its handoff, then it waits for: ${stop.waitingOn.trim()}.` };
-  return { ok: true, note: `${session.worktree} is writing its handoff and wake condition, then it stops.` };
-}
-
-function stopMessage(stop: Stop): string {
-  if (stop.how === "park") return parkMessage;
-  if (stop.how === "snooze") return snoozeMessage;
-  if (stop.how === "until") return untilMessageFor(stop.waitingOn.trim());
-  return scheduleMessageFor(stop.condition.trim());
-}
-
-export const snoozeMessage = [
-  "This session is being snoozed: it stops now and comes back at a time the user chose.",
-  "First bring your log up to date, so it says where the work really stands.",
-  "Then write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
-  wakeNote,
-  "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run.",
-  "Do not open a relay window and do not reply.",
-].join(" ");
-
-export function untilMessageFor(waitingOn: string): string {
-  return [
-    "This session is being scheduled: it stops now and comes back once this, in the user's words, has happened:",
-    JSON.stringify(waitingOn) + ".",
-    "Passe already holds the command that checks for it.",
-    "First bring your log up to date, so it says where the work really stands.",
-    "Then write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
-    wakeNote,
-    "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run.",
-    "Do not open a relay window and do not reply.",
-  ].join(" ");
-}
-
-export function scheduleMessageFor(condition: string): string {
-  return [
-    "This session is being scheduled: it stops now and comes back when this condition, in the user's words, becomes true:",
-    JSON.stringify(condition) + ".",
-    "First bring your log up to date, so it says where the work really stands.",
-    "Then write a note to a markdown file: the instruction for whoever opens this work next — what you are waiting for, what to do once it has happened, and anything left loose.",
-    "Then run `passe schedule '<command>' --waiting-on '<the user's words>' --message <file.md>` as your last action, with a shell command that exits 0 exactly when that condition holds — passe runs it in this worktree every minute.",
-    wakeNote,
-    "Add `--every 1d` (or 30m, 2h) to check less often when the thing waited for is slow or the check calls a rate-limited service; the first check runs at once.",
-    "Check the command against the condition, not a different one: if the condition cannot be checked by a command, say so in the note and use the closest check you can.",
-    "Do nothing after it: passe closes this session once it has run.",
-    "Do not open a relay window and do not reply.",
-  ].join(" ");
+  return { ok: true, note: `${session.worktree} ${stop.asked}` };
 }
 
 export function parkCaller(session: Session, note: string, wake?: Wake): Result {
@@ -151,11 +117,8 @@ export function parkCaller(session: Session, note: string, wake?: Wake): Result 
   if (wake) scheduleOn(key, condition && "command" in wake ? { ...wake, waitingOn: condition } : wake);
   const record = noted(key, note);
   if (!record) return { ok: false, why: `${session.worktree} lost its parking record; run this again.` };
-  if (record.wake && "relay" in record.wake) return { ok: true, note: `${session.worktree} is parked; the relay window stays open, and answering it starts the next session. Passe closes this session now; stop here.` };
-  if (record.wake && !("command" in record.wake)) return { ok: true, note: `${session.worktree} is snoozed until ${when(record.wake.at)}. Passe closes this session now; stop here.` };
-  return record.wake
-    ? { ok: true, note: `${session.worktree} is scheduled; it waits for: ${waitingFor(record.wake)}. Passe closes this session now; stop here.` }
-    : { ok: true, note: `${session.worktree} is parked. Passe closes this session now; stop here.` };
+  if (!record.wake) return { ok: true, note: `${session.worktree} is parked. Passe closes this session now; stop here.` };
+  return { ok: true, note: `${session.worktree} ${waiting().stopped(record)}. Passe closes this session now; stop here.` };
 }
 
 export function askingFor(session: Session): { ok: true; record: Asking } | { ok: false; why: string } {
@@ -202,22 +165,16 @@ export function running(pid: number): boolean {
   }
 }
 
-function staleRelayPark(one: Parked, live: Session): boolean {
-  if (!one.wake || !("relay" in one.wake)) return false;
-  if (live.relay?.round !== undefined) return live.relay.round !== one.wake.relay;
-  return !live.relay && live.status === "idle" && outcomeOf(one.wake.relay).kind !== "open";
-}
-
 export function settleParking({ sessions, close = closeSession, alive = running, hostFacts }: Settling): Result[] {
   const out: Result[] = [];
-  const held = waiting("park");
+  const held = waitingStops("park");
   if (held.length === 0) return out;
   for (const one of held) {
     if (!currentStop(one, sessions, hostFacts)) continue;
     const live = sessions.find(s => sameOwner(s, one));
     if (one.notedAt === undefined) {
       if (live) {
-        if (staleRelayPark(one, live)) discardStop(one, "the session moved past the relay");
+        if (waiting().abandoned(one, live)) discardStop(one, "the session moved past the relay");
         continue;
       }
       if (pendingProcessAlive(one, alive, hostFacts)) continue;
@@ -259,36 +216,8 @@ export function wakeMessage(record: Parked): string {
         ...logLines(record.log),
         ...doneLines(record.log),
       ].join(" ");
-  return `${head} ${note} is the instruction the parked session left for whoever picks it up — start there.${wokenBecause(record)}`;
+  return `${head} ${note} is the instruction the parked session left for whoever picks it up — start there.${waiting().wokenBecause(record)}`;
 }
-
-function wokenBecause(record: Parked): string {
-  if (!record.wake) return "";
-  const early = record.readyAt === undefined;
-  if ("relay" in record.wake) return answerFor(record.wake.relay, record.wake.document ?? record.wake.relay);
-  if ("command" in record.wake) {
-    return ` It was scheduled to wake once \`${record.wake.command}\` exited 0${early ? "; you woke it before that happened" : ", and it did"}.`;
-  }
-  return ` It was snoozed until ${when(record.wake.at)}${early ? "; you woke it early" : ""}.`;
-}
-
-function answerFor(round: string, document: string): string {
-  const outcome = outcomeOf(round);
-  const parkedOn = ` It was parked while it waited for the user's answer in the relay window ${document}.`;
-  if (outcome.kind !== "answered") return `${parkedOn} The user woke it before answering; the window may still be open.`;
-  if (outcome.patch === undefined) return `${parkedOn} The user accepted the document unchanged.`;
-  return `${parkedOn} The user answered; their edits, also in ${outcome.dir}/diff.patch:\n\n${outcome.patch}`;
-}
-
-export function askToParkOnRelay(session: Session, round: string, send: SendLater): Promise<Result> {
-  return askSelectedToStop(session, { how: "relay", round }, send, session.recordId);
-}
-
-export const relayParkMessage = [
-  "This session is being parked.",
-  "The window stays open, and the user's answer starts the next session.",
-  "Bring your log up to date and run `passe park --message <file.md>` as your last action.",
-].join(" ");
 
 function samePark(selected: Parked, current: Parked | undefined): current is Parked {
   return !!current && current.mode === "park" && current.cwd === selected.cwd && sameOwner(current, selected) &&
@@ -387,6 +316,10 @@ async function launchWake(record: Parked, choice: ModelPick, launch: typeof open
   if (workflow) adopt(workflow, result.session);
   forget(record.key);
   return { ok: true, note: `${record.worktree} is back.${workflow ? "" : workflowHandedTo(record, result.session)}` };
+}
+
+export function wakeAsParked(record: Parked, launch?: typeof openSession): Promise<Result> {
+  return unpark(record, parkedPick(record), launch);
 }
 
 export function workflowHandedTo(from: Owner, to: Session): string {

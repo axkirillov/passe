@@ -1,5 +1,4 @@
-import type { PluginPage } from "../../src/plugin-page.ts";
-import type { SettingsEditor } from "../../src/settings-editor-api.ts";
+import type { PluginPage, SettingsEditor } from "passe/plugin-api";
 
 type Save = { key: string; text: string };
 type Act = { key: string; action: string; input?: unknown };

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ActivityUpdate } from "./activity.ts";
 import { checkGuestHosts, guestMachines, hostSource, readChecked, writeChecked } from "./guest-host-check.ts";
-import type { HostSupport } from "./multiplexer-api.ts";
+import type { HostSupport } from "./plugin-api.ts";
 import { supportFailure, supportFrom } from "../plugins/session-host/multiplexer.ts";
 
 assert.deepEqual(guestMachines([

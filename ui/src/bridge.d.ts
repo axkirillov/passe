@@ -42,7 +42,7 @@ type Session = {
   tooFull: boolean;
   parking?: boolean;
   scheduling?: boolean;
-  snoozeUntil?: number;
+  waitStep?: { label: string; doing: string; menu: string };
   archiving?: boolean;
   bucket: Bucket;
   since?: number;
@@ -288,6 +288,9 @@ declare const passe: {
     act(reports: ErrorReport | ErrorReport[]): void;
     action(): Promise<OfferedAction | undefined>;
   };
+  pane: {
+    show(shown: boolean): void;
+  };
   logPages: {
     onSet(handler: (page: Shelf) => void): void;
     show(path: string): Promise<Read>;
@@ -336,6 +339,12 @@ declare const passe: {
     onOpen(handler: (page: WorkflowPage) => void): void;
     pick(kind: string, name: string, fresh: boolean): Promise<{ drawn: true } | { drawn: false; why: string }>;
     close(): void;
+  };
+  panels: {
+    onTabs(handler: (tabs: import("../../src/panels.ts").Tab[]) => void): void;
+    send(id: string, message: unknown): Promise<unknown>;
+    onMessage(handler: (id: string, message: unknown) => void): void;
+    openUrl(url: string): void;
   };
   done: {
     onItems(handler: (items: DoneItem[] | null) => void): void;

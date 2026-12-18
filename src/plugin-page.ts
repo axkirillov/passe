@@ -1,18 +1,6 @@
 import { isAbsolute, relative, resolve } from "node:path";
 
-export type PluginPage = {
-  send(channel: string, data?: unknown): void;
-  on(channel: string, handler: (data: unknown) => unknown): void;
-  focus(): void;
-  close(): void;
-  onClose(handler: () => void): void;
-};
-
-export type PluginTerminalOptions = { cwd?: string; title?: string };
-export type PluginTerminal = {
-  onExit(handler: (code: number) => void): void;
-  close(): void;
-};
+export type { PluginPage, PluginTerminal, PluginTerminalOptions } from "./plugin-api.ts";
 
 export type PageMessage = { channel: string; data?: unknown };
 

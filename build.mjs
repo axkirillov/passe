@@ -67,12 +67,12 @@ await build({
   logLevel: "info",
 });
 
-for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "actions", "tracker", "activity-panel", "log-pages", "workflow", "ask-card"]) {
+for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "actions", "tracker", "tabs", "log-pages", "workflow", "ask-card"]) {
   await build({
     entryPoints: [`ui/src/${name}.ts`],
     bundle: true,
     format: "iife",
-    loader: { ".wasm": "binary" },
+    loader: { ".wasm": "binary", ".css": "text" },
     target: "es2022",
     outfile: `dist/assets/${name}.js`,
     minify: !dev,
@@ -92,7 +92,7 @@ await build({
   logLevel: "info",
 });
 
-for (const name of ["file-editor", "terminal", "document", "plugin-page"]) {
+for (const name of ["file-editor", "terminal", "document", "pane", "plugin-page"]) {
   await build({
     entryPoints: [`src/${name}-preload.ts`], bundle: true, platform: "node", format: "cjs",
     target: "node22", outfile: `dist/${name}-preload.cjs`, external: ["electron"], minify: !dev,

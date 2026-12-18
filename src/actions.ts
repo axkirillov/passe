@@ -40,7 +40,7 @@ const states: Record<Bucket, string> = { needsYou: "needs you", idle: "idle", wo
 export function cardOf(session: Session): Card | undefined {
   if (session.bucket === "noWindow") return undefined;
   const note = waitingFor(session);
-  const state = session.closing ? "closing" : session.archiving ? "archiving" : session.snoozeUntil !== undefined ? "snoozing" : session.scheduling ? "scheduling" : session.parking ? "parking" : states[session.bucket];
+  const state = session.closing ? "closing" : session.archiving ? "archiving" : session.waitStep ? session.waitStep.label.toLowerCase() : session.scheduling ? "scheduling" : session.parking ? "parking" : states[session.bucket];
   return {
     sessionId: session.sessionId,
     cwd: session.cwd,

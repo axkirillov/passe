@@ -1,0 +1,459 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, isAbsolute, join, resolve } from "node:path";
+
+import type {
+  ActivityUpdate, AskCardContext, Completion, ErrorReport, ExpoContext, ExpoTask, InboxContext, Launch,
+  LineNavigationState, Model, OnScreen, PluginActivityApi, PluginApi, PluginCliApi, PluginSession, Started, UsageContext,
+} from "./plugin-api.ts";
+import { folderSettingsProblems } from "./plugin-settings.ts";
+
+export type Finding = { ok: boolean; what: string; detail: string };
+export type Call = { from: string; call: string; args: unknown[] };
+export type CheckReport = { plugin: string; findings: Finding[]; calls: Call[]; clean: boolean };
+export type CheckOptions = { cardData?: unknown; timeoutMs?: number };
+
+const sampleSession: PluginSession = {
+  agent: "claude", pid: 4242, sessionId: "00000000-0000-4000-8000-000000000001", cwd: "/tmp/passe-check/worktree",
+  name: "check", worktree: "/tmp/passe-check/worktree", status: "idle", model: "claude-opus-5-5", effort: "high",
+};
+const sampleReport: ErrorReport = { title: "Something failed", detail: "a sample failure from passe plugin check", where: "check", error: "check:sample" };
+const sampleUpdate: ActivityUpdate = { id: "check-sample", title: "Sample activity", state: "attention", detail: "from passe plugin check" };
+const sampleState: LineNavigationState = {
+  groups: [{ id: "working", title: "Working", count: 1, active: true }, { id: "idle", title: "Idle", count: 1, active: false }],
+  rows: [{ key: "row-1", ended: false }, { key: "row-2", ended: true }],
+};
+const sampleModels: Model[] = [{ id: "claude-opus-5-5", label: "Opus 5.5", agent: "claude", spec: "claude-opus-5-5", efforts: ["low", "medium", "high"] }];
+const sampleOnScreen: OnScreen = { document: "/tmp/passe-check/doc.md", sessionId: sampleSession.sessionId, task: "check-task" };
+
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function within<T>(value: T | Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new Error(`${what} did not settle within ${ms} ms.`)), ms);
+    Promise.resolve(value).then(v => { clearTimeout(timer); done(v); }, e => { clearTimeout(timer); fail(e); });
+  });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function resultProblem(value: unknown, what: string): string | undefined {
+  if (!isRecord(value) || typeof value.ok !== "boolean") return `${what} must return { ok: true, … } or { ok: false, why }.`;
+  if (!value.ok && (typeof value.why !== "string" || !value.why.trim())) return `${what} returned ok: false without a why.`;
+  return undefined;
+}
+
+function faceProblem(face: unknown): string | undefined {
+  if (!isRecord(face)) return "face() must return an object.";
+  if (typeof face.heading !== "string" || !face.heading.trim()) return "face() needs a heading.";
+  if (!Array.isArray(face.buttons)) return "face() needs a buttons array.";
+  const ids = new Set<string>();
+  for (const button of face.buttons) {
+    if (!isRecord(button) || typeof button.id !== "string" || !button.id || typeof button.label !== "string" || !button.label.trim()) return "every button needs an id and a label.";
+    if (ids.has(button.id)) return `two buttons share the id ${button.id}.`;
+    ids.add(button.id);
+  }
+  if (face.prompt !== undefined) {
+    const prompt = face.prompt;
+    if (!isRecord(prompt) || typeof prompt.label !== "string" || typeof prompt.message !== "string" || !["key", "clock"].includes(prompt.icon as string)) return "prompt needs a label, a message and an icon of key or clock.";
+  }
+  return undefined;
+}
+
+export async function checkPlugin(folder: string, options: CheckOptions = {}): Promise<CheckReport> {
+  const source = resolve(folder);
+  const name = basename(source);
+  const ms = options.timeoutMs ?? 10_000;
+  const findings: Finding[] = [];
+  const calls: Call[] = [];
+  const pass = (what: string, detail: string) => findings.push({ ok: true, what, detail });
+  const fail = (what: string, detail: string) => findings.push({ ok: false, what, detail });
+  const record = (from: string) => (call: string, ...args: unknown[]) => { calls.push({ from, call, args }); };
+
+  if (!existsSync(join(source, "index.ts"))) {
+    return { plugin: name, findings: [{ ok: false, what: "folder", detail: `${source} has no index.ts, so passe would skip it.` }], calls, clean: false };
+  }
+
+  const home = mkdtempSync(join(tmpdir(), "passe-plugin-check-"));
+  const queue = process.env.RELAY_QUEUE_DIR;
+  process.env.RELAY_QUEUE_DIR = join(home, "queue");
+  try {
+    const { taskHome, inboxDir } = await import("./paths.ts");
+    const { loadPlugins, pluginsDir, keyed, lineNavigationKeysOf, lineNavigationStateOf } = await import("./plugins.ts");
+    const { readLineFilters } = await import("./line-filters.ts");
+    const { inboxContext } = await import("./inbox-sources.ts");
+    const { worktreeHooks } = await import("./worktree-hooks.ts");
+    const { loadHarnesses } = await import("./harness-plugins.ts");
+    const { loadMultiplexers } = await import("./multiplexer-plugins.ts");
+    const { loadExpo } = await import("./expo-plugins.ts");
+    const { loadMachineProvider } = await import("./machine.ts");
+
+    const dir = pluginsDir();
+    mkdirSync(dir, { recursive: true });
+    mkdirSync(inboxDir(), { recursive: true });
+    symlinkSync(source, join(dir, name), "dir");
+    if (!existsSync(join(source, "package.json"))) pass("folder", "no package.json yet; passe plugin install writes one with type module.");
+
+    const loaded = await loadPlugins(dir);
+    for (const problem of loaded.problems) fail("loader", problem);
+    const plugin = loaded.plugins.find(one => one.name === name);
+    const home_ = taskHome();
+
+    const run = async (what: string, body: () => Promise<string | void> | string | void) => {
+      try {
+        const said = await within(body(), ms, what);
+        pass(what, said || "ran without an error.");
+      } catch (e) {
+        fail(what, message(e));
+      }
+    };
+
+    if (plugin?.errorAction) {
+      const action = plugin.errorAction;
+      const note = record("errorAction");
+      const api: PluginApi = {
+        taskHome: home_,
+        async startTask(start) {
+          note("startTask", start);
+          const { taskStartOf } = await import("./start-task.ts");
+          const checked = taskStartOf(start);
+          if (typeof checked === "string") return { ok: false, why: checked };
+          return { ok: true, worktree: checked.worktree, dir: join(home_, "tasks", "check"), task: "check", pane: "check:1.1" };
+        },
+      };
+      await run(`errorAction (${action.label})`, async () => {
+        const result: Started = await action.run([sampleReport], api);
+        const problem = resultProblem(result, "errorAction.run");
+        if (problem) throw new Error(problem);
+        return result.ok ? `started ${result.worktree}.` : `declined: ${result.why}`;
+      });
+    }
+
+    if (plugin?.cli) {
+      const cli = plugin.cli;
+      const note = record("cli");
+      const api: PluginCliApi = {
+        taskHome: home_,
+        caller: () => { note("caller"); return { ...sampleSession }; },
+        async ask(asked) { note("ask", asked); return 0; },
+      };
+      await run(`cli (passe ${cli.name} --help)`, async () => {
+        const code = await cli.run(["--help"], api);
+        if (!Number.isInteger(code)) throw new Error("cli.run must return an exit code.");
+        return `exited ${code}.`;
+      });
+    }
+
+    if (plugin?.askCard) {
+      const card = plugin.askCard;
+      const asks = join(home_, `${card.kind}-asks`);
+      mkdirSync(asks, { recursive: true });
+      const file = join(asks, "check.md");
+      writeFileSync(file, "# A sample ask from passe plugin check\n");
+      const context = (from: string): AskCardContext => {
+        const note = record(from);
+        return {
+          sessionId: sampleSession.sessionId, file, data: options.cardData, taskHome: home_,
+          async session() { note("session"); return { sessionId: sampleSession.sessionId, cwd: sampleSession.cwd, worktree: sampleSession.worktree }; },
+          update(face) { note("update", face); },
+          async decline() { note("decline"); return { ok: true }; },
+          async complete(_run, activity) { note("complete", activity); return { ok: true }; },
+          openUrl(url) { note("openUrl", url); },
+          async openRelay(relay) { note("openRelay", relay); return { edited: false }; },
+          async replyAndClose(text) { note("replyAndClose", text); return { ok: true }; },
+          async text() { note("text"); return readFileSync(file, "utf8"); },
+          endTarget() { note("endTarget"); return { kind: "ready" }; },
+          async endTask(seen) { note("endTask", seen); return { ok: true }; },
+        };
+      };
+      let buttons: string[] = [];
+      await run(`askCard (${card.kind}) face`, () => {
+        const instance = card.open(context(`askCard ${card.kind}`));
+        const face = instance.face();
+        const problem = faceProblem(face);
+        if (problem) throw new Error(problem);
+        const keyedFace = keyed(face, plugin.keys);
+        instance.dispose?.();
+        buttons = face.buttons.filter(button => !button.disabled).map(button => button.id);
+        if (keyedFace.trouble) throw new Error(keyedFace.trouble);
+        const keys = keyedFace.buttons.filter(button => button.key).map(button => `${button.id}=⌘${button.key!.toUpperCase()}`);
+        return `"${face.heading}" with ${face.buttons.length} button(s)${keys.length ? `, keys ${keys.join(", ")}` : ", no keys in plugin.json"}.`;
+      });
+      for (const id of buttons) {
+        await run(`askCard (${card.kind}) press ${id}`, async () => {
+          const instance = card.open(context(`askCard ${card.kind} press ${id}`));
+          instance.face();
+          const result = await instance.press(id);
+          instance.dispose?.();
+          const problem = resultProblem(result, "press");
+          if (problem) throw new Error(problem);
+          return result.ok ? "ok." : `declined: ${(result as { why: string }).why}`;
+        });
+      }
+    }
+
+    if (plugin?.activity) {
+      const activity = plugin.activity;
+      const note = record("activity");
+      const api: PluginActivityApi = { taskHome: home_, harnessEnabled: id => { note("harnessEnabled", id); return true; }, post: update => note("post", update), settingsProblems: dir => { note("settingsProblems", dir); return folderSettingsProblems(dir); } };
+      if (activity.onReady) await run("activity.onReady", () => activity.onReady!(api));
+      if (activity.onPost) await run("activity.onPost", () => {
+        const out = activity.onPost!({ ...sampleUpdate }, api);
+        if (out === undefined) return "left the update unchanged.";
+        if (out === null) return "suppressed the update.";
+        if (!isRecord(out) || typeof out.id !== "string" || typeof out.title !== "string" || typeof out.state !== "string") throw new Error("onPost must return undefined, null or an ActivityUpdate.");
+        return "replaced the update.";
+      });
+      if (activity.onAction) await run("activity.onAction", () => activity.onAction!(sampleUpdate.id, api));
+      if (activity.onDismiss) await run("activity.onDismiss", () => activity.onDismiss!(sampleUpdate.id, api));
+      if (activity.onErrorHandled) await run("activity.onErrorHandled", () => activity.onErrorHandled!({ reports: [sampleReport], task: "check", worktree: "check", dir: join(home_, "tasks", "check"), pane: "check:1.1" }, api));
+      if (activity.onTaskDone) await run("activity.onTaskDone", () => activity.onTaskDone!({ task: "check" }, api));
+    }
+
+    if (plugin?.idleCheck) {
+      const idle = plugin.idleCheck;
+      await run("idleCheck.nudge", () => {
+        const nudge = idle.nudge({ sessionId: sampleSession.sessionId, worktree: "check" }, { taskHome: home_ });
+        if (nudge === undefined) return "asks nothing for a plain idle session.";
+        if (!isRecord(nudge) || typeof nudge.after !== "number" || nudge.after < 0 || typeof nudge.message !== "string" || !nudge.message.trim()) throw new Error("nudge must return undefined or { after: milliseconds, message }.");
+        return `asks after ${nudge.after} ms.`;
+      });
+    }
+
+    if (plugin?.lineNavigation) {
+      const nav = plugin.lineNavigation;
+      await run("lineNavigation.chord", () => {
+        const took = nav.chord({ type: "keydown", key: "j", meta: true }, true);
+        if (typeof took !== "boolean") throw new Error("chord must return true or false.");
+        return took ? "takes ⌘J." : "ignores ⌘J.";
+      });
+      await run("lineNavigation.keys", () => {
+        const keys = nav.keys(lineNavigationStateOf(sampleState)!);
+        if (keys !== undefined && !isRecord(keys)) throw new Error("keys must return { groups?, rows? }.");
+        const clean = lineNavigationKeysOf(keys);
+        return `labels ${Object.keys(clean.groups ?? {}).length} group(s) and ${Object.keys(clean.rows ?? {}).length} row(s).`;
+      });
+      await run("lineNavigation.onKey", () => {
+        const action = nav.onKey({ key: "1", shift: false }, sampleState);
+        if (!isRecord(action) || !["group", "row", "release", "none"].includes(action.kind as string)) throw new Error("onKey must return { kind: group | row | release | none }.");
+        if (action.kind === "group" && typeof action.id !== "string") throw new Error("a group action needs an id.");
+        if (action.kind === "row" && typeof action.key !== "string") throw new Error("a row action needs a key.");
+        return `answers 1 with ${action.kind}.`;
+      });
+    }
+
+    if (plugin?.lineFilters) {
+      const filters = plugin.lineFilters;
+      await run("lineFilters", () => `offers ${readLineFilters(filters()).length} filter(s).`);
+    }
+
+    if (plugin?.lineSender) {
+      const sender = plugin.lineSender;
+      await run("lineSender", () => {
+        const value = sender({ ...sampleOnScreen });
+        if (value === undefined) return "shows nothing for the sample document.";
+        if (!isRecord(value) || typeof value.label !== "string" || !value.label.trim()) throw new Error("lineSender must return undefined or { label, inlineGroup? }.");
+        if (value.inlineGroup !== undefined && typeof value.inlineGroup !== "string") throw new Error("inlineGroup must be a string.");
+        return `labels it "${value.label}".`;
+      });
+    }
+
+    if (plugin?.lineSwitcher) {
+      const switcher = plugin.lineSwitcher;
+      await run("lineSwitcher", () => {
+        const groups = switcher({ models: sampleModels, aliases: ["opus"] });
+        if (!Array.isArray(groups)) throw new Error("lineSwitcher must return an array of groups.");
+        for (const group of groups) {
+          const ok = isRecord(group) && typeof group.label === "string" && (Array.isArray(group.models) || Array.isArray(group.aliases));
+          if (!ok) throw new Error("every group needs a label and either models or aliases.");
+        }
+        return `offers ${groups.length} group(s).`;
+      });
+    }
+
+    if (plugin?.lineButton) {
+      const button = plugin.lineButton;
+      const note = record("lineButton");
+      await run(`lineButton (${button.group}: ${button.label})`, async () => {
+        const result = await button.run([{ worktree: "check", park: async () => { note("park", "check"); return { ok: true, note: "parked" }; } }]);
+        const problem = resultProblem(result, "lineButton.run");
+        if (problem) throw new Error(problem);
+        return result.ok ? result.note : result.why;
+      });
+    }
+
+    if (plugin?.usage) {
+      const usage = plugin.usage;
+      const ctx: UsageContext = { taskHome: home_, relayHome: join(home, "relay"), models: () => sampleModels.map(({ agent, spec }) => ({ agent, spec })) };
+      await run("usage.read", async () => {
+        const read = await usage.read(ctx);
+        if (!isRecord(read) || typeof read.text !== "string" || typeof read.hasValues !== "boolean") throw new Error("read must resolve to { text, hasValues }.");
+        return read.hasValues ? "has values." : "has no values.";
+      });
+      await run("usage.watch", () => {
+        const watch = usage.watch(ctx, sections => { record("usage")("publish", sections); });
+        if (!isRecord(watch) || typeof watch.dispose !== "function") throw new Error("watch must return { dispose() }.");
+        watch.dispose();
+      });
+    }
+
+    if (plugin?.inboxSource) {
+      const source = plugin.inboxSource;
+      const ctx: InboxContext = inboxContext(inboxDir());
+      if (source.sync) await run("inboxSource.sync", async () => {
+        const changed = await source.sync!({ ...ctx, openRequests: () => [], manual: false });
+        if (typeof changed !== "boolean") throw new Error("sync must resolve to true or false.");
+        return changed ? "changed the inbox." : "left the inbox alone.";
+      });
+      if (source.priority) await run("inboxSource.priority", () => {
+        const ids = source.priority!(ctx, ctx.inbox.list());
+        if (!Array.isArray(ids) || ids.some(id => typeof id !== "string")) throw new Error("priority must return an array of item IDs.");
+        return `pins ${ids.length} item(s).`;
+      });
+      if (source.take) await run("inboxSource.take", () => {
+        const took = source.take!(ctx, "a sample task from passe plugin check");
+        if (typeof took !== "boolean") throw new Error("take must return true or false.");
+        return took ? "removed an item." : "removed nothing.";
+      });
+    }
+
+    if (plugin?.doneHistory) {
+      const history = plugin.doneHistory;
+      const checkRows = (rows: unknown) => {
+        if (!Array.isArray(rows)) throw new Error("list must return an array.");
+        for (const row of rows) {
+          if (!isRecord(row) || typeof row.id !== "string" || typeof row.name !== "string" || !Number.isFinite(row.doneAt)) throw new Error("every row needs id, name and doneAt.");
+        }
+        return rows.length;
+      };
+      await run("doneHistory.list", () => `lists ${checkRows(history.list(home_))} row(s) in an empty task home.`);
+      await run("doneHistory.record", () => {
+        const completion: Completion = { session: { ...sampleSession }, task: "check", doneAt: Date.now() };
+        history.record(completion, home_);
+        return `lists ${checkRows(history.list(home_))} row(s) after one completion.`;
+      });
+    }
+
+    const entry = (file: string) => existsSync(join(source, file));
+
+    if (entry("worktree-hook.ts")) {
+      await run("worktree-hook.ts", () => {
+        const warnings: string[] = [];
+        const hooks = worktreeHooks(dir, line => warnings.push(line)).filter(hook => hook.plugin === name);
+        if (warnings.length) throw new Error(warnings.join(" "));
+        const worktree = join(home, "worktree");
+        const main = join(home, "main");
+        mkdirSync(worktree, { recursive: true });
+        mkdirSync(main, { recursive: true });
+        for (const hook of hooks) hook.worktreeReady({ worktree, main, how: "created" });
+        return "worktreeReady ran on an empty sample worktree.";
+      });
+    }
+
+    if (entry("harness.ts")) {
+      await run("harness.ts", () => {
+        const found = loadHarnesses(dir, []);
+        const harness = [...found.values()][0];
+        if (!harness) throw new Error("no harness loaded.");
+        const request: Launch = {
+          role: "session", flags: [], interactive: true, message: "hello", dirs: { relay: "", agent: join(home, "agent") },
+          taskHome: home_, sessionsDir: join(home, "sessions"), stateDir: join(home, "state"),
+        };
+        const spec = harness.launch(request);
+        if (!isRecord(spec) || !Array.isArray(spec.argv) || !spec.argv.length || spec.argv.some(word => typeof word !== "string") || !isRecord(spec.env)) throw new Error("launch must return { argv: non-empty string[], env }.");
+        if (typeof harness.matches(spec.argv.join(" ")) !== "boolean") throw new Error("matches must return true or false.");
+        return `${harness.model.id} launches ${spec.argv[0]}.`;
+      });
+    }
+
+    if (entry("multiplexer.ts")) {
+      await run("multiplexer.ts", () => {
+        const adapters = loadMultiplexers(dir, []);
+        return [...adapters].map(([id, adapter]) => `${id} (${adapter.kind})`).join(", ") + " has every method passe needs.";
+      });
+    }
+
+    if (entry("expo.ts")) {
+      await run("expo.ts", () => {
+        const { plugin: expo, from } = loadExpo(dir);
+        if (from !== name) throw new Error("expo.ts did not load.");
+        const task: ExpoTask = { dir: join(home_, "tasks", "check"), request: "A sample request from passe plugin check.", workflowOnly: false, workflowFile: join(home, "workflow.md"), sessions: [] };
+        const ctx: ExpoContext = { taskHome: home_, fallback: { agent: "claude", spec: "claude-opus-5-5", effort: "high", interactive: true }, passeCommands: ["passe start --repo <repo> --create-work-tree <name>"], doneCardGuide: "" };
+        const plan = expo.plan(task, ctx);
+        if (!isRecord(plan)) throw new Error("plan must return an object.");
+        if (typeof plan.agent !== "string" || typeof plan.spec !== "string" || typeof plan.effort !== "string") throw new Error("plan needs agent, spec and effort.");
+        if (typeof plan.interactive !== "boolean") throw new Error("plan's interactive must be true or false.");
+        if (typeof plan.folder !== "string" || !isAbsolute(plan.folder)) throw new Error("plan's folder must be an absolute path.");
+        if (typeof plan.prompt !== "string" || !plan.prompt.trim()) throw new Error("plan returned no prompt.");
+        if (!Array.isArray(plan.commands) || plan.commands.some(one => typeof one !== "string" || !one.trim() || /[\n\r]/.test(one))) throw new Error("plan's commands must be one-line strings.");
+        return `${expo.id} plans ${plan.agent} ${plan.spec} in ${plan.folder}.`;
+      });
+    }
+
+    if (entry("machine-provider.ts")) {
+      await run("machine-provider.ts", () => {
+        if (!loadMachineProvider(dir)) throw new Error("machineProvider did not load.");
+        return "machineProvider has every method passe needs.";
+      });
+    }
+
+    if (plugin?.pane && plugin.paneSettings) {
+      const { side, order, width, shown } = plugin.paneSettings;
+      pass("pane", `${plugin.pane.page} sits on the ${side}, order ${order}, ${width} px wide, ${shown ? "shown" : "hidden"}.`);
+    }
+
+    if (plugin?.panel && plugin.panelFile) {
+      const { panel, panelFile } = plugin;
+      await run(`panel (${panel.id})`, async () => {
+        const { bundledPanels, compilePanel } = await import("./panels.ts");
+        const code = readFileSync(new URL(compilePanel(panelFile, join(home, "panels"))), "utf8");
+        if (/^\s*import[\s{*"']|\bimport\s*\(|^\s*export\s[^;]*\bfrom\s*["']/m.test(code)) throw new Error(`${basename(panelFile)} still imports after its types are stripped; the window loads it as one file, so only import type is allowed.`);
+        if (!/export\s+(async\s+)?(function|const|let|var)\s+mount\b|export\s*\{[^}]*\bmount\b/.test(code)) throw new Error(`${basename(panelFile)} does not export mount(element, api).`);
+        const replaces = bundledPanels.some(one => one.panel.id === panel.id) ? `replaces the default ${panel.id} tab` : `adds a ${panel.id} tab`;
+        if (!panel.serve) return `${basename(panelFile)} exports mount; "${panel.title}" ${replaces}.`;
+        const server = panel.serve({ taskHome: home_, send: message => record("panel.serve")("send", message), openUrl: url => record("panel.serve")("openUrl", url) });
+        if (server && typeof server !== "object") throw new Error("serve must return { receive?, dispose? } or nothing.");
+        if (server?.receive) await server.receive({ check: true });
+        server?.dispose?.();
+        return `${basename(panelFile)} exports mount and serve answered a sample message; "${panel.title}" ${replaces}.`;
+      });
+    }
+
+    if (plugin?.settings) {
+      const owner = plugin.settings;
+      await run("settings", async () => {
+        const file = join(source, "plugin.json");
+        if (!existsSync(file)) return `settings.schema.json is valid; there is no plugin.json to check${owner.check ? " with checkSettings" : ""}.`;
+        const { settingsProblems } = await import("./plugin-settings.ts");
+        const problems = await settingsProblems(readFileSync(file, "utf8"), owner);
+        if (problems.length) throw new Error(`plugin.json: ${problems.join(" ")}`);
+        return `plugin.json matches settings.schema.json${owner.check ? " and passes checkSettings" : ""}.`;
+      });
+    }
+
+    if (plugin?.settingsEditor) pass("settingsEditor", "settingsEditor has an open function; check does not open a file, since that shows a page or a terminal.");
+    if (plugin?.composeCard) pass("composeCard", `${plugin.composeCard.page} exists.`);
+    if (plugin?.skillsDir) pass("skills", `${plugin.skillsDir} is passed to sessions.`);
+    if (plugin && !findings.some(one => one.what !== "folder")) fail("exports", "index.ts exports no capability passe knows.");
+  } finally {
+    if (queue === undefined) delete process.env.RELAY_QUEUE_DIR;
+    else process.env.RELAY_QUEUE_DIR = queue;
+    rmSync(home, { recursive: true, force: true });
+  }
+  return { plugin: name, findings, calls, clean: findings.every(one => one.ok) };
+}
+
+export function formatReport(report: CheckReport): string {
+  const lines = [`passe plugin check: ${report.plugin}`];
+  for (const one of report.findings) lines.push(`${one.ok ? "ok  " : "FAIL"} ${one.what}: ${one.detail}`);
+  if (report.calls.length) {
+    lines.push("", "Calls the plugin made to the stand-in passe (none of them ran):");
+    for (const call of report.calls) lines.push(`  ${call.from} → ${call.call}(${call.args.map(arg => JSON.stringify(arg) ?? "undefined").join(", ")})`);
+  }
+  lines.push("", report.clean ? "The plugin is clean." : "Fix the FAIL lines, then run the check again.");
+  return lines.join("\n");
+}

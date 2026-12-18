@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import type { Block } from "../../src/blocked-workflows.ts";
-import type { PluginCli, PluginCliApi } from "../../src/plugins.ts";
+import type { PluginCli, PluginCliApi } from "passe/plugin-api";
 import type { PluginWorkflows, WorkflowsApi } from "../../src/workflows-api.ts";
 
 const phaseUsage = "usage: passe phase done --message <file.md> [--next <phase>] — --next reopens an earlier phase or skips to a later one.";

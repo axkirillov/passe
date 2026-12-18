@@ -8,7 +8,7 @@ import { archiveCaller } from "./archive.ts";
 import { saveMessage } from "./continuation.ts";
 import { moveTo } from "./move.ts";
 import { parkCaller } from "./parking.ts";
-import { parkOther, parkOtherUsage, scheduleOthers, scheduleOthersUsage, unparkNamed, unparkUsage, type Asked } from "./park-cli.ts";
+import { parkOther, parkOtherUsage, unparkNamed, unparkUsage } from "./park-cli.ts";
 import { harnessOf, modelOf, pickOf, taskAgentOf } from "./agent.ts";
 import { readProcesses, scan, stale, type Session } from "./line.ts";
 import { sourcesIn } from "./inbox-sources.ts";
@@ -26,8 +26,7 @@ import { requireProfile } from "./harness-models.ts";
 import { defaultHarness } from "./models.ts";
 import { conversationFile } from "./conversation.ts";
 import { relayBin, relayPath } from "./relay-bin.ts";
-import { scheduleCaller } from "./scheduling.ts";
-import { everyFormats, parseEvery, parseWhen } from "./wake-times.ts";
+import { scheduleFromCli } from "../plugins/waiting/cli.ts";
 import { sessionsFromCli } from "./sessions-cli.ts";
 import { framed, liveTransport, parseSend, sendTo } from "./send-cli.ts";
 import { createRoutedWorktree, requireWorktree } from "./worktree.ts";
@@ -178,7 +177,7 @@ export function roundFlags(agent: string, model: unknown, effort: unknown, expli
 export async function runSessionCli(args: string[]): Promise<number> {
   let round: string | undefined;
   try {
-    if (args[0] === "schedule") return await scheduleFromCli(args.slice(1));
+    if (args[0] === "schedule") return await scheduleFromCli(args.slice(1), caller);
     if (args[0] === "park") return await parkFromCli(args.slice(1));
     if (args[0] === "unpark") {
       if (args.length !== 2 || args[1]!.startsWith("-")) throw new Error(unparkUsage);
@@ -297,52 +296,7 @@ function outliveOwnPane(): () => void {
   return () => { for (const signal of signals) process.off(signal, ignore); };
 }
 
-async function scheduleFromCli(args: string[]): Promise<number> {
-  if (!args.some((arg) => arg === "--message" || arg.startsWith("--message="))) return scheduleOthersFromCli(args);
-  const usage = "usage: passe schedule '<command>' --waiting-on '<plain words>' [--every <span>] --message <file.md> — one shell command, quoted, that exits 0 once the work can go on; what it waits for, in plain words, for the line; how often to check it, 30m, 2h or 1d (every minute when left out; the first check runs at once); and the note for the next session.";
-  const { rest: unflagged, message } = splitMessage(args, usage);
-  const { rest: unwaited, value: waitingOn } = splitFlag(unflagged, "waiting-on", usage);
-  const { rest, value: every } = splitFlag(unwaited, "every", usage);
-  if (waitingOn === undefined || rest.length !== 1 || !rest[0].trim()) throw new Error(usage);
-  return report(scheduleCaller(caller(), rest[0], waitingOn, message, every === undefined ? undefined : everyOf(every)));
-}
-
-async function scheduleOthersFromCli(args: string[]): Promise<number> {
-  const flags = new Map<string, string>();
-  const targets: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const token = args[i]!;
-    const flag = /^--(at|until|waiting-on|every|when)(?:=(.*))?$/s.exec(token);
-    if (!flag) {
-      if (token.startsWith("-")) throw new Error(scheduleOthersUsage);
-      targets.push(token);
-      continue;
-    }
-    const value = flag[2] ?? args[++i];
-    if (!value?.trim() || flags.has(flag[1]!)) throw new Error(scheduleOthersUsage);
-    flags.set(flag[1]!, value.trim());
-  }
-  const at = flags.get("at"), until = flags.get("until"), waitingOn = flags.get("waiting-on"), every = flags.get("every"), words = flags.get("when");
-  if (!targets.length || [at, until, words].filter((one) => one !== undefined).length !== 1 || (until === undefined) !== (waitingOn === undefined)) throw new Error(scheduleOthersUsage);
-  if (every !== undefined && until === undefined) throw new Error(`--every goes with --until only.\n${scheduleOthersUsage}`);
-  let asked: Asked;
-  if (at !== undefined) {
-    const time = parseWhen(at, Date.now());
-    if (time === undefined) throw new Error(`"${at}" is not a time to come. Write 30m, 2h, 1d, 14:30, thu 09:00 or 2026-11-26 09:00.`);
-    asked = { at: time };
-  } else asked = until !== undefined ? { command: until, waitingOn: waitingOn!, ...(every === undefined ? {} : { everyMs: everyOf(every) }) } : { words: words! };
-  const results = await scheduleOthers(targets, asked);
-  for (const one of results) one.ok ? console.log(`passe: ${one.note}`) : console.error(`passe: ${one.why}`);
-  return results.every((one) => one.ok) ? 0 : 1;
-}
-
-function everyOf(text: string): number {
-  const everyMs = parseEvery(text);
-  if (everyMs === undefined) throw new Error(`"${text}" is not a check cadence. Write ${everyFormats}.`);
-  return everyMs;
-}
-
-function splitFlag(args: string[], name: string, usage: string): { rest: string[]; value?: string } {
+export function splitFlag(args: string[], name: string, usage: string): { rest: string[]; value?: string } {
   const rest: string[] = [];
   let value: string | undefined;
   for (let i = 0; i < args.length; i++) {
@@ -369,7 +323,7 @@ async function parkFromCli(args: string[]): Promise<number> {
   return report(await parkOther(args[0]!));
 }
 
-function report(done: { ok: true; note: string } | { ok: false; why: string }): number {
+export function report(done: { ok: true; note: string } | { ok: false; why: string }): number {
   if (!done.ok) throw new Error(done.why);
   console.log(`passe: ${done.note}`);
   return 0;

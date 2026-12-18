@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { cadence, nineNextMonday, nineTomorrow, parseEvery, parseWhen, rowWait, stalledCheck, waitLine, when } from "./wake-times.ts";
+import { cadence, nineNextMonday, nineTomorrow, parseEvery, parseWhen, rowWait, stalledCheck, waitLine, when } from "./times.ts";
 
 const local = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
 const monday = local(2026, 10, 5, 14, 31);

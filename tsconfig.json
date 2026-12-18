@@ -10,7 +10,8 @@
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "lib": ["es2023", "dom"],
-    "types": ["node"]
+    "types": ["node"],
+    "paths": { "passe/plugin-api": ["./src/plugin-api.ts"] }
   },
   "include": ["src", "ui/src", "plugins", "build.mjs"]
 }

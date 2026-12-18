@@ -1,1 +1,1 @@
-export type { Runner } from "./multiplexer-api.ts";
+export type { Runner } from "./plugin-api.ts";

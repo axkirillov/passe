@@ -7,7 +7,7 @@ import { clock, location, scan, type Line } from "./line.ts";
 import { requestOf } from "./paths.ts";
 import { roundsByTree } from "./log.ts";
 import { taskIdFor } from "./task-history.ts";
-import { ago } from "./wake-times.ts";
+import { ago } from "./when.ts";
 import { allRecords, readJournal, type JournalLine, type SessionRecord } from "./session-record.ts";
 import { onMachine } from "./machine.ts";
 

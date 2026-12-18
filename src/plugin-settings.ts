@@ -7,7 +7,8 @@ import doneCardDefaults from "../plugins/done-card/plugin.json" with { type: "js
 import doneCardSchema from "../plugins/done-card/settings.schema.json" with { type: "json" };
 import expoSchema from "../plugins/expo/settings.schema.json" with { type: "json" };
 
-export type SettingsCheck = (value: unknown) => readonly string[] | Promise<readonly string[]>;
+import type { SettingsCheck } from "./plugin-api.ts";
+export type { SettingsCheck };
 export type SettingsOwner = {
   name: string;
   schema: object;
@@ -73,6 +74,21 @@ export function readSchema(dir: string): object | string | undefined {
     return `${schemaFileName} is not JSON: ${e instanceof Error ? e.message : String(e)}`;
   }
   return schemaProblem(schema) ?? (schema as object);
+}
+
+export function folderSettingsProblems(dir: string): string[] {
+  const schema = readSchema(dir);
+  if (schema === undefined) return [];
+  if (typeof schema === "string") return [schema];
+  const file = join(dir, "plugin.json");
+  if (!existsSync(file)) return [];
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    return [`plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`];
+  }
+  return schemaProblems(schema, value);
 }
 
 export async function settingsProblems(text: string, owner: Pick<SettingsOwner, "schema" | "check">): Promise<string[]> {

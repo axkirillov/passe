@@ -1,20 +1,7 @@
 import type { Plugins } from "./plugins.ts";
+import type { UsageFact, UsageQuota, UsageGroup, UsageSection, UsageContext, UsageWatch, UsageProvider } from "./plugin-api.ts";
+export type { UsageFact, UsageQuota, UsageGroup, UsageSection, UsageContext, UsageWatch, UsageProvider };
 
-export type UsageFact = { label: string; value: string };
-export type UsageQuota = { label: string; pct: number; notes?: string[]; estimate?: string; detail?: UsageFact };
-export type UsageGroup = { label: string; style: "funding" | "additional"; rows: (UsageFact | UsageQuota)[] };
-export type UsageSection = {
-  name: string;
-  why?: string;
-  rows: (UsageQuota | UsageFact | UsageGroup)[];
-  summary?: { parts: UsageFact[]; title: string };
-};
-export type UsageContext = { taskHome: string; relayHome: string; models(): readonly { agent: string; spec: string }[] };
-export type UsageWatch = { dispose(): void; modelsChanged?(): void };
-export type UsageProvider = {
-  read(ctx: UsageContext): Promise<{ text: string; hasValues: boolean }>;
-  watch(ctx: UsageContext, publish: (sections: UsageSection[]) => void): UsageWatch;
-};
 
 export function usageProviderIn(loaded: Plugins): UsageProvider | undefined {
   const providers = loaded.plugins.filter(p => p.usage);

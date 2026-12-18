@@ -1,5 +1,5 @@
 import { headingOf, sourceOf, type Listed, type Source } from "../../src/inbox-item.ts";
-import { ago } from "./say.ts";
+import { ago } from "../../ui/src/say.ts";
 
 const filters: Source[] = ["jira", "notes"];
 

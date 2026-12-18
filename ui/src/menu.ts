@@ -1,7 +1,7 @@
 import type { LineButtonFace } from "../../src/plugins.ts";
 import { configureModels, type ModelPick } from "../../src/models.ts";
 import { parkedItems, scheduledItems } from "../../src/rowmenu.ts";
-import { wakeGroup } from "../../src/wake-times.ts";
+import { wakeGroup } from "../../plugins/waiting/times.ts";
 import { moveOf } from "./keys.ts";
 import { spot } from "./spot.ts";
 

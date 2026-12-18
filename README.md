@@ -608,7 +608,7 @@ default to `defaults.codex` and update or remove `defaults.pi`. Existing aliases
 IDs. Saved conversations still use the harness that wrote the transcript.
 
 **Writing a harness plugin.** Install a folder containing `index.ts` and a `harness.ts` that
-exports `harnessPlugin` implementing [the version 1 contract](src/harness-api.ts). Give the
+exports `harnessPlugin` implementing [the version 1 contract](src/plugin-api.ts) (`HarnessPlugin`). Give the
 plugin a unique model profile with serializable metadata for the UI, a process matcher and
 a launch function returning the argument vector and environment for each role. The plugin
 enforces the role’s tool restrictions, including the expo command list.
@@ -895,6 +895,9 @@ is gone says `forgotten` and is never in the lot. `src/worktrees.ts` decides all
 ## Activity — status without taking focus
 
 The left column has **ACTIVITY** and **INBOX** at the top, with Limits below. Installing the `done` plugin adds the **DONE** tab.
+Each tab is a default plugin (`plugins/activity-tab`, `plugins/inbox-tab`, `plugins/done-tab`), so a plugin can
+replace, drop or add tabs; see **`panel`** under [Plugins](#plugins). Activity itself, the stream of updates that
+`activity` plugins post to and watch, stays in passe.
 Click a tab to switch; there is no key. Each section scrolls independently; the tabs use at most half
 the available height. The session list on the right stays separate. New activity does not switch the
 tab: the ACTIVITY tab shows how many live cards there are instead.
@@ -1076,14 +1079,21 @@ A plugin is a folder in `~/.task/plugins/<name>/` with an `index.ts`, plus whate
 
 - `passe plugin install <source> [<name>...]` copies one or more plugins from a local folder, git
   URL, or GitHub `owner/repo[/subpath]` into `~/.task/plugins/<name>/`, records the source in
-  `.passe-plugin.json`, and generates `package.json` (`{"type":"module"}`) and
-  `.claude-plugin/plugin.json` (when `skills/` exists) if missing.
-- `passe plugin list` shows separately installed plugins, what they provide, and their source. A terminal plugin has an `index.ts` and a synchronous `multiplexer.ts` entry exporting `multiplexerPlugin` (`version: 1`, a stable `id`, and `create(context)`). See the [adapter types](src/multiplexer-api.ts). Use `<id>/…` addresses; unprefixed addresses belong to tmux. A pane provider lists local panes; a run provider opens, inspects and stops an exact saved address. Two installed providers cannot claim the same ID.
+  `.passe-plugin.json`, and generates `package.json` (`{"type":"module"}`),
+  `.claude-plugin/plugin.json` (when `skills/` exists) and `tsconfig.json` (see
+  [Writing a plugin](#writing-a-plugin)) when they are missing.
+- `passe plugin list` shows separately installed plugins, what they provide, and their source. A terminal plugin has an `index.ts` and a synchronous `multiplexer.ts` entry exporting `multiplexerPlugin` (`version: 1`, a stable `id`, and `create(context)`). See `MultiplexerPlugin` in [the plugin API](src/plugin-api.ts). Use `<id>/…` addresses; unprefixed addresses belong to tmux. A pane provider lists local panes; a run provider opens, inspects and stops an exact saved address. Two installed providers cannot claim the same ID.
 - An expo plugin has an `index.ts` and an `expo.ts` exporting `expoPlugin` (`version: 1`, an `id`,
   and `plan(task, passe)`). See [the expo plugin](plugins/expo/README.md).
 - `passe plugin update [<name>]` refreshes one or all installed plugins without overwriting
-  existing `plugin.json` settings.
+  existing `plugin.json` settings. Install and update keep the installed build when the new
+  build's `settings.schema.json` rejects the kept `plugin.json`, and say which keys do not fit.
+  They also refuse to replace a plugin whose installed files were edited in place since the last
+  install, and list those files. `--force` replaces them anyway. `.passe-plugin.json` records a hash
+  of each installed file for this check; `plugin.json` is not part of it.
 - `passe plugin remove <name>` uninstalls a plugin.
+- `passe plugin check <folder> [--data <json>]` loads a plugin you are writing against a stand-in
+  passe and reports what is wrong. See [Writing a plugin](#writing-a-plugin).
 
 Plugins come in two kinds:
 
@@ -1182,7 +1192,10 @@ export const errorAction = {
      `{ reports, task, worktree, dir, pane }` (each report carrying its stable `error` id).
    - `onTaskDone(event, passe)` runs when a task finishes via Done, with `{ task }`.
 
-   `passe` gives `{ taskHome, post(update) }`. `post` sends an `ActivityUpdate` straight to the
+   `passe` gives `{ taskHome, post(update), harnessEnabled(id), settingsProblems(dir) }`.
+   `settingsProblems(dir)` checks the `plugin.json` in `dir` against the `settings.schema.json`
+   there and returns the problems, or an empty list when either file is missing. An updater can
+   use it on a staged build before it swaps the build in. `post` sends an `ActivityUpdate` straight to the
    panel without re-entering `onPost`, including quiet `state: "tracked"` items (accent-coloured,
    optional `icon`, not counted in the tab badge, no `×`, supporting `pane` and an `action` button).
 
@@ -1199,7 +1212,7 @@ export const errorAction = {
 
 6. **`lineSwitcher({ models, aliases })`**: adds **Switch to** to live row menus. The synchronous function receives the catalog models and an array of alias names. It returns an ordered array of groups, each either `{ label, models: [modelId, ...] }` or `{ label, aliases: [aliasName, ...] }`. Passe supplies the model versions’ effort choices, current and pending checkmarks, Chrome variants on pane-backed rows, and restart or handoff actions. Only one plugin may provide this menu. With no provider the menu is absent.
 
-7. **`usage`**: one plugin may provide Limits and `passe --usage`. `read(ctx)` returns `{ text, hasValues }` for the CLI. `watch(ctx, publish)` sends arrays of `UsageSection` (quotas, facts, groups or an inline summary) to the pane. Return a `dispose()` method to stop watching, and optionally `modelsChanged()` to refresh on model edits. The context provides `taskHome`, `relayHome`, `piSessionsDir` and `models()`. See `src/usage.ts` for the types. With no provider the Limits section is hidden and the CLI exits 1.
+7. **`usage`**: one plugin may provide Limits and `passe --usage`. `read(ctx)` returns `{ text, hasValues }` for the CLI. `watch(ctx, publish)` sends arrays of `UsageSection` (quotas, facts, groups or an inline summary) to the pane. Return a `dispose()` method to stop watching, and optionally `modelsChanged()` to refresh on model edits. The context provides `taskHome`, `relayHome`, `piSessionsDir` and `models()`. See `UsageProvider` in [the plugin API](src/plugin-api.ts). With no provider the Limits section is hidden and the CLI exits 1.
 
 8. **`lineButton`**: `{ group, label, run(rows) }` adds an action to a live group’s right-click menu. Right-click a nonempty group’s chip to see its actions without switching groups. Use `working`, `idle`, `relay`, `promptUp`, or `noWindow`. When you choose the action, Passe reads the group again. Each row has `worktree` and `park()`, which checks the session still belongs to the group before requesting its handoff. No open relay is accepted. Return `{ ok: true, note }` or `{ ok: false, why }` for Activity. Install `passe plugin install axkirillov/passe-plugins park-working` to add **Park all** to the **Working** group’s menu. This includes working sessions in triage workflows.
 
@@ -1249,7 +1262,9 @@ names both, and then none is used. Without one, passe has no workflows. See `src
    key. To change the built-in card's keys, install it with
    `passe plugin install axkirillov/passe/plugins/compose` and edit its `plugin.json`.
 
-13. **`settingsEditor`**: `{ open(file, passe) }` edits one settings file. Passe calls `open`
+13. **`pane`**: `{ page }` puts a page in the window beside the document. See [Panes](#panes).
+
+14. **`settingsEditor`**: `{ open(file, passe) }` edits one settings file. Passe calls `open`
    every time a menu item or a picker opens a file, even while an earlier file is still open.
    `file` has `key`, `title`, `path`, `lang` (`json` or `yaml`), `says` (a short note), `body`,
    any `problems` (`[{ text }]`) found before it opened, `actions` (extra buttons such as
@@ -1278,6 +1293,35 @@ names both, and then none is used. Without one, passe has no workflows. See `src
    and uses it when no installed plugin offers an editor. With two, no file opens and Activity
    names both.
 
+15. **`panel`**: a tab in the left column. `index.ts` exports `panel = { id, title, serve? }`, and a
+   `panel.ts` or `panel.js` beside it exports `mount(element, api)`. Passe gives `mount` the tab's empty
+   panel and calls the function it returns, if any, when the tab goes away. Passe strips the types from
+   `panel.ts` and loads it in the window as it is, so it is one file whose only imports are
+   `import type`. The API (the `PanelApi` type in [`src/plugin-api.ts`](src/plugin-api.ts)) has:
+   - `count(n)` for the number on the tab, `hide(hidden)` to take the tab out of view, and `style(css)`
+     to add the panel's own CSS;
+   - `send(message)`, which resolves to what `serve`'s `receive(message)` returns in passe, and
+     `onMessage(handler)` for what `serve`'s `send` posts back;
+   - `openUrl(url)` for an http or https link and `focus(pane)` to show a session's pane;
+   - `activity` (`onUpdate`, `onSay`, `take`, `dismiss`, `errorAction`, `act`), `inbox` (`onItems`,
+     `open`, `openTicket`, `refresh`) and `done` (`onItems`, `open`, `openLink`), the same events and
+     actions the default tabs use. Each `on…` returns a function that stops it.
+
+   `serve({ taskHome, send, openUrl })` runs in passe when the tab is chosen and returns
+   `{ receive?(message), dispose?() }`.
+
+   Passe ships three tabs, with the IDs `activity`, `inbox` and `done`. An installed plugin with one of
+   those IDs replaces that default in its place. A new ID adds a tab after the defaults, in plugin name
+   order. Two installed plugins with one ID are an error under Activity that names both; the default, if
+   there is one, stays. To choose and order the tabs, list their IDs in `~/.task/passe.json`:
+
+   ```json
+   { "tabs": ["inbox", "activity"] }
+   ```
+
+   A tab left out is not shown. An ID that no plugin provides is named under Activity. The Done tab
+   hides itself while no `doneHistory` provider is installed.
+
 **`inboxSource`**: a source can export any of `sync(context)`, `priority(context, items)` and `take(context, text)`. The context includes `taskHome` and an `inbox` with `list()`, `add(text, timestampMs)`, `rewrite(id, text)` and `remove(id)`. In windowed mode, Passe calls `sync` periodically, with `openRequests()` for running or parked tasks. The source controls its own polling interval and returns whether the list changed. When the user clicks **refresh**, `context.manual` is true: skip the polling delay, but still respect the source’s enabled setting. `priority` returns IDs to pin in order. `take` runs on an accepted task start from the composer or `passe inbox start`; it returns whether it removed an item.
 
 Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind,
@@ -1293,6 +1337,85 @@ dismiss its notification.
 
 A message that a session did not show after passe pasted it is not grouped. Its item has
 **go to it**, which shows the session's pane, and no action button.
+
+### Panes
+
+The window is a frame: one row of panes with the document in the middle. The document takes the
+room the panes leave. Passe draws no pane of its own; plugins fill the row.
+
+A plugin adds a pane by exporting `pane`:
+
+```ts
+export const pane = { page: "notes.html" };
+```
+
+`page` is an `.html` file in the plugin's folder, or one of passe's own pages under
+`passe-ui://app/`. A page in the plugin's folder can call `passe.pane.show(true)` or
+`passe.pane.show(false)`. There is no other bridge yet.
+
+Where the pane goes lives in the plugin's `plugin.json`, not in code:
+
+```json
+{ "pane": { "side": "right", "order": 20, "width": 200, "shown": true } }
+```
+
+- `side`: `left` or `right` of the document.
+- `order`: panes on one side sit in this order, lowest at the window's edge. Two panes with the
+  same number go in plugin-name order.
+- `width`: pixels. `0` leaves the pane out and gives its room to the document.
+- `shown` (optional, default `true`): `false` starts the pane hidden. A hidden pane takes no room
+  until its page shows it.
+
+A plugin that exports `pane` without a valid `pane` entry is refused, and Activity says why.
+
+The window can be no narrower than the shown panes' widths plus 400 pixels for the document.
+
+Passe ships three panes as default plugins, which together give the usual layout:
+[activity](plugins/activity/README.md) on the left at the edge, [log-shelf](plugins/log-shelf/README.md)
+next to it while a log page is open, and [line](plugins/line/README.md) on the right.
+
+- **Move or resize a default pane:** write `~/.task/plugins/<name>/plugin.json` with a `pane` entry.
+  The folder needs no `index.ts`. For example, `{"pane": {"side": "left", "order": 30, "width": 300}}`
+  in `~/.task/plugins/line/plugin.json` puts the line on the left, after the shelf.
+- **Remove one:** set its `width` to `0`.
+- **Replace one:** install a plugin with the same name that exports its own `pane`.
+- **Add a panel:** install a plugin with any other name that exports `pane`.
+
+A change applies on the next refresh, without a restart.
+
+### Writing a plugin
+
+Every capability's types live in one module, [`src/plugin-api.ts`](src/plugin-api.ts). A plugin
+imports them by name:
+
+```ts
+import type { PluginAskCard, PluginCli } from "passe/plugin-api";
+```
+
+Use `import type`. Node drops the line when it runs the plugin, so nothing has to resolve at run
+time. `passe plugin install` writes a `tsconfig.json` that maps `passe/plugin-api` to the copy
+shipped with passe, so an editor or `tsc` can check the plugin. It leaves an existing
+`tsconfig.json` alone.
+
+`passe plugin check <folder>` loads the folder with passe's own loader, in a temporary task home,
+and reports every problem the loader finds. Then it calls each export with sample input and
+checks what comes back: the ask card's face and each button, `cli.run(["--help"])`, the Activity
+hooks, the line hooks, `usage`, `inboxSource`, `doneHistory`, and the `worktree-hook.ts`,
+`harness.ts`, `multiplexer.ts`, `expo.ts` and `machine-provider.ts` entries. For a `pane` it
+reports where the pane goes, or why the loader refuses it: a page that does not exist or a bad
+`pane` entry in `plugin.json`. For a `panel` it strips `panel.ts` and fails it if anything but
+`import type` is left or `mount` is missing, then sends `serve` a sample message. With a
+`settings.schema.json` it checks `plugin.json` against the
+schema and then runs `checkSettings` on it, which passe itself does only when you save in the
+settings editor. A `settingsEditor` is only checked for its `open` function, because opening a
+file would show a page or a terminal. Calls the plugin makes
+to passe, such as `startTask`, `ask`, `complete` or `post`, are recorded and printed, and none of
+them run. The plugin's own code does run, so a hook that calls another program will call it.
+`--data` gives the ask card its `data`. A hook that does not settle within ten seconds fails. The
+command exits 0 when every line is ok.
+
+Passe ships a `plugin-authoring` skill to its sessions. It explains the module and the
+write, check, install loop.
 
 ## tasks — the thread across handoffs
 
@@ -2393,7 +2516,8 @@ A missing file or key means these values. `handoffLimit` is the context size in 
 passe sends its first handoff reminder (repeating every 10k tokens after a turn ends); a row
 brightens 20k tokens below it. Edit it from **Task ▸ Settings…**, which opens it in
 the settings editor and refuses unknown keys and values below 1. The same file holds the `jira`
-key for the inbox's Jira sync, described under ⌘I.
+key for the inbox's Jira sync, described under ⌘I. Its `tabs` key chooses and orders the left column's tabs (see
+**`panel`** under Plugins).
 
 **Other machines.** Install `passe plugin install axkirillov/passe-plugins machines` to run tasks on another machine. The same plugin tells passe where repositories and worktrees live on the Mac, so passe needs it to create any worktree. Move any existing `machines` and `route` settings from `~/.task/passe.json` to `~/.task/plugins/machines/plugin.json`. For example:
 

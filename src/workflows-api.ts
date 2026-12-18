@@ -2,12 +2,11 @@ import type { ActivityUpdate } from "./activity.ts";
 import type { Block } from "./blocked-workflows.ts";
 import type { FirstLaunch } from "./first-launch.ts";
 import type { Line } from "./line.ts";
-import type { Problem } from "./settings-editor-api.ts";
 import type { Entry } from "./workflow.ts";
 import type { Run } from "./workflow-run.ts";
+import type { PhaseEnd, SettingsProblem as Problem, WorkflowCommands, WorkflowOutcome as Outcome } from "./plugin-api.ts";
 
-export type Outcome = { ok: true; note: string } | { ok: false; why: string };
-export type PhaseEnd = { ok: true; note: string; final: boolean } | { ok: false; why: string };
+export type { Outcome, PhaseEnd, WorkflowCommands };
 export type Renamed = { ok: true; file: string } | { ok: false; why: string };
 export type Kept = { ok: true } | { ok: false; why: string };
 export type Resumed = Kept;
@@ -35,11 +34,6 @@ export type WorkflowEngine = {
   rename(from: string, to: string): Renamed;
   revisions(name: string): number[];
   revision(name: string, at: unknown): Promise<string>;
-};
-
-export type WorkflowCommands = {
-  endPhase(message: string, next?: string): Promise<PhaseEnd>;
-  retryTask(id: string): Promise<Outcome>;
 };
 
 export type WorkflowsApi = {

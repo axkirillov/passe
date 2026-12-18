@@ -4,8 +4,9 @@ import { join } from "node:path";
 
 import { onMachine } from "./machine.ts";
 import { pluginsDir } from "./plugins.ts";
+import type { WorktreeReady } from "./plugin-api.ts";
+export type { WorktreeReady };
 
-export type WorktreeReady = { worktree: string; main: string; machine?: string; how: "created" | "restored" | "rebuilt" };
 type WorktreeHook = { plugin: string; worktreeReady(event: WorktreeReady): void };
 
 const hookFile = "worktree-hook.ts";

@@ -169,7 +169,8 @@ assert.match(page, /overflow-y:\s*auto/);
 assert.match(page, /margin-top: auto/);
 assert.match(page, /max-height: 50%/);
 assert.match(page, /id="limits" aria-label="Limits"/);
-assert.match(page, /assets\/activity-panel\.js/);
+assert.match(page, /assets\/tabs\.js/);
+assert.match(page, /class="left-tabs" role="tablist"/);
 const snapshot = process.argv.indexOf("--snapshot");
 if (snapshot >= 0) {
   render(fixture);

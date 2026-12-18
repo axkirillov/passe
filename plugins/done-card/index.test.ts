@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import type { AskCardContext, AskCardResult, EndTarget } from "../../src/plugins.ts";
+import type { AskCardContext, AskCardResult, EndTarget } from "passe/plugin-api";
 import { bundledAskCards, keyed } from "../../src/plugins.ts";
 import { askCard, doneFace } from "./index.ts";
 

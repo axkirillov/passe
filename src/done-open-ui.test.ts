@@ -84,7 +84,10 @@ async function taskPageSettled() {
 }
 try {
   await wait(() => output.includes('"browsing":false') ? true : undefined);
-  assert.equal(await ask("tracker", "document.getElementById('done-tab').hasAttribute('data-hidden')"), true);
+  assert.equal(await wait(async () => {
+    const hidden = await ask("tracker", "document.getElementById('done-tab')?.hasAttribute('data-hidden') ?? null");
+    return typeof hidden === "boolean" ? hidden : undefined;
+  }), true);
   assert.equal(existsSync(doneDir), false, "no plugin means no history directory");
   mkdirSync(doneDir);
   const ticket = { key: "EXAMPLE-1", url: "https://example.invalid/issue" };
