@@ -1,14 +1,11 @@
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { choiceOf, harnessOf, modelOf, pickOf } from "./agent.ts";
 import { launchFlags } from "./lifecycle.ts";
 import { fixtureCatalog } from "./fixture-catalog.ts";
-import { configureModels, defaultPick, expoFolder, modelAlias, targetPick, modelAliases, models, parseCatalog, modelPick, pickFlags, pickFromAct } from "./models.ts";
+import { configureModels, defaultPick, modelAlias, targetPick, modelAliases, models, parseCatalog, modelPick, pickFlags, pickFromAct } from "./models.ts";
 import { restartFor } from "./rowmenu.ts";
 import { roundFlags } from "./session-cli.ts";
-import { taskHome } from "./paths.ts";
 
 assert.deepEqual(models.map(model => [model.label, model.agent, model.spec]), [
   ["Opus 5.5", "claude", "claude-opus-5-5"],
@@ -54,15 +51,8 @@ const { interactive: _, ...pinned } = fixtureCatalog.expo;
 assert.equal(withExpo(pinned).expo.interactive, true);
 assert.equal(withExpo({ ...pinned, interactive: false }).expo.interactive, false);
 assert.throws(() => withExpo({ ...pinned, interactive: "no" }), /interactive must be true or false/);
-assert.equal(withExpo(pinned).expo.folder, undefined);
-assert.equal(withExpo({ ...pinned, folder: "~/expo" }).expo.folder, "~/expo");
-for (const folder of ["expo", "", 42]) assert.throws(() => withExpo({ ...pinned, folder }), /folder must be an absolute path/);
-assert.equal(expoFolder(), join(taskHome(), "expo"), "without a folder the expo runs in the task home");
-configureModels({ ...fixtureCatalog, expo: { ...pinned, folder: "~/expo" } });
-assert.equal(expoFolder(), join(homedir(), "expo"));
-configureModels({ ...fixtureCatalog, expo: { ...pinned, folder: "/srv/expo/" } });
-assert.equal(expoFolder(), "/srv/expo");
-configureModels(fixtureCatalog);
+const { expo: _expo, ...withoutExpo } = fixtureCatalog;
+assert.equal(parseCatalog(withoutExpo).expo, undefined, "the expo's settings belong to the expo plugin, so the catalog may leave them out");
 const withAliases = (aliases: unknown) => ({ ...fixtureCatalog, aliases });
 const aliases = { workhorse: { model: "opus", effort: "medium" }, "the bearded one": { model: "fable", effort: "high" } };
 assert.deepEqual(parseCatalog(withAliases(aliases)).aliases, aliases);

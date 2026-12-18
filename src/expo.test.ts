@@ -198,6 +198,19 @@ try {
   assert.equal(O.expoTranscript(piExpo), piSaid);
   O.markUnrouted(piRound, "exited");
   assert.match(readFileSync(join(piRound, "failed.md"), "utf8"), /Which repository on pi\?/, "a pi expo's last words are quoted");
+  const pluggedRound = round("20261029-110013-plugged", { "accepted.md": "a task\n" });
+  const elsewhere = join(home, "elsewhere");
+  const replacement = (plan: Record<string, unknown>) => () => ({ version: 1 as const, id: "mine", plan: () => ({ agent: "claude", spec: "claude-opus-5-5", effort: "medium", interactive: false, folder: elsewhere, prompt: "route it", commands: ["gh"], ...plan }) as never });
+  let plugged: string[] = [];
+  const pluggedExpo = O.startExpo(pluggedRound, (_command, given) => { plugged = given; return { pid: process.pid }; }, unused, undefined, () => [], replacement({}));
+  assert.equal(pluggedExpo.cwd, elsewhere, "a replacement expo picks its own folder");
+  assert.ok(existsSync(elsewhere));
+  assert.ok(O.isExpoCwd(elsewhere), "passe remembers every folder an expo ran in");
+  assert.equal(plugged.at(-1), "route it", "the replacement's prompt is what the expo reads");
+  assert.ok(plugged.some((arg) => arg.includes("Bash(passe start:*)") && arg.includes("Bash(gh:*)")), "passe's own commands come first and the plugin adds its own");
+  for (const [bad, why] of [[{ effort: "warp" }, /supported claude effort/], [{ folder: "relative" }, /folder must be an absolute path/], [{ prompt: "" }, /no prompt/], [{ commands: ["two\nlines"] }, /one-line strings/]] as const) {
+    assert.throws(() => O.startExpo(pluggedRound, unused, unused, undefined, () => [], replacement(bad)), why);
+  }
   assert.equal(O.expoOf({ pid: 1, sessionId: "s", started: 1, cwd: "/x", tmux: "s:@1.%1" })?.address, "s:@1.%1", "an expo.json written by an older build under the key tmux keeps its pane");
   console.log("ok   expo discovery, verdicts, failure notes and launch record");
 } finally { rmSync(home, { recursive: true, force: true }); }

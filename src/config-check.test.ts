@@ -103,7 +103,7 @@ check(
 {
   const { expo, ...rest } = fixtureCatalog;
   const problems = await checkModels(JSON.stringify(rest), saved, fake(known).probe);
-  check("a catalog without an expo is one problem", problems.map((p) => p.text.includes("expo and editor are required")), [true]);
+  check("a catalog without an expo is fine, because the expo plugin keeps its own settings", problems, []);
 }
 
 {

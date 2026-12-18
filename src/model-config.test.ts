@@ -60,7 +60,7 @@ try {
   assert.equal(editorName(), "claude-verse-6");
   const { editor: _, ...noEditor } = custom;
   writeFileSync(file, JSON.stringify(noEditor));
-  assert.match(loadModels()!, /expo and editor are required/);
+  assert.match(loadModels()!, /defaults and editor are required/);
   assert.equal(modelsTrouble(), null);
   assert.equal(editorName(), "claude-verse-6");
   writeFileSync(file, JSON.stringify(custom));

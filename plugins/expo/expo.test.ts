@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+import { expoPlugin, settingsFile, settingsOf } from "./expo.ts";
+
+const home = mkdtempSync(join(tmpdir(), "expo-plugin-"));
+const fallback = { agent: "claude", spec: "claude-opus-5-5", effort: "medium", interactive: true };
+const task = { dir: join(home, "round"), request: "Fix the feed", workflowOnly: false, workflowFile: join(home, "round", "workflow.yaml"), sessions: [] };
+const passe = { taskHome: home, fallback, passeCommands: ["passe sessions", "passe start", "passe expo done"], doneCardGuide: "the done card guide" };
+
+try {
+  assert.deepEqual(settingsOf(undefined, home, fallback), { ...fallback, folder: join(home, "expo") }, "without settings the expo uses the fallback model and the task home's expo folder");
+  assert.deepEqual(settingsOf({ effort: "high", interactive: false, folder: "~/expo" }, home, fallback), { ...fallback, effort: "high", interactive: false, folder: join(homedir(), "expo") });
+  assert.equal(settingsOf({ folder: "/srv/expo/" }, home, fallback).folder, "/srv/expo");
+  for (const bad of [{ folder: "expo" }, { folder: 42 }, { interactive: "no" }, { agent: "" }, { colour: "red" }, [], null]) {
+    assert.throws(() => settingsOf(bad, home, fallback), /expo/);
+  }
+
+  const planned = expoPlugin.plan(task, passe);
+  assert.equal(planned.folder, join(home, "expo"));
+  assert.equal(planned.agent, "claude");
+  assert.match(planned.prompt, /<task>\nFix the feed\n<\/task>/);
+  assert.match(planned.prompt, /the done card guide/, "the prompt carries passe's Done card guide");
+  assert.deepEqual(planned.commands.slice(0, 1), ["twg"], "the plugin adds only its own lookups; passe adds its commands");
+
+  mkdirSync(dirname(settingsFile(home)), { recursive: true });
+  writeFileSync(settingsFile(home), JSON.stringify({ spec: "claude-fable-5-2", folder: join(home, "elsewhere") }));
+  const configured = expoPlugin.plan(task, passe);
+  assert.equal(configured.spec, "claude-fable-5-2", "plugin.json overrides the fallback");
+  assert.equal(configured.folder, join(home, "elsewhere"));
+  writeFileSync(settingsFile(home), "{ torn");
+  assert.throws(() => expoPlugin.plan(task, passe), /plugin\.json/, "a broken plugin.json says which file");
+
+  writeFileSync(join(home, "routing.md"), "- feed work goes to admin-service\n");
+  rmSync(settingsFile(home));
+  assert.match(expoPlugin.plan({ ...task, sessions: ["parked  passe/later  1d ago"] }, passe).prompt, /<routing>\n- feed work goes to admin-service\n<\/routing>\n\n<sessions>\nparked  passe\/later  1d ago\n<\/sessions>$/);
+  console.log("ok   the default expo plugin reads its settings and builds the routing prompt");
+} finally { rmSync(home, { recursive: true, force: true }); }
