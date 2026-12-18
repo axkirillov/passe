@@ -16,8 +16,8 @@ Put them in `~/.task/plugins/expo/plugin.json`. Every key is optional.
 }
 ```
 
-- `agent`, `spec` and `effort` pick the harness and model, checked like any model in `models.json`.
-  When they are missing, passe uses the catalog's old `expo` entry, then its default model.
+- `agent`, `spec` and `effort` pick the harness and model, checked against that harness's spec
+  pattern and efforts. When they are missing, passe uses the default model.
 - `interactive` (default `true`) runs the expo in a pane. `false` runs a detached `claude -p`.
 - `folder` (default `~/.task/expo`) is where every expo runs, an absolute path or one starting
   with `~/`. Passe makes it and never removes it. All expos share it because Claude Code writes its

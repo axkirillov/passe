@@ -23,7 +23,7 @@ const bundle = join(home, "lifecycle-worker.cjs");
 const completed: LifecycleTiming[] = [];
 const jobs = windowLifecycle(bundle, undefined, reading => completed.push(reading));
 try {
-  configureModels({ ...fixtureCatalog, expo: { ...fixtureCatalog.expo, interactive: true } });
+  configureModels(fixtureCatalog);
   const places = placesUnder(home);
   const repo = join(places.repos, "fixture");
   mkdirSync(repo, { recursive: true });

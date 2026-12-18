@@ -3,11 +3,19 @@ import { join } from "node:path";
 
 import { Ajv, type ErrorObject, type ValidateFunction } from "ajv";
 
+import claudeDefaults from "../plugins/claude/plugin.json" with { type: "json" };
+import claudeSchema from "../plugins/claude/settings.schema.json" with { type: "json" };
+import composeDefaults from "../plugins/compose/plugin.json" with { type: "json" };
+import composeSchema from "../plugins/compose/settings.schema.json" with { type: "json" };
 import doneCardDefaults from "../plugins/done-card/plugin.json" with { type: "json" };
 import doneCardSchema from "../plugins/done-card/settings.schema.json" with { type: "json" };
 import expoSchema from "../plugins/expo/settings.schema.json" with { type: "json" };
 import lineDefaults from "../plugins/line/plugin.json" with { type: "json" };
 import lineSchema from "../plugins/line/settings.schema.json" with { type: "json" };
+import piDefaults from "../plugins/pi/plugin.json" with { type: "json" };
+import piSchema from "../plugins/pi/settings.schema.json" with { type: "json" };
+import waitingDefaults from "../plugins/waiting/plugin.json" with { type: "json" };
+import waitingSchema from "../plugins/waiting/settings.schema.json" with { type: "json" };
 
 import type { SettingsCheck } from "./plugin-api.ts";
 export type { SettingsCheck };
@@ -22,9 +30,13 @@ export type EditablePlugin = SettingsOwner & { file: string; installed: boolean 
 export const schemaFileName = "settings.schema.json";
 
 export const bundledSettings: readonly SettingsOwner[] = [
+  { name: "claude", schema: claudeSchema, defaults: claudeDefaults },
+  { name: "compose", schema: composeSchema, defaults: composeDefaults },
   { name: "done-card", schema: doneCardSchema, defaults: doneCardDefaults },
   { name: "expo", schema: expoSchema, defaults: {} },
   { name: "line", schema: lineSchema, defaults: lineDefaults },
+  { name: "pi", schema: piSchema, defaults: piDefaults },
+  { name: "waiting", schema: waitingSchema, defaults: waitingDefaults },
 ];
 
 const ajv = new Ajv({ allErrors: true, strict: false });

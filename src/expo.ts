@@ -5,7 +5,7 @@ import { isAbsolute, join } from "node:path";
 
 import { conversationFile, conversationTail } from "./conversation.ts";
 import type { Agent } from "./agent.ts";
-import { defaultModelId, legacyExpo, modelFor, pinnedOf, type ExpoPick as ModelsExpoPick, type Pinned } from "./models.ts";
+import { defaultModelId, modelFor, pinnedOf, type ExpoPick as ModelsExpoPick, type Pinned } from "./models.ts";
 import type { ExpoPick, ExpoPlan, ExpoPlugin, ExpoTask } from "./plugin-api.ts";
 import { loadExpo } from "./expo-plugins.ts";
 import { expoPrompt as bundledExpoPrompt, routingFile as bundledRoutingFile } from "../plugins/expo/expo.ts";
@@ -99,8 +99,6 @@ export function expoPrompt(dir: string, sessions: readonly string[] = []): strin
 }
 
 function fallbackPick(): ExpoPick {
-  const legacy = legacyExpo();
-  if (legacy) return legacy;
   const { agent, spec, efforts } = modelFor(defaultModelId());
   return { agent, spec, effort: efforts[0]!, interactive: true };
 }

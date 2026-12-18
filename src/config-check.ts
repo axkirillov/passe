@@ -57,8 +57,8 @@ export async function checkModels(text: string, saved: string | null, probe: Pro
     return [{ text: `The file is not a valid catalog: ${message(e)}` }];
   }
   const old = savedCatalog(saved);
-  const uses = [...catalog.models.map(m => ({ who: `Model ${m.id}`, agent: m.agent, spec: m.spec })), ...(catalog.expo ? [{ who: "The expo", ...catalog.expo }] : [])];
-  return problems(uses, old ? [...old.models, ...(old.expo ? [old.expo] : [])] : [], probe);
+  const uses = catalog.models.map(m => ({ who: `Model ${m.id}`, agent: m.agent, spec: m.spec }));
+  return problems(uses, old ? [...old.models] : [], probe);
 }
 
 export async function checkWorkflow(text: string, saved: string | null, probe: Probe): Promise<Problem[]> {

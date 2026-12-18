@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "New task card",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "keys": {
+      "description": "The keys for each action of the card.",
+      "type": "object",
+      "propertyNames": { "enum": ["open-task", "open-inbox", "start", "newline", "hold", "cancel", "up", "down", "less", "more", "erase", "edit", "remove", "models"] },
+      "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+    },
+    "task": { "description": "The alias or model ID the card opens with. Without it, the default model.", "type": "string", "minLength": 1 }
+  }
+}

@@ -2,7 +2,7 @@ import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { loginPlugin } from "../plugins/login/index.ts";
 import { writeAsk } from "./ask.ts";
+import { seedModels } from "./fixture-models.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP login UI: Electron needs a display");
@@ -27,7 +28,7 @@ const config = join(plugin, "plugin.json");
 const label = "Team " + "profile".repeat(25);
 mkdirSync(queue);
 cpSync("plugins/login", plugin, { recursive: true });
-copyFileSync("models.example.json", join(taskHome, "models.json"));
+seedModels(taskHome);
 writeFileSync(join(plugin, "package.json"), '{"type":"module"}');
 writeFileSync(config, JSON.stringify({ team: { label, check: ["false"], login: ["false"] } }));
 const server = createServer((_, response) => {

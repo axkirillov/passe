@@ -155,11 +155,12 @@ export function taskHistory(id: string, live: Session[], rounds: Relay[] | typeo
     }
   }
   const occupied = new Set(live.map(session => parkKeyOf(session.cwd)));
+  const wait = waiting();
   for (const parked of parkedRows()) {
-    const group = parked.mode === "park" && parked.parkedAt !== undefined ? waiting().groupOf(parked) : undefined;
+    const group = wait && parked.mode === "park" && parked.parkedAt !== undefined ? wait.groupOf(parked) : undefined;
     const row = add(parked, group ?? (parked.parkedAt !== undefined ? "parked" : "parking"), parked.log, parked.transcript);
-    if (row && group && parked.wake && !occupied.has(parked.key) && (!parked.log || idOf(parked.log) === id)) {
-      row.schedule = { key: parked.key, label: waiting().historyLabel(parked) };
+    if (row && wait && group && parked.wake && !occupied.has(parked.key) && (!parked.log || idOf(parked.log) === id)) {
+      row.schedule = { key: parked.key, label: wait.historyLabel(parked) };
     }
   }
   for (const session of live) {
