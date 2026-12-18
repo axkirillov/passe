@@ -1,4 +1,4 @@
-import "./fixture-catalog.ts";
+import { fixtureCatalog } from "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import { buildSync } from "esbuild";
@@ -89,6 +89,11 @@ handlers.get("compose:open")!(null, { choice: null, workflows, catalog: loaded, 
 await bridge!.unpark("parked-one", { model: "sol", effort: "max" });
 assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ["parked:unpark", "parked-one", { model: "sol", effort: "max" }]);
 assert.deepEqual(JSON.parse(JSON.stringify(await bridge!.unpark("parked-one", { model: "sol", effort: "low" } as unknown as ModelPick))), { ok: false, why: "choose a supported model and effort." });
+const openedWith = supplied;
+supplied = { ...fixtureCatalog, models: [...fixtureCatalog.models, { id: "later", label: "Later", agent: "claude", spec: "claude-later-6", efforts: ["high"] }] };
+await bridge!.unpark("parked-one", { model: "later", effort: "high" } as unknown as ModelPick);
+assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ["parked:unpark", "parked-one", { model: "later", effort: "high" }], "a model added to models.json after the window opened can wake a parked session");
+supplied = openedWith;
 
 supplied = { models: [
   { id: "verse", label: "Verse", agent: "claude", spec: "claude-verse-6", efforts: ["low"] },
