@@ -1,19 +1,10 @@
 import { spawn } from "node:child_process";
 
-import type { Session } from "./line.ts";
-import type { Result } from "./lifecycle.ts";
-import { checked, read, scheduleOn, scheduled, unschedule, type Parked } from "./parked.ts";
-import { parkCaller, unpark } from "./parking.ts";
-import { outcomeOf, type Outcome } from "./relays.ts";
-import { parkedPick } from "./rowmenu.ts";
-import { onMachine, runWords } from "./machine.ts";
-import { when } from "./wake-times.ts";
-
-export function scheduleCaller(session: Session, command: string, waitingOn: string, note: string, everyMs?: number): Result {
-  if (!command.trim()) return { ok: false, why: "give the shell command that exits 0 once the work can go on." };
-  if (!waitingOn.trim()) return { ok: false, why: "give --waiting-on: what the session waits for, in plain words, as the line shows it." };
-  return parkCaller(session, note, { command, waitingOn: waitingOn.trim(), ...(everyMs === undefined ? {} : { everyMs }) });
-}
+import type { Result } from "../../src/lifecycle.ts";
+import { checked, read, scheduleOn, scheduled, unschedule, type Parked } from "../../src/parked.ts";
+import { outcomeOf, type Outcome } from "../../src/relays.ts";
+import { onMachine, runWords } from "../../src/machine.ts";
+import { when } from "./times.ts";
 
 export type Run = (command: string, cwd: string, timeoutMs: number) => Promise<boolean>;
 
@@ -74,8 +65,4 @@ export function snooze(key: string, at: number): Result {
   if (!record?.wake) return { ok: false, why: "that session is not scheduled any more." };
   scheduleOn(key, { at });
   return { ok: true, note: `${record.worktree} is snoozed until ${when(at)}.` };
-}
-
-export async function wake(record: Parked, launch?: Parameters<typeof unpark>[2]): Promise<Result> {
-  return unpark(record, parkedPick(record), launch);
 }

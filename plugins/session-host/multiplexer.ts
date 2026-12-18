@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { controller, type Controller } from "./controller.ts";
 
-import type { AdapterContext, HostEvent, HostState, HostSupport, HostUpdate, LaunchTrace, MultiplexerPlugin } from "../../src/multiplexer-api.ts";
+import type { AdapterContext, HostEvent, HostState, HostSupport, HostUpdate, LaunchTrace, MultiplexerPlugin } from "passe/plugin-api";
 
 const exec = promisify(execFile);
 const executable = "passe-session-host";

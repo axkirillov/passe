@@ -5,29 +5,10 @@ import { join } from "node:path";
 import { loadPassConfig } from "./passe-config.ts";
 import { pluginsDir } from "./plugins.ts";
 
-export type OnMachine = { machine: string; inside: string };
-type Places = { root: string; repos: string };
-type RunOptions = { cwd?: string; env?: Record<string, string> };
-export type MachineProvider = {
-  onMachine(path: string): OnMachine | undefined;
-  onMac(machine: string, inside: string): string;
-  routeFor(repo: string): string | undefined;
-  places(machine: string): Places;
-  localPlaces(): Places;
-  treeFor(repo: string, machine: string, repos?: string): { clone: string; root: string };
-  cloneOnto(source: string, clone: string): void;
-  gitArgv(dir: string, args: string[], git?: string, env?: Record<string, string>): [string, string[]];
-  macLines(dir: string, output: string): string;
-  makeFolder(path: string): void;
-  existsThere(path: string): boolean | undefined;
-  machineRunning(args: string, agent: string): string | undefined;
-  machineOfPidDomain(domain: string | undefined): string | undefined;
-  runWords(machine: string, argv: readonly string[], options?: RunOptions): string[];
-  sessionEnv(machine: string): Record<string, string>;
-  initialPrompt(machine: string): string | undefined;
-};
+import type { MachineProvider, OnMachine, Places, RunOptions } from "./plugin-api.ts";
+export type { MachineProvider, OnMachine };
 
-const methods = { onMachine: true, onMac: true, routeFor: true, places: true, localPlaces: true, treeFor: true, cloneOnto: true, gitArgv: true, macLines: true, makeFolder: true, existsThere: true, machineRunning: true, machineOfPidDomain: true, runWords: true, sessionEnv: true, initialPrompt: true } satisfies Record<keyof MachineProvider, true>;
+const methods = { onMachine: true, onMac: true, routeFor: true, places: true, localPlaces: true, treeFor: true, cloneOnto: true, gitArgv: true, macLines: true, makeFolder: true, existsThere: true, machineRunning: true, machineOfPidDomain: true, runWords: true, sessionEnv: true, initialPrompt: true } satisfies Record<Exclude<keyof MachineProvider, "launchPrefix">, true>;
 
 export function loadMachineProvider(dir: string): MachineProvider | undefined {
   if (!existsSync(dir)) return undefined;

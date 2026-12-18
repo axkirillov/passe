@@ -32,7 +32,7 @@ A change applies on the next refresh, without a restart.
 Install a plugin whose `index.ts` exports `idleCheck` in place of this one:
 
 ```ts
-import type { PluginIdleCheck } from "passe/src/plugins.ts";
+import type { PluginIdleCheck } from "passe/plugin-api";
 
 export const idleCheck: PluginIdleCheck = {
   nudge(session, passe) {

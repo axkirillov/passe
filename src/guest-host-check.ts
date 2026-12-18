@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ActivityUpdate } from "./activity.ts";
-import type { HostSupport } from "./multiplexer-api.ts";
+import type { HostSupport } from "./plugin-api.ts";
 
 export const guestHostPrefix = "guest-host:";
 export const checkedFileName = "guest-host-check.json";

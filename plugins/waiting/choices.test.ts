@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { decideWakes } from "./wake-choices.ts";
-import type { Parked } from "./parked.ts";
+import { decideWakes } from "./choices.ts";
+import type { Parked } from "../../src/parked.ts";
 
 const record = (key: string): Parked => ({ key, sessionId: key, agent: "pi", readyAt: 12, mode: "park", cwd: "/fixture", worktree: key, pid: 1, askedAt: 1 });
 const available = [record("a"), record("b"), record("new")];
