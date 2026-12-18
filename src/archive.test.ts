@@ -521,7 +521,11 @@ try {
   sent = [];
   assert.deepEqual(await chaseEnds({ sessions: [lostRow], send, now: () => askedAt + endChaseMs - 1 }), [], "nothing is sent before the session has been quiet for a while");
   assert.deepEqual(await chaseEnds({ sessions: [{ ...lostRow, backgroundJob: true }], send, now: () => askedAt + endChaseMs }), [], "a background job is not quiet");
-  assert.deepEqual(await chaseEnds({ sessions: [lostRow], send, now: () => askedAt + endChaseMs }), [{ worktree: "lost-ask", resent: true }]);
+  const [, chasedWhileSettling] = await Promise.all([
+    settleArchiving({ sessions: [lostRow], close: () => ({ ok: true }) }),
+    chaseEnds({ sessions: [lostRow], send, now: () => askedAt + endChaseMs }),
+  ]);
+  assert.deepEqual(chasedWhileSettling, [{ worktree: "lost-ask", resent: true }], "a settle pass with nothing to take away does not hold the chase off");
   assert.deepEqual(sent, [["passe:@1.%1", archiveMessage(), "claude"]], "a request that never arrived is sent once more");
   const resentAt = readRequest(keyOf(lostTree))!.resentAt!;
   assert.equal(resentAt, askedAt + endChaseMs);
