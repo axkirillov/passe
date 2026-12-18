@@ -1,4 +1,4 @@
-import { archiveOf, editOf, intentOf, listingOf, moveOf, pickingOf, pruneOf, readingOf, taskKeyOf, type Archive, type Chord, type Edit, type Intent, type Listing, type Move, type Picking, type Prune, type Reading, type TaskKey } from "./keys.ts";
+import { archiveOf, editOf, moveOf, pruneOf, readingOf, taskKeyOf, type Archive, type Chord, type Edit, type Move, type Prune, type Reading, type TaskKey } from "./keys.ts";
 
 let fails = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -21,39 +21,6 @@ function chord(key: string, mods: Partial<Chord> = {}): Chord {
     ...mods,
   };
 }
-
-const says = (name: string, e: Chord, want: Intent) => check(name, intentOf(e), want);
-
-says("⌃J starts the task", chord("j", { ctrlKey: true }), "accept");
-says("↵ starts the task", chord("Enter"), "accept");
-
-says("⇧↵ is a line, not a task", chord("Enter", { shiftKey: true }), "newline");
-says("⌥↵ is a line too", chord("Enter", { altKey: true }), "newline");
-says("⌘J is not an accept", chord("j", { metaKey: true }), "ignore");
-says("plain j is just a letter", chord("j"), "ignore");
-says("esc still means throw it away — twice, counted in the frame", chord("Escape"), "cancel");
-
-says("⌃⇧J still starts", chord("J", { ctrlKey: true, shiftKey: true }), "accept");
-says("⌃⌥J does not", chord("j", { ctrlKey: true, altKey: true }), "ignore");
-says("⌃⌘J does not", chord("j", { ctrlKey: true, metaKey: true }), "ignore");
-
-says("⌃J reported as a line feed", { key: "\n", code: "", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false }, "accept");
-says("⌃J off the physical key alone", chord("dead", { code: "KeyJ", ctrlKey: true }), "accept");
-
-says("a line feed with no ⌃ is ignored", { key: "\n", code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }, "ignore");
-
-says("⌃↵ accepts, by the Enter branch", chord("Enter", { ctrlKey: true }), "accept");
-
-says("⇥ stays in the text and does nothing", chord("Tab"), "hold");
-says("⇧⇥ does too", chord("Tab", { shiftKey: true }), "hold");
-says("⌘⇥ stays the app switcher's", chord("Tab", { metaKey: true }), "ignore");
-says("⌥⇥ is not the overlay's", chord("Tab", { altKey: true }), "ignore");
-says("⌃⇥ is not the overlay's either", chord("Tab", { ctrlKey: true }), "ignore");
-says("typing is typing", chord("a"), "ignore");
-says("⌥↓ no longer steps the effort", chord("ArrowDown", { altKey: true }), "ignore");
-says("plain arrows stay in the text", chord("ArrowDown"), "ignore");
-says("modified selection arrows stay in the text", chord("ArrowUp", { altKey: true, shiftKey: true }), "ignore");
-
 
 const moves = (name: string, e: Chord, want: Move) => check(name, moveOf(e), want);
 
@@ -177,39 +144,6 @@ edits("↵ is a line in a file", chord("Enter"), "typing");
 edits("tab indents rather than moving on", chord("Tab"), "indent");
 edits("⇧tab is left alone", chord("Tab", { shiftKey: true }), "typing");
 edits("⌘S is not the key here", chord("s", { metaKey: true }), "typing");
-
-const picking = (name: string, e: Chord, want: Picking) => check(name, pickingOf(e), want);
-picking("↵ takes the row", chord("Enter"), "take");
-picking("⌃J takes it too", chord("j", { ctrlKey: true }), "take");
-picking("esc goes back to the text", chord("Escape"), "back");
-picking("↓ is the next row", chord("ArrowDown"), "down");
-picking("↑ is the one before", chord("ArrowUp"), "up");
-picking("⌃N is the next row", chord("n", { ctrlKey: true }), "down");
-picking("⌃P is the one before", chord("p", { ctrlKey: true }), "up");
-picking("→ is more effort", chord("ArrowRight"), "more");
-picking("← is less", chord("ArrowLeft"), "less");
-picking("⌫ takes a letter off the filter", chord("Backspace"), "erase");
-picking("a letter filters", chord("o"), "type");
-picking("a capital filters", chord("O", { shiftKey: true }), "type");
-picking("a space filters", chord(" "), "type");
-picking("⇥ stays in the list", chord("Tab"), "hold");
-picking("⌥o is left alone", chord("o", { altKey: true }), "ignore");
-picking("⌘C is left alone", chord("c", { metaKey: true }), "ignore");
-picking("⇧↵ does nothing here", chord("Enter", { shiftKey: true }), "ignore");
-
-const lists = (name: string, e: Chord, want: Listing) => check(name, listingOf(e), want);
-lists("↵ on an inbox item starts it", chord("Enter"), "start");
-lists("⌃J starts it too", chord("j", { ctrlKey: true }), "start");
-lists("⇧↵ on an item does nothing", chord("Enter", { shiftKey: true }), "ignore");
-lists("e edits it", chord("e"), "edit");
-lists("⇧E is a letter to write, not an edit", chord("E", { shiftKey: true }), "write");
-lists("⌫ removes it", chord("Backspace"), "remove");
-lists("so does ⌦", chord("Delete"), "remove");
-lists("↓ moves down the list", chord("ArrowDown"), "down");
-lists("↑ moves up it", chord("ArrowUp"), "up");
-lists("any other letter goes back to writing", chord("x"), "write");
-lists("⌘E is not an edit", chord("e", { metaKey: true }), "ignore");
-lists("Tab is not the list's", chord("Tab"), "ignore");
 
 console.log(fails === 0 ? "\nall ok" : `\n${fails} failed`);
 process.exit(fails === 0 ? 0 : 1);

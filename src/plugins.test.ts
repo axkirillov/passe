@@ -9,7 +9,9 @@ const {
   activityPluginsIn,
   askCardIn,
   bundledAskCards,
+  bundledCompose,
   cliCommandIn,
+  composeCardIn,
   errorActionIn,
   lineNavigationActionOf,
   lineNavigationEventOf,
@@ -111,6 +113,35 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
   assert.match((await loadPlugins()).problems.join("\n"), /plugin my-done: plugin.json is not JSON/);
   rmSync(join(dir, "my-done"), { recursive: true });
   console.log("ok passe ships a Done card that an installed one replaces, with keys read from plugin.json");
+
+  const builtIn = composeCardIn(await loadPlugins());
+  assert.equal(builtIn.plugin, "compose");
+  assert.equal(builtIn.page, undefined, "passe draws its own new task card when no plugin offers one");
+  assert.deepEqual(builtIn.keys, bundledCompose.composeKeys);
+  assert.deepEqual(builtIn.keys["open-task"], ["Cmd+N"]);
+  plugin("my-compose", `export const composeCard = { page: "card.html" };`);
+  assert.match((await loadPlugins()).problems.join("\n"), /plugin my-compose: composeCard.page card.html does not exist/);
+  writeFileSync(join(dir, "my-compose", "card.html"), "<!doctype html>");
+  const noKeys = composeCardIn(await loadPlugins());
+  assert.equal(noKeys.page, join(dir, "my-compose", "card.html"), "an installed new task card replaces passe's page");
+  assert.deepEqual(noKeys.keys, {}, "and without keys in its plugin.json it has none");
+  writeFileSync(join(dir, "my-compose", "plugin.json"), JSON.stringify({ keys: { "open-task": ["Cmd+T"], start: ["Ctrl+J"] } }));
+  assert.deepEqual(composeCardIn(await loadPlugins()).keys, { "open-task": ["Cmd+T"], start: ["Ctrl+J"] });
+  writeFileSync(join(dir, "my-compose", "plugin.json"), JSON.stringify({ keys: { launch: ["Cmd+T"] } }));
+  const badCompose = await loadPlugins();
+  assert.match(badCompose.problems.join("\n"), /plugin my-compose: keys: launch is not one of open-task/);
+  assert.deepEqual(composeCardIn(badCompose).keys, {});
+  plugin("outside", `export const composeCard = { page: "../my-compose/card.html" };`);
+  assert.match((await loadPlugins()).problems.join("\n"), /plugin outside: composeCard.page must stay inside the plugin's folder/);
+  rmSync(join(dir, "outside"), { recursive: true });
+  plugin("second-compose", `export const composeCard = { page: "card.html" };`);
+  writeFileSync(join(dir, "second-compose", "card.html"), "<!doctype html>");
+  const twoCompose = composeCardIn(await loadPlugins());
+  assert.equal(twoCompose.page, undefined);
+  assert.equal(twoCompose.trouble, "more than one plugin offers the new task card: my-compose, second-compose. Passe shows its own.");
+  rmSync(join(dir, "second-compose"), { recursive: true });
+  rmSync(join(dir, "my-compose"), { recursive: true });
+  console.log("ok passe ships the new task card, an installed plugin replaces its page, and its keys come from that plugin's plugin.json");
 
   const face = { heading: "Merge?", buttons: [{ id: "merge", label: "Merge", key: "m" }, { id: "diff", label: "Diff" }, { id: "open", label: "Open" }] };
   assert.deepEqual(keyed(face, undefined).buttons.map(b => b.key), [undefined, undefined, undefined], "a letter in code is ignored");
@@ -238,6 +269,9 @@ export const lineNavigation = {
 `);
   const stampAfter = pluginsStamp();
   assert.notEqual(stampAfter, stampBefore, "pluginsStamp changes when a plugin is added");
+  writeFileSync(join(dir, "line-keys", "plugin.json"), "{}");
+  assert.notEqual(pluginsStamp(), stampAfter, "and when a plugin's settings change");
+  rmSync(join(dir, "line-keys", "plugin.json"));
 
   const withNav = await loadPlugins();
   assert.deepEqual(withNav.problems, []);
