@@ -24,7 +24,7 @@ export function taskMenu(actions: TaskMenuActions, keys: { newTask?: string; inb
     ...(actions.workflows ? [{ label: "Workflows…", click: actions.workflows }] : []),
     { label: "Themes…", click: actions.themes },
     { label: "Plugin Settings…", click: actions.plugins },
-    { label: "Models…", click: actions.models },
+    { label: "Aliases…", click: actions.models },
     { label: "Prices…", click: actions.prices },
     { label: "Settings…", click: actions.settings },
     { label: "Token Usage…", click: actions.usage },

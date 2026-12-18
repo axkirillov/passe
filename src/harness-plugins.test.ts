@@ -46,8 +46,7 @@ for (let mask = 0; mask < 8; mask++) {
   }
   const models = enabled.map(agent => ({ id: agent + "-model", label: agent, agent,
     spec: agent === "claude" ? "example" : agent === "pi" ? "example/demo" : spec, efforts: ["medium", "high"] }));
-  const pinned = { agent: models[0].agent, spec: models[0].spec, effort: "medium" };
-  configureModels({ models, defaults: {}, expo: pinned }, profiles);
+  configureModels({ models, defaults: {} }, profiles);
   configureModels(JSON.parse(JSON.stringify(catalog())));
   for (const model of models) {
     assert.equal(defaultModelId(model.agent), model.id);
@@ -65,10 +64,9 @@ configureModels(null, harnessProfiles());
 assert.throws(() => configureModels({ models: [] }, harnessProfiles()), /required/);
 assert.throws(() => defaultModelId(), /no model catalog/);
 assert.deepEqual(launchFlags({ agent: "codex", cwd: root, flags: ["--model", spec, "--level", "high"] }), ["--model", spec, "--level", "high"]);
-const pinned = { agent: "codex", spec, effort: "medium" };
 configureModels({
   models: [{ id: "astra", label: "Astra", agent: "codex", spec, efforts: ["medium", "high"] }],
-  defaults: {}, expo: pinned,
+  defaults: {},
 }, harnessProfiles());
 const old = { phases: [{ name: "work", agent: "pi", model: spec, effort: "high", instruction: "work" }], index: 0 } as Run;
 assert.deepEqual(configuration(old), { agent: "codex", flags: ["--model", spec, "--level", "high"] });

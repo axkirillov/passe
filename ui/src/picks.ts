@@ -1,4 +1,4 @@
-import { catalog, defaultPick, effortLabel, modelAlias, modelAliases, modelFor, models, type ModelPick } from "../../src/models.ts";
+import { defaultPick, effortLabel, modelAlias, modelAliases, modelFor, models, knownTarget, type ModelPick } from "../../src/models.ts";
 
 export type Flow = { name: string; phases: { name: string }[] };
 
@@ -13,9 +13,8 @@ export function picks(workflows: Flow[]): Pick[] {
   ];
 }
 
-export function opening(fallback: ModelPick): Pick {
-  const task = catalog()?.defaults.task;
-  if (!task) return fallback;
+export function opening(fallback: ModelPick, task?: string): Pick {
+  if (!task || !knownTarget(task)) return fallback;
   const alias = modelAlias(task);
   return alias ? { alias: task, pick: alias } : defaultPick(task);
 }

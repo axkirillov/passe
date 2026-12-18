@@ -42,7 +42,7 @@ export function langOf(target: Target): "json" | "yaml" {
 }
 
 export function titleOf(target: Target): string {
-  if (target.kind === "models") return "Models";
+  if (target.kind === "models") return "Aliases";
   if (target.kind === "passe") return "Passe";
   if (target.kind === "prices") return "Prices";
   if (target.kind === "plugin") return `Plugin ${target.name}`;

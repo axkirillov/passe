@@ -46,13 +46,8 @@ assert.deepEqual(roundFlags("claude", "opus", undefined, true), ["--model", "opu
 assert.equal(roundFlags("pi", undefined, undefined, false), undefined);
 assert.throws(() => roundFlags("claude", "opus", "high --model bogus", true), /effort is invalid/);
 assert.throws(() => roundFlags("claude", 42, "high", true), /model is invalid/);
-const withExpo = (expo: Record<string, unknown>) => parseCatalog({ ...fixtureCatalog, expo });
-const { interactive: _, ...pinned } = fixtureCatalog.expo!;
-assert.equal(withExpo(pinned).expo?.interactive, true);
-assert.equal(withExpo({ ...pinned, interactive: false }).expo?.interactive, false);
-assert.throws(() => withExpo({ ...pinned, interactive: "no" }), /interactive must be true or false/);
-const { expo: _expo, ...withoutExpo } = fixtureCatalog;
-assert.equal(parseCatalog(withoutExpo).expo, undefined, "the expo's settings belong to the expo plugin, so the catalog may leave them out");
+assert.throws(() => parseCatalog({ ...fixtureCatalog, expo: { agent: "claude", spec: "claude-opus-5-5", effort: "medium" } }), /unknown catalog field/, "the expo's pick belongs to the expo plugin");
+assert.throws(() => parseCatalog({ ...fixtureCatalog, models: [...fixtureCatalog.models, { ...fixtureCatalog.models[0], agent: "pi", spec: "x/opus" }] }), /model id opus is used by both claude and pi/);
 const withAliases = (aliases: unknown) => ({ ...fixtureCatalog, aliases });
 const aliases = { workhorse: { model: "opus", effort: "medium" }, "the bearded one": { model: "fable", effort: "high" } };
 assert.deepEqual(parseCatalog(withAliases(aliases)).aliases, aliases);
@@ -63,16 +58,7 @@ for (const bad of [[], null, { "": aliases.workhorse }, { "has:colon": aliases.w
 for (const target of [{ model: "sol", effort: "off" }, { model: "missing", effort: "high" }, { model: "opus" }, { ...aliases.workhorse, chrome: true }]) {
   assert.throws(() => parseCatalog(withAliases({ workhorse: target })), /alias workhorse/);
 }
-const withTask = (task: unknown, extra: Record<string, unknown> = {}) => ({ ...fixtureCatalog, ...extra, defaults: { ...fixtureCatalog.defaults, task } });
-assert.equal(parseCatalog(withTask("workhorse", { aliases })).defaults.task, "workhorse");
-assert.equal(parseCatalog(withTask("sol")).defaults.task, "sol");
-assert.equal("task" in parseCatalog(fixtureCatalog).defaults, false);
-for (const bad of ["workhorse", "missing", 42, ""]) assert.throws(() => parseCatalog(withTask(bad)), /default task/);
-const withFixer = (fixer: unknown, extra: Record<string, unknown> = {}) => ({ ...fixtureCatalog, ...extra, defaults: { ...fixtureCatalog.defaults, fixer } });
-assert.equal(parseCatalog(withFixer("workhorse", { aliases })).defaults.fixer, "workhorse");
-assert.equal(parseCatalog(withFixer("sol")).defaults.fixer, "sol");
-assert.equal("fixer" in parseCatalog(fixtureCatalog).defaults, false);
-for (const bad of ["workhorse", "missing", 42, ""]) assert.throws(() => parseCatalog(withFixer(bad)), /default fixer/);
+for (const role of ["task", "fixer"]) assert.throws(() => parseCatalog({ ...fixtureCatalog, defaults: { ...fixtureCatalog.defaults, [role]: "opus" } }), /unknown default/, `${role} belongs to the plugin that uses it`);
 assert.throws(() => parseCatalog({ ...fixtureCatalog, defaults: { ...fixtureCatalog.defaults, other: "opus" } }), /unknown default/);
 configureModels(withAliases(aliases));
 assert.deepEqual(modelAliases(), Object.entries(aliases));

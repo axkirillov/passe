@@ -1,7 +1,7 @@
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -30,6 +30,7 @@ import { pluginsDir } from "./plugins.ts";
 import { snapshot } from "./workflow.ts";
 import * as workflows from "./workflow-run.ts";
 import { windowLifecycle } from "./window-lifecycle.ts";
+import { seedModels } from "./fixture-models.ts";
 
 const interrupt = process.argv[2] === "interrupt";
 const installed = join(homedir(), ".local/bin/passe-session-host");
@@ -75,7 +76,7 @@ mkdirSync(bin, { recursive: true });
 const hostCli = join(bin, "passe-session-host");
 mkdirSync(cwd, { recursive: true });
 mkdirSync(taskHome(), { recursive: true });
-copyFileSync("models.example.json", join(taskHome(), "models.json"));
+seedModels(taskHome());
 writeFileSync(join(bin, "claude"), `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');

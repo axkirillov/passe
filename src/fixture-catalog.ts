@@ -8,7 +8,6 @@ export const fixtureCatalog: Catalog = parseCatalog({
     { id: "sol", label: "6.2 Sol", agent: "pi", spec: "openai-codex/gpt-6.2-sol", efforts: ["medium", "high", "xhigh", "max"] },
   ],
   defaults: { claude: "opus", pi: "sol" },
-  expo: { agent: "claude", spec: "claude-opus-5-5", effort: "medium" },
 });
 
 configureModels(fixtureCatalog);

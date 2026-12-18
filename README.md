@@ -557,55 +557,53 @@ than leaving it silent. An expo that only waits for an answer has no time limit.
 without `passe start`, and its `failed.md` quotes the end of the log. The selected harness, model and effort are stored in the
 round's `meta.json` and carried through handoff to the working session. Launch failures preserve the task, write `failed.md` and show the same Activity item; an empty field is a cancel.
 
-Passe's models come only from `~/.task/models.json`; there is no catalog in the code.
-`models.example.json` maps these choices to `claude-opus-5-5`,
-`claude-fable-5-2`, `openai-codex/gpt-6.2-astra` and `openai-codex/gpt-6.2-sol`.
-To change the choices without changing code or rebuilding, open **Task ▸ Models…**, which shows
-`~/.task/models.json` (or `models.example.json` when there is no file) in the settings editor,
-and save it there; the rest of passe takes the new list at once. ⌘N, the row menu and the task page's restore
-also read the file again each time they open, so an edit made in another editor shows up the next
-time one of them opens. A file that no longer parses leaves the list passe already has.
-Without the file, or with a file that does not parse when passe starts, passe has no models:
-⌘N says why under the text and offers **open models.json**, ↵ starts nothing,
-and the row menu's **Switch to** and the parked menu say the same in place of the models. Copying `models.example.json` to `~/.task/models.json` and
-editing it by hand works too.
-
-The catalog requires a nonempty `models` list and a `defaults` object.
-Give each model a stable `id`, a display `label`, a harness ID in `agent`, a launch `spec` and an
-ordered list of `efforts`. The first effort is the default. Each harness can have a default model
-ID in `defaults`. Omitting it selects the first model on that harness. The expo's settings belong to the expo plugin, in
-`~/.task/plugins/expo/plugin.json`. An `expo` entry left in the catalog by an older passe is still
-read when that file does not set a value.
-
-A minimal Codex catalog looks like this.
+Each harness plugin owns its models: there is no catalog in the core. The claude and pi plugins
+ship with no models, so add yours in **Task ▸ Plugin Settings ▸ claude** (or **pi**), which saves
+`~/.task/plugins/claude/plugin.json`. An installed harness plugin keeps them in its own
+`plugin.json`, for example `~/.task/plugins/provider/plugin.json` for codex:
 
 ```json
 {
   "models": [
-    { "id": "astra", "label": "Astra", "agent": "codex", "spec": "openai-codex/gpt-6.3-astra", "efforts": ["high", "medium"] }
+    { "id": "opus", "label": "Opus 5.5", "spec": "claude-opus-5-5", "efforts": ["medium", "high", "xhigh"] }
   ],
-  "defaults": {}
+  "default": "opus"
 }
 ```
 
-To save a model and effort under one name, add an `aliases` object in **Task ▸ Models…**:
+Give each model a stable `id`, a display `label`, a launch `spec` and an ordered list of `efforts`.
+The first effort is the default. `default` names the model the harness starts with; without it,
+the harness starts with its first model. Model IDs are unique across all harnesses, because
+workflows, aliases and saved sessions name a model by its ID alone. A save is checked against the
+plugin's schema, the harness's spec pattern and efforts, and the other harnesses' IDs.
+
+The rest of passe takes a saved list at once. ⌘N, the row menu and the task page's restore also
+read the settings again each time they open, so an edit made in another editor shows up the next
+time one of them opens. Settings that no longer parse leave the list passe already has. When no
+harness has a model, ⌘N says why under the text and offers **open plugin settings**, ↵ starts
+nothing, and the row menu's **Switch to** and the parked menu say the same in place of the models.
+
+The model the ⌘N card opens with is the compose plugin's `task` setting (see
+[its README](plugins/compose/README.md)). The expo's model is the expo plugin's setting.
+
+To save a model and effort under one name, add an `aliases` object in **Task ▸ Aliases…**, which
+edits `~/.task/models.json`:
 
 ```json
-"aliases": {
-  "deep review": { "model": "sol", "effort": "xhigh" }
+{
+  "aliases": {
+    "deep review": { "model": "sol", "effort": "xhigh" }
+  }
 }
 ```
 
-Use a model ID from the catalog and one of that model's listed efforts. Alias names start with a
+Use a model ID from a harness and one of that model's listed efforts. Alias names start with a
 letter and can contain letters, digits, dashes, underscores and single spaces. Names are case-sensitive.
-Pick an alias in ⌘N or a session's **Switch to ▸ Aliases** menu. An alias already includes the
-effort. You can still pick a model and set its effort on the model's row.
 
-When upgrading from the old provider plugin, install its current version under the same folder
-name to keep reviewed hook paths stable. Change `agent` from `pi` to `codex` on each OpenAI model
-you want to run in Codex, including the expo if applicable. Move the corresponding
-default to `defaults.codex` and update or remove `defaults.pi`. Existing aliases keep their model
-IDs. Saved conversations still use the harness that wrote the transcript.
+An older passe kept models, defaults and the expo's pick in `~/.task/models.json`. The first start
+of this passe moves them into the harness plugins', the compose plugin's and the expo plugin's
+`plugin.json`, keeps the old file as `~/.task/models.json.migrated` and leaves only the aliases in
+`~/.task/models.json`.
 
 **Writing a harness plugin.** Install a folder containing `index.ts` and a `harness.ts` that
 exports `harnessPlugin` implementing [the version 1 contract](src/plugin-api.ts) (`HarnessPlugin`). Give the
@@ -618,23 +616,14 @@ write a session header and report the conversation ID, transcript, activity and 
 By default Passe stores journals and state under `~/.task/harnesses/<id>/`.
 
 Every task is routed by the same expo,
-whatever model the task picked — Claude Opus 5.5 at Medium in `models.example.json`. The working session
+whatever model the task picked; its model is the expo plugin's setting. The working session
 receives the selected model and effort, on its own harness.
 Fresh Claude launches without an explicit effort use the first effort of the default Claude model. Resumed sessions and explicit settings
 are not overridden. New default workflows use the catalog available when first created; existing
 workflows with explicit models do not change with catalog updates. Workflows that use an alias
 pick up its current settings the next time they start.
 
-The overlay opens on the default model of the first harness in the model list at its first
-effort. Set `defaults.task` to open it on a specific model or alias.
-
-```json
-"defaults": { "claude": "opus", "pi": "sol", "task": "workhorse" }
-```
-
-`task` names an alias or a model ID from the catalog. `defaults` also accepts `fixer`, checked the
-same way. Passe does not use it; a plugin can read it from `models.json`. A ticket or Slack link with a workflow on file
-still switches the choice to that workflow. Choosing for one task does not become the next default. Passe owns routing,
+A ticket or Slack link with a workflow on file still switches the choice to that workflow. Choosing for one task does not become the next default. Passe owns routing,
 worktree creation and session launch; there is no external task hook.
 
 Which key means what is decided in `ui/src/keys.ts`, apart from the field it was typed in: `intentOf`
@@ -1121,6 +1110,11 @@ A plugin that ships with passe, such as the expo or the Done card, keeps its set
 `~/.task/plugins/<name>/plugin.json` too. A folder that holds only `plugin.json` gives settings to
 the default plugin of that name and does not replace it. A folder with an `index.ts` replaces the
 default plugin.
+
+A harness plugin, bundled or installed, keeps its models in `models` and `default` in its
+`plugin.json`. Passe reads them from every harness, checks them against the harness's spec pattern
+and efforts and refuses a model ID that two harnesses share. An installed harness plugin needs a
+schema that allows those two keys for the settings editor to list it.
 
 Passe imports every plugin's `index.ts` on demand, so an edited plugin takes effect without a
 restart. A folder whose name starts with a dot is skipped.

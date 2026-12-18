@@ -1,13 +1,16 @@
 import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { machineRunning } from "./machine.ts";
 import { agentDir, taskHome } from "./paths.ts";
 import { pluginsDir } from "./plugins.ts";
-import { bundledHarnesses } from "../plugins/harnesses.ts";
+import { settingsFileOf } from "./plugin-settings.ts";
+import { bundledHarnesses, bundledHarnessSettings } from "../plugins/harnesses.ts";
 import { loadPassConfig, passConfigFile } from "./passe-config.ts";
 import { bundledModels, validHarnessId } from "./harness-models.ts";
 import type { HarnessPlugin, Launch } from "./plugin-api.ts";
+
+const installedIn = new WeakMap<HarnessPlugin, string>();
 
 export function loadHarnesses(dir: string, bundled: HarnessPlugin[] = bundledHarnesses(), enabled?: string[]) {
   const found = new Map(bundled.map(plugin => [plugin.model.id, plugin]));
@@ -25,6 +28,7 @@ export function loadHarnesses(dir: string, bundled: HarnessPlugin[] = bundledHar
     new RegExp(model.pattern);
     if (external.has(model.id)) throw new Error(`More than one plugin provides the ${model.id} harness.`);
     external.add(model.id);
+    installedIn.set(plugin, join(dir, name));
     found.set(model.id, plugin);
   }
   if (enabled) for (const id of found.keys()) if (!enabled.includes(id)) found.delete(id);
@@ -51,6 +55,19 @@ export function harnesses() {
 export function harnessProfiles() {
   const profiles = [...harnesses().values()].map(p => p.model);
   return profiles.length === bundledModels.length && profiles.every((p, i) => p === bundledModels[i]) ? bundledModels : profiles;
+}
+
+export type HarnessSettings = { id: string; plugin: string; file: string; defaults: unknown };
+
+export function harnessSettingsOf(plugin: HarnessPlugin, dir = pluginsDir()): HarnessSettings {
+  const own = installedIn.get(plugin);
+  const id = plugin.model.id;
+  if (own) return { id, plugin: basename(own), file: join(own, "plugin.json"), defaults: {} };
+  return { id, plugin: id, file: settingsFileOf(dir, id), defaults: bundledHarnessSettings[id] ?? {} };
+}
+
+export function harnessSettings(): HarnessSettings[] {
+  return [...harnesses().values()].map(plugin => harnessSettingsOf(plugin));
 }
 
 export function harnessFor(id: string) {

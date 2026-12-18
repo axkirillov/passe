@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { exampleCatalog } from "./fixture-models.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP tasks highlight UI: Electron needs a display");
@@ -13,7 +14,7 @@ if (process.platform !== "darwin" && !process.env.DISPLAY) {
 const book = (id: string, title: string) => ({ id, title, path: `/logs/${id}`, parts: 1, writtenAt: Date.now(), text: `# ${title}\n\nwords.` });
 const books = [book("only-in-relays", "Beta"), book("first", "Alpha one"), book("second", "Alpha two")];
 const relayed = { "only-in-relays": "alpha in a relay answer" };
-const catalog = readFileSync("models.example.json", "utf8");
+const catalog = JSON.stringify(exampleCatalog);
 
 const home = mkdtempSync(join(tmpdir(), "passe-tasks-highlight-"));
 const preload = join(home, "preload.cjs");

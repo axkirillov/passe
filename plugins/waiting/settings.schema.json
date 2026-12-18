@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Waiting",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "enabled": {
+      "description": "false turns waiting off: no Snooze or Schedule, no wake checks, no wake card and no nudges. Sessions that have a wake show as Parked.",
+      "type": "boolean"
+    }
+  }
+}
