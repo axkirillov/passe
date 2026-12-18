@@ -6,6 +6,8 @@ import { Ajv, type ErrorObject, type ValidateFunction } from "ajv";
 import doneCardDefaults from "../plugins/done-card/plugin.json" with { type: "json" };
 import doneCardSchema from "../plugins/done-card/settings.schema.json" with { type: "json" };
 import expoSchema from "../plugins/expo/settings.schema.json" with { type: "json" };
+import waitingDefaults from "../plugins/waiting/plugin.json" with { type: "json" };
+import waitingSchema from "../plugins/waiting/settings.schema.json" with { type: "json" };
 
 import type { SettingsCheck } from "./plugin-api.ts";
 export type { SettingsCheck };
@@ -22,6 +24,7 @@ export const schemaFileName = "settings.schema.json";
 export const bundledSettings: readonly SettingsOwner[] = [
   { name: "done-card", schema: doneCardSchema, defaults: doneCardDefaults },
   { name: "expo", schema: expoSchema, defaults: {} },
+  { name: "waiting", schema: waitingSchema, defaults: waitingDefaults },
 ];
 
 const ajv = new Ajv({ allErrors: true, strict: false });
