@@ -3,6 +3,8 @@ import { defaultModelId, defaultPick, effortLabel, modelAlias, modelAliases, mod
 import type { Session } from "./line.ts";
 import type { Pr } from "./prs.ts";
 import type { Ticket } from "./tickets.ts";
+import type { SwitchGroup, LineSwitcher } from "./plugin-api.ts";
+export type { SwitchGroup, LineSwitcher };
 
 export type Item =
   | { kind: "separator" }
@@ -179,8 +181,6 @@ export function parkedItems(pr?: Pr, was?: ParkedOn, ticket?: Ticket): Item[] {
   ]);
 }
 
-export type SwitchGroup = { label: string; models: readonly string[] } | { label: string; aliases: readonly string[] };
-export type LineSwitcher = (catalog: { models: readonly Model[]; aliases: readonly string[] }) => readonly SwitchGroup[];
 
 export function rowItems(session: Session, pending?: Restart, switcher?: LineSwitcher | string): Item[] {
   const items: Item[] = [

@@ -1,6 +1,5 @@
-const fields = ["group", "workflow.phase", "workflow.name", "status", "agent", "model"] as const;
-export type LineFilterField = typeof fields[number];
-export type LineFilter = { field: LineFilterField; label: string; foldable: boolean };
+import { lineFilterFields as fields, type LineFilterField, type LineFilter } from "./plugin-api.ts";
+export type { LineFilterField, LineFilter };
 
 export function readLineFilters(value: unknown): LineFilter[] {
   if (!Array.isArray(value)) throw new Error("lineFilters must return a list of filters.");

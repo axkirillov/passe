@@ -195,7 +195,7 @@ import { terminalKey } from "./terminal-keys.ts";
 import { fileEditor, type FileDocument } from "./file-editor.ts";
 import { roundFileContext } from "./linked-files.ts";
 import { focus, killSession, respawn } from "./multiplexer.ts";
-import type { Sent } from "./multiplexer-api.ts";
+import type { Sent } from "./plugin-api.ts";
 import { isHost, type SlowHost } from "./session-host.ts";
 import { leftTheLine, pasteLater, receipt, sizeOf, stillWorking, type SendLater } from "./send.ts";
 import { oneSendAtATime } from "./send-turns.ts";

@@ -5,10 +5,9 @@ import { dirname, join } from "node:path";
 
 import { taskHome } from "./paths.ts";
 import { priceOf, type Prices } from "./prices.ts";
+import type { Tokens, ModelCount, TranscriptCount } from "./plugin-api.ts";
+export type { Tokens, ModelCount, TranscriptCount };
 
-export type Tokens = { input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number };
-export type ModelCount = { tokens: Tokens; recordedCost?: number };
-export type TranscriptCount = Record<string, ModelCount>;
 export type UsagePart = { agent: string; model: string; effort?: string; tokens: Tokens; cost?: number };
 export type TaskTokens = { parts: UsagePart[]; total: Tokens; cost: number; unpriced: string[] };
 export type Counted = { agent: string; transcripts: string[]; effort?: string };

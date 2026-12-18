@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { loadExpo } from "./expo-plugins.ts";
-import type { ExpoPlugin } from "./expo-api.ts";
+import type { ExpoPlugin } from "./plugin-api.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "expo-plugins-"));
 const bundled: ExpoPlugin = { version: 1, id: "expo", plan: () => { throw new Error("unused"); } };

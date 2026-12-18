@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import type { IdleCheckApi, IdleSession, PluginIdleCheck } from "../../src/plugins.ts";
+import type { IdleCheckApi, IdleSession, PluginIdleCheck } from "passe/plugin-api";
 
 export type IdleCheckSettings = { enabled: boolean; after: number; message: string; phaseMessage: string };
 

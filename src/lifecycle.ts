@@ -20,7 +20,6 @@ import { backendOf, chosen, multiplexer, sessionNameFor, sessionOf, type Backend
 import { hostDetail, inspectHost, isHost, launchHost, newHostAddress, sealHostLaunch, stopHost } from "./session-host.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
 import { tmux } from "./tmux.ts";
-import type { Runner } from "./multiplexer-api.ts";
 import { trust } from "./trust.ts";
 import { reapOnceGone, snapshotPane } from "./reap.ts";
 import { endSession, rememberSession, type Conversation } from "./task-history.ts";
@@ -39,6 +38,8 @@ import { recordFailed, recordFound, recordLaunch, recordPane } from "./launch-re
 import { allRecords, current as activeStates, endUnstartedLaunch, recordsAt, updateRecord, type SessionRecord } from "./session-record.ts";
 import { wokenOwner } from "./workflow-heir.ts";
 import { abandonStep, advanceStep, beginStep, finishStep, leftPaneOf, recordExpoHandoff, recordOfSession } from "./record-steps.ts";
+import type { Result, Runner } from "./plugin-api.ts";
+export type { Result };
 
 export type OpenRequest = {
   cwd: string;
@@ -57,7 +58,6 @@ export type OpenRequest = {
   targeted?: (pane: string) => void;
 };
 export type Opened = { ok: true; session: Session; reused: boolean } | { ok: false; why: string; failedWake?: string };
-export type Result = { ok: true; note: string; awaitsNote?: true } | { ok: false; why: string; uncertain?: true };
 export type Ticked = Result & { stuck?: { round: string; since: number } };
 export type Runtime = {
   tmux(args: string[]): string;

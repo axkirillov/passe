@@ -11,6 +11,10 @@ export function agentDir(): string {
   return join(here, "..", "agent");
 }
 
+export function pluginApiFile(): string {
+  return join(agentDir(), "..", "src", "plugin-api.ts");
+}
+
 let relayPlugin: string | undefined;
 
 export function relayPluginDir(): string {

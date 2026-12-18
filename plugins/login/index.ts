@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { AskCardContext, AskCardFace, PluginAskCard, PluginCli } from "../../src/plugins.ts";
+import type { AskCardContext, AskCardFace, PluginAskCard, PluginCli } from "passe/plugin-api";
 import { run, settings, type Login } from "./commands.ts";
 import { confirm, current, together, verified } from "./queue.ts";
 
