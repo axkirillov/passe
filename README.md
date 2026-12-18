@@ -439,6 +439,9 @@ The snapshot contains no command output, remote URLs or session messages.
         └──────────────────────────────────────────────────┘
 ```
 
+Every key on this card is a setting of the [compose](plugins/compose/README.md) plugin, which
+passe ships. The keys below are its defaults.
+
 An overlay passe renders itself, over both panes. `↵` or `⌃J` starts the task, `⇧↵` adds a line,
 `esc` closes the card, and a click outside the card is `esc`. There is one step: the line under the
 text says what `↵` starts, by name and by what the name means — an alias's model and effort, a
@@ -644,7 +647,8 @@ A routing launch failure leaves the overlay open with the task and selected choi
 caller that omits the agent gets the first catalog harness. Passe rejects invalid agents and workflows before a round
 is written.
 
-Only `⌘N` is taken from relay's page (`⌃⇧N` off a Mac). `:q` in a document now dismisses **that
+Only `⌘N` is taken from relay's page (`⌃⇧N` off a Mac), or whatever `open-task` names in the
+[new task card's keys](plugins/compose/README.md). `:q` in a document now dismisses **that
 document** and shows the next one instead of closing the window; the red button still dismisses the
 whole line.
 
@@ -845,11 +849,13 @@ a command at once; `↵` runs the one the highlight is on. A command without a l
 `↑↓`. There is no search field. An installed plugin that exports `palette` replaces the default, and
 the default's Command Palette command goes with it.
 
-**A command's key works anywhere in the window.** A key is one letter or digit pressed with `⌘`, or
-with `⌃⇧` off a Mac, where `⌃` alone belongs to the terminal. It is also the command's shortcut in the
-Task menu. Passe keeps `⌘N` for New Task and `⌘I` for Inbox, and the palette plugin gives
-Command Palette `⌘P`. `⌘⇧P`, `⌘R` and `⌘O` are not keys. While a card is up, its button letters come
-first. `letterOfChord` in `src/commands.ts` decides which press is a key, as a pure function.
+**A command's key works anywhere in the window.** A key is written the way the
+[new task card's keys](plugins/compose/README.md) are, such as `"Cmd+P"`, and must hold `Cmd` or
+`Ctrl`. `Cmd` is `⌘` on a Mac and `⌃⇧` elsewhere, where `⌃` alone belongs to the terminal. A
+command's first key is its shortcut in the Task menu. New Task and Inbox take theirs from the new
+task card's `open-task` and `open-inbox` keys (`⌘N` and `⌘I`), and the palette plugin gives Command
+Palette `⌘P`. While a card is up, its button letters come first. `commandOfChord` in
+`src/commands.ts` decides which command a press runs, as a pure function.
 
 **Nothing is read on the keystroke.** Passe rebuilds the registry when a plugin's `index.ts` or
 `plugin.json` changes, and a key looks the command up there. A list behind a command is read when
@@ -1159,15 +1165,16 @@ export const errorAction = {
    get, and `openPalette()` opens the palette. It may return nothing, `{ ok: true, note? }` or
    `{ ok: false, why }`. A note or a reason shows in Activity.
 
-   **Keys are settings here too.** `commands` in the plugin's `plugin.json` maps a command ID to one
-   lowercase letter or digit, pressed with ⌘ (⌃⇧ off a Mac) anywhere in the window, and shown as the
-   command's Task menu shortcut. For example, `{"commands": {"standup": "j"}}`. Passe refuses a key
-   that a command already holds, `n` and `i`, and the letters the system menus use (`a`, `c`, `h`,
-   `q`, `v`, `w`, `x`, `z`). A command whose ID passe or another plugin already registered is left
-   out. Each refusal names the plugin and shows on the palette's trouble line.
+   **Keys are settings here too.** `commands` in the plugin's `plugin.json` maps a command ID to a
+   list of keys, written as in the new task card's keys and holding `Cmd` or `Ctrl`. For example,
+   `{"commands": {"standup": ["Cmd+J"]}}`. A key works anywhere in the window, and the first one is
+   the command's Task menu shortcut. Passe refuses a key that another command already holds, and
+   the keys the system menus use (`Cmd+A`, `C`, `H`, `Q`, `V`, `W`, `X`, `Z`). A command whose ID
+   passe or another plugin already registered is left out. Each refusal names the plugin and shows
+   on the palette's trouble line.
 
 5. **`palette`**: `{ rows(commands, settings) }` decides what the ⌘P palette lists. `commands` is the
-   registry in order, each `{ id, name, says, key? }`; `settings` is the plugin's parsed
+   registry in order, each `{ id, name, says, keys? }`; `settings` is the plugin's parsed
    `plugin.json`. Return `[{ id, letter? }]` in the order to show. A letter is one lowercase letter or
    digit, pressed inside the palette. Passe ships [palette](plugins/palette/README.md) and uses it
    unless an installed plugin exports `palette`; two installed ones are an error that names both,
@@ -1214,6 +1221,10 @@ export const errorAction = {
 
 The `line-filters` plugin reads `~/.task/plugins/line-filters/plugin.json`. List `group`, `phase`, `workflow`, `status`, `harness` and `model` in display order. `always` starts a field on; `foldable` starts it off. Either can be toggled. `inactive` and omitted fields have no chip. For example, `{"group":"always","phase":"foldable"}` shows Group and Phase in the Filters row and initially filters by Group alone. The stock configuration shows Group only. Changes apply on refresh and plugin updates preserve this file.
 
+**`idleCheck`**: `{ nudge(session, passe) }` decides what an idle row is asked and after how long.
+One plugin may provide it; passe ships [idle-check](plugins/idle-check/README.md) and uses it unless
+an installed plugin replaces it. Passe still decides which rows can be asked and asks each session once.
+
 11. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 
 12. **`worktree-hook.ts`**: a file beside `index.ts` exporting `worktreeReady(event)`. Passe loads
@@ -1228,9 +1239,24 @@ The `line-filters` plugin reads `~/.task/plugins/line-filters/plugin.json`. List
 13. **`skills/`**: passe passes every installed plugin's `skills/` directory to Claude sessions
    (`--plugin-dir`) and pi sessions (`PASSE_PLUGIN_SKILLS`).
 
+14. **`composeCard`**: `{ page }` names an `.html` file in the plugin's folder. Passe loads it in
+   place of its own ⌘N card, with the same `passe.task` and `passe.inbox` bridge. Passe sends
+   `keys` and `mac` with each open. Passe does not build the page: ship ready-to-run HTML and
+   JavaScript. The page may load passe's own UI files from `passe-ui://app/`, such as
+   `passe-ui://app/design.css` and the built card script `passe-ui://app/assets/compose.js`.
+   Passe ships [compose](plugins/compose/README.md), the built-in card, and uses it when no
+   installed plugin offers one. With two, passe shows its own card and says so under Activity.
+
+   **Its keys are settings too.** `keys` in the plugin's `plugin.json` maps each action to a list
+   of keys, such as `"start": ["Enter", "Ctrl+J"]`. This includes `open-task` (⌘N) and
+   `open-inbox` (⌘I), which open the card from anywhere in passe. An action with no entry has no
+   key. To change the built-in card's keys, install it with
+   `passe plugin install axkirillov/passe/plugins/compose` and edit its `plugin.json`.
+
 **`inboxSource`**: a source can export any of `sync(context)`, `priority(context, items)` and `take(context, text)`. The context includes `taskHome` and an `inbox` with `list()`, `add(text, timestampMs)`, `rewrite(id, text)` and `remove(id)`. In windowed mode, Passe calls `sync` periodically, with `openRequests()` for running or parked tasks. The source controls its own polling interval and returns whether the list changed. When the user clicks **refresh**, `context.manual` is true: skip the polling delay, but still respect the source’s enabled setting. `priority` returns IDs to pin in order. `take` runs on an accepted task start from the composer or `passe inbox start`; it returns whether it removed an item.
 
-Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind, or a given command ID.
+Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind, a
+given command ID, or the ⌘N card.
 With two, or with a plugin that does not load or offers a malformed export, passe reports the
 problem.
 
@@ -1947,8 +1973,9 @@ also has another relay waiting. The card needs a live session to end the task.
 Every session that is not on a workflow is told in its first prompt to write why the task is done
 into a markdown file and run `passe task done --message <file.md>` in the background once it is finished.
 
-A session should not sit idle with its task half done. When a row started by passe has been **Idle**
-for 20 seconds, passe pastes this in, once for the life of the session:
+A session should not sit idle with its task half done. The [idle-check](plugins/idle-check/README.md)
+plugin, which passe ships, asks it: when a row started by passe has been **Idle** for 20 seconds,
+passe pastes this in, once for the life of the session:
 
 > You are idle, and a session should not be idle until its task is finished. If it is finished,
 > write why into a markdown file and run passe task done --message <file.md> in the background, as you would run
@@ -1956,7 +1983,12 @@ for 20 seconds, passe pastes this in, once for the life of the session:
 
 A row in the middle of a workflow phase gets a nudge of its own: finish the phase and run
 `passe phase done --message <file.md>`, or carry on, or ask through relay. A row whose workflow has
-completed gets the nudge above. A row waiting on its relay window is not nudged, and the window
+completed gets the nudge above. The wait, both messages, and whether the check runs at all are
+settings in `~/.task/plugins/idle-check/plugin.json`; an installed plugin that exports `idleCheck`
+replaces it. An expo whose Done card closed without confirmation is reminded after 20 seconds
+whatever the settings say, because that reminder belongs to the expo.
+
+A row waiting on its relay window is not nudged, and the window
 does not earn it another nudge. Sessions passe did not start (origin `found`, or not yet recorded),
 rows whose workflow is routing, advancing, blocked or parked, and rows being parked, scheduled,
 archived, restarted, moved or handed off, are not nudged.

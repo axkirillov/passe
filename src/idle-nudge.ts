@@ -1,29 +1,25 @@
 import { expoFeedbackGuide } from "./expo.ts";
 import type { Session } from "./line.ts";
+import type { IdleNudge, IdleSession } from "./plugins.ts";
 
-export const idleBeforeNudge = 20_000;
-
-export function nudgeMessage(session: Session): string {
-  if (session.expo) return "The Done card closed without confirmation. " + expoFeedbackGuide;
-  if (session.workflow?.status === "running") {
-    return [
-      `You are idle in the middle of the ${session.workflow.phase} phase of the ${session.workflow.name} workflow, and a session should not be idle until its phase is finished.`,
-      "If the phase is finished, update the log, write a short message for the next phase to a markdown file, and run `passe phase done --message <file.md>`. Do not ask the user whether to close the phase; that decision is yours.",
-      "If it is not finished, carry on. If you need the user, ask through relay.",
-    ].join(" ");
-  }
-  return [
-    "You are idle, and a session should not be idle until its task is finished.",
-    "If it is finished, write why into a markdown file and run passe task done --message <file.md> in the background, as you would run relay.",
-    "If it is not finished, carry on. If you need the user, ask through relay.",
-  ].join(" ");
-}
+export const expoIdleBeforeReminder = 20_000;
+export const expoReminder = "The Done card closed without confirmation. " + expoFeedbackGuide;
 
 export type Idleness = { idleSince: number; nudged: boolean };
 export type Nudging = Map<string, Idleness>;
+export type IdleCheck = (session: IdleSession) => IdleNudge | undefined;
+export type DueNudge = { session: Session; message: string };
 
-export function dueNudges(sessions: readonly Session[], nudging: Nudging, now: number): Session[] {
-  const due: Session[] = [];
+export function idleSessionOf(session: Session): IdleSession {
+  return {
+    sessionId: session.sessionId,
+    worktree: session.worktree,
+    ...(session.workflow && { workflow: { name: session.workflow.name, phase: session.workflow.phase, status: session.workflow.status } }),
+  };
+}
+
+export function dueNudges(sessions: readonly Session[], nudging: Nudging, now: number, check: IdleCheck | undefined): DueNudge[] {
+  const due: DueNudge[] = [];
   const present = new Set<string>();
   for (const session of sessions) {
     present.add(session.sessionId);
@@ -34,8 +30,9 @@ export function dueNudges(sessions: readonly Session[], nudging: Nudging, now: n
     }
     nudging.set(session.sessionId, was);
     if (was.nudged || !nudgeable(session)) continue;
-    if (now - was.idleSince < idleBeforeNudge) continue;
-    due.push(session);
+    const nudge = session.expo ? { after: expoIdleBeforeReminder, message: expoReminder } : check?.(idleSessionOf(session));
+    if (!nudge || now - was.idleSince < nudge.after) continue;
+    due.push({ session, message: nudge.message });
   }
   for (const id of nudging.keys()) if (!present.has(id)) nudging.delete(id);
   return due;

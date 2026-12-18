@@ -9,7 +9,9 @@ const {
   activityPluginsIn,
   askCardIn,
   bundledAskCards,
+  bundledCompose,
   cliCommandIn,
+  composeCardIn,
   errorActionIn,
   lineNavigationActionOf,
   lineNavigationEventOf,
@@ -115,12 +117,12 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
   console.log("ok passe ships a Done card that an installed one replaces, with keys read from plugin.json");
 
   assert.equal(paletteProvider(await loadPlugins()).name, "palette", "passe falls back to its own palette");
-  assert.deepEqual(commandSourcesIn(await loadPlugins()).map(source => [source.name, source.commands.map(c => c.id), source.keys]), [["palette", ["palette"], { palette: "p" }]]);
+  assert.deepEqual(commandSourcesIn(await loadPlugins()).map(source => [source.name, source.commands.map(c => c.id), source.keys]), [["palette", ["palette"], { palette: ["Cmd+P"] }]]);
   plugin("notes", `export const commands = [{ id: "standup", name: "Standup", run: () => ({ ok: true }) }];`);
-  writeFileSync(join(dir, "notes", "plugin.json"), JSON.stringify({ commands: { standup: "j" } }));
+  writeFileSync(join(dir, "notes", "plugin.json"), JSON.stringify({ commands: { standup: ["Cmd+J"] } }));
   const withNotes = await loadPlugins();
   assert.deepEqual(withNotes.problems, []);
-  assert.deepEqual(commandSourcesIn(withNotes).map(source => [source.name, source.keys]), [["palette", { palette: "p" }], ["notes", { standup: "j" }]]);
+  assert.deepEqual(commandSourcesIn(withNotes).map(source => [source.name, source.keys]), [["palette", { palette: ["Cmd+P"] }], ["notes", { standup: ["Cmd+J"] }]]);
   plugin("my-palette", `export const palette = { rows: (all) => all.map(c => ({ id: c.id })) };`);
   writeFileSync(join(dir, "my-palette", "plugin.json"), JSON.stringify({ letters: {} }));
   const replacedPalette = await loadPlugins();
@@ -130,15 +132,44 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
   plugin("other-palette", `export const palette = { rows: () => [] };`);
   assert.equal(paletteProvider(await loadPlugins()).problem, "more than one plugin provides the palette: my-palette, other-palette.");
   plugin("bad-commands", `export const commands = { id: "x" }; export const palette = {};`);
-  writeFileSync(join(dir, "notes", "plugin.json"), JSON.stringify({ commands: { standup: "JJ" } }));
+  writeFileSync(join(dir, "notes", "plugin.json"), JSON.stringify({ commands: { standup: "j" } }));
   const badCommands = await loadPlugins();
   assert.deepEqual(badCommands.problems, [
     "plugin bad-commands: commands must be an array.",
     "plugin bad-commands: palette needs a rows function.",
-    "plugin notes: commands.standup in plugin.json must be one lowercase letter or digit.",
+    "plugin notes: commands.standup in plugin.json must be a list of keys.",
   ]);
   for (const name of ["notes", "my-palette", "other-palette", "bad-commands"]) rmSync(join(dir, name), { recursive: true });
   console.log("ok plugins register commands with keys from plugin.json, and an installed palette replaces passe's");
+
+  const builtIn = composeCardIn(await loadPlugins());
+  assert.equal(builtIn.plugin, "compose");
+  assert.equal(builtIn.page, undefined, "passe draws its own new task card when no plugin offers one");
+  assert.deepEqual(builtIn.keys, bundledCompose.composeKeys);
+  assert.deepEqual(builtIn.keys["open-task"], ["Cmd+N"]);
+  plugin("my-compose", `export const composeCard = { page: "card.html" };`);
+  assert.match((await loadPlugins()).problems.join("\n"), /plugin my-compose: composeCard.page card.html does not exist/);
+  writeFileSync(join(dir, "my-compose", "card.html"), "<!doctype html>");
+  const noKeys = composeCardIn(await loadPlugins());
+  assert.equal(noKeys.page, join(dir, "my-compose", "card.html"), "an installed new task card replaces passe's page");
+  assert.deepEqual(noKeys.keys, {}, "and without keys in its plugin.json it has none");
+  writeFileSync(join(dir, "my-compose", "plugin.json"), JSON.stringify({ keys: { "open-task": ["Cmd+T"], start: ["Ctrl+J"] } }));
+  assert.deepEqual(composeCardIn(await loadPlugins()).keys, { "open-task": ["Cmd+T"], start: ["Ctrl+J"] });
+  writeFileSync(join(dir, "my-compose", "plugin.json"), JSON.stringify({ keys: { launch: ["Cmd+T"] } }));
+  const badCompose = await loadPlugins();
+  assert.match(badCompose.problems.join("\n"), /plugin my-compose: keys: launch is not one of open-task/);
+  assert.deepEqual(composeCardIn(badCompose).keys, {});
+  plugin("outside", `export const composeCard = { page: "../my-compose/card.html" };`);
+  assert.match((await loadPlugins()).problems.join("\n"), /plugin outside: composeCard.page must stay inside the plugin's folder/);
+  rmSync(join(dir, "outside"), { recursive: true });
+  plugin("second-compose", `export const composeCard = { page: "card.html" };`);
+  writeFileSync(join(dir, "second-compose", "card.html"), "<!doctype html>");
+  const twoCompose = composeCardIn(await loadPlugins());
+  assert.equal(twoCompose.page, undefined);
+  assert.equal(twoCompose.trouble, "more than one plugin offers the new task card: my-compose, second-compose. Passe shows its own.");
+  rmSync(join(dir, "second-compose"), { recursive: true });
+  rmSync(join(dir, "my-compose"), { recursive: true });
+  console.log("ok passe ships the new task card, an installed plugin replaces its page, and its keys come from that plugin's plugin.json");
 
   const face = { heading: "Merge?", buttons: [{ id: "merge", label: "Merge", key: "m" }, { id: "diff", label: "Diff" }, { id: "open", label: "Open" }] };
   assert.deepEqual(keyed(face, undefined).buttons.map(b => b.key), [undefined, undefined, undefined], "a letter in code is ignored");
@@ -266,6 +297,9 @@ export const lineNavigation = {
 `);
   const stampAfter = pluginsStamp();
   assert.notEqual(stampAfter, stampBefore, "pluginsStamp changes when a plugin is added");
+  writeFileSync(join(dir, "line-keys", "plugin.json"), "{}");
+  assert.notEqual(pluginsStamp(), stampAfter, "and when a plugin's settings change");
+  rmSync(join(dir, "line-keys", "plugin.json"));
 
   const withNav = await loadPlugins();
   assert.deepEqual(withNav.problems, []);

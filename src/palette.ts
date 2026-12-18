@@ -1,6 +1,6 @@
 import type { Command } from "./commands.ts";
 
-export type PaletteEntry = { id: string; name: string; says: string; key?: string };
+export type PaletteEntry = { id: string; name: string; says: string; keys?: string[] };
 export type PaletteChoice = { id: string; letter?: string };
 export type PluginPalette = { rows(commands: PaletteEntry[], settings: unknown): PaletteChoice[] };
 export type PaletteRow = { id: string; name: string; says: string; letter?: string };
@@ -19,7 +19,7 @@ export function paletteRows(commands: readonly Command[], provider: { name: stri
 }
 
 function rowsOf(commands: readonly Command[], provider: { name: string; palette: PluginPalette; settings: unknown }): Palette {
-  const entries = commands.map(({ id, name, says, key }) => ({ id, name, says, ...(key && { key }) }));
+  const entries = commands.map(({ id, name, says, keys }) => ({ id, name, says, ...(keys && { keys: [...keys] }) }));
   let chosen: unknown;
   try {
     chosen = provider.palette.rows(entries.map((e) => ({ ...e })), provider.settings);

@@ -4,7 +4,7 @@ Draws the list in the ⌘P command palette. Passe ships this plugin and uses it 
 plugin exports `palette`.
 
 It registers one command, **Command Palette…**, which opens the palette. Its key comes from
-`commands` in `plugin.json`: `p`, pressed with ⌘ (⌃⇧ off a Mac).
+`commands` in `plugin.json`: `["Cmd+P"]` (Cmd is ⌃⇧ off a Mac).
 
 The palette lists every registered command except its own, in the order passe registers them.
 `letters` in `plugin.json` maps a command ID to the letter that runs it inside the palette. A command

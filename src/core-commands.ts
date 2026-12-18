@@ -3,9 +3,9 @@ import type { Command, CommandGroup } from "./commands.ts";
 export type CoreId = "new-task" | "inbox" | "tasks" | "artifacts" | "worktrees" | "workflows" | "themes" | "models" | "prices" | "settings" | "usage" | "restart-tmux" | "install-update";
 export type HarnessUpdate = { id: string; label: string; run(): void };
 
-const core: { id: CoreId; name: string; says: string; group: CommandGroup; key?: string }[] = [
-  { id: "new-task", name: "New Task", says: "write a request and start a task", group: "passe", key: "n" },
-  { id: "inbox", name: "Inbox", says: "work saved for later", group: "passe", key: "i" },
+const core: { id: CoreId; name: string; says: string; group: CommandGroup }[] = [
+  { id: "new-task", name: "New Task", says: "write a request and start a task", group: "passe" },
+  { id: "inbox", name: "Inbox", says: "work saved for later", group: "passe" },
   { id: "tasks", name: "Tasks", says: "the original request, conversations, relays and log together", group: "passe" },
   { id: "artifacts", name: "Artifacts", says: "every file a task kept, newest first, opened in relay", group: "passe" },
   { id: "worktrees", name: "Worktrees", says: "every worktree on disk, ⌃D to tear one down and ⌃⇧D the finished ones", group: "passe" },
@@ -19,8 +19,8 @@ const core: { id: CoreId; name: string; says: string; group: CommandGroup; key?:
   { id: "install-update", name: "Install Update", says: "install the newest passe build from GitHub", group: "upkeep" },
 ];
 
-export function coreCommands(run: Record<CoreId, () => void>, updates: readonly HarnessUpdate[] = []): Command[] {
-  const commands: Command[] = core.map(({ id, name, says, group, key }) => ({ id, name, says, group, from: "passe", ...(key && { key }), run: run[id] }));
+export function coreCommands(run: Record<CoreId, () => void>, updates: readonly HarnessUpdate[] = [], keys: Partial<Record<CoreId, string[]>> = {}): Command[] {
+  const commands: Command[] = core.map(({ id, name, says, group }) => ({ id, name, says, group, from: "passe", ...(keys[id]?.length && { keys: keys[id] }), run: run[id] }));
   const harness = updates.map(({ id, label, run }): Command => ({ id: `update-${id}`, name: label, says: `update the ${id} harness`, group: "upkeep", from: "passe", run }));
   const upkeep = commands.findIndex((c) => c.group === "upkeep");
   commands.splice(upkeep, 0, ...harness);

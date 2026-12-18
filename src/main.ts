@@ -16,6 +16,8 @@ import {
   app,
   ipcMain,
   nativeImage,
+  net,
+  protocol,
   powerMonitor,
   screen,
   shell,
@@ -32,6 +34,7 @@ import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./model
 import { currentPick, modelsTrouble, reloadModels } from "./model-config.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, checkWorkflow, probeWith, run } from "./config-check.ts";
+import { uiFile, uiScheme } from "./ui-scheme.ts";
 import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
 import { doneItems, type DoneHistory } from "./done.ts";
 import type { DoneItem } from "./done-item.ts";
@@ -121,7 +124,7 @@ import type { Relay } from "./relays.ts";
 import { relayBin, relayPath } from "./relay-bin.ts";
 import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
-import { dueNudges, nudged, nudgeMessage, type Nudging } from "./idle-nudge.ts";
+import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
 import { askCardLayout, hasCommandSubtitle, type Rect, relayChromeHidden, relayChromeShowing, relayTextHeight } from "./ask-card.ts";
 import { forget, restore } from "./restore.ts";
 import { newestTree, reopenConversation, reopenTask } from "./reopen.ts";
@@ -148,6 +151,7 @@ import {
   activityPluginsIn,
   askCardIn,
   bundledAskCards,
+  idleCheckIn,
   doneHistoryIn,
   keyed as withKeys,
   errorActionIn,
@@ -180,7 +184,10 @@ import {
   type LineNavigationAction,
   type LineNavigationKeys,
   type PluginLineNavigation,
+  composeCardIn,
+  type ComposeCard,
 } from "./plugins.ts";
+import { actionOf } from "./keymap.ts";
 import { runLineButton } from "./line-buttons.ts";
 import { readLineFilters, type LineFilter } from "./line-filters.ts";
 import type { Started } from "./start-task.ts";
@@ -308,6 +315,7 @@ if (process.argv.includes("--print")) {
     }
   }
   app.setName("passe");
+  protocol.registerSchemesAsPrivileged([{ scheme: uiScheme, privileges: { standard: true, secure: true } }]);
 
   if (round() === "refused") {
     process.stderr.write(
@@ -377,6 +385,8 @@ function main() {
   let composing = false;
   let composeMode: "task" | "inbox" = "task";
   let composeDirty = false;
+  let composeCard: ComposeCard = composeCardIn({ plugins: [], problems: [] });
+  let composePage: string | undefined;
   let warned = false;
   let booksView: WebContentsView | null = null;
   let browsing = false;
@@ -524,6 +534,7 @@ function main() {
   let activeLineNav: PluginLineNavigation | undefined;
   let lineSender: ReturnType<typeof lineSenderIn>;
   let lineSwitcher: ReturnType<typeof lineSwitcherIn>;
+  let idleCheck: IdleCheck | undefined = checkingIdle(idleCheckIn({ plugins: [], problems: [] }));
   let trackerPluginsStamp: string | undefined;
   let loadingTrackerPlugins = false;
   let activeHistory: DoneHistory | undefined;
@@ -598,6 +609,10 @@ function main() {
   }
 
   app.whenReady().then(() => {
+    protocol.handle(uiScheme, (request) => {
+      const file = uiFile(request.url, __dirname);
+      return file && existsSync(file) ? net.fetch(pathToFileURL(file).href) : new Response(null, { status: 404 });
+    });
     try { sowPrices(); } catch (e) { process.stderr.write(`passe: the prices file could not be written: ${String(e)}\n`); }
     if (dark) {
       app.dock?.hide();
@@ -1579,11 +1594,26 @@ function main() {
     }
   }
 
+  function checkingIdle(found: ReturnType<typeof idleCheckIn>): IdleCheck | undefined {
+    if (!found) return undefined;
+    let failed: string | undefined;
+    return (session) => {
+      try {
+        return found.idleCheck.nudge(session, { taskHome: taskHome() });
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        if (why !== failed) process.stderr.write(`passe: plugin ${found.plugin.name} idle check failed: ${why}\n`);
+        failed = why;
+        return undefined;
+      }
+    };
+  }
+
   function nudgeIdle(sessions: readonly Session[]) {
     if (dark) return;
-    for (const session of dueNudges(sessions, nudging, Date.now())) {
+    for (const { session, message } of dueNudges(sessions, nudging, Date.now(), idleCheck)) {
       void inTurn(session.sessionId, async (send) => {
-        if ((await send(session, nudgeMessage(session))).ok) nudged(nudging, session);
+        if ((await send(session, message)).ok) nudged(nudging, session);
       }, "the idle nudge");
     }
   }
@@ -1709,6 +1739,19 @@ function main() {
   }
 
 
+  function composeCancels(input: Electron.Input): boolean {
+    return actionOf(input, composeCard.keys, ["cancel"], process.platform === "darwin") === "cancel";
+  }
+
+  function useComposeCard(next: ComposeCard) {
+    const keysChanged = JSON.stringify([next.keys["open-task"], next.keys["open-inbox"]]) !== JSON.stringify([composeCard.keys["open-task"], composeCard.keys["open-inbox"]]);
+    const hadTrouble = Boolean(composeCard.trouble);
+    composeCard = next;
+    if (next.trouble) post({ id: "compose-card", title: "New task card", state: "attention", detail: next.trouble });
+    else if (hadTrouble) post({ id: "compose-card", state: "attention", title: "", gone: true });
+    if (keysChanged) rebuildCommands();
+  }
+
   function compose(mode: "task" | "inbox" = "task", focus?: string) {
     if (!win || quitting) return;
     reloadModels();
@@ -1718,7 +1761,18 @@ function main() {
     endWorkflows();
     endBrowse();
     endActions();
-    if (!composeView) composeView = makeComposeView();
+    const page = composeCard.page ?? composeFile;
+    if (composeView && composePage !== page) {
+      if (composing) {
+        try {
+          win.contentView.removeChildView(composeView);
+        } catch {}
+        composing = false;
+      }
+      composeView.webContents.close();
+      composeView = null;
+    }
+    if (!composeView) composeView = makeComposeView(page);
     if (!composing) {
       composing = true;
       win.contentView.addChildView(composeView);
@@ -1727,11 +1781,11 @@ function main() {
     if (!windowUp()) raise();
     warn(false);
     composeMode = mode;
-    composeIntake.open(composeView.webContents, pathToFileURL(composeFile).href, mode);
+    composeIntake.open(composeView.webContents, pathToFileURL(page).href, mode);
     composeDirty = false;
     const workflows = workflowList().map((w) => ({ name: w.name, phases: w.phases }));
     const inbox = mode === "inbox" ? { items: listedInbox(), focus: focus && inboxItem(focus) ? focus : null } : null;
-    whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox }));
+    whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox, keys: composeCard.keys, mac: process.platform === "darwin" }));
     composeView.webContents.focus();
   }
 
@@ -2535,7 +2589,7 @@ function main() {
       usage: () => browse(null, "usage"),
       "restart-tmux": () => void restartTmux(),
       "install-update": () => void installUpdate(),
-    }, updatable().map(p => ({ id: p.model.id, label: p.updates!.label, run: () => void runHarnessUpdate(p.model.id) })));
+    }, updatable().map(p => ({ id: p.model.id, label: p.updates!.label, run: () => void runHarnessUpdate(p.model.id) })), { "new-task": composeCard.keys["open-task"], inbox: composeCard.keys["open-inbox"] });
     const built = registryOf(core, commandSourcesIn(loadedPlugins), commandApi);
     registry = built.commands;
     const twoPalettes = paletteProvider(loadedPlugins).problem;
@@ -3285,7 +3339,7 @@ function main() {
     return view;
   }
 
-  function makeComposeView(): WebContentsView {
+  function makeComposeView(page: string): WebContentsView {
     const view = new WebContentsView({
       webPreferences: {
         preload: join(__dirname, "preload.cjs"),
@@ -3295,18 +3349,21 @@ function main() {
       },
     });
     view.setBackgroundColor("#00000000");
-    view.webContents.loadFile(composeFile);
+    composePage = page;
+    composeReady = false;
+    view.webContents.loadFile(page);
     view.webContents.on("did-finish-load", () => {
       composeReady = true;
     });
     view.webContents.on("before-input-event", (event, input) => {
       if (composeMode === "task") return;
-      if (!composeDirty && input.type === "keyDown" && input.key === "Escape") {
+      const cancels = composeCancels(input);
+      if (!composeDirty && input.type === "keyDown" && cancels) {
         event.preventDefault();
         if (!input.isAutoRepeat) endCompose();
         return;
       }
-      switch (dismissOf(input, warned)) {
+      switch (dismissOf(input, warned, cancels)) {
         case "arm":
           event.preventDefault();
           return warn(true);
@@ -3929,6 +3986,7 @@ function main() {
       activeLineNav = found.ok ? found.lineNavigation : undefined;
       lineSender = lineSenderIn(loaded);
       lineSwitcher = lineSwitcherIn(loaded);
+      idleCheck = checkingIdle(idleCheckIn(loaded));
       const providers = loaded.plugins.filter(plugin => plugin.lineFilters);
       const filters = providers.length === 1 ? providers[0] : undefined;
       filterSettings = filters ? join(filters.dir, "plugin.json") : undefined;
@@ -3938,6 +3996,7 @@ function main() {
         post({ id: "line-filters", title: "Line filters unavailable", state: "attention", detail: String(error) });
       }
       useDoneHistory(doneHistoryIn(loaded));
+      useComposeCard(composeCardIn(loaded));
       lineButtons = loaded.plugins.flatMap(({ name, lineButton }) => lineButton ? [{ id: name, label: lineButton.label, group: lineButton.group }] : []);
       trackerPluginsStamp = stamp;
       push();
@@ -4817,7 +4876,7 @@ function createMenu(commands: readonly RegisteredCommand[], run: (command: Regis
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
-      { label: "Task", submenu: taskMenu(commands, run, true) },
+      { label: "Task", submenu: taskMenu(commands, run) },
       {
         label: "Edit",
         submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],

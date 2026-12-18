@@ -15,7 +15,7 @@ import settings from "./plugin.json" with { type: "json" };
 }
 
 {
-  assert.deepEqual(bundledPalette.commandKeys, { palette: "p" });
+  assert.deepEqual(bundledPalette.commandKeys, { palette: ["Cmd+P"] });
   assert.deepEqual(settings.letters, { tasks: "t", artifacts: "a", worktrees: "w" });
   console.log("ok   passe ships the palette with ⌘P and its letters in plugin.json");
 }

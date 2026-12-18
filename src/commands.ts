@@ -1,5 +1,6 @@
 import type { ActivityUpdate } from "./activity.ts";
 import type { Chord } from "./chord.ts";
+import { keyLabel, parseKey, pressed, type ActionKeys } from "./keymap.ts";
 
 export type CommandResult = { ok: true; note?: string } | { ok: false; why: string };
 export type CommandApi = {
@@ -22,13 +23,13 @@ export type Command = {
   says: string;
   group: CommandGroup;
   from: string;
-  key?: string;
+  keys?: string[];
   run(): CommandResult | void | Promise<CommandResult | void>;
 };
-export type CommandSource = { name: string; commands: readonly PluginCommand[]; keys?: Record<string, string> };
+export type CommandSource = { name: string; commands: readonly PluginCommand[]; keys?: ActionKeys };
 export type Registry = { commands: Command[]; problems: string[] };
 
-export const systemKeys = ["a", "c", "h", "q", "v", "w", "x", "z"] as const;
+export const systemKeys = ["Cmd+A", "Cmd+C", "Cmd+H", "Cmd+Q", "Cmd+V", "Cmd+W", "Cmd+X", "Cmd+Z"] as const;
 const idPattern = /^[a-z][a-z0-9-]*$/;
 
 export function pluginCommandsOf(value: unknown): PluginCommand[] | string | undefined {
@@ -48,23 +49,33 @@ export function pluginCommandsOf(value: unknown): PluginCommand[] | string | und
   return value as PluginCommand[];
 }
 
-export function commandKeysOf(value: unknown): Record<string, string> | string | undefined {
+export function commandKeysOf(value: unknown): ActionKeys | string | undefined {
   if (value === undefined) return undefined;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return "commands in plugin.json must map command IDs to letters.";
-  const keys: Record<string, string> = {};
-  for (const [id, key] of Object.entries(value)) {
-    if (typeof key !== "string" || !/^[a-z0-9]$/.test(key)) return `commands.${id} in plugin.json must be one lowercase letter or digit.`;
-    keys[id] = key;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "commands in plugin.json must map command IDs to lists of keys.";
+  const keys: ActionKeys = {};
+  for (const [id, list] of Object.entries(value)) {
+    if (!Array.isArray(list) || !list.every((spec) => typeof spec === "string")) return `commands.${id} in plugin.json must be a list of keys.`;
+    for (const spec of list) {
+      const parsed = parseKey(spec);
+      if (typeof parsed === "string") return `commands.${id} in plugin.json: ${parsed}`;
+      if (!parsed.cmd && !parsed.ctrl) return `commands.${id} in plugin.json: "${spec}" must hold Cmd or Ctrl, so typing is never taken for a command.`;
+    }
+    keys[id] = list;
   }
   return keys;
+}
+
+function sameKey(spec: string): string {
+  const parsed = parseKey(spec);
+  return typeof parsed === "string" ? spec : JSON.stringify(parsed);
 }
 
 export function registryOf(core: readonly Command[], sources: readonly CommandSource[], api: () => CommandApi): Registry {
   const problems: string[] = [];
   const commands: Command[] = [...core];
   const byId = new Map(core.map((c) => [c.id, "passe"]));
-  const byKey = new Map<string, string>(core.flatMap((c) => (c.key ? [[c.key, c.name]] : [])));
-  for (const key of systemKeys) byKey.set(key, "the system menus");
+  const byKey = new Map<string, string>(core.flatMap((c) => (c.keys ?? []).map((spec): [string, string] => [sameKey(spec), c.name])));
+  for (const spec of systemKeys) byKey.set(sameKey(spec), "the system menus");
   const upkeep = commands.findIndex((c) => c.group === "upkeep");
   const added: Command[] = [];
   for (const source of sources) {
@@ -78,20 +89,23 @@ export function registryOf(core: readonly Command[], sources: readonly CommandSo
         continue;
       }
       byId.set(c.id, `plugin ${source.name}`);
-      let key = source.keys?.[c.id];
-      const holder = key ? byKey.get(key) : undefined;
-      if (key && holder) {
-        problems.push(`plugin ${source.name}: ${c.name} cannot have ${keyName(key, true)}, which ${holder} uses.`);
-        key = undefined;
+      const keys: string[] = [];
+      for (const spec of source.keys?.[c.id] ?? []) {
+        const holder = byKey.get(sameKey(spec));
+        if (holder) {
+          problems.push(`plugin ${source.name}: ${c.name} cannot have ${keyLabel(spec, true)}, which ${holder} uses.`);
+          continue;
+        }
+        byKey.set(sameKey(spec), c.name);
+        keys.push(spec);
       }
-      if (key) byKey.set(key, c.name);
       added.push({
         id: c.id,
         name: c.name,
         says: c.says ?? "",
         group: "plugins",
         from: source.name,
-        ...(key && { key }),
+        ...(keys.length > 0 && { keys }),
         run: () => c.run(api()),
       });
     }
@@ -100,28 +114,11 @@ export function registryOf(core: readonly Command[], sources: readonly CommandSo
   return { commands, problems };
 }
 
-export function letterOfChord(press: Chord, mac: boolean): string | undefined {
-  if (press.type !== "keyDown" || press.alt) return undefined;
-  const held = mac ? press.meta && !press.control && !press.shift : press.control && press.shift && !press.meta;
-  if (!held) return undefined;
-  const code = press.code?.match(/^(?:Key([A-Z])|Digit([0-9]))$/);
-  const letter = code ? (code[1] ?? code[2]).toLowerCase() : press.key.toLowerCase();
-  return /^[a-z0-9]$/.test(letter) ? letter : undefined;
-}
-
 export function commandOfChord(commands: readonly Command[], press: Chord, mac: boolean): Command | undefined {
-  const letter = letterOfChord(press, mac);
-  return letter ? commands.find((c) => c.key === letter) : undefined;
-}
-
-export function keyName(key: string, mac: boolean): string {
-  return mac ? `⌘${key.toUpperCase()}` : `⌃⇧${key.toUpperCase()}`;
-}
-
-export function acceleratorOf(key: string, mac: boolean): string {
-  return mac ? `Cmd+${key.toUpperCase()}` : `Ctrl+Shift+${key.toUpperCase()}`;
+  if (press.type !== "keyDown") return undefined;
+  return commands.find((c) => (c.keys ?? []).some((spec) => pressed(press, spec, mac)));
 }
 
 export function registrySignature(commands: readonly Command[]): string {
-  return JSON.stringify(commands.map((c) => [c.id, c.name, c.group, c.key ?? ""]));
+  return JSON.stringify(commands.map((c) => [c.id, c.name, c.group, c.keys ?? []]));
 }

@@ -1,6 +1,6 @@
 {
   "commands": {
-    "palette": "p"
+    "palette": ["Cmd+P"]
   },
   "letters": {
     "tasks": "t",
