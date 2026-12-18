@@ -2124,6 +2124,7 @@ function main() {
     if (!wake || !wakesReported.has(record) || wakingKeys.has(wake.key)) return;
     wakingKeys.add(wake.key);
     const id = `retry-wake:${record}`;
+    post({ id, state: "running", title: "Retrying wake", target: wake.worktree });
     try {
       const result = await lifecycle.retryWake(record, wake.pane);
       if (result.ok) {
@@ -2153,6 +2154,7 @@ function main() {
           detail: `${first.replacement} completed the same request. Passe will keep the failure history, move ${first.cwd} to Trash and remove its merged local branch.`,
         });
         if (response !== 1 || firstReported.get(pane) !== first) return;
+        post({ id: `successor:${pane}`, state: "running", title: "Retiring launch", target: tilde(first.cwd) });
         const retired = await lifecycle.retireFirst(first, first.replacement);
         result = retired;
         if (retired.ok) {
@@ -2161,7 +2163,10 @@ function main() {
             post({ id: `trash:${pane}`, state: "attention", title: "Launch retired, but Trash was unavailable", detail: `The checkout is at ${retired.trash}.` });
           }
         }
-      } else result = await (end ? lifecycle.endFirst : lifecycle.retryFirst)(first.task, record);
+      } else {
+        post({ id: `successor:${pane}`, state: "running", title: end ? "Ending task" : "Retrying launch", target: tilde(first.cwd) });
+        result = await (end ? lifecycle.endFirst : lifecycle.retryFirst)(first.task, record);
+      }
       if (firstReported.get(pane) !== first) return;
       if (result.ok) firstReported.delete(pane);
       post(result.ok
