@@ -87,7 +87,7 @@ function createHost({ searchPath, taskHome, machineStateEnv, onMachine, runWords
   function request(op: string, address: string, spec?: object): HostState {
     const [file, args] = command(op, address);
     try {
-      const out = execFileSync(file, args, { cwd: "/", env: environment(), input: spec && JSON.stringify(spec), encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: 20_000 });
+      const out = execFileSync(file, args, { cwd: "/", env: environment(), input: spec && JSON.stringify(spec), encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: op === "status" ? 5_000 : 20_000, killSignal: "SIGKILL" });
       return response(op, address, out);
     } catch (error) { return failed(op, address, error); }
   }

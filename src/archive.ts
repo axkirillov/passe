@@ -19,7 +19,7 @@ import { askingFor, logOr, running, transcriptOr, workflowHandedTo } from "./par
 import type { Places } from "./repo-places.ts";
 import { closeSession, isWorktree, removeTree } from "./teardown.ts";
 import type { SendLater, Sent } from "./send.ts";
-import { abandonStep, beginStep, currentStop, discardStop, finishStep, noteStep, pendingProcessAlive, requestStop } from "./record-steps.ts";
+import { abandonStep, beginStep, currentStop, discardStop, finishStep, noteStep, pendingProcessAlive, requestStop, type HostFacts } from "./record-steps.ts";
 
 export function archiveMessage(binned = false): string {
   return [
@@ -102,6 +102,7 @@ export type Settling = {
   current?: () => boolean;
   places?: Places;
   finished?: (request: Parked, ended: boolean, result: Result) => void;
+  hostFacts?: HostFacts;
 };
 
 const settling = new Set<string>();
@@ -114,14 +115,15 @@ export async function settleArchiving({
   current = () => true,
   places,
   finished,
+  hostFacts,
 }: Settling): Promise<Result[]> {
   const out: Result[] = [];
   for (const one of waiting("archive")) {
     if (!current()) break;
-    if (!currentStop(one, sessions) || settling.has(one.key)) continue;
+    if (!currentStop(one, sessions, hostFacts) || settling.has(one.key)) continue;
     settling.add(one.key);
     try {
-      const settled = await settleOne(one, sessions, close, alive, now, places);
+      const settled = await settleOne(one, sessions, close, alive, now, places, hostFacts);
       if (!settled) continue;
       out.push(settled.result);
       if (settled.ended !== undefined) finished?.(settled.request, settled.ended, settled.result);
@@ -139,12 +141,13 @@ async function settleOne(
   alive: NonNullable<Settling["alive"]>,
   now: NonNullable<Settling["now"]>,
   places?: Places,
+  hostFacts?: HostFacts,
 ): Promise<{ request: Parked; result: Result; ended?: boolean } | undefined> {
   const still = pendingRequest(one);
   if (!still) return undefined;
   const live = sessions.find(s => sameOwner(s, one));
   if (still.notedAt === undefined) {
-    if (live || pendingProcessAlive(one, alive)) return undefined;
+    if (live || pendingProcessAlive(one, alive, hostFacts)) return undefined;
     unask(one);
     return { request: still, ended: false, result: { ok: false, why: `${one.worktree} ended before it ran passe archive; it was not ${still.binned ? "closed" : "archived"}.` } };
   }
