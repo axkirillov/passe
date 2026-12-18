@@ -63,6 +63,37 @@ export const usage = { read: () => new Promise(() => {}), watch: () => ({ dispos
   assert.ok(bad.findings.some(one => one.what === "usage.read" && !one.ok && /did not settle/.test(one.detail)), "a hook that hangs times out");
   console.log("ok a broken plugin fails with the reason for each export");
 
+  const paned = write("shelf", {
+    "plugin.json": JSON.stringify({ pane: { side: "left", order: 1, width: 240, shown: true }, limit: 3 }),
+    "settings.schema.json": JSON.stringify({ type: "object", properties: { pane: { type: "object" }, limit: { type: "integer" } } }),
+    "shelf.html": "<!DOCTYPE html><title>shelf</title>",
+    "index.ts": `
+import type { PluginPane, SettingsCheck } from "passe/plugin-api";
+export const pane: PluginPane = { page: "shelf.html" };
+export const checkSettings: SettingsCheck = value => (value as { limit: number }).limit > 5 ? ["limit must be 5 or less."] : [];
+`,
+  });
+  const shelf = await checkPlugin(paned);
+  assert.equal(shelf.clean, true, formatReport(shelf));
+  assert.ok(shelf.findings.some(one => one.what === "pane" && /left, order 1, 240 px/.test(one.detail)), formatReport(shelf));
+  assert.ok(shelf.findings.some(one => one.what === "settings" && /checkSettings/.test(one.detail)), formatReport(shelf));
+  console.log("ok a pane and its settings pass");
+
+  writeFileSync(join(paned, "plugin.json"), JSON.stringify({ pane: { side: "left", order: 1, width: 240, shown: true }, limit: 9 }));
+  const tooMany = await checkPlugin(paned);
+  assert.ok(tooMany.findings.some(one => one.what === "settings" && !one.ok && /limit must be 5 or less/.test(one.detail)), formatReport(tooMany));
+
+  const lostPane = write("lost", {
+    "plugin.json": JSON.stringify({ pane: { side: "up", order: 1, width: 240 }, limit: "three" }),
+    "settings.schema.json": JSON.stringify({ type: "object", properties: { limit: { type: "integer" } } }),
+    "index.ts": `export const pane = { page: "missing.html" };\n`,
+  });
+  const lost = await checkPlugin(lostPane);
+  const loader = lost.findings.filter(one => one.what === "loader" && !one.ok).map(one => one.detail).join(" ");
+  assert.match(loader, /missing\.html does not exist/, formatReport(lost));
+  assert.match(loader, /plugin\.json: /, formatReport(lost));
+  console.log("ok checkSettings, a missing pane page and settings that break the schema fail");
+
   const missing = await checkPlugin(join(home, "sources", "nothing"));
   assert.equal(missing.clean, false);
   assert.match(missing.findings[0]!.detail, /no index\.ts/);

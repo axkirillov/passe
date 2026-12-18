@@ -192,6 +192,12 @@ export type InboxSource = {
 
 export type PluginComposeCard = { page: string };
 
+export type PaneSide = "left" | "right";
+export type PaneSettings = { side: PaneSide; order: number; width: number; shown: boolean };
+export type PluginPane = { page: string };
+
+export type SettingsCheck = (value: unknown) => readonly string[] | Promise<readonly string[]>;
+
 export type WorktreeReady = { worktree: string; main: string; machine?: string; how: "created" | "restored" | "rebuilt" };
 export type WorktreeHook = { worktreeReady(event: WorktreeReady): void };
 
@@ -235,6 +241,8 @@ export type PluginModule = {
   doneHistory?: DoneHistory;
   inboxSource?: InboxSource;
   composeCard?: PluginComposeCard;
+  pane?: PluginPane;
+  checkSettings?: SettingsCheck;
 };
 
 export type ExpoTask = {

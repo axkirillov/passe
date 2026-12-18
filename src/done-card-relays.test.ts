@@ -54,7 +54,7 @@ const ending = runInNewContext(js, {
 
 const done = ending({ ...askOf(file), url });
 const opened = doneCard.open({ endTarget: done.target, endTask: done.end, update() {}, decline: async () => ({ ok: true }) } as unknown as AskCardContext);
-const card: AskCardInstance = { ...opened, face: () => keyed(opened.face(), bundledAskCards[0]!.keys) };
+const card: AskCardInstance = { ...opened, face: () => keyed(opened.face(), bundledAskCards()[0]!.keys) };
 assert.equal(card.face().buttons[0]?.disabled, undefined, "another open relay does not disable Done");
 const result = await card.press("done");
 assert.equal(result.ok, true, "Done ends the task while another relay from the session is open");

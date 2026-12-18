@@ -400,6 +400,23 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       });
     }
 
+    if (plugin?.pane && plugin.paneSettings) {
+      const { side, order, width, shown } = plugin.paneSettings;
+      pass("pane", `${plugin.pane.page} sits on the ${side}, order ${order}, ${width} px wide, ${shown ? "shown" : "hidden"}.`);
+    }
+
+    if (plugin?.settings) {
+      const owner = plugin.settings;
+      await run("settings", async () => {
+        const file = join(source, "plugin.json");
+        if (!existsSync(file)) return `settings.schema.json is valid; there is no plugin.json to check${owner.check ? " with checkSettings" : ""}.`;
+        const { settingsProblems } = await import("./plugin-settings.ts");
+        const problems = await settingsProblems(readFileSync(file, "utf8"), owner);
+        if (problems.length) throw new Error(`plugin.json: ${problems.join(" ")}`);
+        return `plugin.json matches settings.schema.json${owner.check ? " and passes checkSettings" : ""}.`;
+      });
+    }
+
     if (plugin?.composeCard) pass("composeCard", `${plugin.composeCard.page} exists.`);
     if (plugin?.skillsDir) pass("skills", `${plugin.skillsDir} is passed to sessions.`);
     if (plugin && !findings.some(one => one.what !== "folder")) fail("exports", "index.ts exports no capability passe knows.");

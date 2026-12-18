@@ -2,7 +2,7 @@ import { validHarnessId } from "./harness-models.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, watch, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -140,6 +140,7 @@ import { withWorkflows } from "./line-workflows.ts";
 import { choose as chooseWorkflowSettings, finishFinal as finishFinalPhase, finalSettings } from "./workflow-run.ts";
 import { atomic, blank as blankWorkflow, entries as workflowEntries, list as workflowList, fileOf as workflowFile, rename as renameWorkflow, revision as workflowRevision, revisions as workflowRevisions, save as saveWorkflow, settingsOf as workflowSettings, text as workflowText } from "./workflow.ts";
 import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
+import { bundledSettings, editablePlugins, settingsProblems, type EditablePlugin } from "./plugin-settings.ts";
 import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
 import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";
 import { closeRelays, removeTree, type Said, type Torn } from "./teardown.ts";
@@ -183,7 +184,11 @@ import {
   type PluginLineNavigation,
   composeCardIn,
   type ComposeCard,
+  panesIn,
+  bundledPanes,
+  type FramedPane,
 } from "./plugins.ts";
+import { arrange, minimumWidth, type FramePane } from "./frame.ts";
 import { accelerator, actionOf } from "./keymap.ts";
 import { runLineButton } from "./line-buttons.ts";
 import { readLineFilters, type LineFilter } from "./line-filters.ts";
@@ -217,6 +222,7 @@ const settingsSays: Record<Target["kind"], string> = {
   passe: "A saved change takes effect at the next check.",
   prices: "Costs use the saved prices the next time they are shown.",
   workflow: "New tasks use the saved workflow.",
+  plugin: "The plugin uses the saved settings the next time it reads them.",
   theme: "Saving the theme in use recolours passe at once.",
 };
 
@@ -227,9 +233,6 @@ const wakeCheckMs = 5_000;
 const inboxCheckMs = 5_000;
 
 const binCheckMs = 60 * 60 * 1000;
-const sidebar = 380;
-const usageWidth = 340;
-const shelfWidth = 230;
 const readWaitMs = 10_000;
 const acceptWaitMs = 5_000;
 const acceptPollMs = 200;
@@ -381,6 +384,10 @@ function main() {
   let composeDirty = false;
   let composeCard: ComposeCard = composeCardIn({ plugins: [], problems: [] });
   let composePage: string | undefined;
+  let framed = panesIn({ plugins: [], problems: [] });
+  let frameTrouble = "";
+  const paneShown = new Map<string, boolean>();
+  const paneViews = new Map<string, { url: string; view: WebContentsView }>();
   let warned = false;
   let booksView: WebContentsView | null = null;
   let browsing = false;
@@ -523,7 +530,7 @@ function main() {
   let activeLineNav: PluginLineNavigation | undefined;
   let lineSender: ReturnType<typeof lineSenderIn>;
   let lineSwitcher: ReturnType<typeof lineSwitcherIn>;
-  let idleCheck: IdleCheck | undefined = checkingIdle(idleCheckIn({ plugins: [], problems: [] }));
+  let idleCheck: IdleCheck | undefined;
   let trackerPluginsStamp: string | undefined;
   let loadingTrackerPlugins = false;
   let activeHistory: DoneHistory | undefined;
@@ -768,7 +775,7 @@ function main() {
     ipcMain.handle("settings:revision", (event, key: unknown, at: unknown) => workflowRevision(historyName(event.sender, key), at));
     ipcMain.on("settings:close", () => endSettings());
 
-    ipcMain.handle("workflow:pick", async (_event, kind: unknown, name: unknown, fresh: unknown) => pickListing(kind === "theme" ? "theme" : "workflow", name, fresh === true));
+    ipcMain.handle("workflow:pick", async (_event, kind: unknown, name: unknown, fresh: unknown) => pickListing(kind === "theme" || kind === "plugin" ? kind : "workflow", name, fresh === true));
     ipcMain.on("workflow:close", () => endWorkflows());
 
     ipcMain.handle("palette:run", async (_event, id: unknown) => runCommand(id));
@@ -788,6 +795,9 @@ function main() {
     ipcMain.handle("actions:snooze", async (_event, key: unknown, at: unknown) => announced(snoozeOne(key, at)));
 
     ipcMain.handle("logPages:show", async (_event, path: unknown) => showLogPage(path));
+    ipcMain.on("pane:show", (event, shown: unknown) => {
+      if (typeof shown === "boolean") showPane(event.sender, shown);
+    });
 
     ipcMain.handle("worktrees:list", async () => listTrees());
     ipcMain.handle("worktrees:landed", async () => landedTrees());
@@ -1112,7 +1122,7 @@ function main() {
       y: workArea.y,
       width: workArea.width,
       height: workArea.height,
-      minWidth: 1_000,
+      minWidth: minimumWidth(framePanes()),
       show: false,
       backgroundColor: theme.colours.crust,
       titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
@@ -1144,6 +1154,7 @@ function main() {
     w.contentView.addChildView(docView);
     w.contentView.addChildView(trackerView);
     w.contentView.addChildView(logPagesView);
+    syncPaneViews(w);
     w.on("resize", () => layout(w));
     w.on("focus", keepKeys);
     w.on("blur", closeRowMenu);
@@ -1335,7 +1346,7 @@ function main() {
 
   async function mountPluginAskCard(card: LiveAskCard) {
     try {
-      const found = askCardIn(await loadPlugins(), card.kind, bundledAskCards);
+      const found = askCardIn(await loadPlugins(), card.kind, bundledAskCards());
       if (!liveAskCards.has(card.url)) return;
       if (!found.ok) {
         card.loading = false;
@@ -1697,26 +1708,105 @@ function main() {
     whenLoaded(askCardView, () => askCardView?.webContents.send("askCard:place", card));
   }
 
+  function framePanes(): FramePane[] {
+    return framed.panes.map(({ url: _url, ...pane }) => ({ ...pane, shown: paneShown.get(pane.name) ?? pane.shown }));
+  }
+
+  const builtInPanes: Record<string, () => WebContentsView | null> = {
+    "passe-ui://app/tracker.html": () => trackerView,
+    "passe-ui://app/log-pages.html": () => logPagesView,
+    "passe-ui://app/line.html": () => lineView,
+  };
+
+  function paneOfContents(contents: Electron.WebContents): FramedPane | undefined {
+    for (const pane of framed.panes) {
+      const view = builtInPanes[pane.url]?.() ?? paneViews.get(pane.name)?.view;
+      if (view?.webContents === contents) return pane;
+    }
+    return undefined;
+  }
+
+  function showPane(contents: Electron.WebContents, shown: boolean) {
+    const pane = paneOfContents(contents);
+    if (!pane || (paneShown.get(pane.name) ?? pane.shown) === shown) return;
+    paneShown.set(pane.name, shown);
+    if (win) layout(win);
+  }
+
+  function makePluginPaneView(url: string): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: { preload: join(__dirname, "pane-preload.cjs"), contextIsolation: true, nodeIntegration: false },
+    });
+    void view.webContents.loadURL(url);
+    view.webContents.on("focus", leaveLine);
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the pane ${url} would not load (${code} ${description})\n`);
+    });
+    claimKeys(view);
+    return view;
+  }
+
+  function syncPaneViews(w: BaseWindow) {
+    const wanted = new Map(framed.panes.filter((pane) => !builtInPanes[pane.url]).map((pane) => [pane.name, pane.url]));
+    for (const [name, { url, view }] of paneViews) {
+      if (wanted.get(name) === url) continue;
+      try { w.contentView.removeChildView(view); } catch {}
+      view.webContents.close();
+      paneViews.delete(name);
+    }
+    for (const [name, url] of wanted) {
+      if (paneViews.has(name)) continue;
+      const view = makePluginPaneView(url);
+      paneViews.set(name, { url, view });
+      w.contentView.addChildView(view);
+    }
+  }
+
+  function useFrame(next: ReturnType<typeof panesIn>) {
+    const before = JSON.stringify(framed.panes);
+    framed = next;
+    const trouble = next.problems.join("\n");
+    if (trouble) post({ id: "frame-panes", title: "Window panes", state: "attention", detail: trouble });
+    else if (frameTrouble) post({ id: "frame-panes", state: "attention", title: "", gone: true });
+    frameTrouble = trouble;
+    if (before === JSON.stringify(next.panes) || !win) return;
+    for (const name of paneShown.keys()) if (!next.panes.some((pane) => pane.name === name)) paneShown.delete(name);
+    syncPaneViews(win);
+    layout(win);
+  }
+
   function layout(w: BaseWindow) {
     const { width, height } = w.getContentBounds();
-    const shelf = shelved ? shelfWidth : 0;
-    const documentWidth = width - usageWidth - shelf - sidebar;
-    trackerView?.setBounds({ x: 0, y: 0, width: usageWidth, height });
-    logPagesView?.setBounds({ x: usageWidth, y: 0, width: shelf, height });
-    logPagesView?.setVisible(shelf > 0);
+    const panes = framePanes();
+    w.setMinimumSize(minimumWidth(panes), 0);
+    const arranged = arrange(panes, { width, height });
+    const placed = new Set<WebContentsView>();
+    for (const pane of framed.panes) {
+      const view = builtInPanes[pane.url]?.() ?? paneViews.get(pane.name)?.view;
+      const rect = arranged.panes.get(pane.name);
+      if (!view || !rect || placed.has(view)) continue;
+      placed.add(view);
+      view.setBounds(rect);
+      view.setVisible(rect.width > 0);
+    }
+    for (const page of Object.values(builtInPanes)) {
+      const view = page();
+      if (view && !placed.has(view)) view.setVisible(false);
+    }
+    const documentWidth = arranged.document.width;
+    const documentLeft = arranged.document.x;
     const covered = composing || browsing || pruning || paletting || acting || settling || editing;
-    const documentBounds = { x: usageWidth + shelf, y: 0, width: documentWidth, height };
+    const documentBounds = { x: documentLeft, y: 0, width: documentWidth, height };
     linkedEditor.sync(documentBounds, covered);
     const terminalHeight = terminal.sync(documentBounds, covered || linkedEditor.active());
     const carded = !!askCardFor && !covered && !readView && !linkedEditor.active();
     const prompt = carded && !!shownFace?.prompt;
-    const documentArea = { x: usageWidth + shelf, y: 0, width: documentWidth, height: height - terminalHeight };
+    const documentArea = { x: documentLeft, y: 0, width: documentWidth, height: height - terminalHeight };
     const fitted = carded ? askCardLayout({ width, height }, askCardText, hasCommandSubtitle(shownFace) ? askHeaderHeight : null) : null;
     askCardView?.setVisible(carded);
     docView?.setVisible(!prompt);
     if (fitted) placeAskCard(w, fitted.card);
     if (!linkedEditor.active()) docView?.setBounds(fitted ? fitted.text : documentArea);
-    lineView?.setBounds({ x: width - sidebar, y: 0, width: sidebar, height });
     if (composing) composeView?.setBounds({ x: 0, y: 0, width, height });
     if (browsing) booksView?.setBounds({ x: 0, y: 0, width, height });
     if (pruning) treesView?.setBounds({ x: 0, y: 0, width, height });
@@ -1724,13 +1814,13 @@ function main() {
     if (acting) actionsView?.setBounds({ x: 0, y: 0, width, height });
     if (settling) settingsView?.setBounds({ x: 0, y: 0, width, height });
     if (editing) workflowView?.setBounds({ x: 0, y: 0, width, height });
-    if (readView) readView.setBounds({ x: usageWidth + shelf, y: 0, width: documentWidth, height: height - terminalHeight });
+    if (readView) readView.setBounds({ x: documentLeft, y: 0, width: documentWidth, height: height - terminalHeight });
   }
 
 
   function menu() {
     const keys = { newTask: accelerator(composeCard.keys, "open-task"), inbox: accelerator(composeCard.keys, "open-inbox") };
-    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
+    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => editListing("plugin"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
   }
 
   function composeCancels(input: Electron.Input): boolean {
@@ -1871,7 +1961,9 @@ function main() {
   }
 
 
-  function editListing(kind: Kind) {
+  async function editListing(kind: Kind) {
+    if (!win || quitting) return;
+    const entries = await listed(kind);
     if (!win || quitting) return;
     if (editing && listing === kind) { workflowView?.webContents.focus(); return; }
     closeRowMenu();
@@ -1887,12 +1979,18 @@ function main() {
       layout(win);
     }
     if (!windowUp()) raise();
-    const page = { kind, entries: listed(kind) };
+    const page = { kind, entries };
     whenLoaded(workflowView, () => workflowView?.webContents.send("workflow:open", page));
     workflowView.webContents.focus();
   }
 
-  function listed(kind: Kind) {
+  async function editable(): Promise<EditablePlugin[]> {
+    const installed = (await loadPlugins()).plugins.flatMap(plugin => plugin.settings ? [{ name: plugin.name, dir: plugin.dir, defaults: {}, ...plugin.settings }] : []);
+    return editablePlugins(pluginsDir(), installed);
+  }
+
+  async function listed(kind: Kind) {
+    if (kind === "plugin") return (await editable()).map((p) => ({ name: p.name, says: p.installed ? "installed" : "ships with passe" }));
     if (kind === "workflow") {
       reloadModels();
       return listedWorkflows(workflowEntries());
@@ -1918,6 +2016,7 @@ function main() {
   function pickListing(kind: Kind, name: unknown, fresh: boolean): Read {
     if (typeof name !== "string") return { drawn: false, why: `no ${kind} was named.` };
     if (kind === "theme") return pickTheme(name, fresh);
+    if (kind === "plugin") return openSettings({ kind: "plugin", name });
     reloadModels();
     const workflows = workflowEntries();
     let body: string | undefined;
@@ -3066,10 +3165,8 @@ function main() {
     const id = page?.log?.id;
     const mark = id ? `${path}\u0000${logWrittenAt(summaryOf(id))}` : "";
     if (mark === shelfMark) return;
-    const widthChanged = (shelved === null) !== (path === null);
     shelfMark = mark;
     shelved = path;
-    if (widthChanged && win) layout(win);
     paintLogPages();
   }
 
@@ -3149,6 +3246,7 @@ function main() {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
       if (target.kind === "theme") return null;
+      if (target.kind === "plugin") return JSON.stringify(bundledSettings.find((owner) => owner.name === target.name)?.defaults ?? {}, null, 2) + "\n";
       if (target.kind === "prices") return defaultPricesText();
       return target.kind === "passe" ? JSON.stringify(defaultConfig, null, 2) + "\n" : readFileSync(join(__dirname, "..", "models.example.json"), "utf8");
     }
@@ -3244,9 +3342,16 @@ function main() {
     if (target.kind === "passe") return Promise.resolve(passConfigProblems(body));
     if (target.kind === "theme") return Promise.resolve(themeProblems(body));
     if (target.kind === "prices") return Promise.resolve(pricesProblems(body));
+    if (target.kind === "plugin") return pluginProblems(target.name, body);
     if (target.kind === "models") return checkModels(body, saved, probe);
     reloadModels();
     return checkWorkflow(body, saved, probe);
+  }
+
+  async function pluginProblems(name: string, body: string): Promise<Problem[]> {
+    const owner = (await editable()).find((plugin) => plugin.name === name);
+    if (!owner) return [{ text: `Plugin ${name} has no settings.schema.json, so passe cannot check its settings.` }];
+    return (await settingsProblems(body, owner)).map((text) => ({ text }));
   }
 
   function keepConfig(target: Target, body: string): { ok: true } | { ok: false; why: string } {
@@ -3255,6 +3360,7 @@ function main() {
       return saved.ok ? { ok: true } : saved;
     }
     try {
+      if (target.kind === "plugin") mkdirSync(dirname(configFile(target)), { recursive: true });
       atomic(configFile(target), body.endsWith("\n") ? body : body + "\n");
       if (target.kind === "models") {
         reloadModels();
@@ -3924,7 +4030,8 @@ function main() {
     if (loadingTrackerPlugins) return;
     loadingTrackerPlugins = true;
     try {
-      const stamp = `${pluginsStamp()}:${filterSettings ? statSync(filterSettings, { throwIfNoEntry: false })?.mtimeMs : ""}`;
+      const paneSettings = bundledPanes.map(({ name }) => statSync(join(pluginsDir(), name, "plugin.json"), { throwIfNoEntry: false })?.mtimeMs ?? "").join(",");
+      const stamp = `${pluginsStamp()}:${filterSettings ? statSync(filterSettings, { throwIfNoEntry: false })?.mtimeMs : ""}:${paneSettings}`;
       if (stamp === trackerPluginsStamp) return;
       const loaded = await loadPlugins();
       if (!dark && !quitting) {
@@ -3946,6 +4053,7 @@ function main() {
       }
       useDoneHistory(doneHistoryIn(loaded));
       useComposeCard(composeCardIn(loaded));
+      useFrame(panesIn(loaded));
       lineButtons = loaded.plugins.flatMap(({ name, lineButton }) => lineButton ? [{ id: name, label: lineButton.label, group: lineButton.group }] : []);
       trackerPluginsStamp = stamp;
       push();
@@ -4559,10 +4667,13 @@ function main() {
         openPalette();
         break;
       case "workflows":
-        editListing("workflow");
+        void editListing("workflow");
         break;
       case "themes":
-        editListing("theme");
+        void editListing("theme");
+        break;
+      case "plugins":
+        void editListing("plugin");
         break;
       case "models": {
         const r = openSettings({ kind: "models" });
@@ -4826,6 +4937,7 @@ function createMenu(
   palette: () => void,
   workflows: () => void,
   themes: () => void,
+  plugins: () => void,
   models: () => void,
   prices: () => void,
   usage: () => void,
@@ -4839,7 +4951,7 @@ function createMenu(
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
-      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, models, prices, usage, settings, updates, restartTmux, installUpdate }, keys) },
+      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, plugins, models, prices, usage, settings, updates, restartTmux, installUpdate }, keys) },
       {
         label: "Edit",
         submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],

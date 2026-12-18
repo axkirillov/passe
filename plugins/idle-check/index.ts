@@ -3,10 +3,9 @@ import { join } from "node:path";
 
 import type { IdleCheckApi, IdleSession, PluginIdleCheck } from "passe/plugin-api";
 
-export type IdleCheckSettings = { enabled: boolean; after: number; message: string; phaseMessage: string };
+export type IdleCheckSettings = { after: number; message: string; phaseMessage: string };
 
 export const defaults: IdleCheckSettings = {
-  enabled: true,
   after: 20,
   message: [
     "You are idle, and a session should not be idle until its task is finished.",
@@ -24,11 +23,7 @@ export function settingsOf(value: unknown): IdleCheckSettings {
   const settings: IdleCheckSettings = { ...defaults };
   if (value === undefined) return settings;
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("plugin.json must be an object.");
-  const { enabled, after, message, phaseMessage } = value as Record<string, unknown>;
-  if (enabled !== undefined) {
-    if (typeof enabled !== "boolean") throw new Error("enabled must be true or false.");
-    settings.enabled = enabled;
-  }
+  const { after, message, phaseMessage } = value as Record<string, unknown>;
   if (after !== undefined) {
     if (typeof after !== "number" || !Number.isFinite(after) || after < 0) throw new Error("after must be a number of seconds, 0 or more.");
     settings.after = after;
@@ -65,7 +60,6 @@ export function messageFor(session: IdleSession, settings: IdleCheckSettings): s
 export const idleCheck: PluginIdleCheck = {
   nudge(session: IdleSession, passe: IdleCheckApi) {
     const settings = readSettings(passe.taskHome);
-    if (!settings.enabled) return undefined;
     return { after: settings.after * 1000, message: messageFor(session, settings) };
   },
 };

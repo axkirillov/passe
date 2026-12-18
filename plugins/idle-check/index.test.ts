@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { bundledIdleCheckPlugin, idleCheckIn, loadPlugins } from "../../src/plugins.ts";
+import { idleCheckIn, loadPlugins } from "../../src/plugins.ts";
 import { idleCheck, settingsFile, settingsOf } from "./index.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-idle-check-")));
@@ -29,22 +29,22 @@ const phase = { ...row, workflow: { name: "review", phase: "build", status: "run
   utimesSync(file, 1, 1);
   assert.deepEqual(idleCheck.nudge(row, { taskHome: home }), { after: 90_000, message: "Done yet?" });
   assert.deepEqual(idleCheck.nudge(phase, { taskHome: home }), { after: 90_000, message: "review/build done yet?" });
-  writeFileSync(file, JSON.stringify({ enabled: false }));
+  writeFileSync(file, JSON.stringify({ after: 5 }));
   utimesSync(file, 2, 2);
-  assert.equal(idleCheck.nudge(row, { taskHome: home }), undefined, "enabled false turns the check off");
-  console.log("ok   plugin.json sets the wait and the messages, or turns the check off");
+  assert.match(idleCheck.nudge(row, { taskHome: home })!.message, /passe task done/, "a missing key keeps its default");
+  console.log("ok   plugin.json sets the wait and the messages");
 }
 
 {
   assert.throws(() => settingsOf({ after: "soon" }), /after/);
-  assert.throws(() => settingsOf({ enabled: "no" }), /enabled/);
+  assert.throws(() => settingsOf({ after: -1 }), /after/);
   assert.throws(() => settingsOf({ message: " " }), /message/);
   assert.throws(() => settingsOf([]), /object/);
   console.log("ok   bad settings are refused with the setting's name");
 }
 
 {
-  assert.equal(idleCheckIn({ plugins: [], problems: [] })?.plugin, bundledIdleCheckPlugin);
+  assert.equal(idleCheckIn({ plugins: [], problems: [] }), undefined, "passe asks no one until a plugin is installed");
   const dir = join(home, "installed");
   for (const name of ["mine", "theirs"]) {
     mkdirSync(join(dir, name), { recursive: true });
@@ -58,7 +58,7 @@ const phase = { ...row, workflow: { name: "review", phase: "build", status: "run
   writeFileSync(join(dir, "theirs", "index.ts"), "export const idleCheck = {};\n");
   utimesSync(join(dir, "theirs", "index.ts"), 3, 3);
   const one = await loadPlugins(dir);
-  assert.equal(idleCheckIn(one)?.plugin.name, "mine", "an installed plugin replaces the bundled one");
+  assert.equal(idleCheckIn(one)?.plugin.name, "mine", "the one installed plugin provides the check");
   assert.ok(one.problems.some(problem => /theirs: idleCheck needs a nudge function/.test(problem)));
-  console.log("ok   an installed idleCheck replaces the bundled one, and two are a problem");
+  console.log("ok   the check runs only when one installed plugin provides it, and two are a problem");
 }

@@ -1,6 +1,6 @@
 ---
 name: plugin-authoring
-description: Write, change or debug a passe plugin (a folder in ~/.task/plugins with an index.ts) using passe's typed plugin API and check it with passe plugin check. Use when the user wants passe to behave differently, such as a card, a passe subcommand, an Activity hook, line keys or buttons, a usage provider, an inbox source, done history, a worktree hook, a harness, a terminal or an expo.
+description: Write, change or debug a passe plugin (a folder in ~/.task/plugins with an index.ts) using passe's typed plugin API and check it with passe plugin check. Use when the user wants passe to behave differently, such as a card, a pane, plugin settings, a passe subcommand, an Activity hook, line keys or buttons, a usage provider, an inbox source, done history, a worktree hook, a harness, a terminal or an expo.
 ---
 
 # Writing a passe plugin
@@ -57,7 +57,9 @@ checking before you install, write the same file yourself:
 ```
 my-plugin/
   index.ts             required, even if it exports nothing
-  plugin.json          optional settings the plugin reads, and key letters
+  plugin.json          optional settings the plugin reads, key letters and pane placement
+  settings.schema.json optional JSON Schema for plugin.json
+  <page>.html          the page for a pane or a compose card
   skills/<name>/       optional skills passe gives every session
   worktree-hook.ts     optional: export worktreeReady(event)
   harness.ts           optional: export harnessPlugin (HarnessPlugin)
@@ -85,6 +87,8 @@ lists them all:
 | `inboxSource` | `InboxSource` | fills and orders the ⌘I inbox | any number |
 | `doneHistory` | `DoneHistory` | records and lists finished work for the Done tab | one |
 | `composeCard` | `PluginComposeCard` | an HTML page that replaces the ⌘N card | one |
+| `pane` | `PluginPane` | an HTML page in a pane beside the document; where it goes is the `pane` entry in `plugin.json` | one per plugin |
+| `checkSettings` | `SettingsCheck` | checks `plugin.json` beyond what `settings.schema.json` can say; returns a list of problems | one per plugin |
 
 Where the table says one, two installed plugins offering it is an error that names both.
 
@@ -95,7 +99,14 @@ Where the table says one, two installed plugins offering it is an error that nam
   `{"keys": {"start": ["Enter"]}}`.
 - **Settings belong in `plugin.json`**, never in code. Read it from the plugin's own folder:
   `new URL("./plugin.json", import.meta.url)`. Anything that decides how the user works must be a
-  setting with a sensible default.
+  setting with a sensible default. Describe the settings in `settings.schema.json`: passe checks
+  `plugin.json` against it on every load and lists the plugin under **Task ▸ Plugin Settings…**.
+- **A pane's place is a setting.** `pane` names only the page. `plugin.json` needs
+  `{"pane": {"side": "left" | "right", "order": <number>, "width": <pixels>, "shown"?: <boolean>}}`,
+  or passe refuses the pane. The page is an `.html` file inside the plugin's folder, or a
+  `passe-ui://app/` page.
+- **`checkSettings` needs a schema.** Without `settings.schema.json` beside `index.ts`, the loader
+  refuses it.
 - **Synchronous hooks stay synchronous.** `lineNavigation`, `lineFilters`, `lineSender`,
   `lineSwitcher`, `idleCheck.nudge`, `doneHistory`, `worktreeReady` and everything in
   `harness.ts`, `multiplexer.ts`, `expo.ts` and `machine-provider.ts` must not return promises.
@@ -116,7 +127,10 @@ It links the folder into a temporary task home and loads it with passe's own loa
 there is what passe would report. Then it calls each export with sample input and checks what
 comes back. It opens the card, reads `face()` and presses each enabled button on a fresh card. It
 runs `cli.run(["--help"])`, every Activity hook, the line hooks, `usage`, `inboxSource` against an
-empty inbox and `doneHistory` against the empty task home. It loads the extra entry files and
+empty inbox and `doneHistory` against the empty task home. For a `pane` it reports the side, order and width it
+read from `plugin.json`; a missing page or a bad `pane` entry is a loader `FAIL`. With a
+`settings.schema.json` it checks `plugin.json` against the schema and then runs `checkSettings` on
+it. It loads the extra entry files and
 calls `worktreeReady`, `harnessPlugin.launch` and `expoPlugin.plan` with sample input.
 
 Calls the plugin makes to passe, such as `startTask`, `ask`, `complete`, `decline` or `post`, are
