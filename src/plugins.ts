@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 
 import { askCard as doneCard } from "../plugins/done-card/index.ts";
 import doneCardSettings from "../plugins/done-card/plugin.json" with { type: "json" };
+import { idleCheck as bundledIdleCheck } from "../plugins/idle-check/index.ts";
 
 import type { ActivityUpdate } from "./activity.ts";
 import type { Chord } from "./chord.ts";
@@ -88,6 +89,11 @@ export type PluginActivity = {
   onTaskDone?(event: { task: string }, passe: PluginActivityApi): void;
 };
 
+export type IdleSession = { sessionId: string; worktree: string; workflow?: { name: string; phase: string; status: string } };
+export type IdleNudge = { after: number; message: string };
+export type IdleCheckApi = { taskHome: string };
+export type PluginIdleCheck = { nudge(session: IdleSession, passe: IdleCheckApi): IdleNudge | undefined };
+
 export type LineSender = { label: string; inlineGroup?: string };
 export type LineNavigationGroup = { id: string; title: string; count: number; active: boolean };
 export type LineNavigationRow = { key: string; ended: boolean };
@@ -137,6 +143,7 @@ export type Plugin = {
   lineSwitcher?: LineSwitcher;
   lineButton?: LineButton;
   usage?: UsageProvider;
+  idleCheck?: PluginIdleCheck;
   skillsDir?: string;
 };
 export type Plugins = { plugins: Plugin[]; problems: string[] };
@@ -202,6 +209,13 @@ function activityOf(value: unknown): PluginActivity | string | undefined {
   }
   if (!hasHook) return `activity needs at least one of ${activityHooks.join(", ")}.`;
   return value as PluginActivity;
+}
+
+function idleCheckOf(value: unknown): PluginIdleCheck | string | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object") return "idleCheck must be an object.";
+  if (typeof (value as Record<string, unknown>).nudge !== "function") return "idleCheck needs a nudge function.";
+  return value as PluginIdleCheck;
 }
 
 function lineNavigationOf(value: unknown): PluginLineNavigation | string | undefined {
@@ -354,6 +368,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       const inboxSource = inboxSourceOf(module.inboxSource);
       if (typeof inboxSource === "string") problems.push(`plugin ${name}: ${inboxSource}`);
       const lineNavigation = lineNavigationOf(module.lineNavigation);
+      const idleCheck = idleCheckOf(module.idleCheck);
+      if (typeof idleCheck === "string") problems.push(`plugin ${name}: ${idleCheck}`);
       const lineButton = lineButtonOf(module.lineButton);
       if (typeof lineButton === "string") problems.push(`plugin ${name}: ${lineButton}`);
       const { lineFilters, lineSender, lineSwitcher, usage } = module;
@@ -387,6 +403,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(typeof lineSwitcher === "function" && { lineSwitcher: lineSwitcher as LineSwitcher }),
         ...(lineButton && typeof lineButton !== "string" && { lineButton }),
         ...(validUsage && { usage: usage as UsageProvider }),
+        ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
         ...(skillsDir && { skillsDir }),
       });
     } catch (e) {
@@ -397,6 +414,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
   if (filters.length > 1) problems.push(`more than one plugin provides lineFilters: ${filters.map(plugin => plugin.name).join(", ")}.`);
   const senders = plugins.filter(plugin => plugin.lineSender);
   if (senders.length > 1) problems.push(`more than one plugin provides lineSender: ${senders.map(plugin => plugin.name).join(", ")}.`);
+  const idleChecks = plugins.filter(plugin => plugin.idleCheck);
+  if (idleChecks.length > 1) problems.push(`more than one plugin provides idleCheck: ${idleChecks.map(plugin => plugin.name).join(", ")}.`);
   const histories = plugins.filter(plugin => plugin.doneHistory);
   if (histories.length > 1) problems.push(`more than one plugin provides doneHistory: ${histories.map(plugin => plugin.name).join(", ")}.`);
   return { plugins, problems };
@@ -424,6 +443,15 @@ export function cliCommandIn(loaded: Plugins, name: string): { ok: true; plugin:
 export const bundledAskCards: Plugin[] = [
   { name: "done-card", dir: "bundled:done-card", askCard: doneCard, keys: keymapOf(doneCardSettings.keys) as Keymap },
 ];
+
+export const bundledIdleCheckPlugin: Plugin = { name: "idle-check", dir: "bundled:idle-check", idleCheck: bundledIdleCheck };
+
+export function idleCheckIn(loaded: Plugins, bundled: Plugin = bundledIdleCheckPlugin): { plugin: Plugin; idleCheck: PluginIdleCheck } | undefined {
+  const offering = loaded.plugins.filter(plugin => plugin.idleCheck);
+  if (offering.length > 1) return undefined;
+  const plugin = offering[0] ?? bundled;
+  return { plugin, idleCheck: plugin.idleCheck! };
+}
 
 export function askCardIn(loaded: Plugins, kind: string, bundled: readonly Plugin[] = []): { ok: true; plugin: Plugin; askCard: PluginAskCard } | { ok: false; why: string } {
   const offering = loaded.plugins.filter((plugin) => plugin.askCard?.kind === kind);
