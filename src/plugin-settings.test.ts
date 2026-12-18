@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { bundledSettings, editablePlugins, schemaProblem, schemaProblems, settingsProblems, settingsText, userSettings } from "./plugin-settings.ts";
 
-const shipped = ["done-card", "expo", "jira-inbox", "line-filters", "login"];
+const shipped = ["done-card", "expo", "handoff", "jira-inbox", "line-filters", "log", "login"];
 const json = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
 
 test("every schema that ships with passe is valid and accepts the plugin's own settings", () => {
@@ -29,6 +29,13 @@ test("the schemas accept the examples in the READMEs and refuse what the plugins
   const jira = json("../plugins/jira-inbox/settings.schema.json");
   assert.deepEqual(schemaProblems(jira, false), []);
   assert.deepEqual(schemaProblems(jira, { everySeconds: 0 }), ["everySeconds must be >= 1."]);
+  const handoff = json("../plugins/handoff/settings.schema.json");
+  assert.deepEqual(schemaProblems(handoff, json("../plugins/handoff/defaults.json")), []);
+  assert.deepEqual(schemaProblems(handoff, { linkedSlack: "Read the thread." }), []);
+  assert.deepEqual(schemaProblems(handoff, { start: "one" }), ["start must be array."]);
+  const log = json("../plugins/log/settings.schema.json");
+  assert.deepEqual(schemaProblems(log, json("../plugins/log/defaults.json")), []);
+  assert.deepEqual(schemaProblems(log, { pages: [{ title: "A", file: "../a.md" }] }), ['pages.0.file must match pattern "^[^/\\\\]+\\.md$".']);
   const filters = json("../plugins/line-filters/settings.schema.json");
   assert.deepEqual(schemaProblems(filters, { group: "always", colour: "always" }), ['The settings has an unknown name "colour". Use one of group, phase, workflow, status, harness, model.']);
 });
