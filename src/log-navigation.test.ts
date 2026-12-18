@@ -57,7 +57,8 @@ const context = vm.createContext({
   spawn: () => assert.fail("reading a page must not start a program"),
 });
 const api = vm.runInContext(js, context);
-const shown = () => api.readerPage(context.readView.webContents);
+const readerPage = (contents: unknown) => ({ ...api.readerPage(contents) });
+const shown = () => readerPage(context.readView.webContents);
 
 try {
   mkdirSync(tree);
@@ -77,7 +78,7 @@ try {
   assert.equal((await api.showLogPage(second)).drawn, true);
   oldView.webContents.emit("destroyed");
   assert.equal(context.readingPage.source, second, "late destruction cannot close the replacement");
-  assert.deepEqual(api.readerPage(oldView.webContents), { why: "This page is no longer open." });
+  assert.deepEqual(readerPage(oldView.webContents), { why: "This page is no longer open." });
   assert.equal(shown().markdown, "# Progress\n");
 
   const opened = api.openArtifact(artifact, book.id);
