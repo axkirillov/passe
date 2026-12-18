@@ -292,10 +292,11 @@ export async function listInstalledPlugins(dir = pluginsDir()): Promise<{ plugin
   const plugins = loaded.plugins.map((plugin) => {
     const provides: string[] = [];
     if (plugin.errorAction) provides.push(`errorAction (${plugin.errorAction.label})`);
-    if (plugin.cli) provides.push(`cli (passe ${plugin.cli.name})`);
+    for (const command of plugin.cli ?? []) provides.push(`cli (passe ${command.name})`);
     if (plugin.askCard) provides.push(`askCard (${plugin.askCard.kind})`);
     if (plugin.activity) provides.push("activity");
     if (plugin.inboxSource) provides.push("inboxSource");
+    if (plugin.workflows) provides.push("workflows");
     if (existsSync(join(plugin.dir, "machine-provider.ts"))) provides.push("machines");
     if (existsSync(join(plugin.dir, "harness.ts"))) provides.push("harness");
     if (existsSync(join(plugin.dir, "multiplexer.ts"))) provides.push("multiplexer");

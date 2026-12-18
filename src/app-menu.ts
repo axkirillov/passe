@@ -4,7 +4,7 @@ export type TaskMenuActions = {
   newTask: () => void;
   inbox: () => void;
   palette: () => void;
-  workflows: () => void;
+  workflows?: () => void;
   themes: () => void;
   plugins: () => void;
   models: () => void;
@@ -21,7 +21,7 @@ export function taskMenu(actions: TaskMenuActions, keys: { newTask?: string; inb
     { label: "New Task", ...(keys.newTask && { accelerator: keys.newTask }), click: actions.newTask },
     { label: "Inbox", ...(keys.inbox && { accelerator: keys.inbox }), click: actions.inbox },
     { label: "Command Palette…", accelerator: "CmdOrCtrl+P", click: actions.palette },
-    { label: "Workflows…", click: actions.workflows },
+    ...(actions.workflows ? [{ label: "Workflows…", click: actions.workflows }] : []),
     { label: "Themes…", click: actions.themes },
     { label: "Plugin Settings…", click: actions.plugins },
     { label: "Models…", click: actions.models },

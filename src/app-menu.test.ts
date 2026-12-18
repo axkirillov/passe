@@ -61,3 +61,11 @@ assert.equal(keyed[1]!.accelerator, "CmdOrCtrl+Shift+I");
 assert.equal(items[0]!.accelerator, undefined, "without a key in the keymap, New Task has no shortcut");
 assert.equal(items[2]!.accelerator, "CmdOrCtrl+P");
 console.log("ok   New Task and Inbox take their shortcuts from the new task card's keymap, and the palette keeps ⌘P");
+
+{
+  const { workflows: _, ...without } = actions;
+  const labels = taskMenu(without).map((item) => item.type === "separator" ? "-" : item.label);
+  assert.ok(!labels.includes("Workflows…"));
+  assert.ok(labels.includes("Themes…"));
+  console.log("ok   without a workflows plugin the Task menu has no Workflows… item");
+}

@@ -21,12 +21,13 @@ import { actionKeysOf, type ActionKeys } from "./keymap.ts";
 import type { LineSwitcher } from "./rowmenu.ts";
 import type { UsageProvider } from "./usage.ts";
 import type { Started } from "./start-task.ts";
+import { workflowsOf, type PluginWorkflows, type WorkflowCommands } from "./workflows-api.ts";
 
 export type PluginApi = { taskHome: string; startTask(start: unknown): Promise<Started> };
 export type ErrorAction = { label: string; key?: string; run(reports: ErrorReport[], passe: PluginApi): Promise<Started> | Started };
 
 export type PluginAskOptions = { kind: string; message: string; data?: unknown; declinedText?: string };
-export type PluginCliApi = { taskHome: string; caller(): Session; ask(options: PluginAskOptions): Promise<number> };
+export type PluginCliApi = { taskHome: string; caller(): Session; ask(options: PluginAskOptions): Promise<number>; workflows?: WorkflowCommands };
 export type PluginCli = { name: string; summary: string; run(args: string[], passe: PluginCliApi): Promise<number> | number };
 
 export type AskCardButton = { id: string; label: string; key?: string; tone?: "primary" | "default"; disabled?: boolean };
@@ -143,7 +144,7 @@ export type Plugin = {
   doneHistory?: DoneHistory;
   inboxSource?: InboxSource;
   errorAction?: ErrorAction;
-  cli?: PluginCli;
+  cli?: PluginCli[];
   askCard?: PluginAskCard;
   activity?: PluginActivity;
   lineFilters?: () => unknown;
@@ -153,6 +154,7 @@ export type Plugin = {
   lineButton?: LineButton;
   usage?: UsageProvider;
   idleCheck?: PluginIdleCheck;
+  workflows?: PluginWorkflows;
   settings?: { schema: object; check?: SettingsCheck };
   settingsEditor?: SettingsEditor;
   skillsDir?: string;
@@ -178,9 +180,22 @@ function errorActionOf(value: unknown): ErrorAction | string | undefined {
   return value as ErrorAction;
 }
 
-function cliOf(value: unknown): PluginCli | string | undefined {
+function cliOf(value: unknown): PluginCli[] | string | undefined {
   if (value === undefined) return undefined;
-  if (!value || typeof value !== "object") return "cli must be an object.";
+  const all = Array.isArray(value) ? value : [value];
+  if (!all.length) return "cli must name at least one command.";
+  const commands: PluginCli[] = [];
+  for (const one of all) {
+    const command = commandOf(one);
+    if (typeof command === "string") return command;
+    if (commands.some(known => known.name === command.name)) return `cli names "passe ${command.name}" twice.`;
+    commands.push(command);
+  }
+  return commands;
+}
+
+function commandOf(value: unknown): PluginCli | string {
+  if (!value || typeof value !== "object") return "cli must be an object or a list of them.";
   const { name, summary, run } = value as Record<string, unknown>;
   if (typeof name !== "string" || !slugPattern.test(name)) return "cli.name must be lowercase letters, digits, and hyphens, starting with a letter.";
   if (typeof summary !== "string" || !summary.trim()) return "cli needs a summary.";
@@ -426,6 +441,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       const lineNavigation = lineNavigationOf(module.lineNavigation);
       const idleCheck = idleCheckOf(module.idleCheck);
       if (typeof idleCheck === "string") problems.push(`plugin ${name}: ${idleCheck}`);
+      const workflows = workflowsOf(module.workflows);
+      if (typeof workflows === "string") problems.push(`plugin ${name}: ${workflows}`);
       const lineButton = lineButtonOf(module.lineButton);
       if (typeof lineButton === "string") problems.push(`plugin ${name}: ${lineButton}`);
       const { lineFilters, lineSender, lineSwitcher, usage } = module;
@@ -465,6 +482,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(lineButton && typeof lineButton !== "string" && { lineButton }),
         ...(validUsage && { usage: usage as UsageProvider }),
         ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
+        ...(workflows && typeof workflows !== "string" && { workflows }),
         ...(settings && typeof settings !== "string" && { settings }),
         ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),
         ...(skillsDir && { skillsDir }),
@@ -479,6 +497,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
   if (senders.length > 1) problems.push(`more than one plugin provides lineSender: ${senders.map(plugin => plugin.name).join(", ")}.`);
   const idleChecks = plugins.filter(plugin => plugin.idleCheck);
   if (idleChecks.length > 1) problems.push(`more than one plugin provides idleCheck: ${idleChecks.map(plugin => plugin.name).join(", ")}.`);
+  const runners = plugins.filter(plugin => plugin.workflows);
+  if (runners.length > 1) problems.push(`more than one plugin provides workflows: ${runners.map(plugin => plugin.name).join(", ")}.`);
   const histories = plugins.filter(plugin => plugin.doneHistory);
   if (histories.length > 1) problems.push(`more than one plugin provides doneHistory: ${histories.map(plugin => plugin.name).join(", ")}.`);
   return { plugins, problems };
@@ -497,10 +517,16 @@ export function errorActionIn(loaded: Plugins): { ok: true; plugin: Plugin; acti
 }
 
 export function cliCommandIn(loaded: Plugins, name: string): { ok: true; plugin: Plugin; cli: PluginCli } | { ok: false; why: string } {
-  const offering = loaded.plugins.filter((plugin) => plugin.cli?.name === name);
+  const offering = loaded.plugins.filter((plugin) => plugin.cli?.some(command => command.name === name));
   if (offering.length > 1) return { ok: false, why: `more than one plugin provides "passe ${name}": ${offering.map((plugin) => plugin.name).join(", ")}.` };
   if (!offering.length) return { ok: false, why: loaded.problems[0] ?? `no plugin in ${pluginsDir()} provides "passe ${name}".` };
-  return { ok: true, plugin: offering[0], cli: offering[0].cli! };
+  return { ok: true, plugin: offering[0], cli: offering[0].cli!.find(command => command.name === name)! };
+}
+
+export function workflowsIn(loaded: Plugins): { plugin: Plugin; workflows: PluginWorkflows } | undefined {
+  const offering = loaded.plugins.filter(plugin => plugin.workflows);
+  if (offering.length !== 1) return undefined;
+  return { plugin: offering[0], workflows: offering[0].workflows! };
 }
 
 export function bundledAskCards(dir = pluginsDir()): Plugin[] {

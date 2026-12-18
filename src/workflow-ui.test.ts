@@ -17,6 +17,9 @@ mkdirSync(bin, { recursive: true });
 const modelsFile = join(home, "task", "models.json");
 mkdirSync(join(home, "task"));
 copyFileSync("models.example.json", modelsFile);
+mkdirSync(join(home, "task", "plugins", "workflows"), { recursive: true });
+writeFileSync(join(home, "task", "plugins", "package.json"), JSON.stringify({ type: "module" }));
+copyFileSync(join("plugins", "workflows", "index.ts"), join(home, "task", "plugins", "workflows", "index.ts"));
 
 function tool(name: string, body: string) {
   writeFileSync(join(bin, name), body);

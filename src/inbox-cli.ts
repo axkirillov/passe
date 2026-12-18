@@ -4,19 +4,18 @@ import { add, edit, list, read, remove, titleOf } from "./inbox.ts";
 import type { Sources } from "./inbox-sources.ts";
 import { takeFromInbox } from "./inbox-take.ts";
 import { acceptTask, runTask, type Started } from "./task.ts";
-import { list as workflowList } from "./workflow.ts";
 
 const usage = "usage: passe inbox [list] | add <text> | edit <id> <text> | remove <id> | start <id>";
 
 export type Begin = (text: string, take: () => unknown) => Started;
 
-export function startedOn(text: string, workflows: readonly { name: string }[] = workflowList()): { workflow: string } | string {
+export function startedOn(text: string, workflows: readonly { name: string }[] = []): { workflow: string } | string {
   const workflow = markedWorkflow(workflows, text);
   return workflow ? { workflow } : defaultHarness();
 }
 
-export function beginTask(text: string, take: () => unknown): Started {
-  const accepted = acceptTask(text, startedOn(text), "inbox-cli");
+export function beginTask(text: string, take: () => unknown, workflows: readonly { name: string }[] = []): Started {
+  const accepted = acceptTask(text, startedOn(text, workflows), "inbox-cli");
   if (!accepted.ok) return accepted;
   take();
   return runTask(accepted);
