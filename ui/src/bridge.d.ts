@@ -42,7 +42,7 @@ type Session = {
   tooFull: boolean;
   parking?: boolean;
   scheduling?: boolean;
-  snoozeUntil?: number;
+  waitStep?: { label: string; doing: string; menu: string };
   archiving?: boolean;
   bucket: Bucket;
   since?: number;
@@ -207,7 +207,7 @@ type WorkflowChoice = { name: string; phases: WorkflowPhase[] };
 
 type ListedFile = { name: string; says?: string; why?: string };
 
-type WorkflowPage = { kind: "workflow" | "theme"; entries: ListedFile[] };
+type WorkflowPage = { kind: "workflow" | "theme" | "plugin"; entries: ListedFile[] };
 
 type Problem = { text: string };
 
@@ -294,6 +294,9 @@ declare const passe: {
   errors: {
     act(reports: ErrorReport | ErrorReport[]): void;
     action(): Promise<OfferedAction | undefined>;
+  };
+  pane: {
+    show(shown: boolean): void;
   };
   logPages: {
     onSet(handler: (page: Shelf) => void): void;

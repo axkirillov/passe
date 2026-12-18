@@ -1,6 +1,6 @@
 import type { Command, CommandGroup } from "./commands.ts";
 
-export type CoreId = "new-task" | "inbox" | "tasks" | "artifacts" | "worktrees" | "workflows" | "themes" | "models" | "prices" | "settings" | "usage" | "restart-tmux" | "install-update";
+export type CoreId = "new-task" | "inbox" | "tasks" | "artifacts" | "worktrees" | "workflows" | "themes" | "plugin-settings" | "models" | "prices" | "settings" | "usage" | "restart-tmux" | "install-update";
 export type HarnessUpdate = { id: string; label: string; run(): void };
 
 const core: { id: CoreId; name: string; says: string; group: CommandGroup }[] = [
@@ -11,6 +11,7 @@ const core: { id: CoreId; name: string; says: string; group: CommandGroup }[] = 
   { id: "worktrees", name: "Worktrees", says: "every worktree on disk, ⌃D to tear one down and ⌃⇧D the finished ones", group: "passe" },
   { id: "workflows", name: "Workflows…", says: "edit the workflows a task can follow", group: "passe" },
   { id: "themes", name: "Themes…", says: "pick or edit the window's colours", group: "passe" },
+  { id: "plugin-settings", name: "Plugin Settings…", says: "edit the settings plugins describe", group: "passe" },
   { id: "models", name: "Models…", says: "the models and efforts sessions can run on", group: "passe" },
   { id: "prices", name: "Prices…", says: "what each model costs per token", group: "passe" },
   { id: "settings", name: "Settings…", says: "passe's own settings", group: "passe" },

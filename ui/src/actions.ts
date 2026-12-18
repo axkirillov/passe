@@ -1,5 +1,5 @@
 import type { Action, Step } from "../../src/actions.ts";
-import { nineNextMonday, nineTomorrow, parseWhen, when } from "../../src/wake-times.ts";
+import { nineNextMonday, nineTomorrow, parseWhen, when } from "../../plugins/waiting/times.ts";
 import { wakePicker } from "./wake-picker.ts";
 import { moveOf } from "./keys.ts";
 import { failedKey, markedLabel, offerFix } from "./fix-line.ts";

@@ -21,6 +21,7 @@ export type Command =
   | { do: "palette" }
   | { do: "workflows" }
   | { do: "themes" }
+  | { do: "plugins" }
   | { do: "models" }
   | { do: "run"; id: string }
   | { do: "esc" }
@@ -54,6 +55,8 @@ export function commandOf(line: string): Command | null {
       return { do: "workflows" };
     case "themes":
       return { do: "themes" };
+    case "plugins":
+      return { do: "plugins" };
     case "models":
       return { do: "models" };
     case "run":

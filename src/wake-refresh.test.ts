@@ -7,6 +7,7 @@ import ts from "typescript";
 import { readyOf, type Ready } from "./actions.ts";
 import { keyOf as parkKeyOf, read as parkedRecord, recordPath, unschedule, type Parked } from "./parked.ts";
 import { parkedDir } from "./paths.ts";
+import { waiting } from "../plugins/waiting/index.ts";
 
 const source = ts.createSourceFile("main.ts", readFileSync(new URL("./main.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
 const main = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "main") as ts.FunctionDeclaration;
@@ -41,7 +42,7 @@ try {
   const context = vm.createContext({
     win: {}, quitting: false, line: { scheduled, sessions: [] }, wakingKeys: new Set<string>(),
     waking: false, wakePending: false, erroring: false, wakeSent: "", actionsView: view,
-    readyOf, wakeDetail: () => ({}), parkedRecord, parkKeyOf, unschedule, refresh: () => {},
+    readyOf, waiting: () => ({ wakeDetail: () => ({}) }), parkedRecord, parkKeyOf, unschedule, refresh: () => {},
     showActions: (send: (view: unknown) => void) => { shown++; send(view); },
     endActions: () => { closed++; context.waking = false; },
     overlayUp: () => overlay,
@@ -132,10 +133,13 @@ try {
     passSettings: () => ({ schedule: { everySeconds: 60, timeoutSeconds: 30 } }),
     scheduledRecords: () => recordsOnDisk,
     checkingWakes: new Set<string>(),
-    checkSchedules: async ({ records }: { records: Parked[] }) => {
-      checkedBatches.push(records.map(one => one.key));
-      return onCheck(records);
-    },
+    waiting: () => ({
+      check: async ({ records }: { records: Parked[] }) => {
+        checkedBatches.push(records.map(one => one.key));
+        return onCheck(records);
+      },
+      startsAtOnce: waiting.startsAtOnce,
+    }),
     wakeAside: (key: string) => wokenAside.push(key),
     wakePending: false,
     refresh: () => { refreshed++; },

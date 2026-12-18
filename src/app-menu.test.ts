@@ -20,6 +20,7 @@ assert.deepEqual(items.map((item) => item.type === "separator" ? "-" : item.labe
   "Worktrees",
   "Workflows…",
   "Themes…",
+  "Plugin Settings…",
   "Models…",
   "Prices…",
   "Settings…",
