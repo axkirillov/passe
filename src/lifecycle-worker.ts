@@ -1,7 +1,7 @@
 import { parentPort } from "node:worker_threads";
 import { advanceRecorded, endFirstLaunch, openSession, retireRecorded, retireFirstLaunch, retryFirstLaunch } from "./lifecycle.ts";
 import { retryWake } from "./parking.ts";
-import { recoverGuest } from "./guest-recovery.ts";
+import { recoverGuest, resumeExited } from "./guest-recovery.ts";
 import { configureModels } from "./models.ts";
 import { startTask } from "./start-task.ts";
 import { runTask } from "./task.ts";
@@ -11,6 +11,7 @@ function run(request: LifecycleJob) {
   configureModels(request.models);
   switch (request.kind) {
     case "recover": return recoverGuest(request.gone, request.automatic);
+    case "resume": return resumeExited(request.round, request.record);
     case "start": return runTask(request.task);
     case "startTask": return startTask(request.start);
     case "retryWake": return retryWake(request.record, request.pane);

@@ -16,11 +16,12 @@ type Job =
   | { kind: "retryFirst" | "endFirst"; task: string; record: string }
   | { kind: "retryWake"; record: string; pane: string }
   | { kind: "recover"; gone: Gone; automatic: boolean }
+  | { kind: "resume"; round: string; record: string }
   | { kind: "open"; session: Omit<OpenRequest, "targeted"> }
   | { kind: "retire"; round: string; source: Identity; target: Session; forward: boolean }
   | { kind: "advance"; round: string; index: number; source: Session };
 export type LifecycleJob = Job & { models: Catalog | null };
-type Results = { recover: Restored; start: Started; startTask: TaskStarted; retryWake: Result; retryFirst: Result; retireFirst: Retirement; endFirst: Result; open: Opened; retire: Result; advance: Result };
+type Results = { recover: Restored; resume: Restored; start: Started; startTask: TaskStarted; retryWake: Result; retryFirst: Result; retireFirst: Retirement; endFirst: Result; open: Opened; retire: Result; advance: Result };
 
 export type LifecycleTiming = { action: Job["kind"]; ms: number; outcome: "ok" | "refused" | "unknown" };
 
@@ -48,6 +49,7 @@ export function windowLifecycle(file: string, invalidate: () => void = () => {},
   return {
     transitions,
     recover: (gone: Gone, automatic: boolean) => dispatch({ kind: "recover", gone, automatic }).catch(failed),
+    resume: (round: string, record: string) => dispatch({ kind: "resume", round, record }).catch(failed),
     open: (session: OpenRequest): Promise<Opened> => {
       if (session.targeted) throw new Error("A targeted workflow launch must run with its handoff.");
       return dispatch({ kind: "open", session }).catch(failed);

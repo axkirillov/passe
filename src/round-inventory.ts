@@ -5,8 +5,10 @@ import { stamped } from "./about.ts";
 import { requestOf, roundIds } from "./paths.ts";
 import { expoCandidates, routedExpos, type ExpoCandidate, type ObservedExpo } from "./expo.ts";
 import { runs, type Run } from "./workflow-run.ts";
+import { exitedOwner } from "./exited-owner.ts";
+import { allRecords, type SessionRecord } from "./session-record.ts";
 
-export type RoundInventory = { workflows: Run[]; expos: ObservedExpo[]; routedExpos: ExpoCandidate[]; replacements?: Record<string, string> };
+export type RoundInventory = { workflows: Run[]; expos: ObservedExpo[]; routedExpos: ExpoCandidate[]; replacements?: Record<string, string>; resumable?: Record<string, string> };
 
 function request(run: Run): string | undefined {
   try { return readFileSync(requestOf(run.id), "utf8").trim(); }
@@ -33,5 +35,22 @@ export function readRoundInventory(): RoundInventory {
       if (other.id > (replacements[run.id] ?? "") && replaces(run, other, original)) replacements[run.id] = other.id;
     }
   }
-  return { workflows, expos: expoCandidates(names), routedExpos: routedExpos(names), ...(Object.keys(replacements).length ? { replacements } : {}) };
+  const resumable = exitedOwners(workflows);
+  return {
+    workflows, expos: expoCandidates(names), routedExpos: routedExpos(names),
+    ...(Object.keys(replacements).length ? { replacements } : {}), ...(Object.keys(resumable).length ? { resumable } : {}),
+  };
+}
+
+export function exitedOwners(workflows: readonly Run[], records: () => readonly SessionRecord[] = allRecords): Record<string, string> {
+  const orphaned = workflows.filter(run => run.status === "blocked" && run.orphaned !== undefined);
+  if (!orphaned.length) return {};
+  let known: readonly SessionRecord[];
+  try { known = records(); } catch { return {}; }
+  const resumable: Record<string, string> = {};
+  for (const run of orphaned) {
+    const owner = exitedOwner(run, known);
+    if (owner) resumable[run.id] = owner.id;
+  }
+  return resumable;
 }

@@ -44,7 +44,7 @@ export type OpenRequest = {
   agent: Agent;
   resume?: string;
   resumeId?: string;
-  guestRecoveryOf?: string;
+  recoveryOf?: string;
   wake?: SessionRecord["run"]["wake"] & { source?: string };
   requireNew?: boolean;
   log?: string;
@@ -176,7 +176,7 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
         if (request.requireNew) return { ok: false, why: "A session is already running. The original task was not sent again." };
         const same = existing.find((s) => s.agent === request.agent && (!resumeId || s.sessionId === resumeId));
         if (same?.host && same.host.phase !== "ready") return { ok: false, why: `${same.address}: ${hostDetail(same.host)}; nothing was replaced.` };
-        if (same && request.guestRecoveryOf) return { ok: false, why: "A session is already running; no guest recovery was launched." };
+        if (same && request.recoveryOf) return { ok: false, why: "A session is already running; no recovery was launched." };
         if (same) {
           recordSession(request, same);
           return { ok: true, session: same, reused: true };
@@ -193,7 +193,7 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
     try { trust(request.agent, cwd); } catch {}
     const name = sessionNameFor(cwd);
     if (!/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error("the session name is not safe.");
-    const backend = request.guestRecoveryOf ? "session-host" : io.backend();
+    const backend = request.recoveryOf ? "session-host" : io.backend();
     const adapter = adapterFor(backend);
     if (onMachine(cwd) && adapter.kind === "pane" && !adapter.guest) throw new Error(`${cwd} is on another machine; ${backend} does not support guest launches.`);
     const address = adapter.kind === "run" ? newHostAddress(cwd, backend) : undefined;
@@ -217,7 +217,7 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
     const spec = launchSpec(launching, undefined, { harnessId });
     record = recordLaunch({
       agent: request.agent, cwd, harnessId, address, transcript: address ? reference : undefined, task: (request.log && idOf(request.log)) || undefined,
-      previousRecord: request.guestRecoveryOf ?? request.wake?.source, wake: address ? request.wake : undefined, previousHarnessId: (request.previous ?? request.source)?.sessionId, flags: launching.flags,
+      previousRecord: request.recoveryOf ?? request.wake?.source, wake: address ? request.wake : undefined, previousHarnessId: (request.previous ?? request.source)?.sessionId, flags: launching.flags,
     });
     if (record) Object.assign(spec.env, recordEnv(record.id));
     if (address) {
@@ -244,7 +244,7 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
         (address ? s.host?.phase === "ready" && !s.sessionId.startsWith("record:") : !request.message || io.received(s, request.message)));
       if (found) {
         const task = recordSession(request, found);
-        recordFound(record, found, () => request.guestRecoveryOf && reference ? reference : transcriptOf(found), task);
+        recordFound(record, found, () => request.recoveryOf && reference ? reference : transcriptOf(found), task);
         return { ok: true, session: found, reused: false };
       }
       pane = io.inPane(target, request.agent);
@@ -276,7 +276,7 @@ function recordSession(request: OpenRequest, session: Session): string | undefin
   const log = request.log ?? bookFor(session.cwd, session.cwd);
   const id = log ? idOf(log) : undefined;
   if (!id) return undefined;
-  const transcript = byFile(session.agent) && request.guestRecoveryOf ? request.resume : conversationFile(session.agent, session.sessionId, session.cwd);
+  const transcript = byFile(session.agent) && request.recoveryOf ? request.resume : conversationFile(session.agent, session.sessionId, session.cwd);
   rememberSession(id, session, transcript, request.previous ?? request.source);
   return id;
 }

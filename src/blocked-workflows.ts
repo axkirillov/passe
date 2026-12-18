@@ -9,7 +9,7 @@ import { progress, retryPhaseBeforeLaunch, type Run } from "./workflow-run.ts";
 export const missingSessionGrace = 60_000;
 const dismissedFile = (round: string) => join(round, "workflow-dismissed");
 
-export type Block = { round: string; detail: string; target?: string; retry: boolean };
+export type Block = { round: string; detail: string; target?: string; retry: boolean; resume?: string };
 
 export function dismissBlocked(block: Block): void {
   writeFileSync(dismissedFile(block.round), block.detail);
@@ -21,7 +21,7 @@ export function dismissedBlock(round: string): string | undefined {
 
 export function workflowActivityUpdates(
   runs: readonly Run[], launches: readonly FirstLaunch[], blocked: Map<string, Block>, first: Map<string, FirstLaunch>, shown: (path: string) => string,
-  replacements: Record<string, string> = {},
+  replacements: Record<string, string> = {}, resumable: Record<string, string> = {},
 ): ActivityUpdate[] {
   const byRound = new Map(runs.map(run => [run.round, run]));
   const byAddress = new Map(launches.map(launch => [launch.pane, launch]));
@@ -45,7 +45,7 @@ export function workflowActivityUpdates(
     byAddress.set(pane, { ...launch, grouped: true, replacement, detail });
   }
   for (const pane of byAddress.keys()) blocked.delete(`successor:${pane}`);
-  const workflows = blockedWorkflowUpdates(runs, blocked, shown, dismissedBlock, Date.now(), combined);
+  const workflows = blockedWorkflowUpdates(runs, blocked, shown, dismissedBlock, Date.now(), combined, resumable);
   const attempts = firstLaunchUpdates([...byAddress.values()], first);
   return [...workflows, ...attempts.filter(update => !blocked.has(update.id))];
 }
@@ -53,6 +53,7 @@ export function workflowActivityUpdates(
 export function blockedWorkflowUpdates(
   runs: readonly Run[], reported: Map<string, Block>, shown: (path: string) => string,
   dismissed: (round: string) => string | undefined = dismissedBlock, now = Date.now(), combined = new Set<Run>(),
+  resumable: Record<string, string> = {},
 ): ActivityUpdate[] {
   const updates: ActivityUpdate[] = [];
   const groups = new Map<string, Run[]>();
@@ -73,16 +74,18 @@ export function blockedWorkflowUpdates(
       return `${name} · ${phase}: ${why ?? "workflow blocked"}`;
     }).join("\n");
     const retry = group.length === 1 && retryable(run) && (!isHost(target) || !!pending?.source.address);
+    const resume = !retry && group.length === 1 ? resumable[run.id] : undefined;
     const previous = reported.get(id);
     if (!previous && stillReturning(run, now)) continue;
-    if (previous?.round === run.round && previous.detail === detail && previous.target === target && previous.retry === retry) continue;
+    if (previous?.round === run.round && previous.detail === detail && previous.target === target && previous.retry === retry && previous.resume === resume) continue;
     if (!previous && dismissed(run.round) === detail) continue;
-    reported.set(id, { round: run.round, detail, target, retry });
+    reported.set(id, { round: run.round, detail, target, retry, ...(resume ? { resume } : {}) });
     const guidance = retry && pending?.source.address && target && canSealHostLaunch(target)
       ? "\nRetry can cancel the launch before its worker starts and restore the source session without duplicating work."
-      : "";
+      : resume ? `\nThe session's run exited. Resume checks that ${machineOf(run)} answers, that the transcript and worktree are unchanged and that no other run is live, then reopens the same conversation in this phase.` : "";
     const error = isHost(target) ? id : `workflow-blocked:${run.round}`;
-    updates.push({ id, state: "attention", title: "Workflow blocked", target: shown(run.round), detail: detail + guidance, error, ...(retry ? { action: "Retry", actionRecord: target, exclusiveAction: isHost(target) } : {}) });
+    const action = retry ? { action: "Retry", actionRecord: target, exclusiveAction: isHost(target) } : resume ? { action: "Resume", actionRecord: resume, exclusiveAction: true } : {};
+    updates.push({ id, state: "attention", title: "Workflow blocked", target: shown(run.round), detail: detail + guidance, error, ...action });
   }
   for (const [id, block] of reported) {
     if (groups.has(id)) continue;
@@ -94,6 +97,12 @@ export function blockedWorkflowUpdates(
     }
   }
   return updates;
+}
+
+function machineOf(run: Run): string {
+  const address = run.owner?.address ?? "";
+  const named = /^session-host\/machine\/([^/]+)\//.exec(address);
+  return named ? decodeURIComponent(named[1]) : "the machine";
 }
 
 function retryable(run: Run): boolean {

@@ -404,6 +404,7 @@ function main() {
   let acting = false;
   let actionsReady = false;
   const blockedReported = new Map<string, Block>();
+  const resuming = new Set<string>();
   const unroutedReported = new Set<string>();
   const slowHostPlaces = new Set<string>();
   const firstReported = new Map<string, FirstLaunch>();
@@ -789,6 +790,7 @@ function main() {
       const block = blockedReported.get(id);
       if (block) {
         if (!secondary && block.retry && record === block.target) retryBlocked(id, block);
+        else if (!secondary && block.resume && record === block.resume) void resumeBlocked(id, block);
         return;
       }
       if (id.startsWith("successor:")) {
@@ -2187,6 +2189,24 @@ function main() {
     refresh();
   }
 
+  async function resumeBlocked(id: string, block: Block) {
+    const { round, resume, detail } = block;
+    if (!resume || resuming.has(round)) return;
+    resuming.add(round);
+    post({ id, state: "running", title: "Resuming workflow", target: tilde(round) });
+    try {
+      const resumed = await lifecycle.resume(round, resume);
+      if (resumed.ok) blockedReported.delete(id);
+      post(resumed.ok
+        ? { id, state: "success", title: "Workflow resumed", target: tilde(round), detail: "The original conversation continues in the same phase." }
+        : { id, state: "attention", title: "Resume failed", target: tilde(round), detail: `${resumed.why}\n${detail}`,
+            error: `workflow-resume:${round}`, action: "Resume", actionRecord: resume, exclusiveAction: true });
+    } finally {
+      resuming.delete(round);
+      refresh();
+    }
+  }
+
   function updatable() {
     return [...harnesses().values()].filter(p => p.updates && models.some(m => m.agent === p.model.id));
   }
@@ -3544,7 +3564,7 @@ function main() {
     for (const { round } of line.firstLaunches ?? []) {
       if (unroutedReported.delete(round)) post({ id: `failed:${round}`, state: "attention", title: "", gone: true });
     }
-    for (const update of workflowActivityUpdates(reading.inventory.workflows, line.firstLaunches ?? [], blockedReported, firstReported, tilde, reading.inventory.replacements)) post(update);
+    for (const update of workflowActivityUpdates(reading.inventory.workflows, line.firstLaunches ?? [], blockedReported, firstReported, tilde, reading.inventory.replacements, reading.inventory.resumable)) post(update);
     for (const update of wakeUpdates(line.failedWakes ?? [], wakesReported)) post(update);
     for (const update of promptUpUpdates(line.sessions, promptsReported)) post(update);
     syncAskCard();
