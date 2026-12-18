@@ -199,15 +199,10 @@ export async function settleArchiving({
   for (const one of waiting("archive")) {
     if (!current()) break;
     if (!currentStop(one, sessions) || settling.has(one.key)) continue;
-    settling.add(one.key);
-    try {
-      const settled = await settleOne(one, sessions, close, alive, now, places);
-      if (!settled) continue;
-      out.push(settled.result);
-      if (settled.ended !== undefined) finished?.(settled.request, settled.ended, settled.result);
-    } finally {
-      settling.delete(one.key);
-    }
+    const settled = await settleOne(one, sessions, close, alive, now, places);
+    if (!settled) continue;
+    out.push(settled.result);
+    if (settled.ended !== undefined) finished?.(settled.request, settled.ended, settled.result);
   }
   return out;
 }
@@ -230,6 +225,7 @@ async function settleOne(
   }
 
   let ended: boolean | undefined;
+  settling.add(one.key);
   const result = await takeAway(one, now, {
     ...(live ? { close: () => close(live) } : {}),
     endHistory: true,
@@ -250,7 +246,7 @@ async function settleOne(
       unask(one);
       finishStep(one, "ended", "closed without archive; worktree and repository were gone");
     },
-  }, places);
+  }, places).finally(() => settling.delete(one.key));
   return { request: still, result, ...(ended !== undefined ? { ended } : {}) };
 }
 
