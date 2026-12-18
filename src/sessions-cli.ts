@@ -4,6 +4,7 @@ import { basename, dirname, resolve } from "node:path";
 import { all as archivedRecords } from "./archived.ts";
 import { bodyOf } from "./front-matter.ts";
 import { clock, location, scan, type Line } from "./line.ts";
+import { withWorkflows } from "./line-workflows.ts";
 import { requestOf } from "./paths.ts";
 import { roundsByTree } from "./log.ts";
 import { taskIdFor } from "./task-history.ts";
@@ -117,7 +118,7 @@ export function journalLines(worktree: string, records: readonly SessionRecord[]
   ]);
 }
 
-export function gatherSessions(line: Line = scan()): Listed[] {
+export function gatherSessions(line: Line = withWorkflows(scan())): Listed[] {
   const running: Listed[] = line.sessions
     .map((session) => ({ state: "running", repo: session.repo, worktree: session.worktree, cwd: session.cwd, at: session.startedAt, task: taskIdFor(session) }));
   const gone: Listed[] = line.gone

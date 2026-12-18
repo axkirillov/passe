@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchedInPane } from "./fixture-records.ts";
 import { lineOf } from "./line.ts";
+import { withWorkflows } from "./line-workflows.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
 import { checkRecords } from "./record-check.ts";
 import { hostAddress, type HostState } from "./session-host.ts";
 import { beginLeaving, readRecord, type Intent, type Step } from "./session-record.ts";
+import type { Run } from "./workflow-run.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-host-exit-notices-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
@@ -57,6 +59,10 @@ try {
   const failedHandoff = launchedInPane(failedPane, retried, "codex", { startedAt: 1 });
   exits.set(failedPane, { phase: "launch-error", reason: "Launch interrupted before the worker started" });
   assert.ok(gone().includes(failedHandoff.id), "a failed handoff launch shows under Lost while nothing replaced it");
+  const waiting = { status: "blocked", pending: { target: failedPane } } as Run;
+  const workflowGone = (runs: Run[]) => withWorkflows(scan(), runs).gone.map(row => row.sessionId);
+  assert.ok(!workflowGone([waiting]).includes(failedHandoff.id), "a blocked workflow's pending successor stays in Activity, not Lost");
+  assert.ok(workflowGone([{ ...waiting, status: "running" }]).includes(failedHandoff.id), "a successor no blocked workflow waits for stays under Lost");
   const retryPane = hostAddress(randomUUID());
   launchedInPane(retryPane, retried, "codex", { startedAt: 2 });
   exits.set(retryPane, { phase: "ready", ready: true });

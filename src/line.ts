@@ -146,6 +146,7 @@ export type Gone = {
   went?: string;
   lostAt?: number;
   hostNotice?: boolean;
+  pane?: string;
 };
 
 function passConfig() {
@@ -443,7 +444,7 @@ function readRows(
     if (!hosted.facts[record.id] && Date.now() - record.since >= 60_000) return [];
     if (state.phase === "ended" && expectsHostExit(record)) return [];
     const cwd = record.run.worktree;
-    return [{ agent: record.agent, sessionId: record.id, cwd, name: "?", ...location(cwd), status: state.phase, seenAt: record.since, went: hostPhaseDetail(state), hostNotice: true }];
+    return [{ agent: record.agent, sessionId: record.id, cwd, name: "?", ...location(cwd), status: state.phase, seenAt: record.since, went: hostPhaseDetail(state), hostNotice: true, ...(record.run.pane ? { pane: record.run.pane } : {}) }];
   });
   const gone = [...hostNotices, ...lostToBringBack(sessionRecords, busyTasks, taskFor).map(recordRow)].sort((a, b) => b.seenAt - a.seenAt);
   const expos = described.filter((session) => session.expo);
