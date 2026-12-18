@@ -205,7 +205,9 @@ async function clickDone(on: { run: string; address: string }) {
   try {
     await wait(() => droppedCount() > before, "the dropped reply to the Done card's request");
   } catch (e) {
-    const trouble = await ask("askCard", 'document.getElementById("trouble")?.textContent ?? document.body.innerText.slice(0, 400)');
+    const trouble = await ask("askCard", 'document.body.innerText.slice(0, 400)');
+    const again = await ask("askCard", '(async () => JSON.stringify(await Promise.race([passe.askCard.press("done"), new Promise(r => setTimeout(() => r("still pending after 5s"), 5000))])))()');
+    process.stderr.write(`AGAIN ${again}\nSTDERR ${errors.slice(-4000)}\n`);
     throw new Error(`${e instanceof Error ? e.message : e}\nCARD ${JSON.stringify(trouble)}\nATTENTION ${JSON.stringify(await activity("attention"))}\nRUNNING ${JSON.stringify(await activity("running"))}\nCARDS ${JSON.stringify(existsSync(join(taskHome(), "cards")) ? readdirSync(join(taskHome(), "cards")) : null)}`);
   }
   return cli;
