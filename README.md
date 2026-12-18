@@ -439,6 +439,9 @@ The snapshot contains no command output, remote URLs or session messages.
         └──────────────────────────────────────────────────┘
 ```
 
+Every key on this card is a setting of the [compose](plugins/compose/README.md) plugin, which
+passe ships. The keys below are its defaults.
+
 An overlay passe renders itself, over both panes. `↵` or `⌃J` starts the task, `⇧↵` adds a line,
 `esc` closes the card, and a click outside the card is `esc`. There is one step: the line under the
 text says what `↵` starts, by name and by what the name means — an alias's model and effort, a
@@ -644,7 +647,8 @@ A routing launch failure leaves the overlay open with the task and selected choi
 caller that omits the agent gets the first catalog harness. Passe rejects invalid agents and workflows before a round
 is written.
 
-Only `⌘N` is taken from relay's page (`⌃⇧N` off a Mac). `:q` in a document now dismisses **that
+Only `⌘N` is taken from relay's page (`⌃⇧N` off a Mac), or whatever `open-task` names in the
+[new task card's keys](plugins/compose/README.md). `:q` in a document now dismisses **that
 document** and shows the next one instead of closing the window; the red button still dismisses the
 whole line.
 
@@ -1184,9 +1188,24 @@ an installed plugin replaces it. Passe still decides which rows can be asked and
 11. **`skills/`**: passe passes every installed plugin's `skills/` directory to Claude sessions
    (`--plugin-dir`) and pi sessions (`PASSE_PLUGIN_SKILLS`).
 
+12. **`composeCard`**: `{ page }` names an `.html` file in the plugin's folder. Passe loads it in
+   place of its own ⌘N card, with the same `passe.task` and `passe.inbox` bridge. Passe sends
+   `keys` and `mac` with each open. Passe does not build the page: ship ready-to-run HTML and
+   JavaScript. The page may load passe's own UI files from `passe-ui://app/`, such as
+   `passe-ui://app/design.css` and the built card script `passe-ui://app/assets/compose.js`.
+   Passe ships [compose](plugins/compose/README.md), the built-in card, and uses it when no
+   installed plugin offers one. With two, passe shows its own card and says so under Activity.
+
+   **Its keys are settings too.** `keys` in the plugin's `plugin.json` maps each action to a list
+   of keys, such as `"start": ["Enter", "Ctrl+J"]`. This includes `open-task` (⌘N) and
+   `open-inbox` (⌘I), which open the card from anywhere in passe. An action with no entry has no
+   key. To change the built-in card's keys, install it with
+   `passe plugin install axkirillov/passe/plugins/compose` and edit its `plugin.json`.
+
 **`inboxSource`**: a source can export any of `sync(context)`, `priority(context, items)` and `take(context, text)`. The context includes `taskHome` and an `inbox` with `list()`, `add(text, timestampMs)`, `rewrite(id, text)` and `remove(id)`. In windowed mode, Passe calls `sync` periodically, with `openRequests()` for running or parked tasks. The source controls its own polling interval and returns whether the list changed. When the user clicks **refresh**, `context.manual` is true: skip the polling delay, but still respect the source’s enabled setting. `priority` returns IDs to pin in order. `take` runs on an accepted task start from the composer or `passe inbox start`; it returns whether it removed an item.
 
-Only one plugin may offer an error action, a given CLI subcommand name, or a given ask-card kind.
+Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind, or
+the ⌘N card.
 With two, or with a plugin that does not load or offers a malformed export, passe reports the
 problem.
 

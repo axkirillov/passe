@@ -1,12 +1,12 @@
-import { intentOf, listingOf, pickingOf } from "./keys.ts";
+import { actionOf, keyLabel, type ActionKeys } from "../../src/keymap.ts";
 import { headingOf, type InboxItem } from "../../src/inbox-item.ts";
 import { pictureLimit, supportedPicture, unsupportedPicture } from "../../src/task-pictures.ts";
 
-import { ago } from "./say.ts";
+import { ago } from "../../ui/src/say.ts";
 import { configureModels, defaultModelId, defaultPick, effortLabel, modelFor } from "../../src/models.ts";
-import { detailOf, kindOf, matching, nameOf, opening, picks, same, settle, steppedEffort, type Flow, type Pick } from "./picks.ts";
-import { isActionKey, markedLabel, offerFix, showAction } from "./fix-line.ts";
-import { hitsOf } from "./hits.ts";
+import { detailOf, kindOf, matching, nameOf, opening, picks, same, settle, steppedEffort, type Flow, type Pick } from "../../ui/src/picks.ts";
+import { isActionKey, markedLabel, offerFix, showAction } from "../../ui/src/fix-line.ts";
+import { hitsOf } from "../../ui/src/hits.ts";
 
 const field = document.getElementById("text") as HTMLTextAreaElement;
 const trouble = document.getElementById("trouble")!;
@@ -27,7 +27,6 @@ const total = document.getElementById("total")!;
 const inboxList = document.getElementById("inbox")!;
 const previews = document.getElementById("pictures")!;
 openModels.addEventListener("click", () => passe.task.openModels());
-marked(openModels as HTMLButtonElement, "Open models.json", "o");
 
 type Step = "write" | "pick" | "inbox";
 
@@ -42,6 +41,8 @@ let shown: Pick[] = [];
 let on = 0;
 let query = "";
 let missing: string | null = null;
+let keys: ActionKeys = {};
+let mac = true;
 let step: Step = "write";
 let inbox: InboxItem[] = [];
 let at = -1;
@@ -57,6 +58,9 @@ const instants = new Map<string, Promise<string | null>>();
 const suggestions = new Map<string, Promise<string | null>>();
 
 passe.task.onOpen((open) => {
+  keys = open.keys ?? {};
+  mac = open.mac ?? true;
+  drawKeys();
   configureModels(open.catalog);
   starting = null;
   writing = open.inbox ? { text: "", pictures: [] } : draft;
@@ -110,13 +114,31 @@ passe.inbox.onItems((items) => {
   drawInbox();
 });
 
+function act<A extends string>(e: KeyboardEvent, among: readonly A[]): A | undefined {
+  return actionOf({ key: e.key, code: e.code, meta: e.metaKey, control: e.ctrlKey, shift: e.shiftKey, alt: e.altKey }, keys, among, mac);
+}
+
+function typed(e: KeyboardEvent): boolean {
+  return !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1;
+}
+
+function drawKeys(): void {
+  for (const kbd of Array.from(document.querySelectorAll<HTMLElement>("kbd[data-keys]"))) {
+    const shown = (kbd.dataset.keys ?? "").split(" ").map((action) => keys[action]?.[0]).filter((spec): spec is string => Boolean(spec));
+    kbd.textContent = shown.map((spec) => keyLabel(spec, mac)).join("");
+    kbd.parentElement?.toggleAttribute("data-unbound", shown.length === 0);
+  }
+  const models = keys.models?.[0];
+  if (models) marked(openModels as HTMLButtonElement, "Open models.json", keyLabel(models, mac));
+  else openModels.textContent = "Open models.json";
+}
+
 document.addEventListener("keydown", (e) => {
-  if (!missing || e.metaKey || e.ctrlKey || e.altKey) return;
-  const intent = intentOf(e);
-  if (intent === "cancel") return passe.task.cancel();
-  const key = e.key.toLowerCase();
-  if (key === "o") openModels.click();
-  else if (isActionKey(key)) fix.click();
+  if (!missing) return;
+  const action = act(e, ["cancel", "models"] as const);
+  if (action === "cancel") return passe.task.cancel();
+  if (action === "models") openModels.click();
+  else if (typed(e) && isActionKey(e.key.toLowerCase())) fix.click();
   else return;
   e.preventDefault();
 });
@@ -195,32 +217,46 @@ field.addEventListener("keydown", (e) => {
 });
 
 function onWriting(e: KeyboardEvent): void {
-  if (e.key === "Backspace" && !field.value && writing.pictures.length && !e.repeat && !e.isComposing) {
+  const action = act(e, ["start", "newline", "hold", "cancel", "erase"] as const);
+  if (action === "erase") {
+    if (field.value || !writing.pictures.length || e.repeat || e.isComposing) return;
     e.preventDefault();
     return removePicture(writing.pictures.length - 1);
   }
-  const intent = intentOf(e);
-  if (intent === "newline" || intent === "ignore") return;
+  if (!action) return;
+  if (action === "newline") {
+    if (e.key !== "Enter") newline(e);
+    return;
+  }
   e.preventDefault();
-  if (intent === "cancel") return passe.task.cancel();
+  if (action === "cancel") return passe.task.cancel();
   if (starting) return;
-  if (intent === "hold") return go("pick");
+  if (action === "hold") return go("pick");
   void start();
 }
 
+function newline(e: KeyboardEvent): void {
+  e.preventDefault();
+  field.setRangeText("\n", field.selectionStart, field.selectionEnd, "end");
+  field.dispatchEvent(new Event("input"));
+}
+
 function onPicking(e: KeyboardEvent): void {
-  const picking = pickingOf(e);
-  if (picking === "ignore") return;
+  const picking = act(e, ["start", "cancel", "up", "down", "less", "more", "erase", "hold"] as const);
+  if (!picking) {
+    if (!typed(e)) return;
+    e.preventDefault();
+    return find(query + e.key);
+  }
   e.preventDefault();
   if (picking === "hold") return;
-  if (picking === "back") return go("write");
+  if (picking === "cancel") return go("write");
   if (picking === "up") return move(on - 1);
   if (picking === "down") return move(on + 1);
   if (picking === "erase") return find(query.slice(0, -1));
-  if (picking === "type") return find(query + e.key);
   const row = shown[on];
   if (!row) return;
-  if (picking === "take") return take(row);
+  if (picking === "start") return take(row);
   if ("model" in row) retune(steppedEffort(row, picking === "more" ? 1 : -1));
 }
 
@@ -254,10 +290,11 @@ function take(pick: Pick): void {
 
 function onInbox(e: KeyboardEvent): void {
   if (at < 0) return onInboxField(e);
-  const listing = listingOf(e);
-  if (single && (listing === "write" || listing === "up" || listing === "down")) return e.preventDefault();
-  if (listing === "write") return land(-1);
-  if (listing === "ignore") return;
+  const listing = act(e, ["start", "up", "down", "remove", "edit"] as const);
+  const write = !listing && typed(e);
+  if (single && (write || listing === "up" || listing === "down")) return e.preventDefault();
+  if (write) return land(-1);
+  if (!listing) return;
   e.preventDefault();
   if (listing === "up") return land(at - 1);
   if (listing === "down") return land(at + 1);
@@ -271,13 +308,13 @@ function onInbox(e: KeyboardEvent): void {
 }
 
 function onInboxField(e: KeyboardEvent): void {
-  if (e.key === "ArrowDown" && !e.shiftKey && inbox.length && field.selectionStart === field.value.length) {
+  const intent = act(e, ["down", "hold", "start"] as const);
+  if (intent === "down" && inbox.length && field.selectionStart === field.value.length) {
     e.preventDefault();
     return land(0);
   }
-  const intent = intentOf(e);
   if (intent === "hold") return e.preventDefault();
-  if (intent !== "accept") return;
+  if (intent !== "start") return;
   e.preventDefault();
   const text = field.value.trim();
   if (!text) return;

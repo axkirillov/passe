@@ -16,6 +16,8 @@ import {
   app,
   ipcMain,
   nativeImage,
+  net,
+  protocol,
   powerMonitor,
   screen,
   shell,
@@ -33,6 +35,7 @@ import { currentPick, modelsTrouble, reloadModels } from "./model-config.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, checkWorkflow, probeWith, run } from "./config-check.ts";
 import { chordOf } from "./chord.ts";
+import { uiFile, uiScheme } from "./ui-scheme.ts";
 import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
 import { doneItems, type DoneHistory } from "./done.ts";
 import type { DoneItem } from "./done-item.ts";
@@ -178,7 +181,10 @@ import {
   type LineNavigationAction,
   type LineNavigationKeys,
   type PluginLineNavigation,
+  composeCardIn,
+  type ComposeCard,
 } from "./plugins.ts";
+import { accelerator, actionOf } from "./keymap.ts";
 import { runLineButton } from "./line-buttons.ts";
 import { readLineFilters, type LineFilter } from "./line-filters.ts";
 import type { Started } from "./start-task.ts";
@@ -303,6 +309,7 @@ if (process.argv.includes("--print")) {
     }
   }
   app.setName("passe");
+  protocol.registerSchemesAsPrivileged([{ scheme: uiScheme, privileges: { standard: true, secure: true } }]);
 
   if (round() === "refused") {
     process.stderr.write(
@@ -372,6 +379,8 @@ function main() {
   let composing = false;
   let composeMode: "task" | "inbox" = "task";
   let composeDirty = false;
+  let composeCard: ComposeCard = composeCardIn({ plugins: [], problems: [] });
+  let composePage: string | undefined;
   let warned = false;
   let booksView: WebContentsView | null = null;
   let browsing = false;
@@ -589,6 +598,10 @@ function main() {
   }
 
   app.whenReady().then(() => {
+    protocol.handle(uiScheme, (request) => {
+      const file = uiFile(request.url, __dirname);
+      return file && existsSync(file) ? net.fetch(pathToFileURL(file).href) : new Response(null, { status: 404 });
+    });
     try { sowPrices(); } catch (e) { process.stderr.write(`passe: the prices file could not be written: ${String(e)}\n`); }
     if (dark) {
       app.dock?.hide();
@@ -596,7 +609,7 @@ function main() {
     } else {
       app.dock?.setIcon(join(__dirname, "icon.png"));
     }
-    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate());
+    menu();
     release = holdScreen();
     app.on("web-contents-created", (_event, contents) => {
       contents.on("dom-ready", () => {
@@ -1715,6 +1728,24 @@ function main() {
   }
 
 
+  function menu() {
+    const keys = { newTask: accelerator(composeCard.keys, "open-task"), inbox: accelerator(composeCard.keys, "open-inbox") };
+    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
+  }
+
+  function composeCancels(input: Electron.Input): boolean {
+    return actionOf(input, composeCard.keys, ["cancel"], process.platform === "darwin") === "cancel";
+  }
+
+  function useComposeCard(next: ComposeCard) {
+    const menuChanged = accelerator(next.keys, "open-task") !== accelerator(composeCard.keys, "open-task") || accelerator(next.keys, "open-inbox") !== accelerator(composeCard.keys, "open-inbox");
+    const hadTrouble = Boolean(composeCard.trouble);
+    composeCard = next;
+    if (next.trouble) post({ id: "compose-card", title: "New task card", state: "attention", detail: next.trouble });
+    else if (hadTrouble) post({ id: "compose-card", state: "attention", title: "", gone: true });
+    if (menuChanged) menu();
+  }
+
   function compose(mode: "task" | "inbox" = "task", focus?: string) {
     if (!win || quitting) return;
     reloadModels();
@@ -1724,7 +1755,18 @@ function main() {
     endWorkflows();
     endBrowse();
     endActions();
-    if (!composeView) composeView = makeComposeView();
+    const page = composeCard.page ?? composeFile;
+    if (composeView && composePage !== page) {
+      if (composing) {
+        try {
+          win.contentView.removeChildView(composeView);
+        } catch {}
+        composing = false;
+      }
+      composeView.webContents.close();
+      composeView = null;
+    }
+    if (!composeView) composeView = makeComposeView(page);
     if (!composing) {
       composing = true;
       win.contentView.addChildView(composeView);
@@ -1733,11 +1775,11 @@ function main() {
     if (!windowUp()) raise();
     warn(false);
     composeMode = mode;
-    composeIntake.open(composeView.webContents, pathToFileURL(composeFile).href, mode);
+    composeIntake.open(composeView.webContents, pathToFileURL(page).href, mode);
     composeDirty = false;
     const workflows = workflowList().map((w) => ({ name: w.name, phases: w.phases }));
     const inbox = mode === "inbox" ? { items: listedInbox(), focus: focus && inboxItem(focus) ? focus : null } : null;
-    whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox }));
+    whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox, keys: composeCard.keys, mac: process.platform === "darwin" }));
     composeView.webContents.focus();
   }
 
@@ -3246,7 +3288,7 @@ function main() {
     return view;
   }
 
-  function makeComposeView(): WebContentsView {
+  function makeComposeView(page: string): WebContentsView {
     const view = new WebContentsView({
       webPreferences: {
         preload: join(__dirname, "preload.cjs"),
@@ -3256,18 +3298,21 @@ function main() {
       },
     });
     view.setBackgroundColor("#00000000");
-    view.webContents.loadFile(composeFile);
+    composePage = page;
+    composeReady = false;
+    view.webContents.loadFile(page);
     view.webContents.on("did-finish-load", () => {
       composeReady = true;
     });
     view.webContents.on("before-input-event", (event, input) => {
       if (composeMode === "task") return;
-      if (!composeDirty && input.type === "keyDown" && input.key === "Escape") {
+      const cancels = composeCancels(input);
+      if (!composeDirty && input.type === "keyDown" && cancels) {
         event.preventDefault();
         if (!input.isAutoRepeat) endCompose();
         return;
       }
-      switch (dismissOf(input, warned)) {
+      switch (dismissOf(input, warned, cancels)) {
         case "arm":
           event.preventDefault();
           return warn(true);
@@ -3329,7 +3374,7 @@ function main() {
         event.preventDefault();
         return endRead();
       }
-      const opens = chordOf(input, process.platform === "darwin");
+      const opens = chordOf(input, process.platform === "darwin", composeCard.keys);
       if (opens !== "through") {
         event.preventDefault();
         if (opens === "compose") compose();
@@ -3900,6 +3945,7 @@ function main() {
         post({ id: "line-filters", title: "Line filters unavailable", state: "attention", detail: String(error) });
       }
       useDoneHistory(doneHistoryIn(loaded));
+      useComposeCard(composeCardIn(loaded));
       lineButtons = loaded.plugins.flatMap(({ name, lineButton }) => lineButton ? [{ id: name, label: lineButton.label, group: lineButton.group }] : []);
       trackerPluginsStamp = stamp;
       push();
@@ -4787,12 +4833,13 @@ function createMenu(
   updates: { label: string; click: () => void }[],
   restartTmux: () => void,
   installUpdate: () => void,
+  keys: { newTask?: string; inbox?: string },
 ) {
   if (process.platform !== "darwin") return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
-      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, models, prices, usage, settings, updates, restartTmux, installUpdate }) },
+      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, models, prices, usage, settings, updates, restartTmux, installUpdate }, keys) },
       {
         label: "Edit",
         submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],

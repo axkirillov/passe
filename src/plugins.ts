@@ -1,10 +1,12 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { askCard as doneCard } from "../plugins/done-card/index.ts";
 import doneCardSettings from "../plugins/done-card/plugin.json" with { type: "json" };
 import { idleCheck as bundledIdleCheck } from "../plugins/idle-check/index.ts";
+import { composeCard as bundledComposeCard } from "../plugins/compose/index.ts";
+import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
 
 import type { ActivityUpdate } from "./activity.ts";
 import type { Chord } from "./chord.ts";
@@ -14,6 +16,7 @@ import type { OnScreen, Session } from "./line.ts";
 import type { Result } from "./lifecycle.ts";
 import { taskHome } from "./paths.ts";
 import type { InboxSource } from "./inbox-sources.ts";
+import { actionKeysOf, type ActionKeys } from "./keymap.ts";
 import type { LineSwitcher } from "./rowmenu.ts";
 import type { UsageProvider } from "./usage.ts";
 import type { Started } from "./start-task.ts";
@@ -127,10 +130,15 @@ function lineButtonOf(value: unknown): LineButton | string | undefined {
 }
 
 export type Keymap = Record<string, string>;
+export const composeActions = ["open-task", "open-inbox", "start", "newline", "hold", "cancel", "up", "down", "less", "more", "erase", "edit", "remove", "models"] as const;
+export type PluginComposeCard = { page: string };
+export type ComposeCard = { plugin: string; page?: string; keys: ActionKeys; trouble?: string };
 export type Plugin = {
   name: string;
   dir: string;
   keys?: Keymap;
+  composeCard?: PluginComposeCard;
+  composeKeys?: ActionKeys;
   doneHistory?: DoneHistory;
   inboxSource?: InboxSource;
   errorAction?: ErrorAction;
@@ -184,6 +192,17 @@ function askCardOf(value: unknown): PluginAskCard | string | undefined {
   if (typeof kind !== "string" || !slugPattern.test(kind)) return "askCard.kind must be lowercase letters, digits, and hyphens, starting with a letter.";
   if (typeof open !== "function") return "askCard needs an open function.";
   return value as PluginAskCard;
+}
+
+function composeCardOf(value: unknown, dir: string): PluginComposeCard | string | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object") return "composeCard must be an object.";
+  const { page } = value as Record<string, unknown>;
+  if (typeof page !== "string" || !page.endsWith(".html")) return "composeCard.page must name an .html file in the plugin's folder.";
+  const inside = relative(dir, join(dir, page));
+  if (isAbsolute(page) || inside.startsWith("..")) return "composeCard.page must stay inside the plugin's folder.";
+  if (!existsSync(join(dir, page))) return `composeCard.page ${page} does not exist.`;
+  return { page };
 }
 
 function inboxSourceOf(value: unknown): InboxSource | string | undefined {
@@ -245,6 +264,17 @@ export function pluginSettings(dir: string): unknown {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
+function settingsComposeKeys(dir: string): ActionKeys | string {
+  let settings: unknown;
+  try {
+    settings = pluginSettings(dir);
+  } catch (e) {
+    return `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) return {};
+  return actionKeysOf((settings as { keys?: unknown }).keys, composeActions);
+}
+
 function settingsKeys(dir: string): Keymap | string | undefined {
   let settings: unknown;
   try {
@@ -282,7 +312,8 @@ export function pluginsStamp(dir = pluginsDir()): string {
     const entry = join(dir, name, "index.ts");
     if (!existsSync(entry)) continue;
     try {
-      stamps.push(`${name}:${statSync(entry).mtimeMs}`);
+      const settings = statSync(join(dir, name, "plugin.json"), { throwIfNoEntry: false });
+      stamps.push(`${name}:${statSync(entry).mtimeMs}:${settings?.mtimeMs ?? ""}`);
     } catch {}
   }
   return stamps.join(",");
@@ -362,6 +393,10 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       const errorAction = errorActionOf(module.errorAction);
       const cli = cliOf(module.cli);
       const askCard = askCardOf(module.askCard);
+      const composeCard = composeCardOf(module.composeCard, pluginDir);
+      if (typeof composeCard === "string") problems.push(`plugin ${name}: ${composeCard}`);
+      const composeKeys = composeCard && typeof composeCard !== "string" ? settingsComposeKeys(pluginDir) : undefined;
+      if (typeof composeKeys === "string") problems.push(`plugin ${name}: ${composeKeys}`);
       const activity = activityOf(module.activity);
       const history = doneHistoryOf(module.doneHistory);
       if (typeof history === "string") problems.push(`plugin ${name}: ${history}`);
@@ -395,6 +430,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(errorAction && typeof errorAction !== "string" && { errorAction }),
         ...(cli && typeof cli !== "string" && { cli }),
         ...(askCard && typeof askCard !== "string" && { askCard }),
+        ...(composeCard && typeof composeCard !== "string" && { composeCard, composeKeys: typeof composeKeys === "object" ? composeKeys : {} }),
         ...(activity && typeof activity !== "string" && { activity }),
         ...(inboxSource && typeof inboxSource !== "string" && { inboxSource }),
         ...(lineNavigation && typeof lineNavigation !== "string" && { lineNavigation }),
@@ -460,6 +496,22 @@ export function askCardIn(loaded: Plugins, kind: string, bundled: readonly Plugi
   if (!offering.length && fallback) return { ok: true, plugin: fallback, askCard: fallback.askCard! };
   if (!offering.length) return { ok: false, why: loaded.problems[0] ?? `no plugin in ${pluginsDir()} handles "${kind}" cards.` };
   return { ok: true, plugin: offering[0], askCard: offering[0].askCard! };
+}
+
+export const bundledCompose: Plugin = {
+  name: "compose",
+  dir: "bundled:compose",
+  composeCard: bundledComposeCard,
+  composeKeys: actionKeysOf(composeSettings.keys, composeActions) as ActionKeys,
+};
+
+export function composeCardIn(loaded: Plugins, bundled: Plugin = bundledCompose): ComposeCard {
+  const offering = loaded.plugins.filter((plugin) => plugin.composeCard);
+  const fallback = { plugin: bundled.name, keys: bundled.composeKeys ?? {} };
+  if (offering.length > 1) return { ...fallback, trouble: `more than one plugin offers the new task card: ${offering.map((plugin) => plugin.name).join(", ")}. Passe shows its own.` };
+  const one = offering[0];
+  if (!one) return fallback;
+  return { plugin: one.name, page: join(one.dir, one.composeCard!.page), keys: one.composeKeys ?? {} };
 }
 
 export function activityPluginsIn(loaded: Plugins): { plugin: Plugin; activity: PluginActivity }[] {
