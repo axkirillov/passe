@@ -1,5 +1,5 @@
 import "./fixture-catalog.ts";
-import { installMachineFixture } from "./fixture-machines.ts";
+import { installMachineFixture, machineFolders, placesUnder } from "./fixture-machines.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -297,7 +297,7 @@ try {
   const fakeRun = join(home, "fake-run");
   writeFileSync(fakeRun, `#!/bin/zsh\nprint -r -- "$*" > ${join(home, "run-argv")}\nshift 5\nexec "$@"\n`, { mode: 0o755 });
   const settings = installMachineFixture(join(home, "task"));
-  writeFileSync(settings, JSON.stringify({ machines: { "passe-linux": { run: [fakeRun], files: join(view, "passe-linux") } } }));
+  writeFileSync(settings, JSON.stringify({ local: placesUnder(home), machines: { "passe-linux": { ...machineFolders, run: [fakeRun], files: join(view, "passe-linux") } } }));
   const machineTree = join(view, "passe-linux", "home", "me", "worktrees", "repo", "tree");
   assert.deepEqual(conditionArgv("tmux has-session -t run", machineTree), [fakeRun, ["sh", "-c", 'cd "$1" && shift && exec "$@"', "sh", "/home/me/worktrees/repo/tree", "zsh", "-c", "tmux has-session -t run"], undefined]);
   assert.deepEqual(conditionArgv("exit 0", ci), ["zsh", ["-c", "exit 0"], ci]);

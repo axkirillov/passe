@@ -25,13 +25,13 @@ git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty"
 try {
   const request = "Fix passe error: Cleanup failed\n\n3 files are modified\n";
   assert.deepEqual(taskStartOf({ request, worktree: "fix-cleanup", repo: "~/r", model: "wizard" }), { request, worktree: "fix-cleanup", repo: join(homedir(), "r"), model: "wizard" });
-  assert.deepEqual(taskStartOf({ request, worktree: "fix-cleanup" }), { request, worktree: "fix-cleanup" });
+  assert.equal(taskStartOf({ request, worktree: "fix-cleanup" }), "startTask needs a repo, an absolute path or one starting with ~/.");
   assert.equal(taskStartOf(null), "startTask needs an object.");
   assert.equal(taskStartOf({ request: " ", worktree: "w" }), "startTask needs a request.");
   assert.match(taskStartOf({ request, worktree: "Fix Cleanup" }) as string, /worktree name/);
   assert.match(taskStartOf({ request, worktree: "../escape" }) as string, /worktree name/);
   assert.match(taskStartOf({ request, worktree: "w", repo: "relative/repo" }) as string, /absolute path/);
-  assert.match(taskStartOf({ request, worktree: "w", model: "" }) as string, /model/);
+  assert.match(taskStartOf({ request, worktree: "w", repo, model: "" }) as string, /model/);
   assert.equal(taskStartOf({ request, worktree: "w", agent: "pi" }), "startTask does not take agent.");
   assert.equal(taskStartOf({ request, worktree: "w", intake: "task-window" }), "startTask does not take intake.");
   console.log("ok startTask checks what a plugin hands it");

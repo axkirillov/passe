@@ -120,9 +120,10 @@ function parkedPaths(): Set<string> {
 
 function places(): Place[] {
   const out: Place[] = [];
+  const root = worktreesRoot();
   let base: string;
   try {
-    base = realpathSync(worktreesRoot());
+    base = realpathSync(root);
   } catch {
     return out;
   }

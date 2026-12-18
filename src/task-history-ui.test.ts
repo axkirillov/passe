@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSy
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { installPlacesFixture } from "./fixture-machines.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP task history UI: Electron needs a display");
@@ -14,6 +15,7 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-task-history-ui-")))
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 mkdirSync(join(home, "task"));
 copyFileSync("models.example.json", join(home, "task", "models.json"));
+installPlacesFixture(join(home, "task"), home);
 const { start } = await import("./log.ts");
 const { rememberSession, endSession } = await import("./task-history.ts");
 const park = await import("./parked.ts");

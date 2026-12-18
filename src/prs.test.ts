@@ -1,5 +1,5 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { installMachineFixture } from "./fixture-machines.ts";
+import { installMachineFixture, machineFolders, placesUnder } from "./fixture-machines.ts";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -221,7 +221,7 @@ answer("fix/search-engine-idle-timeout", [{ number: 3451, url: "u/3451", created
   const batches = join(home, "batches");
   writeFileSync(box, `#!/bin/sh\necho batch >> ${JSON.stringify(batches)}\nexec "$@"\n`, { mode: 0o755 });
   const mount = join(view, "linux");
-  writeFileSync(settings, JSON.stringify({ machines: { linux: { run: [box], files: mount } } }));
+  writeFileSync(settings, JSON.stringify({ local: placesUnder(home), machines: { linux: { ...machineFolders, run: [box], files: mount } } }));
   const guest = worktree(checkout("vmrepo", "main"), "vm tree", "fix/in-the-vm");
   mkdirSync(join(guest, "src"));
   const vmTree = join(mount, guest);

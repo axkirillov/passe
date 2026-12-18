@@ -14,7 +14,8 @@ const { transcriptFile } = await import("../plugins/claude/transcript.ts");
 const started = 1_800_000_000_000;
 const alive = () => true;
 const gone = () => false;
-const expo = (sessionId: string) => JSON.stringify({ pid: 4242, sessionId, started }) + "\n";
+const expoCwd = join(home, "expo-folder");
+const expo = (sessionId: string) => JSON.stringify({ pid: 4242, sessionId, started, cwd: expoCwd }) + "\n";
 const round = (name: string, files: Record<string, string>) => {
   const dir = roundDir(name);
   mkdirSync(dir, { recursive: true });
@@ -32,7 +33,7 @@ try {
   round("20261029-110006-no-pid", { "accepted.md": "a task\n", "expo.json": JSON.stringify({ pid: 0, sessionId: "x", started }) + "\n" });
 
   const candidates = O.expoCandidates();
-  assert.deepEqual(candidates, [{ pid: 4242, sessionId: "pending", started, cwd: O.oldExpoCwd(), agent: "claude", dir: pending, hostPhase: null }], "only an unrouted, unfailed, readable expo is watched");
+  assert.deepEqual(candidates, [{ pid: 4242, sessionId: "pending", started, cwd: expoCwd, agent: "claude", dir: pending, hostPhase: null }], "only an unrouted, unfailed, readable expo is watched");
   const [candidate] = candidates;
 
   assert.equal(O.verdict(candidate, alive, started + O.expoLimit - 1), "running");
@@ -81,7 +82,7 @@ try {
   assert.match(readFileSync(join(refused, "failed.md"), "utf8"), /called `passe start`, and it failed:\n\n```\nthe repository is not a git repository\n```/);
 
   const offline = round("20261029-110010-offline", { "accepted.md": "a task\n", "expo.json": expo("offline") });
-  const transcript = transcriptFile("offline", O.oldExpoCwd());
+  const transcript = transcriptFile("offline", expoCwd);
   mkdirSync(dirname(transcript), { recursive: true });
   const apiError = (formatted: string) => JSON.stringify({ type: "system", subtype: "api_error", error: { message: "Connection error.", formatted } });
   writeFileSync(transcript, [apiError("first try"), "{ torn", apiError("Can't reach the API server (ENOTFOUND)")].join("\n") + "\n");
@@ -145,7 +146,7 @@ try {
   assert.deepEqual(O.expoSessions().get(spawned.sessionId), { dir: real, task: "a task", unrouted: true, routed: false, address: "expo-20261029-110009-real:@1.%1" });
   assert.deepEqual(O.routedExpos(["20261029-110009-real"]), []);
   writeFileSync(join(real, "worktree"), "/tmp/tree\n");
-  assert.deepEqual(O.routedExpos(["20261029-110009-real", "20261029-110001-routed"]), [{ ...spawned, dir: real }], "only a routed expo with a pane or a scratch worktree is ended");
+  assert.deepEqual(O.routedExpos(["20261029-110009-real", "20261029-110001-routed"]), [{ ...spawned, dir: real }], "only a routed expo with a pane is ended");
   O.finishExpo({ cwd: realTree, dir: real });
   assert.ok(existsSync(realTree), "ending an expo keeps the shared folder for the next one");
   assert.deepEqual(O.routedExpos(["20261029-110009-real"]), [], "an expo that was ended once is not ended again after a restart");

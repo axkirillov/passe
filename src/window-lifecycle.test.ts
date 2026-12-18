@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { buildSync } from "esbuild";
 import { fixtureCatalog } from "./fixture-catalog.ts";
+import { installPlacesFixture, placesUnder } from "./fixture-machines.ts";
 import { configureModels } from "./models.ts";
 import { windowLifecycle, type LifecycleTiming } from "./window-lifecycle.ts";
 
@@ -13,22 +14,23 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-window-launch-")));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 process.env.PASSE_MULTIPLEXER = "probe";
+installPlacesFixture(join(home, "task"), home);
 const { acceptTask } = await import("./task.ts");
 const { recordLaunch } = await import("./launch-record.ts");
 const { readExpo } = await import("./expo.ts");
-const { scratchRepo, worktreesRoot } = await import("./worktree.ts");
 const { pluginsDir } = await import("./plugins.ts");
 const bundle = join(home, "lifecycle-worker.cjs");
 const completed: LifecycleTiming[] = [];
 const jobs = windowLifecycle(bundle, undefined, reading => completed.push(reading));
 try {
   configureModels({ ...fixtureCatalog, expo: { ...fixtureCatalog.expo, interactive: true } });
-  const repo = scratchRepo();
+  const places = placesUnder(home);
+  const repo = join(places.repos, "fixture");
   mkdirSync(repo, { recursive: true });
   const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
   git("init", "-b", "main");
   git("-c", "user.name=fixture", "-c", "user.email=fixture@example.org", "commit", "--allow-empty", "-m", "seed");
-  const cwd = join(worktreesRoot(), "scratch", "occupied");
+  const cwd = join(places.worktrees, "fixture", "occupied");
   git("worktree", "add", "--detach", cwd);
   const entered = join(home, "entered"), release = join(home, "release");
   const plugin = join(pluginsDir(), "probe");
@@ -71,7 +73,7 @@ try {
   assert.ok(!different.ok && different.why.includes("different live session"));
   const malformed = await jobs.startTask({ request: "Fix it" });
   assert.ok(!malformed.ok && malformed.why.includes("worktree name"));
-  const rehearsed = await jobs.startTask({ request: "Fix passe error: probe", worktree: "fix-probe" });
+  const rehearsed = await jobs.startTask({ request: "Fix passe error: probe", worktree: "fix-probe", repo });
   assert.deepEqual(rehearsed, { ok: false, why: "a round with a private RELAY_QUEUE_DIR does not start a real session." });
   assert.deepEqual(completed.map(r => [r.action, r.outcome]), [["start", "ok"], ["open", "ok"], ["open", "refused"], ["startTask", "refused"]]);
 } finally { jobs.stop(); rmSync(home, { recursive: true, force: true }); }

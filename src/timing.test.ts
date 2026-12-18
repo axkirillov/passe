@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-timing-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
-const { capped, filedAs, inHours, plainTiming, queue, timing } = await import("./timing.ts");
+const { capped, inHours, plainTiming, queue, timing } = await import("./timing.ts");
 const { slug } = await import("./about.ts");
 const { stamp } = await import("./torn.ts");
 const { projectsDir } = await import("../plugins/claude/paths.ts");
@@ -666,41 +666,6 @@ function documents(text: string): string[] {
     row(plainTiming(got, ms(7, 5, 10, 0)), "working"),
     "working                           —     — no transcript of this worktree, so nothing says which of the turn was work",
   );
-}
-
-{
-  const here = realpathSync(home);
-  const fake = join(here, "home");
-  const place = join(fake, "development", "worktrees");
-  mkdirSync(place, { recursive: true });
-  mkdirSync(join(fake, "repos"), { recursive: true });
-  symlinkSync(place, join(fake, "repos", "worktrees"));
-  const named = join(fake, "repos", "worktrees", "sigma", "gone");
-  document({ task: named, words: "sigma-one", opened: ms(7, 3, 9, 0), touched: ms(7, 3, 9, 10), accepted: ms(7, 3, 9, 40) });
-
-  const real = process.env.HOME;
-  process.env.HOME = fake;
-  try {
-    check("a task asked for by the name it was filed under answers to it", filedAs(named), named);
-    check("a torn-down worktree asked for by the place it really was answers to the name its ledger is under", filedAs(join(place, "sigma", "gone")), named);
-    check(
-      "so the same documents are read either way rather than an empty ledger under one spelling",
-      [
-        timing(() => ms(7, 3, 10, 0), filedAs(named), birth).rounds.length,
-        timing(() => ms(7, 3, 10, 0), filedAs(join(place, "sigma", "gone")), birth).rounds.length,
-      ],
-      [1, 1],
-    );
-    check("a path under neither spelling of the root is left as it is", filedAs(join(here, "not-a-worktree")), join(here, "not-a-worktree"));
-    stamp(join(place, "sigma", "gone"), ms(7, 3, 9, 50));
-    check(
-      "a teardown stamped under the place the worktree really was still ends the span of the task filed under its other name",
-      timing(() => ms(7, 3, 10, 0), filedAs(named), birth).ended,
-      ms(7, 3, 9, 50),
-    );
-  } finally {
-    process.env.HOME = real;
-  }
 }
 
 console.log(fails === 0 ? "\nall ok" : `\n${fails} failed`);

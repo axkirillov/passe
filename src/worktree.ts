@@ -6,29 +6,19 @@ import { promisify } from "node:util";
 
 import { harnessFor } from "./harness-plugins.ts";
 import { taskHome } from "./paths.ts";
-import { cloneOnto, existsThere, gitArgv, placesOn, macLines, makeFolder, onMachine, routeFor, runWords, sessionEnv, treeFor } from "./machine.ts";
+import { cloneOnto, existsThere, gitArgv, localPlaces, placesOn, macLines, makeFolder, onMachine, routeFor, runWords, sessionEnv, treeFor } from "./machine.ts";
 import { announceWorktree } from "./worktree-hooks.ts";
 
 export function worktreesRoot(): string {
-  return join(homedir(), "development", "worktrees");
+  return localPlaces().root;
 }
 
-export function scratchRepo(): string {
-  return join(homedir(), "development", "repos", "axkirillov", "scratch");
+export function worktreesRootIfSet(): string | undefined {
+  try { return worktreesRoot(); } catch { return undefined; }
 }
 
-export function scratchExpoName(name: string): string {
+export function expoName(name: string): string {
   return ("expo-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")).slice(0, 72).replace(/-+$/, "");
-}
-
-export function isScratchExpoTree(cwd: string, root = worktreesRoot()): boolean {
-  return dirname(cwd) === join(root, "scratch") && basename(cwd).startsWith("expo-");
-}
-
-export function dropScratchTree(cwd: string, repo = scratchRepo(), root = worktreesRoot()): void {
-  if (!isScratchExpoTree(cwd, root) || !exists(cwd)) return;
-  git(repo, "worktree", "remove", "--force", cwd);
-  try { git(repo, "branch", "-D", `feat/${basename(cwd)}`); } catch {}
 }
 
 function freshWorktree(name: string, create: (candidate: string) => string): string {
@@ -37,10 +27,6 @@ function freshWorktree(name: string, create: (candidate: string) => string): str
     try { return create(candidate); }
     catch (e) { if (n >= 9 || !/already exists/.test(String(e))) throw e; }
   }
-}
-
-export function worktreeSpellings(): string[] {
-  return [worktreesRoot(), join(homedir(), "repos", "worktrees")];
 }
 
 export function git(repo: string, ...args: string[]): string {

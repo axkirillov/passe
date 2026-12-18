@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { installMachineFixture } from "./fixture-machines.ts";
+import { installMachineFixture, machineFolders, placesUnder } from "./fixture-machines.ts";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -36,8 +36,8 @@ process.exit(ran.status ?? 1);
 `, { mode: 0o755 });
 const task = join(home, "task");
 const settings = installMachineFixture(task);
-const boxSettings = { run: [box], files: machine, shared: ["/Users"], prompt: "Task runs in box.", link: ["AGENTS.md", "CLAUDE.md", ".claude/skills/*", ".pi/skills/*"] };
-writeFileSync(settings, JSON.stringify({ machines: { box: boxSettings }, route: { "org/*": "box", "me/scratch": "box" } }));
+const boxSettings = { ...machineFolders, run: [box], files: machine, shared: ["/Users"], prompt: "Task runs in box.", link: ["AGENTS.md", "CLAUDE.md", ".claude/skills/*", ".pi/skills/*"] };
+writeFileSync(settings, JSON.stringify({ local: placesUnder(home), machines: { box: boxSettings }, route: { "org/*": "box", "me/scratch": "box" } }));
 
 const { gitArgv, machineOfPidDomain, machineRunning, placesOn, macLines, onMac, onMachine, initialTaskPrompt, treeFor } = await import("./machine.ts");
 const { cloneArgs, commandOn, machineFolder, machineHome, machineNamed, resolveMachineHome, routeFor } = await import(pathToFileURL(join(dirname(settings), "machine-provider.ts")).href);
@@ -167,10 +167,10 @@ try {
   assert.throws(() => createMachineWorktree(join(macRepos, "org", "app"), "feature", boxMachine, macRepos), /already exists/);
   assert.equal(requireWorktree(tree), tree, "a machine's worktree is checked against the machine's worktrees folder");
   assert.throws(() => requireWorktree(clone), /worktrees must be inside/);
-  writeFileSync(settings, JSON.stringify({ machines: { other: { ...boxSettings, files: join(view, "other") } } }));
+  writeFileSync(settings, JSON.stringify({ local: placesUnder(home), machines: { other: { ...boxSettings, files: join(view, "other") } } }));
   assert.equal(onMachine(tree), undefined, "a tree under no named machine's files is a Mac path");
   assert.throws(() => requireWorktree(tree), Error, "and it is outside the Mac's worktrees folder");
-  writeFileSync(settings, JSON.stringify({ machines: { box: boxSettings }, route: { "org/*": "box", "me/scratch": "box" } }));
+  writeFileSync(settings, JSON.stringify({ local: placesUnder(home), machines: { box: boxSettings }, route: { "org/*": "box", "me/scratch": "box" } }));
 
   const read = await readTreeAt(tree);
   assert.deepEqual(read, { worktree: tree, branch: "feat/feature", dirty: 2, unpushed: 0 }, "the CLAUDE.md link and the skills folder are untracked");
@@ -281,15 +281,15 @@ console.log("/home/flaky");
   writeFileSync(emptyBox, "#!/usr/bin/env node\nprocess.exit(0);\n", { mode: 0o755 });
   writeFileSync(settings, JSON.stringify({
     machines: {
-      flaky: { run: [flakyBox], files: join(view, "flaky") },
-      empty: { run: [emptyBox], files: join(view, "empty") },
+      flaky: { ...machineFolders, run: [flakyBox], files: join(view, "flaky") },
+      empty: { ...machineFolders, run: [emptyBox], files: join(view, "empty") },
     },
   }));
   assert.equal(machineHome("flaky"), "/home/flaky");
   assert.throws(() => placesOn("empty"), /could not read HOME on the machine empty: printenv HOME returned empty output/);
   writeFileSync(settings, JSON.stringify({
     machines: {
-      flaky: { run: [flakyBox, "--second-user"], files: join(view, "flaky") },
+      flaky: { ...machineFolders, run: [flakyBox, "--second-user"], files: join(view, "flaky") },
     },
   }));
   assert.equal(machineHome("flaky"), "/home/second");

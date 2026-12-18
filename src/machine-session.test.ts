@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { installMachineFixture } from "./fixture-machines.ts";
+import { installMachineFixture, machineFolders, placesUnder } from "./fixture-machines.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -27,9 +27,10 @@ process.stderr.write(ran.stderr.split(root).join(""));
 process.exit(ran.status ?? 1);
 `, { mode: 0o755 });
 writeFileSync(installMachineFixture(join(home, "task")), JSON.stringify({
+  local: placesUnder(home),
   machines: {
-    box: { run: [box], files: machine, shared: ["/Users"], env: { ORBENV: "PASSE_SESSION:PASSE_SESSION_DIR:RELAY_SESSION" } },
-    jail: { run: [box], files: jailFiles, shared: ["/Users"], launch: ["/usr/local/bin/jail", "--"] },
+    box: { ...machineFolders, run: [box], files: machine, shared: ["/Users"], env: { ORBENV: "PASSE_SESSION:PASSE_SESSION_DIR:RELAY_SESSION" } },
+    jail: { ...machineFolders, run: [box], files: jailFiles, shared: ["/Users"], launch: ["/usr/local/bin/jail", "--"] },
   },
 }));
 

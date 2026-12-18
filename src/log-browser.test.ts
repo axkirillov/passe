@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { installPlacesFixture } from "./fixture-machines.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-log-browser-")));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+installPlacesFixture(join(home, "task"), home);
 
 const { logs } = await import("./logs.ts");
 const { logList, logTexts } = await import("./log-browser.ts");
@@ -14,9 +16,7 @@ const { slug } = await import("./about.ts");
 const { archivedDir, roundDir, logDir } = await import("./paths.ts");
 
 const physical = join(home, "development", "worktrees");
-mkdirSync(join(home, "repos"), { recursive: true });
 mkdirSync(physical, { recursive: true });
-symlinkSync(physical, join(home, "repos", "worktrees"));
 
 function wrote(id: string, text: string, at: number): string {
   const parts = text.split(/\n(?=## )/);
@@ -61,8 +61,8 @@ save(first(slug(held))!, "# The card on screen\n\nIt has never been rendered.\n"
 save(join(logDir(slug(held)), "SUMMARY.md"), "# The card on screen\n\n- [The card on screen](prompted.md)\n");
 aged(slug(held), 4000);
 
-const through = join(home, "repos", "worktrees", "billing", "proj-101-refund-fix");
-mkdirSync(join(physical, "billing", "proj-101-refund-fix"), { recursive: true });
+const through = join(physical, "billing", "proj-101-refund-fix");
+mkdirSync(through, { recursive: true });
 wrote(slug(through), "# Refund fix\n\nthe amount goes back.\n\n## Second page\n\nwith more words.\n", 3000);
 
 const roundId = "20260908-143748-make-all-logs-searchable-and-openable-from";

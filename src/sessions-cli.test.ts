@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { installMachineFixture } from "./fixture-machines.ts";
+import { installMachineFixture, machineFolders } from "./fixture-machines.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -97,7 +97,7 @@ const kept = [
 ];
 const taskHome = mkdtempSync(join(tmpdir(), "passe-sessions-cli-"));
 process.env.RELAY_QUEUE_DIR = join(taskHome, "queue");
-writeFileSync(installMachineFixture(join(taskHome, "task")), JSON.stringify({ machines: { linux: { run: ["box"], files: "/Users/me/OrbStack/linux" } } }));
+writeFileSync(installMachineFixture(join(taskHome, "task")), JSON.stringify({ machines: { linux: { ...machineFolders, run: ["box"], files: "/Users/me/OrbStack/linux" } } }));
 check("the journal lists a worktree's records oldest first, each with every change of state",
   journalLines("/w/a", kept, (id) => journals[id] ?? []),
   [
