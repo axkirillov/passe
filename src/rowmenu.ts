@@ -193,8 +193,7 @@ export function rowItems(session: Session, pending?: Restart, switcher?: LineSwi
   if (session.bucket === "noWindow") items.push({ kind: "act", label: "Bring it back", act: "revive" });
   else {
     const waiting = waitingFor(session);
-    if (waiting) items.push({ kind: "note", label: waiting });
-    if (session.stalled) items.push({ kind: "act", label: "Ask again", act: "askEndAgain" });
+    if (waiting) items.push({ kind: "note", label: waiting }, ...(session.stalled ? [{ kind: "act", label: "Ask again", act: "askEndAgain" } satisfies Item] : []));
     else items.push({ kind: "act", label: "Park it", act: "park" }, { kind: "act", label: "Snooze it…", act: "snooze" }, { kind: "act", label: "Schedule it…", act: "schedule" }, { kind: "act", label: "Archive it", act: "archive" });
     if (!waiting && session.workflow) items.push({ kind: "act", label: "Done", act: "done" });
     if (!waiting) items.push({ kind: "act", label: "Close", act: "close" });

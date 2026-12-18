@@ -3590,6 +3590,7 @@ function main() {
       for (const result of results) process.stderr.write(`passe: ${result.ok ? result.note : result.why}\n`);
       refresh();
     });
+    if (!current()) return true;
     void chaseEnds({ sessions: seen.sessions, send: sendFromClick }).then((chases) => {
       if (chases.length === 0) return;
       for (const chase of chases) {
@@ -3598,7 +3599,6 @@ function main() {
       }
       refresh();
     });
-    if (!current()) return true;
     const now = Date.now();
     for (const wanted of restartsWanted()) {
       if (!current()) return true;
