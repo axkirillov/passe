@@ -32,7 +32,7 @@ check("and both read back", [targetOf(keyOf(models)), targetOf(keyOf(flow))], [m
 check("passe file is passe.json", configFile(pass), join(home, "relay", "task", "passe.json"));
 check("passe block is json", langOf(pass), "json");
 check("passe key is passe, and reads back", [keyOf(pass), targetOf("passe")], ["passe", pass]);
-check("each target has a title", [titleOf(models), titleOf(pass), titleOf(flow)], ["Models", "Passe", "Workflow default"]);
+check("each target has a title", [titleOf(models), titleOf(pass), titleOf(flow)], ["Aliases", "Passe", "Workflow default"]);
 check("a theme file is its yaml in the themes folder", configFile(theme), join(home, "relay", "task", "themes", "latte.yaml"));
 check("a theme is yaml, titled by name, and reads back from its key", [langOf(theme), titleOf(theme), keyOf(theme), targetOf("theme:latte")], ["yaml", "Theme latte", "theme:latte", theme]);
 check("a theme key with a path in it is no target", targetOf("theme:../x"), null);

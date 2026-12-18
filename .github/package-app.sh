@@ -23,7 +23,7 @@ printf '%s\n' '{"name":"passe","main":"../passe/dist/passe.cjs"}' > "$resources/
 
 passe="$resources/passe"
 mkdir -p "$passe/node_modules/node-pty/prebuilds"
-cp -R bin dist agent models.example.json "$passe/"
+cp -R bin dist agent "$passe/"
 mkdir "$passe/src"
 cp src/plugin-api.ts "$passe/src/"
 mkdir "$passe/session-host"

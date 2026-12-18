@@ -60,6 +60,7 @@ my-plugin/
   plugin.json          optional settings the plugin reads, key letters and pane placement
   settings.schema.json optional JSON Schema for plugin.json
   <page>.html          the page for a pane or a compose card
+  panel.ts             the drawing code for a left-column tab: export mount(element, api)
   skills/<name>/       optional skills passe gives every session
   worktree-hook.ts     optional: export worktreeReady(event)
   harness.ts           optional: export harnessPlugin (HarnessPlugin)
@@ -90,6 +91,7 @@ lists them all:
 | `commands` | `PluginCommand[]` | named actions for the ⌘P palette and the Task menu; `run(passe)` may return `{ ok: false, why }` | any number |
 | `palette` | `PluginPalette` | `rows(commands, settings)` picks and orders the palette's rows and gives each a letter; replaces the bundled palette | one |
 | `pane` | `PluginPane` | an HTML page in a pane beside the document; where it goes is the `pane` entry in `plugin.json` | one per plugin |
+| `panel` | `PluginPanel` | a tab in the left column, drawn by `panel.ts`; `serve` runs in passe and talks to it | one per ID; an installed one with `activity`, `inbox` or `done` replaces that default |
 | `checkSettings` | `SettingsCheck` | checks `plugin.json` beyond what `settings.schema.json` can say; returns a list of problems | one per plugin |
 | `settingsEditor` | `SettingsEditor` | the editor every settings file opens in; `open(file, passe)` gets `save`, `act`, `page` and `terminal` | one, replaces the shipped editor |
 
@@ -109,6 +111,10 @@ Where the table says one, two installed plugins offering it is an error that nam
   `{"pane": {"side": "left" | "right", "order": <number>, "width": <pixels>, "shown"?: <boolean>}}`,
   or passe refuses the pane. The page is an `.html` file inside the plugin's folder, or a
   `passe-ui://app/` page.
+- **A tab's `panel.ts` is one file.** Passe strips its types and loads it in the window as it is,
+  so its only imports may be `import type`. `mount(element, api)` gets the empty tab and the
+  `PanelApi`; `api.send` reaches `serve`'s `receive`. Which tabs show, and in what order, is
+  `"tabs": [...]` in `~/.task/passe.json`, not the plugin's choice.
 - **`checkSettings` needs a schema.** Without `settings.schema.json` beside `index.ts`, the loader
   refuses it.
 - **Synchronous hooks stay synchronous.** `lineNavigation`, `lineFilters`, `lineSender`,
@@ -133,7 +139,9 @@ comes back. It opens the card, reads `face()` and presses each enabled button on
 runs `cli.run(["--help"])`, every Activity hook, the line hooks, `usage`, `inboxSource` against an
 empty inbox and `doneHistory` against the empty task home. It lists `commands` with their keys
 without running them, and calls `palette.rows` with sample commands and `plugin.json`. For a `pane` it reports the side, order and width it
-read from `plugin.json`; a missing page or a bad `pane` entry is a loader `FAIL`. With a
+read from `plugin.json`; a missing page or a bad `pane` entry is a loader `FAIL`. For a `panel` it
+strips `panel.ts`, fails it if anything but `import type` is left or `mount` is missing, and sends
+`serve` a sample message. With a
 `settings.schema.json` it checks `plugin.json` against the schema and then runs `checkSettings` on
 it. It loads the extra entry files and
 calls `worktreeReady`, `harnessPlugin.launch` and `expoPlugin.plan` with sample input.

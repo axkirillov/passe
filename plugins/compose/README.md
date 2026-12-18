@@ -3,11 +3,15 @@
 Draws the ⌘N card and the ⌘I inbox card. Passe ships this plugin and uses it when no installed
 plugin offers `composeCard`.
 
-To change its keys, install a copy and edit its `plugin.json`:
+To change its settings, open **Task ▸ Plugin Settings ▸ compose**, which saves
+`~/.task/plugins/compose/plugin.json`. To change the card itself, install a copy:
 
 ```sh
 passe plugin install axkirillov/passe/plugins/compose
 ```
+
+`task` names the alias or model ID the ⌘N card opens with. Without it, or when it names
+nothing passe knows, the card opens with the default model.
 
 The copy's page loads passe's built card script from `passe-ui://app/assets/compose.js`, so it
 runs without a build step.
@@ -28,7 +32,7 @@ action with no entry has no key.
 | `erase` | `Backspace` | takes a letter off the list filter, or a picture off an empty text |
 | `edit` | `e` | edits the inbox item you are on |
 | `remove` | `Backspace`, `Delete` | removes the inbox item you are on |
-| `models` | `o` | opens `models.json` when it is missing |
+| `models` | `o` | opens the plugin settings when no harness has a model |
 
 A key is modifiers and one key joined by `+`. The modifiers are `Cmd`, `Ctrl`, `Shift` and `Alt`.
 `Cmd` is ⌘ on a Mac and `Ctrl+Shift` elsewhere. The key is one letter or digit, or one of `Enter`,

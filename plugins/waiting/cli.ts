@@ -3,7 +3,7 @@ import { scan, type Line, type Session } from "../../src/line.ts";
 import { parkCaller } from "../../src/parking.ts";
 import { scheduleOn, type Wake } from "../../src/parked.ts";
 import { parkingSources, pasteInto, pick, type Target } from "../../src/park-cli.ts";
-import { report, splitFlag, splitMessage } from "../../src/session-cli.ts";
+import { caller, report, splitFlag, splitMessage } from "../../src/session-cli.ts";
 import type { SendLater } from "../../src/send.ts";
 import { askToWait, rewoken } from "./messages.ts";
 import { everyFormats, parseEvery, parseWhen } from "./times.ts";
@@ -91,3 +91,7 @@ function everyOf(text: string): number {
   return everyMs;
 }
 
+
+export function scheduleCommand(args: string[]): Promise<number> {
+  return scheduleFromCli(args, caller);
+}

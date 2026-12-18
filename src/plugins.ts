@@ -19,8 +19,10 @@ import { doneHistoryOf } from "./done.ts";
 import { paneSettingsOf, type FramePane } from "./frame.ts";
 import { commandKeysOf, pluginCommandsOf, type CommandSource } from "./commands.ts";
 import { paletteOf } from "./palette.ts";
+import { panelFileIn, panelOf, type PluginPanel } from "./panels.ts";
 import { settingsEditorOf } from "./settings-editor-api.ts";
 import { taskHome } from "./paths.ts";
+import { waitingOf, type PluginWaiting } from "./waiting-api.ts";
 import { readSchema, schemaProblems, userSettings } from "./plugin-settings.ts";
 import { actionKeysOf, type ActionKeys } from "./keymap.ts";
 import {
@@ -50,7 +52,7 @@ function lineButtonOf(value: unknown): LineButton | string | undefined {
 }
 
 export const composeActions = ["open-task", "open-inbox", "start", "newline", "hold", "cancel", "up", "down", "less", "more", "erase", "edit", "remove", "models"] as const;
-export type ComposeCard = { plugin: string; page?: string; keys: ActionKeys; trouble?: string };
+export type ComposeCard = { plugin: string; page?: string; keys: ActionKeys; task?: string; trouble?: string };
 export type FramedPane = FramePane & { url: string };
 export type Plugin = {
   name: string;
@@ -77,7 +79,10 @@ export type Plugin = {
   lineSwitcher?: LineSwitcher;
   lineButton?: LineButton;
   usage?: UsageProvider;
+  panel?: PluginPanel;
+  panelFile?: string;
   idleCheck?: PluginIdleCheck;
+  waiting?: PluginWaiting;
   settings?: { schema: object; check?: SettingsCheck };
   settingsEditor?: SettingsEditor;
   skillsDir?: string;
@@ -273,8 +278,9 @@ export function pluginsStamp(dir = pluginsDir()): string {
     const entry = join(dir, name, "index.ts");
     if (!existsSync(entry)) continue;
     try {
+      const panel = panelFileIn(join(dir, name));
       const settings = statSync(join(dir, name, "plugin.json"), { throwIfNoEntry: false });
-      stamps.push(`${name}:${statSync(entry).mtimeMs}:${settings?.mtimeMs ?? ""}`);
+      stamps.push(`${name}:${statSync(entry).mtimeMs}:${settings?.mtimeMs ?? ""}${panel ? `:${statSync(panel).mtimeMs}` : ""}`);
     } catch {}
   }
   return stamps.join(",");
@@ -370,6 +376,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       const lineNavigation = lineNavigationOf(module.lineNavigation);
       const idleCheck = idleCheckOf(module.idleCheck);
       if (typeof idleCheck === "string") problems.push(`plugin ${name}: ${idleCheck}`);
+      const waiting = waitingOf(module.waiting);
+      if (typeof waiting === "string") problems.push(`plugin ${name}: ${waiting}`);
       const lineButton = lineButtonOf(module.lineButton);
       if (typeof lineButton === "string") problems.push(`plugin ${name}: ${lineButton}`);
       const { lineFilters, lineSender, lineSwitcher, usage } = module;
@@ -390,6 +398,13 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       const wantsValues = (askCard && typeof askCard !== "string") || (commands && typeof commands !== "string") || (palette && typeof palette !== "string");
       const { values, problem } = wantsValues ? valuesOf(pluginDir) : {};
       if (problem) problems.push(`plugin ${name}: ${problem}`);
+      let panel = panelOf(module.panel);
+      const panelFile = panelFileIn(pluginDir);
+      if (typeof panel === "string") problems.push(`plugin ${name}: ${panel}`);
+      else if (panel && !panelFile) {
+        problems.push(`plugin ${name}: panel needs a panel.ts or panel.js beside index.ts.`);
+        panel = undefined;
+      }
       const settings = settingsOf(pluginDir, module.checkSettings);
       const settingsEditor = settingsEditorOf(module.settingsEditor);
       if (typeof settingsEditor === "string") problems.push(`plugin ${name}: ${settingsEditor}`);
@@ -423,7 +438,9 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(typeof lineSwitcher === "function" && { lineSwitcher: lineSwitcher as LineSwitcher }),
         ...(lineButton && typeof lineButton !== "string" && { lineButton }),
         ...(validUsage && { usage: usage as UsageProvider }),
+        ...(panel && typeof panel !== "string" && { panel, panelFile }),
         ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
+        ...(waiting && typeof waiting !== "string" && { waiting }),
         ...(settings && typeof settings !== "string" && { settings }),
         ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),
         ...(skillsDir && { skillsDir }),
@@ -438,6 +455,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
   if (senders.length > 1) problems.push(`more than one plugin provides lineSender: ${senders.map(plugin => plugin.name).join(", ")}.`);
   const idleChecks = plugins.filter(plugin => plugin.idleCheck);
   if (idleChecks.length > 1) problems.push(`more than one plugin provides idleCheck: ${idleChecks.map(plugin => plugin.name).join(", ")}.`);
+  const waitings = plugins.filter(plugin => plugin.waiting);
+  if (waitings.length > 1) problems.push(`more than one plugin provides waiting: ${waitings.map(plugin => plugin.name).join(", ")}; passe uses its own.`);
   const histories = plugins.filter(plugin => plugin.doneHistory);
   if (histories.length > 1) problems.push(`more than one plugin provides doneHistory: ${histories.map(plugin => plugin.name).join(", ")}.`);
   return { plugins, problems };
@@ -505,6 +524,11 @@ export function commandSourcesIn(loaded: Plugins, bundled: Plugin = bundledPalet
   return plugins.flatMap((plugin) => plugin.commands ? [{ name: plugin.name, commands: plugin.commands, ...(plugin.commandKeys && { keys: plugin.commandKeys }) }] : []);
 }
 
+export function installedWaitingIn(loaded: Plugins): PluginWaiting | undefined {
+  const offering = loaded.plugins.filter(plugin => plugin.waiting);
+  return offering.length === 1 ? offering[0].waiting : undefined;
+}
+
 export function idleCheckIn(loaded: Plugins): { plugin: Plugin; idleCheck: PluginIdleCheck } | undefined {
   const offering = loaded.plugins.filter(plugin => plugin.idleCheck);
   if (offering.length !== 1) return undefined;
@@ -535,13 +559,28 @@ export const bundledCompose: Plugin = {
   composeKeys: actionKeysOf(composeSettings.keys, composeActions) as ActionKeys,
 };
 
-export function composeCardIn(loaded: Plugins, bundled: Plugin = bundledCompose): ComposeCard {
+function composeTask(settings: unknown): { task?: string } {
+  const task = settings && typeof settings === "object" ? (settings as { task?: unknown }).task : undefined;
+  return typeof task === "string" && task ? { task } : {};
+}
+
+function bundledComposeSettings(dir: string, bundled: Plugin): { keys: ActionKeys; task?: string } {
+  const defaults = bundled.composeKeys ?? {};
+  let own: unknown;
+  try { own = userSettings(dir, bundled.name); } catch { return { keys: defaults }; }
+  const keys = own && typeof own === "object" ? actionKeysOf((own as { keys?: unknown }).keys, composeActions) : undefined;
+  return { keys: keys && typeof keys === "object" ? { ...defaults, ...keys } : defaults, ...composeTask(own) };
+}
+
+export function composeCardIn(loaded: Plugins, bundled: Plugin = bundledCompose, dir = pluginsDir()): ComposeCard {
   const offering = loaded.plugins.filter((plugin) => plugin.composeCard);
-  const fallback = { plugin: bundled.name, keys: bundled.composeKeys ?? {} };
+  const fallback = { plugin: bundled.name, ...bundledComposeSettings(dir, bundled) };
   if (offering.length > 1) return { ...fallback, trouble: `more than one plugin offers the new task card: ${offering.map((plugin) => plugin.name).join(", ")}. Passe shows its own.` };
   const one = offering[0];
   if (!one) return fallback;
-  return { plugin: one.name, page: join(one.dir, one.composeCard!.page), keys: one.composeKeys ?? {} };
+  let own: unknown;
+  try { own = pluginSettings(one.dir); } catch { own = undefined; }
+  return { plugin: one.name, page: join(one.dir, one.composeCard!.page), keys: one.composeKeys ?? {}, ...composeTask(own) };
 }
 
 export const bundledPanes: Plugin[] = [

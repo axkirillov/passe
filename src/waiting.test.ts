@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const home = mkdtempSync(join(tmpdir(), "passe-waiting-"));
+process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { waiting: bundled, cli: bundledCli } = await import("../plugins/waiting/index.ts");
+const { useWaiting, waiting, waitingSettingsFile } = await import("./waiting.ts");
+const { waitingOf } = await import("./waiting-api.ts");
+const { installedWaitingIn, loadPlugins } = await import("./plugins.ts");
+const { waitingCliIn } = await import("./waiting-load.ts");
+type Plugins = Awaited<ReturnType<typeof loadPlugins>>;
+
+const settings = waitingSettingsFile();
+let stamp = 1;
+function setEnabled(enabled: unknown) {
+  mkdirSync(join(settings, ".."), { recursive: true });
+  writeFileSync(settings, JSON.stringify({ enabled }));
+  utimesSync(settings, stamp, stamp++);
+}
+
+try {
+  assert.equal(waiting(), bundled, "with no settings, passe uses its own waiting");
+  setEnabled(false);
+  assert.equal(waiting(), undefined, "enabled: false turns waiting off");
+  setEnabled(true);
+  assert.equal(waiting(), bundled, "the setting is read again once its file changes");
+  setEnabled("no");
+  assert.equal(waiting(), bundled, "settings the schema refuses leave waiting on");
+  rmSync(settings);
+  console.log("ok   waiting is on by default, and enabled: false in its plugin.json turns it off");
+
+  assert.equal(waitingOf(undefined), undefined);
+  assert.equal(waitingOf(3), "waiting must be an object.");
+  assert.match(waitingOf({ groups: [] }) as string, /^waiting needs groupOf, printLine, /);
+  assert.equal(waitingOf({ ...bundled, groups: [{ id: 1 }] }), "waiting.groups must be a list of { id, print }.");
+  assert.equal(waitingOf(bundled), bundled);
+  console.log("ok   an exported waiting must carry every function core calls and a list of groups");
+
+  const replacement = { ...bundled, groups: [] };
+  const offered = (...names: string[]): Plugins => ({ plugins: names.map(name => ({ name, dir: join(home, name), waiting: replacement })), problems: [] });
+  assert.equal(installedWaitingIn(offered("mine")), replacement);
+  assert.equal(installedWaitingIn(offered("one", "two")), undefined, "two replacements fall back to passe's own");
+  useWaiting(installedWaitingIn(offered("mine")));
+  setEnabled(false);
+  assert.equal(waiting(), replacement, "an installed waiting is used whatever the bundled setting says");
+  useWaiting(undefined);
+  assert.equal(waiting(), undefined);
+  rmSync(settings);
+  console.log("ok   an installed plugin that exports waiting replaces passe's own");
+
+  const none: Plugins = { plugins: [], problems: [] };
+  const found = waitingCliIn(none, "schedule");
+  assert.ok(found.ok && found.cli === bundledCli, "passe schedule comes from the bundled plugin");
+  setEnabled(false);
+  const off = waitingCliIn(none, "schedule");
+  assert.ok(!off.ok && off.why.includes("turned off"), "with waiting off there is no passe schedule");
+  rmSync(settings);
+  useWaiting(replacement);
+  const replaced = waitingCliIn(none, "schedule");
+  assert.ok(!replaced.ok && replaced.why.includes("does not provide"), "a replacement without its own schedule command offers none");
+  const ownCli = { name: "schedule", summary: "", run: () => 0 };
+  const own = waitingCliIn({ plugins: [{ name: "mine", dir: home, waiting: replacement, cli: ownCli }], problems: [] }, "schedule");
+  assert.ok(own.ok && own.cli === ownCli);
+  useWaiting(undefined);
+  console.log("ok   passe schedule is the waiting plugin's command, and goes with it");
+} finally {
+  rmSync(home, { recursive: true, force: true });
+}

@@ -339,6 +339,12 @@ declare const passe: {
     pick(kind: string, name: string, fresh: boolean): Promise<{ drawn: true } | { drawn: false; why: string }>;
     close(): void;
   };
+  panels: {
+    onTabs(handler: (tabs: import("../../src/panels.ts").Tab[]) => void): void;
+    send(id: string, message: unknown): Promise<unknown>;
+    onMessage(handler: (id: string, message: unknown) => void): void;
+    openUrl(url: string): void;
+  };
   done: {
     onItems(handler: (items: DoneItem[] | null) => void): void;
     open(id: string): void;
@@ -355,7 +361,7 @@ declare const passe: {
     dirty(dirty: boolean): void;
   };
   task: {
-    onOpen(handler: (open: { choice: ModelPick | null; workflows: WorkflowChoice[]; catalog: import("../../src/models.ts").Catalog | null; trouble: string | null; inbox: { items: InboxItem[]; focus: string | null } | null; keys?: Record<string, string[]>; mac?: boolean }) => void): void;
+    onOpen(handler: (open: { choice: ModelPick | null; workflows: WorkflowChoice[]; catalog: import("../../src/models.ts").Catalog | null; trouble: string | null; inbox: { items: InboxItem[]; focus: string | null } | null; keys?: Record<string, string[]>; task?: string; mac?: boolean }) => void): void;
     openModels(): void;
     start(text: string, choice: ModelPick, workflow: string | null, fromInbox?: string | null, ...pictures: ArrayBuffer[]): Promise<Started>;
     suggestWorkflow(text: string): Promise<string | null>;
