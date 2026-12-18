@@ -37,6 +37,11 @@ export function sessionPluginContext(): SessionPluginContext {
 
 export const noHandoffPlugin = "Handing off needs a handoff plugin. Install one with `passe plugin install axkirillov/passe/plugins/handoff`.";
 
+export function leaveLines(dir = pluginsDir()): string[] {
+  const before = loadLog(dir)?.beforeLeaving(sessionPluginContext()).trim();
+  return before ? [before] : [];
+}
+
 export function handoffRequest(dir = pluginsDir()): string | undefined {
   const handoff = loadHandoff(dir);
   if (!handoff) return undefined;

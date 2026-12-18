@@ -40,11 +40,13 @@ default in [defaults.json](defaults.json).
   `{title}` is the task's title.
 - `prompt` is the list of sentences every new session on the task gets, after the handoff
   plugin's lines. `{log}` is the log folder and `{artifacts}` the task's artifacts folder.
-- `beforeLeaving` goes into the handoff request, before the session writes its message.
+- `beforeLeaving` is what a session is told before it leaves: in the handoff request, and when it
+  is parked, snoozed, scheduled, archived or put in the bin, or asked to schedule itself during a
+  long wait. Without a log plugin those requests say nothing about a log.
 
 ## Writing your own
 
 A log plugin is a folder with an `index.ts` and a `log.ts` that exports `logPlugin`
 (see [the types](../../src/plugin-api.ts)): `newLog(task)` returns the files a new log starts with
 (file name to text), `prompt(log)` the text for a new session, and `beforeLeaving()` the sentence
-for the handoff request. Only one log plugin may be installed.
+for a session that is about to leave. Only one log plugin may be installed.

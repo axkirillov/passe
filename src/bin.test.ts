@@ -132,7 +132,7 @@ try {
   assert.deepEqual(sent, [["sid-one", archiveMessage(true)]]);
   assert.match(sent[0]![1], /being put in the bin/);
   assert.match(sent[0]![1], new RegExp(`bin for ${binDays} days`));
-  assert.match(sent[0]![1], /bring your log up to date/);
+  assert.match(sent[0]![1], /Bring your log up to date\./);
   const request = readRequest(keyOf(one))!;
   assert.equal(request.mode, "archive");
   assert.equal(request.binned, true);

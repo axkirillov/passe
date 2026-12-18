@@ -3,28 +3,31 @@ import type { Session } from "../../src/line.ts";
 import type { Parked, Wake } from "../../src/parked.ts";
 import { askThisToStop, askToStop, type WaitStop } from "../../src/parking.ts";
 import type { ParkingLookup } from "../../src/parking-target.ts";
+import { leaveLines } from "../../src/handoff-plugins.ts";
 import { outcomeOf } from "../../src/relays.ts";
 import type { SendLater } from "../../src/send.ts";
 import { waitingFor, when } from "./times.ts";
 
 const wakeNote = 'Start the note with “Why wake: ” and one sentence on what happens if the work waits and what needs checking when it resumes.';
 
-export const snoozeMessage = [
-  "This session is being snoozed: it stops now and comes back at a time the user chose.",
-  "First bring your log up to date, so it says where the work really stands.",
-  "Then write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
-  wakeNote,
-  "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run.",
-  "Do not open a relay window and do not reply.",
-].join(" ");
+export function snoozeMessage(): string {
+  return [
+    "This session is being snoozed: it stops now and comes back at a time the user chose.",
+    ...leaveLines(),
+    "Write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
+    wakeNote,
+    "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run.",
+    "Do not open a relay window and do not reply.",
+  ].join(" ");
+}
 
 export function untilMessageFor(waitingOn: string): string {
   return [
     "This session is being scheduled: it stops now and comes back once this, in the user's words, has happened:",
     JSON.stringify(waitingOn) + ".",
     "Passe already holds the command that checks for it.",
-    "First bring your log up to date, so it says where the work really stands.",
-    "Then write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
+    ...leaveLines(),
+    "Write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
     wakeNote,
     "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run.",
     "Do not open a relay window and do not reply.",
@@ -35,8 +38,8 @@ export function scheduleMessageFor(condition: string): string {
   return [
     "This session is being scheduled: it stops now and comes back when this condition, in the user's words, becomes true:",
     JSON.stringify(condition) + ".",
-    "First bring your log up to date, so it says where the work really stands.",
-    "Then write a note to a markdown file: the instruction for whoever opens this work next — what you are waiting for, what to do once it has happened, and anything left loose.",
+    ...leaveLines(),
+    "Write a note to a markdown file: the instruction for whoever opens this work next — what you are waiting for, what to do once it has happened, and anything left loose.",
     "Then run `passe schedule '<command>' --waiting-on '<the user's words>' --message <file.md>` as your last action, with a shell command that exits 0 exactly when that condition holds — passe runs it in this worktree every minute.",
     wakeNote,
     "Add `--every 1d` (or 30m, 2h) to check less often when the thing waited for is slow or the check calls a rate-limited service; the first check runs at once.",
@@ -46,18 +49,21 @@ export function scheduleMessageFor(condition: string): string {
   ].join(" ");
 }
 
-export const relayParkMessage = [
-  "This session is being parked.",
-  "The window stays open, and the user's answer starts the next session.",
-  "Bring your log up to date and run `passe park --message <file.md>` as your last action.",
-].join(" ");
+export function relayParkMessage(): string {
+  return [
+    "This session is being parked.",
+    "The window stays open, and the user's answer starts the next session.",
+    ...leaveLines(),
+    "Run `passe park --message <file.md>` as your last action.",
+  ].join(" ");
+}
 
 export type WaitAsk = { how: "snooze"; at: number } | { how: "schedule"; condition: string } | { how: "until"; command: string; waitingOn: string; everyMs?: number };
 
 export function stopFor(ask: WaitAsk): WaitStop | { ok: false; why: string } {
   if (ask.how === "snooze") {
     return {
-      how: "wait", verb: "snooze", message: snoozeMessage, wake: { at: ask.at },
+      how: "wait", verb: "snooze", message: snoozeMessage(), wake: { at: ask.at },
       asked: `is writing its handoff, then it sleeps until ${when(ask.at)}.`,
       step: { label: "Snoozing", doing: `writing its handoff, then it sleeps until ${when(ask.at)}`, menu: "Snoozing — waiting for its note." },
     };
@@ -89,7 +95,7 @@ export async function askToWait(session: Session, ask: WaitAsk, send: SendLater,
 
 export function askToParkOnRelay(session: Session, round: string, send: SendLater): Promise<Result> {
   return askThisToStop(session, {
-    how: "wait", verb: "park", relay: round, message: relayParkMessage,
+    how: "wait", verb: "park", relay: round, message: relayParkMessage(),
     wake: { relay: round, ...(session.relay?.document ? { document: session.relay.document } : {}) },
     asked: "is writing its handoff, then it stops; its relay window stays open.",
     step: { label: "Parking", doing: "writing its handoff, then it stops", menu: "Parking — waiting for its note." },
