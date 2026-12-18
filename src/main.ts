@@ -2,7 +2,7 @@ import { validHarnessId } from "./harness-models.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, watch, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -16,6 +16,8 @@ import {
   app,
   ipcMain,
   nativeImage,
+  net,
+  protocol,
   powerMonitor,
   screen,
   shell,
@@ -33,6 +35,7 @@ import { currentPick, modelsTrouble, reloadModels } from "./model-config.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, checkWorkflow, probeWith, run } from "./config-check.ts";
 import { chordOf } from "./chord.ts";
+import { uiFile, uiScheme } from "./ui-scheme.ts";
 import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
 import { doneItems, type DoneHistory } from "./done.ts";
 import type { DoneItem } from "./done-item.ts";
@@ -121,7 +124,7 @@ import type { Relay } from "./relays.ts";
 import { relayBin, relayPath } from "./relay-bin.ts";
 import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
-import { dueNudges, nudged, nudgeMessage, type Nudging } from "./idle-nudge.ts";
+import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
 import { askCardLayout, hasCommandSubtitle, type Rect, relayChromeHidden, relayChromeShowing, relayTextHeight } from "./ask-card.ts";
 import { forget, restore } from "./restore.ts";
 import { newestTree, reopenConversation, reopenTask } from "./reopen.ts";
@@ -138,6 +141,7 @@ import { withWorkflows } from "./line-workflows.ts";
 import { choose as chooseWorkflowSettings, finishFinal as finishFinalPhase, finalSettings } from "./workflow-run.ts";
 import { atomic, blank as blankWorkflow, entries as workflowEntries, list as workflowList, fileOf as workflowFile, rename as renameWorkflow, revision as workflowRevision, revisions as workflowRevisions, save as saveWorkflow, settingsOf as workflowSettings, text as workflowText } from "./workflow.ts";
 import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
+import { bundledSettings, editablePlugins, settingsProblems, type EditablePlugin } from "./plugin-settings.ts";
 import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
 import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";
 import { closeRelays, removeTree, type Said, type Torn } from "./teardown.ts";
@@ -148,6 +152,7 @@ import {
   activityPluginsIn,
   askCardIn,
   bundledAskCards,
+  idleCheckIn,
   doneHistoryIn,
   keyed as withKeys,
   errorActionIn,
@@ -178,7 +183,10 @@ import {
   type LineNavigationAction,
   type LineNavigationKeys,
   type PluginLineNavigation,
+  composeCardIn,
+  type ComposeCard,
 } from "./plugins.ts";
+import { accelerator, actionOf } from "./keymap.ts";
 import { runLineButton } from "./line-buttons.ts";
 import { readLineFilters, type LineFilter } from "./line-filters.ts";
 import type { Started } from "./start-task.ts";
@@ -211,6 +219,7 @@ const settingsSays: Record<Target["kind"], string> = {
   passe: "A saved change takes effect at the next check.",
   prices: "Costs use the saved prices the next time they are shown.",
   workflow: "New tasks use the saved workflow.",
+  plugin: "The plugin uses the saved settings the next time it reads them.",
   theme: "Saving the theme in use recolours passe at once.",
 };
 
@@ -303,6 +312,7 @@ if (process.argv.includes("--print")) {
     }
   }
   app.setName("passe");
+  protocol.registerSchemesAsPrivileged([{ scheme: uiScheme, privileges: { standard: true, secure: true } }]);
 
   if (round() === "refused") {
     process.stderr.write(
@@ -372,6 +382,8 @@ function main() {
   let composing = false;
   let composeMode: "task" | "inbox" = "task";
   let composeDirty = false;
+  let composeCard: ComposeCard = composeCardIn({ plugins: [], problems: [] });
+  let composePage: string | undefined;
   let warned = false;
   let booksView: WebContentsView | null = null;
   let browsing = false;
@@ -514,6 +526,7 @@ function main() {
   let activeLineNav: PluginLineNavigation | undefined;
   let lineSender: ReturnType<typeof lineSenderIn>;
   let lineSwitcher: ReturnType<typeof lineSwitcherIn>;
+  let idleCheck: IdleCheck | undefined;
   let trackerPluginsStamp: string | undefined;
   let loadingTrackerPlugins = false;
   let activeHistory: DoneHistory | undefined;
@@ -588,6 +601,10 @@ function main() {
   }
 
   app.whenReady().then(() => {
+    protocol.handle(uiScheme, (request) => {
+      const file = uiFile(request.url, __dirname);
+      return file && existsSync(file) ? net.fetch(pathToFileURL(file).href) : new Response(null, { status: 404 });
+    });
     try { sowPrices(); } catch (e) { process.stderr.write(`passe: the prices file could not be written: ${String(e)}\n`); }
     if (dark) {
       app.dock?.hide();
@@ -595,7 +612,7 @@ function main() {
     } else {
       app.dock?.setIcon(join(__dirname, "icon.png"));
     }
-    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate());
+    menu();
     release = holdScreen();
     app.on("web-contents-created", (_event, contents) => {
       contents.on("dom-ready", () => {
@@ -754,7 +771,7 @@ function main() {
     ipcMain.handle("settings:revision", (event, key: unknown, at: unknown) => workflowRevision(historyName(event.sender, key), at));
     ipcMain.on("settings:close", () => endSettings());
 
-    ipcMain.handle("workflow:pick", async (_event, kind: unknown, name: unknown, fresh: unknown) => pickListing(kind === "theme" ? "theme" : "workflow", name, fresh === true));
+    ipcMain.handle("workflow:pick", async (_event, kind: unknown, name: unknown, fresh: unknown) => pickListing(kind === "theme" || kind === "plugin" ? kind : "workflow", name, fresh === true));
     ipcMain.on("workflow:close", () => endWorkflows());
 
     ipcMain.handle("palette:run", async (_event, id: unknown) => runCommand(id));
@@ -1321,7 +1338,7 @@ function main() {
 
   async function mountPluginAskCard(card: LiveAskCard) {
     try {
-      const found = askCardIn(await loadPlugins(), card.kind, bundledAskCards);
+      const found = askCardIn(await loadPlugins(), card.kind, bundledAskCards());
       if (!liveAskCards.has(card.url)) return;
       if (!found.ok) {
         card.loading = false;
@@ -1569,11 +1586,26 @@ function main() {
     }
   }
 
+  function checkingIdle(found: ReturnType<typeof idleCheckIn>): IdleCheck | undefined {
+    if (!found) return undefined;
+    let failed: string | undefined;
+    return (session) => {
+      try {
+        return found.idleCheck.nudge(session, { taskHome: taskHome() });
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        if (why !== failed) process.stderr.write(`passe: plugin ${found.plugin.name} idle check failed: ${why}\n`);
+        failed = why;
+        return undefined;
+      }
+    };
+  }
+
   function nudgeIdle(sessions: readonly Session[]) {
     if (dark) return;
-    for (const session of dueNudges(sessions, nudging, Date.now())) {
+    for (const { session, message } of dueNudges(sessions, nudging, Date.now(), idleCheck)) {
       void inTurn(session.sessionId, async (send) => {
-        if ((await send(session, nudgeMessage(session))).ok) nudged(nudging, session);
+        if ((await send(session, message)).ok) nudged(nudging, session);
       }, "the idle nudge");
     }
   }
@@ -1699,6 +1731,24 @@ function main() {
   }
 
 
+  function menu() {
+    const keys = { newTask: accelerator(composeCard.keys, "open-task"), inbox: accelerator(composeCard.keys, "open-inbox") };
+    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => editListing("plugin"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
+  }
+
+  function composeCancels(input: Electron.Input): boolean {
+    return actionOf(input, composeCard.keys, ["cancel"], process.platform === "darwin") === "cancel";
+  }
+
+  function useComposeCard(next: ComposeCard) {
+    const menuChanged = accelerator(next.keys, "open-task") !== accelerator(composeCard.keys, "open-task") || accelerator(next.keys, "open-inbox") !== accelerator(composeCard.keys, "open-inbox");
+    const hadTrouble = Boolean(composeCard.trouble);
+    composeCard = next;
+    if (next.trouble) post({ id: "compose-card", title: "New task card", state: "attention", detail: next.trouble });
+    else if (hadTrouble) post({ id: "compose-card", state: "attention", title: "", gone: true });
+    if (menuChanged) menu();
+  }
+
   function compose(mode: "task" | "inbox" = "task", focus?: string) {
     if (!win || quitting) return;
     reloadModels();
@@ -1708,7 +1758,18 @@ function main() {
     endWorkflows();
     endBrowse();
     endActions();
-    if (!composeView) composeView = makeComposeView();
+    const page = composeCard.page ?? composeFile;
+    if (composeView && composePage !== page) {
+      if (composing) {
+        try {
+          win.contentView.removeChildView(composeView);
+        } catch {}
+        composing = false;
+      }
+      composeView.webContents.close();
+      composeView = null;
+    }
+    if (!composeView) composeView = makeComposeView(page);
     if (!composing) {
       composing = true;
       win.contentView.addChildView(composeView);
@@ -1717,11 +1778,11 @@ function main() {
     if (!windowUp()) raise();
     warn(false);
     composeMode = mode;
-    composeIntake.open(composeView.webContents, pathToFileURL(composeFile).href, mode);
+    composeIntake.open(composeView.webContents, pathToFileURL(page).href, mode);
     composeDirty = false;
     const workflows = workflowList().map((w) => ({ name: w.name, phases: w.phases }));
     const inbox = mode === "inbox" ? { items: listedInbox(), focus: focus && inboxItem(focus) ? focus : null } : null;
-    whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox }));
+    whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox, keys: composeCard.keys, mac: process.platform === "darwin" }));
     composeView.webContents.focus();
   }
 
@@ -1813,7 +1874,9 @@ function main() {
   }
 
 
-  function editListing(kind: Kind) {
+  async function editListing(kind: Kind) {
+    if (!win || quitting) return;
+    const entries = await listed(kind);
     if (!win || quitting) return;
     if (editing && listing === kind) { workflowView?.webContents.focus(); return; }
     closeRowMenu();
@@ -1829,12 +1892,18 @@ function main() {
       layout(win);
     }
     if (!windowUp()) raise();
-    const page = { kind, entries: listed(kind) };
+    const page = { kind, entries };
     whenLoaded(workflowView, () => workflowView?.webContents.send("workflow:open", page));
     workflowView.webContents.focus();
   }
 
-  function listed(kind: Kind) {
+  async function editable(): Promise<EditablePlugin[]> {
+    const installed = (await loadPlugins()).plugins.flatMap(plugin => plugin.settings ? [{ name: plugin.name, dir: plugin.dir, defaults: {}, ...plugin.settings }] : []);
+    return editablePlugins(pluginsDir(), installed);
+  }
+
+  async function listed(kind: Kind) {
+    if (kind === "plugin") return (await editable()).map((p) => ({ name: p.name, says: p.installed ? "installed" : "ships with passe" }));
     if (kind === "workflow") {
       reloadModels();
       return listedWorkflows(workflowEntries());
@@ -1860,6 +1929,7 @@ function main() {
   function pickListing(kind: Kind, name: unknown, fresh: boolean): Read {
     if (typeof name !== "string") return { drawn: false, why: `no ${kind} was named.` };
     if (kind === "theme") return pickTheme(name, fresh);
+    if (kind === "plugin") return openSettings({ kind: "plugin", name });
     reloadModels();
     const workflows = workflowEntries();
     let body: string | undefined;
@@ -3091,6 +3161,7 @@ function main() {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
       if (target.kind === "theme") return null;
+      if (target.kind === "plugin") return JSON.stringify(bundledSettings.find((owner) => owner.name === target.name)?.defaults ?? {}, null, 2) + "\n";
       if (target.kind === "prices") return defaultPricesText();
       return target.kind === "passe" ? JSON.stringify(defaultConfig, null, 2) + "\n" : readFileSync(join(__dirname, "..", "models.example.json"), "utf8");
     }
@@ -3186,9 +3257,16 @@ function main() {
     if (target.kind === "passe") return Promise.resolve(passConfigProblems(body));
     if (target.kind === "theme") return Promise.resolve(themeProblems(body));
     if (target.kind === "prices") return Promise.resolve(pricesProblems(body));
+    if (target.kind === "plugin") return pluginProblems(target.name, body);
     if (target.kind === "models") return checkModels(body, saved, probe);
     reloadModels();
     return checkWorkflow(body, saved, probe);
+  }
+
+  async function pluginProblems(name: string, body: string): Promise<Problem[]> {
+    const owner = (await editable()).find((plugin) => plugin.name === name);
+    if (!owner) return [{ text: `Plugin ${name} has no settings.schema.json, so passe cannot check its settings.` }];
+    return (await settingsProblems(body, owner)).map((text) => ({ text }));
   }
 
   function keepConfig(target: Target, body: string): { ok: true } | { ok: false; why: string } {
@@ -3197,6 +3275,7 @@ function main() {
       return saved.ok ? { ok: true } : saved;
     }
     try {
+      if (target.kind === "plugin") mkdirSync(dirname(configFile(target)), { recursive: true });
       atomic(configFile(target), body.endsWith("\n") ? body : body + "\n");
       if (target.kind === "models") {
         reloadModels();
@@ -3230,7 +3309,7 @@ function main() {
     return view;
   }
 
-  function makeComposeView(): WebContentsView {
+  function makeComposeView(page: string): WebContentsView {
     const view = new WebContentsView({
       webPreferences: {
         preload: join(__dirname, "preload.cjs"),
@@ -3240,18 +3319,21 @@ function main() {
       },
     });
     view.setBackgroundColor("#00000000");
-    view.webContents.loadFile(composeFile);
+    composePage = page;
+    composeReady = false;
+    view.webContents.loadFile(page);
     view.webContents.on("did-finish-load", () => {
       composeReady = true;
     });
     view.webContents.on("before-input-event", (event, input) => {
       if (composeMode === "task") return;
-      if (!composeDirty && input.type === "keyDown" && input.key === "Escape") {
+      const cancels = composeCancels(input);
+      if (!composeDirty && input.type === "keyDown" && cancels) {
         event.preventDefault();
         if (!input.isAutoRepeat) endCompose();
         return;
       }
-      switch (dismissOf(input, warned)) {
+      switch (dismissOf(input, warned, cancels)) {
         case "arm":
           event.preventDefault();
           return warn(true);
@@ -3313,7 +3395,7 @@ function main() {
         event.preventDefault();
         return endRead();
       }
-      const opens = chordOf(input, process.platform === "darwin");
+      const opens = chordOf(input, process.platform === "darwin", composeCard.keys);
       if (opens !== "through") {
         event.preventDefault();
         if (opens === "compose") compose();
@@ -3881,6 +3963,7 @@ function main() {
       activeLineNav = found.ok ? found.lineNavigation : undefined;
       lineSender = lineSenderIn(loaded);
       lineSwitcher = lineSwitcherIn(loaded);
+      idleCheck = checkingIdle(idleCheckIn(loaded));
       const providers = loaded.plugins.filter(plugin => plugin.lineFilters);
       const filters = providers.length === 1 ? providers[0] : undefined;
       filterSettings = filters ? join(filters.dir, "plugin.json") : undefined;
@@ -3890,6 +3973,7 @@ function main() {
         post({ id: "line-filters", title: "Line filters unavailable", state: "attention", detail: String(error) });
       }
       useDoneHistory(doneHistoryIn(loaded));
+      useComposeCard(composeCardIn(loaded));
       lineButtons = loaded.plugins.flatMap(({ name, lineButton }) => lineButton ? [{ id: name, label: lineButton.label, group: lineButton.group }] : []);
       trackerPluginsStamp = stamp;
       push();
@@ -4503,10 +4587,13 @@ function main() {
         openPalette();
         break;
       case "workflows":
-        editListing("workflow");
+        void editListing("workflow");
         break;
       case "themes":
-        editListing("theme");
+        void editListing("theme");
+        break;
+      case "plugins":
+        void editListing("plugin");
         break;
       case "models": {
         const r = openSettings({ kind: "models" });
@@ -4770,6 +4857,7 @@ function createMenu(
   palette: () => void,
   workflows: () => void,
   themes: () => void,
+  plugins: () => void,
   models: () => void,
   prices: () => void,
   usage: () => void,
@@ -4777,12 +4865,13 @@ function createMenu(
   updates: { label: string; click: () => void }[],
   restartTmux: () => void,
   installUpdate: () => void,
+  keys: { newTask?: string; inbox?: string },
 ) {
   if (process.platform !== "darwin") return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
-      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, models, prices, usage, settings, updates, restartTmux, installUpdate }) },
+      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, plugins, models, prices, usage, settings, updates, restartTmux, installUpdate }, keys) },
       {
         label: "Edit",
         submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],

@@ -70,3 +70,9 @@ test("a theme row says what it says, and a new theme starts from Macchiato", () 
   assert.deepEqual(fresh, { name: "mocha", says: "starts from Macchiato", fresh: true });
   assert.deepEqual(freshName(themes, "LATTE", "theme"), { why: "There is already a theme called LATTE." });
 });
+
+test("the plugin list offers no new plugin, because a plugin is installed, not made here", () => {
+  const plugins = [{ name: "done-card", says: "default" }, { name: "login", says: "installed" }];
+  assert.deepEqual(pickFrom(plugins, "", "plugin").map((p) => p.name), ["done-card", "login"]);
+  assert.deepEqual(pickFrom(plugins, "zzz", "plugin"), []);
+});

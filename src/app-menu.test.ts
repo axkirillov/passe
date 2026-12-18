@@ -9,6 +9,7 @@ const actions: TaskMenuActions = {
   palette: () => called.push("palette"),
   workflows: () => called.push("workflows"),
   themes: () => called.push("themes"),
+  plugins: () => called.push("plugins"),
   models: () => called.push("models"),
   prices: () => called.push("prices"),
   usage: () => called.push("usage"),
@@ -25,6 +26,7 @@ assert.deepEqual(items.map((item) => item.type === "separator" ? "-" : item.labe
   "Command Palette…",
   "Workflows…",
   "Themes…",
+  "Plugin Settings…",
   "Models…",
   "Prices…",
   "Settings…",
@@ -39,7 +41,7 @@ console.log("ok   Update Pi and Restart tmux Server sit above Install Update at 
 for (const item of items) {
   if (typeof item.click === "function") (item.click as () => void)();
 }
-assert.deepEqual(called, ["new task", "inbox", "palette", "workflows", "themes", "models", "prices", "settings", "usage", "update pi", "restart tmux", "install update"]);
+assert.deepEqual(called, ["new task", "inbox", "palette", "workflows", "themes", "plugins", "models", "prices", "settings", "usage", "update pi", "restart tmux", "install update"]);
 console.log("ok   every Task item runs its assigned action");
 
 for (const removed of [
@@ -52,3 +54,10 @@ for (const removed of [
   assert.equal(items.some((item) => item.label === removed), false);
 }
 console.log("ok   the retired line-wide controls are absent from the Task menu");
+
+const keyed = taskMenu(actions, { newTask: "CmdOrCtrl+N", inbox: "CmdOrCtrl+Shift+I" });
+assert.equal(keyed[0]!.accelerator, "CmdOrCtrl+N");
+assert.equal(keyed[1]!.accelerator, "CmdOrCtrl+Shift+I");
+assert.equal(items[0]!.accelerator, undefined, "without a key in the keymap, New Task has no shortcut");
+assert.equal(items[2]!.accelerator, "CmdOrCtrl+P");
+console.log("ok   New Task and Inbox take their shortcuts from the new task card's keymap, and the palette keeps ⌘P");
