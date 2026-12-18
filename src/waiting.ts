@@ -1,13 +1,15 @@
-import { readFileSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 
 import { waiting as bundled } from "../plugins/waiting/index.ts";
+import waitingSchema from "../plugins/waiting/settings.schema.json" with { type: "json" };
 import type { WakeDetail } from "./actions.ts";
 import type { Result } from "./lifecycle.ts";
 import type { Session } from "./line.ts";
 import type { Parked } from "./parked.ts";
 import type { ParkingLookup } from "./parking-target.ts";
 import { pluginsDir } from "./paths.ts";
+import { schemaProblems, userSettings } from "./plugin-settings.ts";
 import type { SendLater } from "./send.ts";
 
 export type WaitAsk = { how: "snooze"; at: number } | { how: "schedule"; condition: string } | { how: "until"; command: string; waitingOn: string; everyMs?: number };
@@ -54,32 +56,33 @@ export function waitingSettingsFile(dir = pluginsDir()): string {
   return join(dir, "waiting", "plugin.json");
 }
 
-export function waitingEnabled(file = waitingSettingsFile()): boolean {
-  let text: string;
-  try { text = readFileSync(file, "utf8"); }
-  catch { return true; }
-  const settings: unknown = JSON.parse(text);
-  if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new Error(`${file} must be an object.`);
-  const { enabled } = settings as Record<string, unknown>;
-  if (enabled !== undefined && typeof enabled !== "boolean") throw new Error(`${file}: enabled must be true or false.`);
-  return enabled !== false;
+export function waitingEnabled(dir = pluginsDir()): boolean {
+  const settings = userSettings(dir, "waiting");
+  if (settings === undefined) return true;
+  const problems = schemaProblems(waitingSchema, settings);
+  if (problems.length > 0) throw new Error(`${waitingSettingsFile(dir)}: ${problems.join(" ")}`);
+  return (settings as { enabled?: boolean }).enabled !== false;
 }
 
-let chosen: { waiting: PluginWaiting | undefined } | undefined;
+let installed: PluginWaiting | undefined;
+let enabledCache: { file: string; stamp: number; enabled: boolean } | undefined;
 
-function fallback(): PluginWaiting | undefined {
-  try { return waitingEnabled() ? bundled : undefined; }
-  catch (error) {
-    process.stderr.write(`passe: ${error instanceof Error ? error.message : String(error)} Waiting stays on.\n`);
-    return bundled;
-  }
+function enabledNow(): boolean {
+  const file = waitingSettingsFile();
+  const stamp = statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? -1;
+  if (enabledCache?.file === file && enabledCache.stamp === stamp) return enabledCache.enabled;
+  let enabled = true;
+  try { enabled = waitingEnabled(); }
+  catch (error) { process.stderr.write(`passe: ${error instanceof Error ? error.message : String(error)} Waiting stays on.\n`); }
+  enabledCache = { file, stamp, enabled };
+  return enabled;
 }
 
 export function waiting(): PluginWaiting | undefined {
-  chosen ??= { waiting: fallback() };
-  return chosen.waiting;
+  if (installed) return installed;
+  return enabledNow() ? bundled : undefined;
 }
 
-export function useWaiting(installed: PluginWaiting | undefined): void {
-  chosen = { waiting: installed ?? fallback() };
+export function useWaiting(replacement: PluginWaiting | undefined): void {
+  installed = replacement;
 }
