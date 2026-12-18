@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, s
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ActivityUpdate } from "./activity.ts";
-import { installMachineFixture } from "./fixture-machines.ts";
+import { installMachineFixture, machineFolders, placesUnder } from "./fixture-machines.ts";
 import { checkGuestHosts, guestMachines } from "./guest-host-check.ts";
 import type { RunAdapter } from "./multiplexer-api.ts";
 import { loadMultiplexers } from "./multiplexer-plugins.ts";
@@ -31,7 +31,7 @@ symlinkSync(realpathSync(older), link);
 installPlugins(resolve("plugins"), ["session-host"]);
 const guestPath = [dirname(process.execPath), "/usr/bin", "/bin"].join(":");
 writeFileSync(runner, `#!/bin/sh\nexport HOME=${JSON.stringify(guestHome)} PATH=${JSON.stringify(guestPath)}\nexec "$@"\n`, { mode: 0o755 });
-writeFileSync(installMachineFixture(taskHome()), JSON.stringify({ machines: { box: { run: [runner], files: join(root, "files"), shared: [root] } } }));
+writeFileSync(installMachineFixture(taskHome()), JSON.stringify({ local: placesUnder(root), machines: { box: { ...machineFolders, run: [runner], files: join(root, "files"), shared: [root] } } }));
 
 const host = loadMultiplexers(pluginsDir()).get("session-host") as RunAdapter;
 assert.ok(host.hostSupport && host.updateHost);
