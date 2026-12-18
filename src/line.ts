@@ -8,7 +8,8 @@ import { askOf } from "./ask.ts";
 import { idleDetail, relayDetail } from "./line-detail.ts";
 import { settledParks, type Parked, type Stalled } from "./parked.ts";
 import { ago, when } from "./when.ts";
-import { waiting } from "./waiting.ts";
+import { waiting as waitingPlugin } from "./waiting.ts";
+import type { WaitStep } from "./parking.ts";
 import { defaultConfig, loadPassConfig } from "./passe-config.ts";
 
 export { ago };
@@ -976,7 +977,7 @@ export function plainText(line: Line): string {
     }
   }
 
-  const wait = waiting();
+  const wait = waitingPlugin();
   for (const group of wait.groups) {
     const rows = line.scheduled.filter((one) => wait.groupOf(one) === group.id);
     if (rows.length === 0) continue;

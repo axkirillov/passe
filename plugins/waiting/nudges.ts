@@ -1,6 +1,6 @@
 import { heldByRelay } from "../../src/border.ts";
 import type { Session } from "../../src/line.ts";
-import { askToParkOnRelay } from "../../src/parking.ts";
+import { askToParkOnRelay } from "./messages.ts";
 import type { SendLater } from "../../src/send.ts";
 
 export const assumedCacheLifeMs = 60 * 60_000;
