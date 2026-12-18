@@ -41,7 +41,7 @@ The routing rules in `~/.task/routing.md` go into the prompt when the file exist
 Install a plugin whose folder has an `index.ts` and an `expo.ts` that exports `expoPlugin`:
 
 ```ts
-import type { ExpoPlugin } from "passe/src/expo-api.ts";
+import type { ExpoPlugin } from "passe/plugin-api";
 
 export const expoPlugin: ExpoPlugin = {
   version: 1,

@@ -67,7 +67,7 @@ await build({
   logLevel: "info",
 });
 
-for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "actions", "tracker", "activity-panel", "log-pages", "workflow", "settings", "ask-card"]) {
+for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "actions", "tracker", "activity-panel", "log-pages", "workflow", "ask-card"]) {
   await build({
     entryPoints: [`ui/src/${name}.ts`],
     bundle: true,
@@ -92,7 +92,7 @@ await build({
   logLevel: "info",
 });
 
-for (const name of ["file-editor", "terminal", "document", "pane"]) {
+for (const name of ["file-editor", "terminal", "document", "pane", "plugin-page"]) {
   await build({
     entryPoints: [`src/${name}-preload.ts`], bundle: true, platform: "node", format: "cjs",
     target: "node22", outfile: `dist/${name}-preload.cjs`, external: ["electron"], minify: !dev,
@@ -113,13 +113,25 @@ for (const page of [
   "tracker.html",
   "log-pages.html",
   "workflow.html",
-  "settings.html",
   "ask-card.html",
   "design.css",
 ])
   copyFileSync(`ui/${page}`, `dist/${page}`);
 copyFileSync("plugins/compose/compose.html", "dist/compose.html");
 copyFileSync("assets/icon.png", "dist/icon.png");
+
+await build({
+  entryPoints: ["plugins/settings-editor/page/settings.ts"],
+  bundle: true,
+  format: "iife",
+  target: "es2022",
+  outfile: "dist/assets/settings-editor.js",
+  minify: !dev,
+  sourcemap: dev,
+  logLevel: "info",
+});
+mkdirSync("dist/plugins/settings-editor/page", { recursive: true });
+copyFileSync("plugins/settings-editor/page/settings.html", "dist/plugins/settings-editor/page/settings.html");
 
 function headCommit() {
   try {

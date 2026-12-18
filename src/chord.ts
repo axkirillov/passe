@@ -1,6 +1,7 @@
 import { actionOf, type ActionKeys } from "./keymap.ts";
+import type { Chord } from "./plugin-api.ts";
+export type { Chord };
 
-export type Chord = { type: string; key: string; code?: string; meta?: boolean; control?: boolean; shift?: boolean; alt?: boolean };
 
 export type Opens = "compose" | "inbox" | "palette" | "through";
 

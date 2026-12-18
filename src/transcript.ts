@@ -1,21 +1,8 @@
 import { homedir } from "node:os";
+import type { Step, Tail } from "./plugin-api.ts";
+export type { Step, Tail };
 
-export type Step = {
-  label: string;
-  at?: number;
-  running: boolean;
-};
 
-export type Tail = {
-  lastWords?: string;
-  spokeAt?: number;
-  steps: Step[];
-  context?: number;
-  model?: string;
-  provider?: string;
-  effort?: string;
-  cacheLifeMs?: number;
-};
 
 export function condense(text: string): string {
   const lines = text

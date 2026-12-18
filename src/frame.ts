@@ -1,6 +1,6 @@
+import type { PaneSettings, PaneSide } from "./plugin-api.ts";
+export type { PaneSettings, PaneSide };
 export type Rect = { x: number; y: number; width: number; height: number };
-export type PaneSide = "left" | "right";
-export type PaneSettings = { side: PaneSide; order: number; width: number; shown: boolean };
 export type FramePane = PaneSettings & { name: string };
 export type Arranged = { panes: Map<string, Rect>; document: Rect };
 

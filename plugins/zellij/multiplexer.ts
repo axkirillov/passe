@@ -4,7 +4,7 @@ import { accessSync, constants, mkdirSync, readdirSync, readFileSync, rmSync, wr
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import type { AdapterContext, Launch, Multiplexer, MultiplexerPlugin, Pane, Reading, Respawned, Runner } from "../../src/multiplexer-api.ts";
+import type { AdapterContext, PaneLaunch as Launch, Multiplexer, MultiplexerPlugin, Pane, Reading, Respawned, Runner } from "passe/plugin-api";
 
 const exec = promisify(execFile);
 const spawnMs = 5_000;

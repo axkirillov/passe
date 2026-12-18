@@ -9,7 +9,8 @@ import expoSchema from "../plugins/expo/settings.schema.json" with { type: "json
 import waitingDefaults from "../plugins/waiting/plugin.json" with { type: "json" };
 import waitingSchema from "../plugins/waiting/settings.schema.json" with { type: "json" };
 
-export type SettingsCheck = (value: unknown) => readonly string[] | Promise<readonly string[]>;
+import type { SettingsCheck } from "./plugin-api.ts";
+export type { SettingsCheck };
 export type SettingsOwner = {
   name: string;
   schema: object;
