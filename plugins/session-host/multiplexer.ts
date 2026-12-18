@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { controller, type Controller } from "./controller.ts";
 
-import type { AdapterContext, HostEvent, HostState, MultiplexerPlugin } from "../../src/multiplexer-api.ts";
+import type { AdapterContext, HostEvent, HostState, LaunchTrace, MultiplexerPlugin } from "../../src/multiplexer-api.ts";
 
 const exec = promisify(execFile);
 const executable = "passe-session-host";
@@ -24,10 +24,30 @@ export function hostLocation(address: string): { id: string; machine?: string } 
   throw new Error("Expected a session-host address with a machine and run UUID.");
 }
 
+export function launchTraceDetail(trace?: LaunchTrace): string {
+  if (!trace) return "";
+  const parts = [];
+  if (typeof trace.stage === "string" && /^[a-z-]+$/.test(trace.stage)) parts.push(`last launch stage ${trace.stage}`);
+  if (Number.isInteger(trace.exitCode)) parts.push(`worker exit code ${trace.exitCode}`);
+  if (typeof trace.signal === "string" && /^SIG[A-Z0-9]+$/.test(trace.signal)) parts.push(`worker signal ${trace.signal}`);
+  if (typeof trace.error === "string" && /^(E[A-Z0-9]+|unknown)$/.test(trace.error)) parts.push(`worker spawn error ${trace.error}`);
+  return parts.length ? ` (${parts.join(", ")})` : "";
+}
+
 export function hostPhaseDetail(state: HostState): string {
   if (state.phase === "ended") return `exited (code ${state.exitCode}, signal ${state.signal ?? "none"})`;
-  if (state.phase === "launch-error") return `launch failed: ${state.reason ?? "unknown error"}`;
-  return state.phase === "outcome-unknown" || state.phase === "unknown-run" ? `${state.phase}: ${state.reason ?? "no confirmed exit"}` : state.phase;
+  if (state.phase === "launch-error") return `launch failed: ${state.reason ?? "unknown error"}${launchTraceDetail(state.launch)}`;
+  return state.phase === "outcome-unknown" || state.phase === "unknown-run" ? `${state.phase}: ${state.reason ?? "no confirmed exit"}${launchTraceDetail(state.launch)}` : state.phase;
+}
+
+export function runnerExitDetail(error: unknown): string {
+  if (error instanceof SyntaxError) return " (the runner's reply was not readable)";
+  const { code, status, signal } = (error ?? {}) as { code?: unknown; status?: unknown; signal?: unknown };
+  const timedOut = code === "ETIMEDOUT" ? " after the timeout" : "";
+  if (typeof signal === "string" && /^SIG[A-Z0-9]+$/.test(signal)) return ` (runner stopped by ${signal}${timedOut})`;
+  if (Number.isInteger(status)) return ` (runner exit status ${status})`;
+  if (typeof code === "string" && /^E[A-Z0-9]+$/.test(code)) return ` (${code})`;
+  return "";
 }
 
 export function hostDetail(state: HostState): string {
@@ -80,7 +100,7 @@ function createHost({ searchPath, taskHome, machineStateEnv, onMachine, runWords
     if ((!machine && code === "ENOENT") || status === 127 || code === 127) {
       throw new Error(`Install passe-session-host on ${machine ?? "the local machine"} and make sure its runner can find it.`);
     }
-    if (machine) throw new Error(`Could not confirm ${op} on ${machine} for ${address}.`);
+    if (machine) throw new Error(`Could not confirm ${op} on ${machine} for ${address}${runnerExitDetail(error)}.`);
     throw error;
   }
 
