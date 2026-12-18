@@ -20,12 +20,13 @@ async function attach() {
 
 process.stdout.on('error', () => process.exit(1));
 try {
-  if (op === 'launch') print(await launch(id, await readSpec(process.stdin)));
+  if (op === 'capabilities') print({ capabilities: ['launch-trace'] });
+  else if (op === 'launch') print(await launch(id, await readSpec(process.stdin)));
   else if (op === 'status') print(await inspect(id));
   else if (op === 'seal') print(await seal(id));
   else if (op === 'ready' || op === 'stop') print(await call(id, op));
   else if (op === 'attach') await attach();
-  else throw new Error('Usage: passe-session-host launch|status|seal|stop|attach RUN or ready [RUN]');
+  else throw new Error('Usage: passe-session-host launch|status|seal|stop|attach RUN, ready [RUN] or capabilities');
 } catch (error) {
   process.stderr.write(`${error.message}\n`);
   process.exitCode = 1;

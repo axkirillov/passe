@@ -1,10 +1,10 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { controller, type Controller } from "./controller.ts";
 
-import type { AdapterContext, HostEvent, HostState, LaunchTrace, MultiplexerPlugin } from "../../src/multiplexer-api.ts";
+import type { AdapterContext, HostEvent, HostState, HostSupport, HostUpdate, LaunchTrace, MultiplexerPlugin } from "../../src/multiplexer-api.ts";
 
 const exec = promisify(execFile);
 const executable = "passe-session-host";
@@ -58,6 +58,61 @@ export function hostDetail(state: HostState): string {
   return phase;
 }
 
+export const launchTraceCapability = "launch-trace";
+
+export function supportFrom(out: string): HostSupport {
+  try {
+    const { capabilities } = JSON.parse(out) as { capabilities?: unknown };
+    if (Array.isArray(capabilities) && capabilities.includes(launchTraceCapability)) return { state: "current" };
+  } catch {}
+  return { state: "outdated", why: "does not report launch tracing" };
+}
+
+export function supportFailure(error: unknown): HostSupport {
+  const { code, stderr } = (error ?? {}) as { code?: unknown; stderr?: unknown };
+  if (code === 127) return { state: "outdated", why: "is not installed" };
+  if (code === 1 && typeof stderr === "string" && stderr.startsWith("Usage: passe-session-host")) return { state: "outdated", why: "predates launch tracing" };
+  return { state: "unreachable", why: `did not answer${runnerExitDetail({ ...(error as object), status: code })}` };
+}
+
+export const installScript = `set -eu
+release=$1
+hosts="$HOME/.local/share/passe/session-host"
+bin="$HOME/.local/bin"
+link="$bin/passe-session-host"
+new="$hosts/$release"
+if [ -e "$link" ] && [ ! -L "$link" ]; then
+  echo "$link is not a symbolic link, so Passe leaves it alone. Replace it by hand." >&2
+  exit 3
+fi
+mkdir -p "$hosts" "$bin"
+work="$hosts/.incoming-$$"
+mkdir -m 700 "$work"
+trap 'rm -rf "$work"' EXIT
+tar -xf - -C "$work"
+if [ ! -d "$new" ]; then
+  old=$(readlink -f "$link" 2>/dev/null || true)
+  old=\${old%/bin/session-host.js}
+  same=1
+  for file in package.json package-lock.json binding.gyp native/peer.c; do
+    [ -n "$old" ] && cmp -s "$work/$file" "$old/$file" || same=
+  done
+  if [ -n "$same" ] && [ -d "$old/node_modules" ] && [ -f "$old/build/Release/peer.node" ]; then
+    cp -a "$old/node_modules" "$work/"
+    mkdir -p "$work/build/Release"
+    cp "$old/build/Release/peer.node" "$work/build/Release/"
+  else
+    (cd "$work" && npm ci --no-audit --no-fund) >&2
+  fi
+  mv "$work" "$new"
+fi
+ln -s "$new/bin/session-host.js" "$bin/.passe-session-host.$$"
+mv -f "$bin/.passe-session-host.$$" "$link"
+`;
+
+const sourceExcludes = ["node_modules", "build", "test"];
+const updateMs = 10 * 60_000;
+
 export const hostLive = (s: HostState) => ["started", "ready", "stopping"].includes(s.phase) && Number.isSafeInteger(s.pid) && s.pid! > 0;
 
 function createHost({ searchPath, taskHome, machineStateEnv, onMachine, runWords, sessionEnv, launchPrefix, unsettingSessionMarkers, withoutSessionMarkers }: AdapterContext) {
@@ -67,16 +122,18 @@ function createHost({ searchPath, taskHome, machineStateEnv, onMachine, runWords
     return address;
   }
 
+  function onGuest(machine: string, argv: string[]): [string, string[]] {
+    const [runner, ...words] = runWords(machine, unsettingSessionMarkers(argv));
+    if (!runner) throw new Error(`No runner is configured for ${machine}.`);
+    return [runner, words];
+  }
+
   function command(op: string, address: string, ...options: string[]): [string, string[]] {
     const { machine, id } = hostLocation(address);
     const args = [op, id, ...options];
     if (!machine) return [executable, args];
     const boot = op === "status" ? 'm=; b=; read -r m < /etc/machine-id 2>/dev/null; read -r b < /proc/sys/kernel/random/boot_id 2>/dev/null; printf "%s %s\\n" "$m" "$b"; ' : "";
-    const [runner, ...words] = runWords(machine, unsettingSessionMarkers([
-      "sh", "-c", `${boot}export PATH="$HOME/.local/bin:$PATH"; exec passe-session-host "$@"`, executable, ...args,
-    ]));
-    if (!runner) throw new Error(`No runner is configured for ${machine}.`);
-    return [runner, words];
+    return onGuest(machine, ["sh", "-c", `${boot}export PATH="$HOME/.local/bin:$PATH"; exec passe-session-host "$@"`, executable, ...args]);
   }
 
   function environment(): NodeJS.ProcessEnv {
@@ -157,6 +214,42 @@ function createHost({ searchPath, taskHome, machineStateEnv, onMachine, runWords
     return false;
   }
 
+  async function hostSupport(machine: string): Promise<HostSupport> {
+    try {
+      const [file, args] = onGuest(machine, ["sh", "-c", 'export PATH="$HOME/.local/bin:$PATH"; exec passe-session-host capabilities', executable]);
+      const result = exec(file, args, { cwd: "/", env: environment(), encoding: "utf8", timeout: 5_000, killSignal: "SIGKILL" });
+      result.child.stdin?.end();
+      return supportFrom((await result).stdout);
+    } catch (error) { return supportFailure(error); }
+  }
+
+  async function updateHost(machine: string, source: string, release: string): Promise<HostUpdate> {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(release)) return { ok: false, why: `${release} is not a usable release name.` };
+    let file: string, args: string[];
+    try { [file, args] = onGuest(machine, ["sh", "-c", installScript, "passe-host-install", release]); }
+    catch (error) { return { ok: false, why: (error as Error).message }; }
+    const pack = spawn("tar", ["-c", "-C", source, ...sourceExcludes.flatMap(name => ["--exclude", name]), "."], { env: { ...environment(), COPYFILE_DISABLE: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+    const install = spawn(file, args, { cwd: "/", env: environment(), stdio: ["pipe", "ignore", "pipe"] });
+    let said = "";
+    const keep = (data: Buffer) => { said = (said + String(data)).slice(-2000); };
+    pack.stderr.on("data", keep);
+    install.stderr.on("data", keep);
+    install.stdin.on("error", () => {});
+    pack.stdout.pipe(install.stdin);
+    const timer = setTimeout(() => { pack.kill("SIGKILL"); install.kill("SIGKILL"); }, updateMs);
+    const ended = (child: ReturnType<typeof spawn>) => new Promise<number | null>(done => {
+      child.once("error", error => { keep(Buffer.from(`${error.message}\n`)); done(null); });
+      child.once("close", code => done(code));
+    });
+    const [packed, installed] = await Promise.all([ended(pack), ended(install)]);
+    clearTimeout(timer);
+    const tail = said.trim().split("\n").slice(-5).join("\n");
+    if (packed !== 0) return { ok: false, why: `Could not pack the session host from ${source}.${tail ? `\n${tail}` : ""}` };
+    if (installed !== 0) return { ok: false, why: `The install on ${machine} failed${installed === null ? " or timed out" : ` with exit status ${installed}`}.${tail ? `\n${tail}` : ""}` };
+    const after = await hostSupport(machine);
+    return after.state === "current" ? { ok: true } : { ok: false, why: `The new host on ${machine} ${after.why}.` };
+  }
+
   const viewers = new Map<string, Controller>();
 
   function attachHost(address: string, event: (e: HostEvent) => void, disconnected: (note: string) => void) {
@@ -175,7 +268,7 @@ function createHost({ searchPath, taskHome, machineStateEnv, onMachine, runWords
     finally { temporary.close(); }
   }
 
-  return { kind: "run" as const, allocate, inspect: inspectHost, inspectAsync, sealLaunch, launch: launchHost, stop: stopHost, attach: attachHost, sendMessage };
+  return { kind: "run" as const, allocate, inspect: inspectHost, inspectAsync, sealLaunch, launch: launchHost, stop: stopHost, attach: attachHost, sendMessage, hostSupport, updateHost };
 }
 
 export const multiplexerPlugin = { id: "session-host", version: 1, create: createHost } satisfies MultiplexerPlugin;

@@ -82,6 +82,14 @@ jobs:
           npm ci --prefix "$host"
           ln -sfn "$host/bin/session-host.js" "$HOME/.local/bin/passe-session-host"
           xvfb-run -a node src/session-host.contract.test.ts
+      - name: Update an older guest host from its notice
+        if: ${{ !cancelled() && steps.host-install.outcome == 'success' }}
+        run: |
+          host="$RUNNER_TEMP/session-host-guest-original"
+          mkdir -p "$host"
+          tar xzf .github/fixtures/session-host-749ed85.tar.gz --strip-components=1 -C "$host"
+          npm ci --prefix "$host"
+          PASSE_CONTRACT_OLD_HOST="$host/bin/session-host.js" node src/guest-host.contract.test.ts
 
   package:
     needs: [test, session-host]

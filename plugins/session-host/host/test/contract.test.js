@@ -250,3 +250,9 @@ test('launch diagnostics keep only sanitized codes', () => {
   assert.deepEqual(launchTrace(target), { stage: 'run-reserved', error: 'unknown' });
   assert.throws(() => mark(target, 'anything'), /Unknown launch stage/);
 });
+
+test('capabilities name launch tracing without touching any run', () => {
+  const ran = spawnSync(process.execPath, [cli, 'capabilities'], { encoding: 'utf8', timeout: 5000 });
+  assert.equal(ran.status, 0);
+  assert.deepEqual(JSON.parse(ran.stdout), { capabilities: ['launch-trace'] });
+});

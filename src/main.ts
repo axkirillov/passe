@@ -52,7 +52,9 @@ import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Rea
 import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
 import { answerGap, chromeRestarted, cutOff, due, keep, restarted, sessionResumeCommand } from "./restarts.ts";
-import { guestRestarted } from "./session-record.ts";
+import { allRecords, guestRestarted } from "./session-record.ts";
+import { adapters } from "./multiplexer-plugins.ts";
+import { checkGuestHosts, checkedFileName, guestHostId, guestHostPrefix, guestMachines, hostNotice, hostSource, readChecked, writeChecked } from "./guest-host-check.ts";
 import { recordChecker, wentDown } from "./record-check.ts";
 import { abandonStep, beginStep, restartAnswered, restartRecord, restartedRun, restartsWanted, restartWanted, wantRestart } from "./record-steps.ts";
 import { settleLayout } from "./task-layout.ts";
@@ -392,6 +394,7 @@ function main() {
   let restartingTmux = false;
   let buildOffered: Newer | undefined;
   let buildPosted: string | undefined;
+  const guestHostUpdates = new Set<string>();
   let fseventsdPosted = false;
   const pluginCodeLoaded = pluginCodeStamp(pluginsDir());
   let pluginsChangedPosted = false;
@@ -788,7 +791,8 @@ function main() {
         return;
       }
       if (secondary) return;
-      if (updateOffers.has(id)) void runHarnessUpdate(updateOffers.get(id)!, id);
+      if (id.startsWith(guestHostPrefix)) void updateGuestHost(id.slice(guestHostPrefix.length));
+      else if (updateOffers.has(id)) void runHarnessUpdate(updateOffers.get(id)!, id);
       else if (id === buildPosted && buildOffered) installBuild(buildOffered);
       else if (id === pluginsChangedCardId) startRestart();
       else if (id.startsWith("retry-wake:")) void retryWake(id.slice("retry-wake:".length));
@@ -946,6 +950,7 @@ function main() {
       void checkFseventsd();
       setInterval(() => void checkFseventsd(), fseventsdCheckMs);
     }
+    if (!dark) void checkGuestHostSupport();
     if (!dark) {
       void sweepBin();
       setInterval(() => void sweepBin(), binCheckMs);
@@ -2242,6 +2247,35 @@ function main() {
     buildPosted = update?.id;
     if (update) post(update);
     return newer;
+  }
+
+  function sessionHostAdapter() {
+    const adapter = adapters().get("session-host");
+    return adapter?.kind === "run" ? adapter : undefined;
+  }
+
+  async function checkGuestHostSupport() {
+    const support = sessionHostAdapter()?.hostSupport;
+    if (!build || !support) return;
+    const file = join(taskHome(), checkedFileName);
+    const checked = readChecked(file, build);
+    const next = await checkGuestHosts({ machines: guestMachines(allRecords()), checked, support, post });
+    if (next.length !== checked.length) writeChecked(file, build, next);
+  }
+
+  async function updateGuestHost(machine: string) {
+    if (guestHostUpdates.has(machine)) return;
+    const id = guestHostId(machine);
+    const update = sessionHostAdapter()?.updateHost;
+    const source = hostSource(__dirname);
+    if (!update || !source) return post({ id, state: "attention", title: `Could not update passe-session-host on ${machine}`, detail: "This passe has no session host to install." });
+    guestHostUpdates.add(machine);
+    post({ id, state: "running", title: `Updating passe-session-host on ${machine}` });
+    try {
+      const done = await update(machine, source, build ?? `unbuilt-${Date.now()}`);
+      if (done.ok) post({ id, state: "success", title: `passe-session-host on ${machine} is updated`, detail: "New launches there record how far they got." });
+      else post({ ...hostNotice(machine, "did not update"), title: `passe-session-host on ${machine} did not update`, detail: done.why });
+    } finally { guestHostUpdates.delete(machine); }
   }
 
   async function installUpdate() {
