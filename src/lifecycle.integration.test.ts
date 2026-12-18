@@ -16,6 +16,8 @@ try {
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-integration-")));
 const socket = `passe-test-${process.pid}`;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
 process.env.PASSE_TEST_DATA = home;
 process.env.PASSE_TMUX = join(home, "tmux");
 const agentFile = join(home, "agent.cjs");

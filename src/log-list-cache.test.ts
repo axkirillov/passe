@@ -7,6 +7,8 @@ import { join } from "node:path";
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-log-list-cache-")));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
 const { start, claim } = await import("./log.ts");
 const { logs, logsSliced } = await import("./logs.ts");
 const { logDir, roundDir } = await import("./paths.ts");
