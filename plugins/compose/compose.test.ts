@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { fixtureCatalog } from "../../src/fixture-catalog.ts";
 import { models, effortLabel, defaultPick } from "../../src/models.ts";
+import composeSettings from "./plugin.json" with { type: "json" };
 
 class Element {
   children: Element[] = [];
@@ -19,6 +20,7 @@ class Element {
   get textContent() { return this.text; }
   className = "";
   readOnly = false;
+  parentElement: Element | null = null;
   append(...nodes: Element[]) { this.children.push(...nodes); }
   hasAttribute(key: string) { return this.attrs.has(key); }
   replaceChildren(...nodes: (Element | string)[]) { this.text = ""; this.children = nodes.map(node => typeof node === "string" ? Object.assign(new Element(), { text: node }) : node); }
@@ -38,8 +40,16 @@ const fixes: unknown[] = [];
 const ids = new Map<string, Element>();
 for (const id of ["text", "trouble", "fix", "scrim", "cancel", "discard", "card", "how-pick", "how-name", "how-detail", "query", "list", "models", "label", "total", "inbox", "pictures"]) ids.set(id, new Element());
 const get = (id: string) => ids.get(id)!;
+const hint = (keys: string) => {
+  const span = new Element();
+  const kbd = Object.assign(new Element(), { dataset: { keys }, parentElement: span });
+  span.append(kbd);
+  return kbd;
+};
+const hints = { start: hint("start"), move: hint("up down"), cancel: hint("cancel") };
 const calls: unknown[][] = [];
 let open: (value: unknown) => void;
+let openKeys: Record<string, string[]> = composeSettings.keys;
 let warned: (value: boolean) => void;
 let cancel = 0;
 let openedModels = 0;
@@ -54,9 +64,9 @@ let gate: Promise<void> | null = null;
 Object.assign(globalThis, {
   HTMLElement: Element,
   MutationObserver: class { observe() {} },
-  document: { getElementById: get, createElement: () => new Element(), addEventListener: (key: string, fn: (event: Record<string, unknown>) => void) => page.addEventListener(key, fn) },
+  document: { getElementById: get, createElement: () => new Element(), querySelectorAll: () => Object.values(hints), addEventListener: (key: string, fn: (event: Record<string, unknown>) => void) => page.addEventListener(key, fn) },
   passe: { task: {
-    onOpen: (fn: typeof open) => { open = fn; },
+    onOpen: (fn: typeof open) => { open = (value) => fn({ keys: openKeys, mac: true, ...(value as object) }); },
     onWarned: (fn: typeof warned) => { warned = fn; },
     start: async (...args: unknown[]) => { calls.push(args); return result; },
     cancel: () => { cancel++; },
@@ -586,3 +596,28 @@ assert.deepEqual(calls.at(-1), [`look at ${slackLink}`, defaultPick("opus"), "sl
 slackAnswer = null;
 console.log("ok   whatever workflow passe suggests is chosen, from the inbox and from Cmd-N");
 
+reset();
+assert.equal(hints.start.text, "↵");
+assert.equal(hints.move.text, "↑↓");
+assert.equal(hints.cancel.text, "esc");
+assert.equal(hints.start.parentElement!.hasAttribute("data-unbound"), false);
+openKeys = { start: ["Ctrl+J"], cancel: [] };
+reset();
+assert.equal(hints.start.text, "⌃J", "the hint shows the first key the keymap gives");
+assert.equal(hints.move.parentElement!.hasAttribute("data-unbound"), true, "an action with no key hides its hint");
+assert.equal(hints.cancel.parentElement!.hasAttribute("data-unbound"), true);
+const beforeRemapped = calls.length;
+const beforeRemappedCancel = cancel;
+get("text").value = "remapped";
+press("Enter");
+press("Escape");
+await flush();
+assert.equal(calls.length, beforeRemapped, "Enter starts nothing once the keymap drops it");
+assert.equal(cancel, beforeRemappedCancel, "nor does esc close");
+press("j", { ctrlKey: true, code: "KeyJ" });
+await flush();
+assert.equal(calls.length, beforeRemapped + 1);
+assert.equal((calls.at(-1) as unknown[])[0], "remapped");
+openKeys = composeSettings.keys;
+reset();
+console.log("ok   the card's keys and hints come from the keymap passe sends");

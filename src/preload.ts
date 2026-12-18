@@ -377,13 +377,14 @@ contextBridge.exposeInMainWorld("passe", {
     },
   },
   task: {
-    onOpen(handler: (open: { choice: ModelPick | null; workflows: unknown[]; catalog: Catalog | null; trouble: string | null; inbox: { items: InboxItem[]; focus: string | null } | null }) => void) {
+    onOpen(handler: (open: { choice: ModelPick | null; workflows: unknown[]; catalog: Catalog | null; trouble: string | null; inbox: { items: InboxItem[]; focus: string | null } | null; keys: Record<string, string[]>; mac: boolean }) => void) {
       ipcRenderer.on("compose:open", (_event, open: unknown) => {
-        const said = (open ?? {}) as { choice?: unknown; workflows?: unknown; catalog?: unknown; trouble?: unknown; inbox?: { items: InboxItem[]; focus: string | null } | null };
+        const said = (open ?? {}) as { choice?: unknown; workflows?: unknown; catalog?: unknown; trouble?: unknown; inbox?: { items: InboxItem[]; focus: string | null } | null; keys?: unknown; mac?: unknown };
+        const keys = said.keys && typeof said.keys === "object" && !Array.isArray(said.keys) ? said.keys as Record<string, string[]> : {};
         configureModels(said.catalog ?? null);
         const loaded = catalog();
         const trouble = loaded ? null : typeof said.trouble === "string" ? said.trouble : "Passe has no model catalog.";
-        handler({ choice: loaded ? modelPick(said.choice) ?? defaultPick(defaultModelId()) : null, workflows: Array.isArray(said.workflows) ? said.workflows : [], catalog: loaded, trouble, inbox: said.inbox ?? null });
+        handler({ choice: loaded ? modelPick(said.choice) ?? defaultPick(defaultModelId()) : null, workflows: Array.isArray(said.workflows) ? said.workflows : [], catalog: loaded, trouble, inbox: said.inbox ?? null, keys, mac: said.mac === true });
       });
     },
     openModels() {

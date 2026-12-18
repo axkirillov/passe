@@ -1,4 +1,7 @@
 import { chordOf, type Chord, type Opens } from "./chord.ts";
+import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
+
+const keys = composeSettings.keys;
 
 let fails = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -13,8 +16,8 @@ function press(key: string, more: Partial<Chord> = {}): Chord {
   return { type: "keyDown", key, ...more };
 }
 
-const mac = (name: string, p: Chord, want: Opens) => check(name, chordOf(p, true), want);
-const other = (name: string, p: Chord, want: Opens) => check(name, chordOf(p, false), want);
+const mac = (name: string, p: Chord, want: Opens) => check(name, chordOf(p, true, keys), want);
+const other = (name: string, p: Chord, want: Opens) => check(name, chordOf(p, false, keys), want);
 
 mac("⌘N is the field over both panes", press("n", { meta: true }), "compose");
 mac("⌘I is the inbox", press("i", { meta: true }), "inbox");
@@ -52,7 +55,14 @@ other("⌃⇧F is nobody's now", press("F", { control: true, shift: true }), "th
 other("⌘F off a mac is nobody's", press("f", { meta: true }), "through");
 other("⌃⇧M is nobody's now", press("M", { control: true, shift: true }), "through");
 
-check("⌘A is not one of the chords that open things", chordOf(press("a", { meta: true }), true), "through");
+check("⌘A is not one of the chords that open things", chordOf(press("a", { meta: true }), true, keys), "through");
+
+const moved = { "open-task": ["Cmd+T"], "open-inbox": ["Alt+I"] };
+check("the new task card's keymap moves ⌘N", chordOf(press("t", { meta: true }), true, moved), "compose");
+check("and the old chord opens nothing", chordOf(press("n", { meta: true }), true, moved), "through");
+check("an inbox key may use ⌥", chordOf(press("i", { alt: true }), true, moved), "inbox");
+check("with no keys nothing opens the card", chordOf(press("n", { meta: true }), true, {}), "through");
+check("and ⌘P stays the palette's", chordOf(press("p", { meta: true }), true, {}), "palette");
 
 console.log(fails === 0 ? "\nall ok" : `\n${fails} failed`);
 process.exit(fails === 0 ? 0 : 1);

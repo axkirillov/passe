@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
-<link rel="stylesheet" href="design.css">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: passe-ui:; style-src 'self' file: passe-ui: 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="passe-ui://app/design.css">
 <title>new task</title>
 <style>
   #text { min-height: calc(3em + 11px); max-height: 42vh; overflow-y: auto; }
@@ -47,6 +47,7 @@
   .remedies .mark { display: none; }
   .card[data-missing] .remedies .mark { display: inline; margin-right: .5em; color: var(--accent); text-transform: uppercase; }
   #discard, #discard kbd { color: var(--needs); }
+  .keys span[data-unbound] { display: none; }
   .card[data-step="pick"] #text { color: var(--dim); cursor: default; }
   .card:not([data-step="pick"]) :is(#find, #list, #keys-pick),
   .card[data-step="pick"] #how-pick,
@@ -87,35 +88,35 @@
       <button id="fix" class="fix" type="button">fix</button>
     </div>
     <div class="keys" id="keys-write">
-      <span><kbd>↵</kbd> start</span>
-      <span><kbd>⇥</kbd> change</span>
-      <span><kbd>⇧↵</kbd> line</span>
+      <span><kbd data-keys="start"></kbd> start</span>
+      <span><kbd data-keys="hold"></kbd> change</span>
+      <span><kbd data-keys="newline"></kbd> line</span>
       <span><kbd>⌘V</kbd> paste picture</span>
-      <span class="spacer" id="cancel"><kbd>esc</kbd> close</span>
-      <span class="spacer" id="discard" data-hidden><kbd>esc</kbd> again to discard</span>
+      <span class="spacer" id="cancel"><kbd data-keys="cancel"></kbd> close</span>
+      <span class="spacer" id="discard" data-hidden><kbd data-keys="cancel"></kbd> again to discard</span>
     </div>
     <div class="keys" id="keys-pick">
-      <span><kbd>↵</kbd> take</span>
-      <span><kbd>↑↓</kbd> move</span>
-      <span class="effort-key"><kbd>←→</kbd> effort</span>
-      <span class="spacer"><kbd>esc</kbd> back to the text</span>
+      <span><kbd data-keys="start"></kbd> take</span>
+      <span><kbd data-keys="up down"></kbd> move</span>
+      <span class="effort-key"><kbd data-keys="less more"></kbd> effort</span>
+      <span class="spacer"><kbd data-keys="cancel"></kbd> back to the text</span>
     </div>
     <div class="keys" id="keys-inbox">
-      <span><kbd>↵</kbd> save for later</span>
-      <span><kbd>↓</kbd> the list</span>
-      <span class="spacer"><kbd>esc</kbd> close</span>
+      <span><kbd data-keys="start"></kbd> save for later</span>
+      <span><kbd data-keys="down"></kbd> the list</span>
+      <span class="spacer"><kbd data-keys="cancel"></kbd> close</span>
     </div>
     <div class="keys" id="keys-listed">
-      <span><kbd>↵</kbd> start</span>
-      <span><kbd>e</kbd> edit</span>
-      <span><kbd>⌫</kbd> remove</span>
-      <span id="keys-move"><kbd>↑↓</kbd> move</span>
-      <span class="spacer"><kbd>esc</kbd> close</span>
+      <span><kbd data-keys="start"></kbd> start</span>
+      <span><kbd data-keys="edit"></kbd> edit</span>
+      <span><kbd data-keys="remove"></kbd> remove</span>
+      <span id="keys-move"><kbd data-keys="up down"></kbd> move</span>
+      <span class="spacer"><kbd data-keys="cancel"></kbd> close</span>
     </div>
     <div class="keys" id="keys-missing">
-      <span class="spacer"><kbd>esc</kbd> close</span>
+      <span class="spacer"><kbd data-keys="cancel"></kbd> close</span>
     </div>
   </div>
-  <script src="assets/compose.js"></script>
+  <script src="passe-ui://app/assets/compose.js"></script>
 </body>
 </html>

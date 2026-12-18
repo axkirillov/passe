@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fixtureCatalog } from "./fixture-catalog.ts";
+import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
 
 if (process.platform !== "linux" || !process.env.GITHUB_ACTIONS || !process.env.DISPLAY) {
   console.log("SKIP native picture paste: needs CI's isolated X clipboard");
@@ -15,9 +16,13 @@ const home = mkdtempSync(join(tmpdir(), "passe-picture-"));
 const main = join(home, "main.cjs");
 writeFileSync(main, `
 const assert = require("node:assert/strict");
-const { app, BrowserWindow, clipboard, ipcMain, nativeImage } = require("electron");
+const { app, BrowserWindow, clipboard, ipcMain, nativeImage, net, protocol } = require("electron");
+const { join } = require("node:path");
+const { pathToFileURL } = require("node:url");
 const catalog = ${JSON.stringify(fixtureCatalog)};
+protocol.registerSchemesAsPrivileged([{ scheme: "passe-ui", privileges: { standard: true, secure: true } }]);
 app.whenReady().then(async () => {
+  protocol.handle("passe-ui", request => net.fetch(pathToFileURL(join(${JSON.stringify(resolve("dist"))}, new URL(request.url).pathname)).href));
   ipcMain.on("models:get", event => { event.returnValue = catalog; });
   ipcMain.handle("errors:action", () => null);
   ipcMain.handle("compose:suggestWorkflow", () => null);
@@ -30,7 +35,7 @@ app.whenReady().then(async () => {
   const page = win.webContents;
   const run = script => page.executeJavaScript(script);
   await win.loadFile(${JSON.stringify(resolve("dist/compose.html"))});
-  page.send("compose:open", { catalog, choice: { model: "opus", effort: "medium" }, workflows: [] });
+  page.send("compose:open", { catalog, choice: { model: "opus", effort: "medium" }, workflows: [], keys: ${JSON.stringify(composeSettings.keys)}, mac: false });
   await ready;
   win.focus();
   page.focus();

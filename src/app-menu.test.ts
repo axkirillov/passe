@@ -52,3 +52,10 @@ for (const removed of [
   assert.equal(items.some((item) => item.label === removed), false);
 }
 console.log("ok   the retired line-wide controls are absent from the Task menu");
+
+const keyed = taskMenu(actions, { newTask: "CmdOrCtrl+N", inbox: "CmdOrCtrl+Shift+I" });
+assert.equal(keyed[0]!.accelerator, "CmdOrCtrl+N");
+assert.equal(keyed[1]!.accelerator, "CmdOrCtrl+Shift+I");
+assert.equal(items[0]!.accelerator, undefined, "without a key in the keymap, New Task has no shortcut");
+assert.equal(items[2]!.accelerator, "CmdOrCtrl+P");
+console.log("ok   New Task and Inbox take their shortcuts from the new task card's keymap, and the palette keeps ⌘P");
