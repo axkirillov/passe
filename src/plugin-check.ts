@@ -133,8 +133,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       });
     }
 
-    if (plugin?.cli) {
-      const cli = plugin.cli;
+    for (const cli of plugin?.cli ?? []) {
       const note = record("cli");
       const api: PluginCliApi = {
         taskHome: home_,
