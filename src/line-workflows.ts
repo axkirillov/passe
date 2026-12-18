@@ -21,6 +21,7 @@ export function withWorkflows(line: Line, runs: readonly Run[] = workflowRuns())
         ...(next ? { bucket: "working" as const, detail: `moving to phase ${next}` } : {}),
       };
     }),
+    gone: line.gone.filter(row => !(row.hostNotice && row.pane && runs.some(run => run.status === "blocked" && run.pending?.target === row.pane))),
     scheduled: line.scheduled.map(withPhase),
     parked: line.parked.map(withPhase),
   };
