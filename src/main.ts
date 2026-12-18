@@ -1,7 +1,7 @@
 import { validHarnessId } from "./harness-models.ts";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, watch, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, watch, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -151,6 +151,7 @@ import {
   activityPluginsIn,
   askCardIn,
   bundledAskCards,
+  diffReviewIn,
   idleCheckIn,
   doneHistoryIn,
   keyed as withKeys,
@@ -172,7 +173,9 @@ import {
   type Keymap,
   type AskCardFace,
   type AskCardInstance,
-  type AskCardRelayResult,
+  type DiffReviewOptions,
+  type DiffReviewResult,
+  type PluginDiffReview,
   type AskCardResult,
   type AskCardRunResult,
   type PluginActivity,
@@ -1342,7 +1345,9 @@ function main() {
 
   async function mountPluginAskCard(card: LiveAskCard) {
     try {
-      const found = askCardIn(await loadPlugins(), card.kind, bundledAskCards);
+      const loaded = await loadPlugins();
+      const found = askCardIn(loaded, card.kind, bundledAskCards);
+      const reviewer = diffReviewIn(loaded);
       if (!liveAskCards.has(card.url)) return;
       if (!found.ok) {
         card.loading = false;
@@ -1376,7 +1381,7 @@ function main() {
         openUrl: (url) => {
           if (/^https?:\/\//.test(url)) void shell.openExternal(url);
         },
-        openRelay: (options) => openCardRelay(card, options),
+        ...(reviewer && { reviewDiff: (options: DiffReviewOptions) => reviewCardDiff(card, reviewer, options) }),
         replyAndClose: (text) => replyAndCloseAskCard(card, text),
         text: () => askCardDocumentText(card),
         endTarget: () => ending().target(),
@@ -1460,57 +1465,25 @@ function main() {
   }
 
 
-  const relayUnchanged = "no changes — the human accepted the document as written";
 
-  function openCardRelay(
-    card: LiveAskCard,
-    options: { content: string; name?: string; cwd?: string },
-  ): Promise<AskCardRelayResult> {
-    const bin = relayBin();
-    if ("why" in bin) return Promise.resolve({ error: bin.why });
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "passe-card-relay-")));
-    const safeName = basename(options.name || "document.md").replace(/[^a-zA-Z0-9._-]/g, "-") || "document.md";
-    const file = join(dir, safeName.endsWith(".md") ? safeName : `${safeName}.md`);
-    writeFileSync(file, options.content);
-    const cwd = options.cwd && existsSync(options.cwd) ? options.cwd : dir;
-    const env = withoutSessionMarkers(toolEnv());
-    let child: ChildProcess;
+  async function reviewCardDiff(card: LiveAskCard, reviewer: PluginDiffReview, options: DiffReviewOptions): Promise<DiffReviewResult> {
+    let source: string | undefined;
+    const shown = (file: string) => {
+      source = file;
+      pendingCardJump = { source: file, until: Date.now() + 15_000 };
+    };
+    let result: DiffReviewResult;
     try {
-      child = spawn(bin.path, [file], { cwd, stdio: ["ignore", "pipe", "pipe"], env });
+      result = await reviewer.open(options, { env: withoutSessionMarkers(toolEnv()), shown });
     } catch (e) {
-      rmSync(dir, { recursive: true, force: true });
-      return Promise.resolve({ error: `\`${bin.path} ${file}\` would not start: ${e instanceof Error ? e.message : String(e)}` });
+      result = { error: e instanceof Error ? e.message : String(e) };
     }
-    pendingCardJump = { source: file, until: Date.now() + 15_000 };
-    return new Promise((done) => {
-      let out = "";
-      let err = "";
-      child.stdout?.setEncoding("utf8").on("data", (chunk: string) => { out += chunk; });
-      child.stderr?.setEncoding("utf8").on("data", (chunk: string) => { err += chunk; });
-      child.once("error", (e) => {
-        if (pendingCardJump?.source === file) pendingCardJump = null;
-        rmSync(dir, { recursive: true, force: true });
-        done({ error: `\`${bin.path} ${file}\` failed: ${e.message}` });
-      });
-      child.once("close", (code) => {
-        if (pendingCardJump?.source === file) pendingCardJump = null;
-        rmSync(dir, { recursive: true, force: true });
-        if (code === 0) {
-          const trimmed = out.trim();
-          if (trimmed && trimmed !== relayUnchanged) {
-            return done({ edited: true, diff: out });
-          }
-        }
-        if (code !== 0 && code !== 1) {
-          return done({ error: err.trim() || `relay exited ${code}.` });
-        }
-        if (liveAskCards.has(card.url)) {
-          pendingCardJump = { ticketName: card.ticketName, until: Date.now() + 5_000 };
-          syncAskCard();
-        }
-        done({ edited: false });
-      });
-    });
+    if (source && pendingCardJump?.source === source) pendingCardJump = null;
+    if (!("error" in result) && !result.edited && liveAskCards.has(card.url)) {
+      pendingCardJump = { ticketName: card.ticketName, until: Date.now() + 5_000 };
+      syncAskCard();
+    }
+    return result;
   }
 
   async function completeAskCard(

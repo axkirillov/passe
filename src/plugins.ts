@@ -40,7 +40,10 @@ export type AskCardFace = {
 };
 export type AskCardResult = { ok: true } | { ok: false; why: string };
 export type AskCardRunResult = { ok: true; note: string } | { ok: false; why: string };
-export type AskCardRelayResult = { edited: true; diff: string } | { edited: false } | { error: string };
+export type DiffReviewResult = { edited: true; diff: string } | { edited: false } | { error: string };
+export type DiffReviewOptions = { content: string; name?: string; cwd?: string };
+export type DiffReviewContext = { env: NodeJS.ProcessEnv; shown(source: string): void };
+export type PluginDiffReview = { open(options: DiffReviewOptions, ctx: DiffReviewContext): Promise<DiffReviewResult> };
 export type AskCardActivity = { title: string; detail: string; doneTitle: string };
 export type AskCardSession = { sessionId: string; cwd: string; worktree: string; named?: string };
 export type EndTarget =
@@ -58,7 +61,7 @@ export type AskCardContext = {
   decline(): Promise<AskCardResult>;
   complete(run: () => Promise<AskCardRunResult>, activity: AskCardActivity): Promise<AskCardResult>;
   openUrl(url: string): void;
-  openRelay(options: { content: string; name?: string; cwd?: string }): Promise<AskCardRelayResult>;
+  reviewDiff?(options: DiffReviewOptions): Promise<DiffReviewResult>;
   replyAndClose(text: string): Promise<AskCardResult>;
   text(): Promise<string | undefined>;
   endTarget(): EndTarget;
@@ -144,6 +147,7 @@ export type Plugin = {
   errorAction?: ErrorAction;
   cli?: PluginCli;
   askCard?: PluginAskCard;
+  diffReview?: PluginDiffReview;
   activity?: PluginActivity;
   lineFilters?: () => unknown;
   lineSender?: (onScreen: OnScreen) => unknown;
@@ -192,6 +196,12 @@ function askCardOf(value: unknown): PluginAskCard | string | undefined {
   if (typeof kind !== "string" || !slugPattern.test(kind)) return "askCard.kind must be lowercase letters, digits, and hyphens, starting with a letter.";
   if (typeof open !== "function") return "askCard needs an open function.";
   return value as PluginAskCard;
+}
+
+function diffReviewOf(value: unknown): PluginDiffReview | string | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || typeof (value as Record<string, unknown>).open !== "function") return "diffReview needs an open function.";
+  return value as PluginDiffReview;
 }
 
 function composeCardOf(value: unknown, dir: string): PluginComposeCard | string | undefined {
@@ -393,6 +403,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       const errorAction = errorActionOf(module.errorAction);
       const cli = cliOf(module.cli);
       const askCard = askCardOf(module.askCard);
+      const diffReview = diffReviewOf(module.diffReview);
+      if (typeof diffReview === "string") problems.push(`plugin ${name}: ${diffReview}`);
       const composeCard = composeCardOf(module.composeCard, pluginDir);
       if (typeof composeCard === "string") problems.push(`plugin ${name}: ${composeCard}`);
       const composeKeys = composeCard && typeof composeCard !== "string" ? settingsComposeKeys(pluginDir) : undefined;
@@ -430,6 +442,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(errorAction && typeof errorAction !== "string" && { errorAction }),
         ...(cli && typeof cli !== "string" && { cli }),
         ...(askCard && typeof askCard !== "string" && { askCard }),
+        ...(diffReview && typeof diffReview !== "string" && { diffReview }),
         ...(composeCard && typeof composeCard !== "string" && { composeCard, composeKeys: typeof composeKeys === "object" ? composeKeys : {} }),
         ...(activity && typeof activity !== "string" && { activity }),
         ...(inboxSource && typeof inboxSource !== "string" && { inboxSource }),
@@ -452,9 +465,16 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
   if (senders.length > 1) problems.push(`more than one plugin provides lineSender: ${senders.map(plugin => plugin.name).join(", ")}.`);
   const idleChecks = plugins.filter(plugin => plugin.idleCheck);
   if (idleChecks.length > 1) problems.push(`more than one plugin provides idleCheck: ${idleChecks.map(plugin => plugin.name).join(", ")}.`);
+  const reviewers = plugins.filter(plugin => plugin.diffReview);
+  if (reviewers.length > 1) problems.push(`more than one plugin provides diffReview: ${reviewers.map(plugin => plugin.name).join(", ")}.`);
   const histories = plugins.filter(plugin => plugin.doneHistory);
   if (histories.length > 1) problems.push(`more than one plugin provides doneHistory: ${histories.map(plugin => plugin.name).join(", ")}.`);
   return { plugins, problems };
+}
+
+export function diffReviewIn(loaded: Plugins): PluginDiffReview | undefined {
+  const providers = loaded.plugins.filter(plugin => plugin.diffReview);
+  return providers.length === 1 ? providers[0].diffReview : undefined;
 }
 
 export function doneHistoryIn(loaded: Plugins): DoneHistory | undefined {

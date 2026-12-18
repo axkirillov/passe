@@ -1111,7 +1111,7 @@ export const errorAction = {
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
    The card shows the prompt in place of the editable document. Use `key` or `clock` for the
    icon. Keep `ask`'s message useful for clients that display the document. `ctx` gives `session()`,
-   `update(face?)`, `decline()`, `complete(run, activity)`, `openUrl(url)`, `openRelay({ content,
+   `update(face?)`, `decline()`, `complete(run, activity)`, `openUrl(url)`, `reviewDiff?({ content,
    name?, cwd? })`, `replyAndClose(text)`, `text()`, `endTarget()` and `endTask(seen)`. `text()`
    resolves to what the document on screen holds now, including unsaved edits, or `undefined` when
    the card is not on screen or Relay is too old to tell. `endTarget()` says which session ending
@@ -1163,6 +1163,13 @@ export const errorAction = {
 7. **`usage`**: one plugin may provide Limits and `passe --usage`. `read(ctx)` returns `{ text, hasValues }` for the CLI. `watch(ctx, publish)` sends arrays of `UsageSection` (quotas, facts, groups or an inline summary) to the pane. Return a `dispose()` method to stop watching, and optionally `modelsChanged()` to refresh on model edits. The context provides `taskHome`, `relayHome`, `piSessionsDir` and `models()`. See `src/usage.ts` for the types. With no provider the Limits section is hidden and the CLI exits 1.
 
 8. **`lineButton`**: `{ group, label, run(rows) }` adds an action to a live group’s right-click menu. Right-click a nonempty group’s chip to see its actions without switching groups. Use `working`, `idle`, `relay`, `promptUp`, or `noWindow`. When you choose the action, Passe reads the group again. Each row has `worktree` and `park()`, which checks the session still belongs to the group before requesting its handoff. No open relay is accepted. Return `{ ok: true, note }` or `{ ok: false, why }` for Activity. Install `passe plugin install axkirillov/passe-plugins park-working` to add **Park all** to the **Working** group’s menu. This includes working sessions in triage workflows.
+
+**`diffReview`**: one plugin can show a document for review and return the user's edits.
+`open({ content, name?, cwd? }, { env, shown })` resolves to `{ edited: true, diff }`,
+`{ edited: false }` or `{ error }`; it calls `shown(file)` once the document is up, so passe can bring
+it to the front. A card's `ctx.reviewDiff` exists only while exactly one installed plugin provides
+`diffReview`, so a card offers a review button only then. The `diff-review` plugin in `plugins/`
+does it with relay: `passe plugin install axkirillov/passe/plugins/diff-review`.
 
 **`lineSender(onScreen)`**: one plugin can describe the sender of the current document. The synchronous function receives `sessionId`, `document`, `card` and `task` when known. Return `{ label, inlineGroup? }` to pin the session with a caption, or `undefined` to show nothing. If the named group is selected and contains the visible sender, Passe highlights its row instead. An unknown sender gets the caption without session actions. The `line-relay` plugin uses `inlineGroup: "relay"`.
 
