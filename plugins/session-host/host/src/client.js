@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claim, location, offline, reserveWorker, save, stored } from './store.js';
+import { claim, launchTrace, location, mark, offline, recordWorkerEnd, reserveWorker, save, stored } from './store.js';
 import { SPEC_LIMIT } from './spec.js';
 import { FRAME_LIMIT, receive, verifyPeer, write } from './wire.js';
 
@@ -59,20 +59,49 @@ export async function call(id, op, args) {
   try { return await client.request(op, args); } finally { client.close(); }
 }
 
+function traced(run, state) {
+  return ['launch-error', 'outcome-unknown'].includes(state.phase) ? { ...state, launch: launchTrace(run) } : state;
+}
+
 export async function inspect(id) {
   const run = location(id);
-  try { return await call(id, 'status'); } catch { return offline(stored(run)); }
+  try { return await call(id, 'status'); } catch { return traced(run, offline(stored(run))); }
 }
 
 function failBeforeWorker(run, reason) {
   if (!reserveWorker(run)) return;
   const failure = { phase: 'launch-error', reason };
   save(run, failure);
-  return failure;
+  return traced(run, failure);
 }
 
 export async function seal(id) {
   return failBeforeWorker(location(id), 'Launch interrupted before the worker started') ?? inspect(id);
+}
+
+function startWorker(run, input) {
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [worker, run.id], {
+      detached: true, env: { ...process.env, SESSION_HOST_STATE: dirname(run.dir) }, stdio: ['pipe', 'pipe', 'ignore']
+    });
+    if (child.pid) mark(run, 'worker-spawned');
+    const timer = setTimeout(finish, deadline);
+    function finish() {
+      clearTimeout(timer);
+      child.stdout.destroy();
+      child.stdin.destroy();
+      resolve();
+    }
+    child.once('error', error => { recordWorkerEnd(run, { error: error.code }); failBeforeWorker(run, 'Worker did not start'); finish(); });
+    child.once('exit', (exitCode, signal) => {
+      try { if (['claimed', 'launch-error'].includes(stored(run).phase)) recordWorkerEnd(run, { exitCode, signal }); }
+      finally { finish(); }
+    });
+    child.stdin.on('error', () => {});
+    child.stdout.on('error', finish).once('data', finish);
+    child.stdin.end(input, error => { if (!error) mark(run, 'spec-sent'); });
+    child.unref();
+  });
 }
 
 export async function launch(id, spec) {
@@ -81,22 +110,10 @@ export async function launch(id, spec) {
   const input = JSON.stringify(spec);
   if (!input || Buffer.byteLength(input) > SPEC_LIMIT) throw new Error('Invalid or oversized spec; pass large prompts via an agent-supported file');
   if (!claim(run)) return inspect(id);
-  await new Promise(resolve => {
-    const child = spawn(process.execPath, [worker, id], {
-      detached: true, env: { ...process.env, SESSION_HOST_STATE: dirname(run.dir) }, stdio: ['pipe', 'pipe', 'ignore']
-    });
-    const timer = setTimeout(finish, deadline);
-    function finish() {
-      clearTimeout(timer);
-      child.stdout.destroy();
-      child.stdin.destroy();
-      resolve();
-    }
-    child.once('error', () => { failBeforeWorker(run, 'Worker did not start'); finish(); });
-    child.stdin.on('error', () => {});
-    child.stdout.on('error', finish).once('data', finish).once('end', finish);
-    child.stdin.end(input);
-    child.unref();
-  });
+  try { await startWorker(run, input); }
+  catch (error) {
+    recordWorkerEnd(run, { error: error?.code });
+    failBeforeWorker(run, 'Worker did not start');
+  }
   return inspect(id);
 }

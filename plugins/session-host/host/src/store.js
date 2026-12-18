@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -59,6 +59,33 @@ export function stored(run) {
     catch (missing) { if (missing.code === 'ENOENT') return { phase: 'unknown-run' }; throw missing; }
     return { phase: 'claimed' };
   }
+}
+
+export const STAGES = ['run-reserved', 'worker-spawned', 'spec-sent', 'worker-reserved', 'spec-read', 'host-loaded'];
+
+export function mark(run, stage) {
+  if (!STAGES.includes(stage)) throw new Error('Unknown launch stage');
+  try { reserve(run.dir, `stage-${stage}`); } catch {}
+}
+
+export function recordWorkerEnd(run, end) {
+  const clean = {};
+  if (Number.isInteger(end.exitCode)) clean.exitCode = end.exitCode;
+  if (typeof end.signal === 'string' && /^SIG[A-Z0-9]+$/.test(end.signal)) clean.signal = end.signal;
+  if (end.error !== undefined) clean.error = typeof end.error === 'string' && /^E[A-Z0-9]+$/.test(end.error) ? end.error : 'unknown';
+  try { writeFileSync(join(run.dir, 'worker-end.json'), JSON.stringify(clean), { mode: 0o600, flag: 'wx', flush: true }); } catch {}
+}
+
+export function launchTrace(run) {
+  const done = STAGES.filter(stage => stage === 'run-reserved' || existsSync(join(run.dir, `stage-${stage}`)));
+  const trace = { stage: done.at(-1) };
+  try {
+    const end = JSON.parse(readFileSync(join(run.dir, 'worker-end.json'), 'utf8'));
+    if (Number.isInteger(end.exitCode)) trace.exitCode = end.exitCode;
+    if (typeof end.signal === 'string' && /^SIG[A-Z0-9]+$/.test(end.signal)) trace.signal = end.signal;
+    if (typeof end.error === 'string' && /^(E[A-Z0-9]+|unknown)$/.test(end.error)) trace.error = end.error;
+  } catch {}
+  return trace;
 }
 
 export function offline(state) {

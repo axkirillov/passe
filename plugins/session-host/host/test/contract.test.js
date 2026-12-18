@@ -12,7 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import headless from '@xterm/headless';
 import { call, connect, inspect, launch, seal } from '../src/client.js';
-import { claim, location, reserve, save, stored } from '../src/store.js';
+import { claim, launchTrace, location, mark, recordWorkerEnd, reserve, save, stored } from '../src/store.js';
 
 const root = mkdtempSync(join(tmpdir(), 'session-host-contract-'));
 process.env.SESSION_HOST_STATE = root;
@@ -181,6 +181,7 @@ test('Retry seals a bare run directory and excludes even a worker that already r
   assert.equal(stored(target).phase, 'claimed');
   const sealed = await seal(id);
   assert.equal(sealed.phase, 'launch-error');
+  assert.deepEqual(sealed.launch, { stage: 'run-reserved' });
   assert.equal(reserve(target.dir, 'worker'), false);
   const late = spawnSync(process.execPath, [worker, id], { input: JSON.stringify(spec), timeout: 5000 });
   assert.equal(late.status, 1);
@@ -198,7 +199,9 @@ test('a worker that reserves first can still start exactly once after Retry', { 
   const child = spawn(process.execPath, [worker, id], { stdio: ['pipe', 'ignore', 'inherit'] });
   t.after(() => child.stdin.destroy());
   await until(() => existsSync(join(target.dir, 'worker')), Boolean);
-  assert.equal((await seal(id)).phase, 'outcome-unknown');
+  const waiting = await seal(id);
+  assert.equal(waiting.phase, 'outcome-unknown');
+  assert.deepEqual(waiting.launch, { stage: 'worker-reserved' });
   assert.equal(stored(target).phase, 'claimed');
   child.stdin.end(JSON.stringify(spec));
   const started = await until(() => inspect(id), state => state.phase === 'started');
@@ -216,4 +219,34 @@ test('unknown address, interrupted claim and known launch error are distinct', a
   assert.equal((await launch(bad, { cwd: root, argv: ['/no/such/executable'] })).phase, 'launch-error');
   assert.equal((await launch(bad, { cwd: root, argv: [process.execPath] })).phase, 'launch-error');
   await assert.rejects(inspect('latest'), /UUID/);
+});
+
+test('a failed worker leaves its last stage and exit code, not its stderr', async () => {
+  const id = randomUUID();
+  const failed = await launch(id, { cwd: root, argv: ['/no/such/executable'], env: { PROMPT: 'secret prompt' } });
+  assert.equal(failed.phase, 'launch-error');
+  assert.deepEqual(failed.launch, { stage: 'host-loaded', exitCode: 1 });
+  assert.doesNotMatch(JSON.stringify(failed), /secret|no\/such/);
+  assert.deepEqual(await inspect(id), failed);
+});
+
+test('a worker that never reserves its slot keeps the last client stage after Retry', async () => {
+  const id = randomUUID();
+  const target = location(id);
+  assert.ok(claim(target));
+  mark(target, 'worker-spawned');
+  mark(target, 'spec-sent');
+  recordWorkerEnd(target, { exitCode: null, signal: 'SIGKILL' });
+  recordWorkerEnd(target, { exitCode: 0, signal: null });
+  const sealed = await seal(id);
+  assert.equal(sealed.reason, 'Launch interrupted before the worker started');
+  assert.deepEqual(sealed.launch, { stage: 'spec-sent', signal: 'SIGKILL' });
+});
+
+test('launch diagnostics keep only sanitized codes', () => {
+  const target = location(randomUUID());
+  assert.ok(claim(target));
+  recordWorkerEnd(target, { exitCode: 'PROMPT=secret', signal: 'secret', error: 'spawn /home/me/secret ENOENT' });
+  assert.deepEqual(launchTrace(target), { stage: 'run-reserved', error: 'unknown' });
+  assert.throws(() => mark(target, 'anything'), /Unknown launch stage/);
 });

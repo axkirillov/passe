@@ -24,10 +24,12 @@ export type Multiplexer = {
 };
 
 export type GuestBoot = { machineId: string; bootId: string };
+export type LaunchTrace = { stage?: string; exitCode?: number; signal?: string; error?: string };
 export type HostState = {
   guestBoot?: GuestBoot;
   phase: "unknown-run" | "started" | "ready" | "stopping" | "ended" | "launch-error" | "outcome-unknown";
   pid?: number; ready?: boolean; exitCode?: number; signal?: number | null; reason?: string; stop?: string;
+  launch?: LaunchTrace;
 };
 export type HostScreen = { cols: number; rows: number; ansi: string };
 export type HostEvent = { seq: number; type: "snapshot" | "state" | "screen"; screen?: HostScreen; state?: HostState };
