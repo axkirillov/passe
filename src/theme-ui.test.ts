@@ -1,19 +1,19 @@
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { seedModels } from "./fixture-models.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP theme UI: Electron needs a display");
   process.exit(0);
 }
 const home = mkdtempSync(join(tmpdir(), "passe-theme-ui-"));
-const modelsFile = join(home, "task", "models.json");
 mkdirSync(join(home, "task"));
-copyFileSync("models.example.json", modelsFile);
+seedModels(join(home, "task"));
 
 const themes = join(home, "task", "themes");
 const latte = (base: string) => `name: Latte\nbase: "${base}"\ncrust: "#dce0e8"\ntext: "#4c4f69"\n`;

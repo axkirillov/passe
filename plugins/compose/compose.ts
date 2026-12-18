@@ -74,7 +74,7 @@ passe.task.onOpen((open) => {
   proposing = null;
   instants.clear();
   suggestions.clear();
-  opened = open.choice ? settle(all, opening(open.choice)) : null;
+  opened = open.choice ? settle(all, opening(open.choice, open.task)) : null;
   picked = null;
   if (opened) all = all.map((known) => (same(known, opened!) ? opened! : known));
   shown = all;
@@ -129,8 +129,8 @@ function drawKeys(): void {
     kbd.parentElement?.toggleAttribute("data-unbound", shown.length === 0);
   }
   const models = keys.models?.[0];
-  if (models) marked(openModels as HTMLButtonElement, "Open models.json", keyLabel(models, mac));
-  else openModels.textContent = "Open models.json";
+  if (models) marked(openModels as HTMLButtonElement, "Open plugin settings", keyLabel(models, mac));
+  else openModels.textContent = "Open plugin settings";
 }
 
 document.addEventListener("keydown", (e) => {

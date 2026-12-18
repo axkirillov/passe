@@ -142,10 +142,10 @@ assert.doesNotMatch(page, /id="line-buttons"/);
 body.append(header, filterBar, element("screen"), ...["list", "empty"].map(element));
 assert.doesNotMatch(page, /id="activity"/);
 const trackerPage = readFileSync(new URL("../tracker.html", import.meta.url), "utf8");
-assert.ok(trackerPage.indexOf('id="activity"') < trackerPage.indexOf('id="limits"'));
-for (const tab of ["activity-tab", "inbox-tab", "done-tab"]) element(tab).append(Object.assign(new Element("span"), { className: "count" }));
-element("inbox").toggleAttribute("data-hidden", true);
-element("done").toggleAttribute("data-hidden", true);
+assert.ok(trackerPage.indexOf('class="left-tabs"') < trackerPage.indexOf('id="limits"'));
+const tablist = Object.assign(new Element(), { className: "left-tabs" });
+element("top").append(tablist);
+let tabsHandler!: (tabs: import("../../src/panels.ts").Tab[]) => void;
 const actions: string[] = [];
 const keydowns: ((event: unknown) => void)[] = [];
 let keys!: (on: boolean) => void;
@@ -191,7 +191,7 @@ function testPressNavKey(event: LineNavigationKeyEvent, state: LineNavigationSta
 
 const context = createContext({
   HTMLElement: Element, setInterval: () => 1, clearInterval() {},
-  document: { body, documentElement: { clientWidth: 380, clientHeight: 500 }, get activeElement() { return active; }, getElementById: element, createElement: (tag: string) => new Element(tag), createElementNS: (_: string, tag: string) => new Element(tag), addEventListener: (name: string, listener: (event: unknown) => void) => { if (name === "keydown") keydowns.push(listener); } },
+  document: { body, querySelector: (selector: string) => selector === ".left-tabs" ? tablist : undefined, documentElement: { clientWidth: 380, clientHeight: 500 }, get activeElement() { return active; }, getElementById: element, createElement: (tag: string) => new Element(tag), createElementNS: (_: string, tag: string) => new Element(tag), addEventListener: (name: string, listener: (event: unknown) => void) => { if (name === "keydown") keydowns.push(listener); } },
   window: { addEventListener() {} },
   passe: {
     modelCatalog: fixtureCatalog,
@@ -217,6 +217,7 @@ const context = createContext({
     parkScheduled: async (key: string) => { actions.push(`parkScheduled:${key}`); return { ok: true, note: "parked" }; },
     onSay: (handler: typeof say) => { say = handler; },
     onActivity: (handler: typeof activity) => { activity = handler; },
+    panels: { onTabs: (handler: typeof tabsHandler) => { tabsHandler = handler; }, onMessage() {}, send: async () => undefined, openUrl() {} },
     dismissActivity: () => {},
     errors: { action: () => Promise.resolve(undefined), act() {} },
     inbox: {
@@ -246,11 +247,17 @@ const context = createContext({
 });
 runInContext(code, context);
 assert.equal(typeof activity, "undefined");
-const activityCode = buildSync({
-  entryPoints: [fileURLToPath(new URL("./activity-panel.ts", import.meta.url))],
-  bundle: true, write: false, format: "iife", platform: "browser",
+const tabsCode = buildSync({
+  entryPoints: [fileURLToPath(new URL("./tabs.ts", import.meta.url))],
+  bundle: true, write: false, format: "iife", platform: "browser", loader: { ".css": "text" },
 }).outputFiles[0].text;
-runInContext(activityCode, context);
+runInContext(tabsCode, context);
+tabsHandler(["activity", "inbox", "done"].map(id => ({ id, title: id, plugin: `${id}-tab` })));
+await new Promise(resolve => setImmediate(resolve));
+assert.deepEqual(tablist.children.map(tab => tab.id), ["activity-tab", "inbox-tab", "done-tab"]);
+for (const panel of element("top").children.filter(child => child.dataset.panel)) elements.set(panel.dataset.panel, panel);
+for (const tab of tablist.children) elements.set(tab.id, tab);
+const countOf = (tab: string) => element(tab).querySelector(".count")!.textContent;
 
 const now = Date.now();
 function session(overrides: Partial<Session> = {}): Session {
@@ -645,17 +652,17 @@ activity({ id: "three", title: "Other action", state: "success" });
 assert.equal(active?.dataset.activityControl, "dismiss:one");
 control("history").click();
 control("clear").click();
-assert.equal(element("activity-tab").textContent, "");
+assert.equal(countOf("activity-tab"), "");
 say("Session parked");
 assert.match(activityHost.textContent, /Session parked/);
-assert.equal(element("activity-tab").textContent, "1");
+assert.equal(countOf("activity-tab"), "1");
 control("clear").click();
 assert.ok(!activityHost.hasAttribute("data-hidden"));
 console.log("ok Activity updates in place, preserves focus, escapes text, filters attention, counts live cards on its tab and retains failures until dismissed");
 
 const inboxHost = element("inbox");
 inboxItems([{ id: "20261028-120000-aaaaaaaa", text: "PROJ-1234 look at the feed\nhttps://example.atlassian.net/browse/PROJ-1234", addedAt: now }]);
-assert.equal(element("inbox-tab").textContent, "1");
+assert.equal(countOf("inbox-tab"), "1");
 assert.ok(inboxHost.hasAttribute("data-hidden"));
 element("inbox-tab").click();
 assert.ok(!inboxHost.hasAttribute("data-hidden"));
@@ -677,7 +684,7 @@ doneItems(null);
 assert.ok(element("done-tab").hasAttribute("data-hidden"));
 doneItems([{ id: "20261029-100000-aaaaaaaa", name: "passe: dark mode", link: { label: "report", url: "https://example.invalid/report" }, task: "t1", doneAt: Date.now() }]);
 assert.ok(!element("done-tab").hasAttribute("data-hidden"));
-assert.equal(element("done-tab").textContent, "1");
+assert.equal(countOf("done-tab"), "1");
 assert.ok(doneHost.hasAttribute("data-hidden"));
 element("done-tab").click();
 assert.ok(!doneHost.hasAttribute("data-hidden"));

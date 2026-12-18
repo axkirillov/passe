@@ -89,32 +89,8 @@ check(
 }
 
 {
-  const problems = await checkModels(edit((c) => { c.expo = { agent: "pi", spec: "openai-codex/gpt-7-sol", effort: "xhigh", interactive: true }; }), saved, fake(known).probe);
-  check("a pi expo pi does not list is a problem", problems, [{ text: "The expo: pi does not list `openai-codex/gpt-7-sol`." }]);
-}
-
-{
-  const f = fake(known, { "haiku": "It may not exist" });
-  const problems = await checkModels(edit((c) => { c.expo = { agent: "claude", spec: "haiku", effort: "high", interactive: true }; }), saved, f.probe);
-  check("a changed Claude expo is called once", f.asked, ["haiku"]);
-  check("and a failed call is a problem", problems, [{ text: "The expo: Claude Code did not answer as `haiku`: It may not exist" }]);
-}
-
-{
-  const { expo, ...rest } = fixtureCatalog;
-  const problems = await checkModels(JSON.stringify(rest), saved, fake(known).probe);
-  check("a catalog without an expo is fine, because the expo plugin keeps its own settings", problems, []);
-}
-
-{
-  const problems = await checkModels(JSON.stringify({ ...fixtureCatalog, editor: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "low" } }), saved, fake(known).probe);
-  check("a catalog that still has an editor is refused", problems.map((p) => p.text.includes("unknown catalog field")), [true]);
-}
-
-{
-  const { expo, ...rest } = fixtureCatalog;
-  const problems = await checkModels(JSON.stringify({ ...rest, router: expo }), saved, fake(known).probe);
-  check("the old router key is refused", problems.length, 1);
+  const problems = await checkModels(JSON.stringify({ ...fixtureCatalog, expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "low" } }), saved, fake(known).probe);
+  check("a catalog with an expo is refused, because the expo plugin keeps its own pick", problems.map((p) => p.text.includes("unknown catalog field")), [true]);
 }
 
 const workflow = (model: string, agent = "claude") => `phases:

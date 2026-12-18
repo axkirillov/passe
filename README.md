@@ -565,55 +565,53 @@ than leaving it silent. An expo that only waits for an answer has no time limit.
 without `passe start`, and its `failed.md` quotes the end of the log. The selected harness, model and effort are stored in the
 round's `meta.json` and carried through handoff to the working session. Launch failures preserve the task, write `failed.md` and show the same Activity item; an empty field is a cancel.
 
-Passe's models come only from `~/.task/models.json`; there is no catalog in the code.
-`models.example.json` maps these choices to `claude-opus-5-5`,
-`claude-fable-5-2`, `openai-codex/gpt-6.2-astra` and `openai-codex/gpt-6.2-sol`.
-To change the choices without changing code or rebuilding, open **Task ▸ Models…**, which shows
-`~/.task/models.json` (or `models.example.json` when there is no file) in the settings editor,
-and save it there; the rest of passe takes the new list at once. ⌘N, the row menu and the task page's restore
-also read the file again each time they open, so an edit made in another editor shows up the next
-time one of them opens. A file that no longer parses leaves the list passe already has.
-Without the file, or with a file that does not parse when passe starts, passe has no models:
-⌘N says why under the text and offers **open models.json**, ↵ starts nothing,
-and the row menu's **Switch to** and the parked menu say the same in place of the models. Copying `models.example.json` to `~/.task/models.json` and
-editing it by hand works too.
-
-The catalog requires a nonempty `models` list and a `defaults` object.
-Give each model a stable `id`, a display `label`, a harness ID in `agent`, a launch `spec` and an
-ordered list of `efforts`. The first effort is the default. Each harness can have a default model
-ID in `defaults`. Omitting it selects the first model on that harness. The expo's settings belong to the expo plugin, in
-`~/.task/plugins/expo/plugin.json`. An `expo` entry left in the catalog by an older passe is still
-read when that file does not set a value.
-
-A minimal Codex catalog looks like this.
+Each harness plugin owns its models: there is no catalog in the core. The claude and pi plugins
+ship with no models, so add yours in **Task ▸ Plugin Settings ▸ claude** (or **pi**), which saves
+`~/.task/plugins/claude/plugin.json`. An installed harness plugin keeps them in its own
+`plugin.json`, for example `~/.task/plugins/provider/plugin.json` for codex:
 
 ```json
 {
   "models": [
-    { "id": "astra", "label": "Astra", "agent": "codex", "spec": "openai-codex/gpt-6.3-astra", "efforts": ["high", "medium"] }
+    { "id": "opus", "label": "Opus 5.5", "spec": "claude-opus-5-5", "efforts": ["medium", "high", "xhigh"] }
   ],
-  "defaults": {}
+  "default": "opus"
 }
 ```
 
-To save a model and effort under one name, add an `aliases` object in **Task ▸ Models…**:
+Give each model a stable `id`, a display `label`, a launch `spec` and an ordered list of `efforts`.
+The first effort is the default. `default` names the model the harness starts with; without it,
+the harness starts with its first model. Model IDs are unique across all harnesses, because
+workflows, aliases and saved sessions name a model by its ID alone. A save is checked against the
+plugin's schema, the harness's spec pattern and efforts, and the other harnesses' IDs.
+
+The rest of passe takes a saved list at once. ⌘N, the row menu and the task page's restore also
+read the settings again each time they open, so an edit made in another editor shows up the next
+time one of them opens. Settings that no longer parse leave the list passe already has. When no
+harness has a model, ⌘N says why under the text and offers **open plugin settings**, ↵ starts
+nothing, and the row menu's **Switch to** and the parked menu say the same in place of the models.
+
+The model the ⌘N card opens with is the compose plugin's `task` setting (see
+[its README](plugins/compose/README.md)). The expo's model is the expo plugin's setting.
+
+To save a model and effort under one name, add an `aliases` object in **Task ▸ Aliases…**, which
+edits `~/.task/models.json`:
 
 ```json
-"aliases": {
-  "deep review": { "model": "sol", "effort": "xhigh" }
+{
+  "aliases": {
+    "deep review": { "model": "sol", "effort": "xhigh" }
+  }
 }
 ```
 
-Use a model ID from the catalog and one of that model's listed efforts. Alias names start with a
+Use a model ID from a harness and one of that model's listed efforts. Alias names start with a
 letter and can contain letters, digits, dashes, underscores and single spaces. Names are case-sensitive.
-Pick an alias in ⌘N or a session's **Switch to ▸ Aliases** menu. An alias already includes the
-effort. You can still pick a model and set its effort on the model's row.
 
-When upgrading from the old provider plugin, install its current version under the same folder
-name to keep reviewed hook paths stable. Change `agent` from `pi` to `codex` on each OpenAI model
-you want to run in Codex, including the expo if applicable. Move the corresponding
-default to `defaults.codex` and update or remove `defaults.pi`. Existing aliases keep their model
-IDs. Saved conversations still use the harness that wrote the transcript.
+An older passe kept models, defaults and the expo's pick in `~/.task/models.json`. The first start
+of this passe moves them into the harness plugins', the compose plugin's and the expo plugin's
+`plugin.json`, keeps the old file as `~/.task/models.json.migrated` and leaves only the aliases in
+`~/.task/models.json`.
 
 **Writing a harness plugin.** Install a folder containing `index.ts` and a `harness.ts` that
 exports `harnessPlugin` implementing [the version 1 contract](src/plugin-api.ts) (`HarnessPlugin`). Give the
@@ -626,23 +624,14 @@ write a session header and report the conversation ID, transcript, activity and 
 By default Passe stores journals and state under `~/.task/harnesses/<id>/`.
 
 Every task is routed by the same expo,
-whatever model the task picked — Claude Opus 5.5 at Medium in `models.example.json`. The working session
+whatever model the task picked; its model is the expo plugin's setting. The working session
 receives the selected model and effort, on its own harness.
 Fresh Claude launches without an explicit effort use the first effort of the default Claude model. Resumed sessions and explicit settings
 are not overridden. New default workflows use the catalog available when first created; existing
 workflows with explicit models do not change with catalog updates. Workflows that use an alias
 pick up its current settings the next time they start.
 
-The overlay opens on the default model of the first harness in the model list at its first
-effort. Set `defaults.task` to open it on a specific model or alias.
-
-```json
-"defaults": { "claude": "opus", "pi": "sol", "task": "workhorse" }
-```
-
-`task` names an alias or a model ID from the catalog. `defaults` also accepts `fixer`, checked the
-same way. Passe does not use it; a plugin can read it from `models.json`. A ticket or Slack link with a workflow on file
-still switches the choice to that workflow. Choosing for one task does not become the next default. Passe owns routing,
+A ticket or Slack link with a workflow on file still switches the choice to that workflow. Choosing for one task does not become the next default. Passe owns routing,
 worktree creation and session launch; there is no external task hook.
 
 Which key means what is decided in `ui/src/keys.ts`, apart from the field it was typed in: `intentOf`
@@ -687,7 +676,7 @@ revision. This includes the original file on the first edit and changes made out
 Renaming a workflow in the editor moves its history with it. Unchanged and rejected saves add
 nothing. This history is independent of `keepsHistory`, which controls task archival.
 
-**The settings editor** is passe's own full-window editor for `~/.task/workflows/*.yaml`,
+**The settings editor** is a full-window editor for `~/.task/workflows/*.yaml`,
 `~/.task/models.json`, themes, and the settings of any plugin with a schema (see
 [Settings and their schema](#settings-and-their-schema)). It is CodeMirror with vim keys and relay's colours, and it opens over
 whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup says
@@ -696,6 +685,12 @@ back to the file. Every save runs every check, and any problem blocks it, includ
 that could not run (pi failing to list its models, Claude Code not answering). `:q` closes the file without
 saving; Esc does not. Opening a second file puts it on top of the first; saving or closing the
 top one shows the one under it, with its edits.
+
+The editor is a default plugin, [settings-editor](plugins/settings-editor/index.ts), and an
+installed plugin that exports `settingsEditor` replaces it (see `settingsEditor` under
+[Plugins](#plugins)). Passe keeps the list of settings files, reads them, checks them and saves
+them; the plugin only draws the editing screen. With no editor, the menu items that open a file
+say so under Activity.
 
 Workflows live in `~/.task/workflows/*.yaml` (also `.yml`). Passe ships none: an empty library
 stays empty until you add one. A new workflow made in the settings editor starts as one `work`
@@ -886,6 +881,9 @@ is gone says `forgotten` and is never in the lot. `src/worktrees.ts` decides all
 ## Activity — status without taking focus
 
 The left column has **ACTIVITY** and **INBOX** at the top, with Limits below. Installing the `done` plugin adds the **DONE** tab.
+Each tab is a default plugin (`plugins/activity-tab`, `plugins/inbox-tab`, `plugins/done-tab`), so a plugin can
+replace, drop or add tabs; see **`panel`** under [Plugins](#plugins). Activity itself, the stream of updates that
+`activity` plugins post to and watch, stays in passe.
 Click a tab to switch; there is no key. Each section scrolls independently; the tabs use at most half
 the available height. The session list on the right stays separate. New activity does not switch the
 tab: the ACTIVITY tab shows how many live cards there are instead.
@@ -1077,7 +1075,11 @@ A plugin is a folder in `~/.task/plugins/<name>/` with an `index.ts`, plus whate
   has an `index.ts` and a `log.ts` exporting `logPlugin`. See [the handoff plugin](plugins/handoff/README.md)
   and [the log plugin](plugins/log/README.md).
 - `passe plugin update [<name>]` refreshes one or all installed plugins without overwriting
-  existing `plugin.json` settings.
+  existing `plugin.json` settings. Install and update keep the installed build when the new
+  build's `settings.schema.json` rejects the kept `plugin.json`, and say which keys do not fit.
+  They also refuse to replace a plugin whose installed files were edited in place since the last
+  install, and list those files. `--force` replaces them anyway. `.passe-plugin.json` records a hash
+  of each installed file for this check; `plugin.json` is not part of it.
 - `passe plugin remove <name>` uninstalls a plugin.
 - `passe plugin check <folder> [--data <json>]` loads a plugin you are writing against a stand-in
   passe and reports what is wrong. See [Writing a plugin](#writing-a-plugin).
@@ -1108,6 +1110,11 @@ A plugin that ships with passe, such as the expo or the Done card, keeps its set
 `~/.task/plugins/<name>/plugin.json` too. A folder that holds only `plugin.json` gives settings to
 the default plugin of that name and does not replace it. A folder with an `index.ts` replaces the
 default plugin.
+
+A harness plugin, bundled or installed, keeps its models in `models` and `default` in its
+`plugin.json`. Passe reads them from every harness, checks them against the harness's spec pattern
+and efforts and refuses a model ID that two harnesses share. An installed harness plugin needs a
+schema that allows those two keys for the settings editor to list it.
 
 Passe imports every plugin's `index.ts` on demand, so an edited plugin takes effect without a
 restart. A folder whose name starts with a dot is skipped.
@@ -1177,7 +1184,10 @@ export const errorAction = {
      `{ reports, task, worktree, dir, pane }` (each report carrying its stable `error` id).
    - `onTaskDone(event, passe)` runs when a task finishes via Done, with `{ task }`.
 
-   `passe` gives `{ taskHome, post(update) }`. `post` sends an `ActivityUpdate` straight to the
+   `passe` gives `{ taskHome, post(update), harnessEnabled(id), settingsProblems(dir) }`.
+   `settingsProblems(dir)` checks the `plugin.json` in `dir` against the `settings.schema.json`
+   there and returns the problems, or an empty list when either file is missing. An updater can
+   use it on a staged build before it swaps the build in. `post` sends an `ActivityUpdate` straight to the
    panel without re-entering `onPost`, including quiet `state: "tracked"` items (accent-coloured,
    optional `icon`, not counted in the tab badge, no `×`, supporting `pane` and an `action` button).
 
@@ -1238,10 +1248,68 @@ is asked. Passe still decides which rows can be asked and asks each session once
 
 13. **`pane`**: `{ page }` puts a page in the window beside the document. See [Panes](#panes).
 
+14. **`settingsEditor`**: `{ open(file, passe) }` edits one settings file. Passe calls `open`
+   every time a menu item or a picker opens a file, even while an earlier file is still open.
+   `file` has `key`, `title`, `path`, `lang` (`json` or `yaml`), `says` (a short note), `body`,
+   any `problems` (`[{ text }]`) found before it opened, `actions` (extra buttons such as
+   `{ id: "rename", label: "Rename" }`) and, for a workflow, its `name`. `passe` offers:
+
+   - `save(key, text)` checks the text with every check for that file and saves it if all pass.
+     It returns `{ ok: true }` (with `unchanged: true` when nothing changed) or
+     `{ ok: false, problems }`.
+   - `act(key, action, input)` runs a file's extra action. Workflows offer `rename` (input: the
+     new name; returns `{ ok, key, title, path, name }` or `{ ok: false, why }`), `revisions`
+     (returns the saved times, newest first) and `revision` (input: one of those times; returns
+     that text). The `history` button stands for `revisions` and `revision`.
+   - `page(file)` shows an `.html` file from the plugin's folder over the window and returns the
+     page: `send(channel, data)`, `on(channel, handler)` (the handler's return value, or the
+     promise's, answers the page), `focus()`, `close()` and `onClose(handler)`. Inside the page,
+     `window.passePage` has `send(channel, data)`, `invoke(channel, data)` (a promise of the
+     plugin's answer) and `on(channel, handler)`. Channels are lowercase letters, digits, colons
+     and hyphens. Passe does not build the page; it may load `passe-ui://app/design.css` and
+     other files from passe's UI folder, as the ⌘N card does.
+   - `terminal(command, args, { cwd, title })` runs a program in a terminal over the window,
+     such as `nvim`. It returns `onExit(handler)` and `close()`; the terminal closes when the
+     program exits. Edit a copy of the file, not `file.path`, then pass its text to `save`, so
+     passe checks it before it reaches the real file.
+
+   Passe ships [settings-editor](plugins/settings-editor/index.ts), CodeMirror with vim keys,
+   and uses it when no installed plugin offers an editor. With two, no file opens and Activity
+   names both.
+
+15. **`panel`**: a tab in the left column. `index.ts` exports `panel = { id, title, serve? }`, and a
+   `panel.ts` or `panel.js` beside it exports `mount(element, api)`. Passe gives `mount` the tab's empty
+   panel and calls the function it returns, if any, when the tab goes away. Passe strips the types from
+   `panel.ts` and loads it in the window as it is, so it is one file whose only imports are
+   `import type`. The API (the `PanelApi` type in [`src/plugin-api.ts`](src/plugin-api.ts)) has:
+   - `count(n)` for the number on the tab, `hide(hidden)` to take the tab out of view, and `style(css)`
+     to add the panel's own CSS;
+   - `send(message)`, which resolves to what `serve`'s `receive(message)` returns in passe, and
+     `onMessage(handler)` for what `serve`'s `send` posts back;
+   - `openUrl(url)` for an http or https link and `focus(pane)` to show a session's pane;
+   - `activity` (`onUpdate`, `onSay`, `take`, `dismiss`, `errorAction`, `act`), `inbox` (`onItems`,
+     `open`, `openTicket`, `refresh`) and `done` (`onItems`, `open`, `openLink`), the same events and
+     actions the default tabs use. Each `on…` returns a function that stops it.
+
+   `serve({ taskHome, send, openUrl })` runs in passe when the tab is chosen and returns
+   `{ receive?(message), dispose?() }`.
+
+   Passe ships three tabs, with the IDs `activity`, `inbox` and `done`. An installed plugin with one of
+   those IDs replaces that default in its place. A new ID adds a tab after the defaults, in plugin name
+   order. Two installed plugins with one ID are an error under Activity that names both; the default, if
+   there is one, stays. To choose and order the tabs, list their IDs in `~/.task/passe.json`:
+
+   ```json
+   { "tabs": ["inbox", "activity"] }
+   ```
+
+   A tab left out is not shown. An ID that no plugin provides is named under Activity. The Done tab
+   hides itself while no `doneHistory` provider is installed.
+
 **`inboxSource`**: a source can export any of `sync(context)`, `priority(context, items)` and `take(context, text)`. The context includes `taskHome` and an `inbox` with `list()`, `add(text, timestampMs)`, `rewrite(id, text)` and `remove(id)`. In windowed mode, Passe calls `sync` periodically, with `openRequests()` for running or parked tasks. The source controls its own polling interval and returns whether the list changed. When the user clicks **refresh**, `context.manual` is true: skip the polling delay, but still respect the source’s enabled setting. `priority` returns IDs to pin in order. `take` runs on an accepted task start from the composer or `passe inbox start`; it returns whether it removed an item.
 
-Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind, or
-the ⌘N card.
+Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind,
+the ⌘N card, or the settings editor.
 With two, or with a plugin that does not load or offers a malformed export, passe reports the
 problem.
 
@@ -1319,9 +1387,12 @@ checks what comes back: the ask card's face and each button, `cli.run(["--help"]
 hooks, the line hooks, `usage`, `inboxSource`, `doneHistory`, and the `worktree-hook.ts`,
 `harness.ts`, `multiplexer.ts`, `expo.ts`, `machine-provider.ts`, `handoff.ts` and `log.ts` entries. For a `pane` it
 reports where the pane goes, or why the loader refuses it: a page that does not exist or a bad
-`pane` entry in `plugin.json`. With a `settings.schema.json` it checks `plugin.json` against the
+`pane` entry in `plugin.json`. For a `panel` it strips `panel.ts` and fails it if anything but
+`import type` is left or `mount` is missing, then sends `serve` a sample message. With a
+`settings.schema.json` it checks `plugin.json` against the
 schema and then runs `checkSettings` on it, which passe itself does only when you save in the
-settings editor. Calls the plugin makes
+settings editor. A `settingsEditor` is only checked for its `open` function, because opening a
+file would show a page or a terminal. Calls the plugin makes
 to passe, such as `startTask`, `ask`, `complete` or `post`, are recorded and printed, and none of
 them run. The plugin's own code does run, so a hook that calls another program will call it.
 `--data` gives the ask card its `data`. A hook that does not settle within ten seconds fails. The
@@ -2439,7 +2510,8 @@ A missing file or key means these values. `handoffLimit` is the context size in 
 passe sends its first handoff reminder (repeating every 10k tokens after a turn ends); a row
 brightens 20k tokens below it. Edit it from **Task ▸ Settings…**, which opens it in
 the settings editor and refuses unknown keys and values below 1. The same file holds the `jira`
-key for the inbox's Jira sync, described under ⌘I.
+key for the inbox's Jira sync, described under ⌘I. Its `tabs` key chooses and orders the left column's tabs (see
+**`panel`** under Plugins).
 
 **Other machines.** Install `passe plugin install axkirillov/passe-plugins machines` to run tasks on another machine. The same plugin tells passe where repositories and worktrees live on the Mac, so passe needs it to create any worktree. Move any existing `machines` and `route` settings from `~/.task/passe.json` to `~/.task/plugins/machines/plugin.json`. For example:
 

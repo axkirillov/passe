@@ -1,10 +1,11 @@
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { seedModels } from "./fixture-models.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP done open UI: Electron needs a display");
@@ -15,7 +16,7 @@ process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 mkdirSync(join(home, "task"), { recursive: true });
-copyFileSync("models.example.json", join(home, "task", "models.json"));
+seedModels(join(home, "task"));
 const { start } = await import("./log.ts");
 const { taskHome, roundDir } = await import("./paths.ts");
 
@@ -86,7 +87,10 @@ async function taskPageSettled() {
 }
 try {
   await wait(() => output.includes('"browsing":false') ? true : undefined);
-  assert.equal(await ask("tracker", "document.getElementById('done-tab').hasAttribute('data-hidden')"), true);
+  assert.equal(await wait(async () => {
+    const hidden = await ask("tracker", "document.getElementById('done-tab')?.hasAttribute('data-hidden') ?? null");
+    return typeof hidden === "boolean" ? hidden : undefined;
+  }), true);
   assert.equal(existsSync(doneDir), false, "no plugin means no history directory");
   mkdirSync(doneDir);
   const ticket = { key: "EXAMPLE-1", url: "https://example.invalid/issue" };

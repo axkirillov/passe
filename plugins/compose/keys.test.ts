@@ -68,7 +68,7 @@ lists("↑ moves up it", press("ArrowUp"), "up");
 lists("⌘E is not an edit", press("e", { meta: true }), undefined);
 lists("Tab is not the list's", press("Tab"), undefined);
 
-check("o opens models.json when it is missing", actionOf(press("o"), keys, ["cancel", "models"], true), "models");
+check("o opens the plugin settings when there are no models", actionOf(press("o"), keys, ["cancel", "models"], true), "models");
 check("⌘O does not", actionOf(press("o", { meta: true }), keys, ["cancel", "models"], true), undefined);
 
 console.log(fails === 0 ? "\nall ok" : `\n${fails} failed`);

@@ -24,7 +24,10 @@ const { feature: seed, plantWorkflows } = await import("./fixture-workflows.ts")
 const { read: readRun, readAsync: readRunAsync, configuration } = await import("./workflow-run.ts");
 type Launch = { command: string; args: string[]; options: Parameters<Spawn>[2] };
 const launches: Launch[] = [];
-configureModels({ ...fixtureCatalog, expo: { ...fixtureCatalog.expo, interactive: false } });
+configureModels(fixtureCatalog);
+const expoSettingsFile = join(home, "task", "plugins", "expo", "plugin.json");
+mkdirSync(join(expoSettingsFile, ".."), { recursive: true });
+writeFileSync(expoSettingsFile, JSON.stringify({ interactive: false }));
 mkdirSync(workflowsDir(), { recursive: true });
 plantWorkflows(workflowsDir());
 const expoFolder = join(home, "task", "expo");
@@ -113,7 +116,7 @@ try {
   assert.equal(state.phases[0].effort, "medium");
   assert.equal(save("feature", seed.replace("Investigate the task", "Read the task")).ok, true);
   assert.equal(readFileSync(join(workflow.dir, "workflow.yaml"), "utf8"), seed);
-  const catalog = { ...fixtureCatalog, expo: { ...fixtureCatalog.expo, interactive: false } };
+  const catalog = fixtureCatalog;
   const aliasFlow = `keepsHistory: true
 phases:
   - name: work
@@ -263,7 +266,7 @@ phases:
   assert.match(readFileSync(join(workflowFailed.dir, "failed.md"), "utf8"), /claude refused/);
   assert.equal(acceptTask("", "claude").ok, false);
   assert.equal(acceptTask("named wrong", "other").ok, false);
-  configureModels({ ...fixtureCatalog, expo: { agent: "pi", spec: "openai-codex/gpt-6.2-sol", effort: "xhigh", interactive: false } });
+  writeFileSync(expoSettingsFile, JSON.stringify({ agent: "pi", spec: "openai-codex/gpt-6.2-sol", effort: "xhigh", interactive: false }));
   const repeat = await startTask("", inventory, launch);
   assert.ok(repeat.ok);
   assert.notEqual(repeat.dir, blank.dir);

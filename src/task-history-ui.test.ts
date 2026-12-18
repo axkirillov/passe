@@ -1,11 +1,12 @@
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installPlacesFixture } from "./fixture-machines.ts";
+import { seedModels } from "./fixture-models.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP task history UI: Electron needs a display");
@@ -16,7 +17,7 @@ process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 mkdirSync(join(home, "task"), { recursive: true });
-copyFileSync("models.example.json", join(home, "task", "models.json"));
+seedModels(join(home, "task"));
 installPlacesFixture(join(home, "task"), home);
 const { start } = await import("./log.ts");
 const { rememberSession, endSession } = await import("./task-history.ts");

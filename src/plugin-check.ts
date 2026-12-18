@@ -6,6 +6,7 @@ import type {
   ActivityUpdate, AskCardContext, Completion, ErrorReport, ExpoContext, ExpoTask, InboxContext, Launch,
   LineNavigationState, Model, OnScreen, PluginActivityApi, PluginApi, PluginCliApi, PluginSession, Started, UsageContext,
 } from "./plugin-api.ts";
+import { folderSettingsProblems } from "./plugin-settings.ts";
 
 export type Finding = { ok: boolean; what: string; detail: string };
 export type Call = { from: string; call: string; args: unknown[] };
@@ -199,7 +200,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
     if (plugin?.activity) {
       const activity = plugin.activity;
       const note = record("activity");
-      const api: PluginActivityApi = { taskHome: home_, harnessEnabled: id => { note("harnessEnabled", id); return true; }, post: update => note("post", update) };
+      const api: PluginActivityApi = { taskHome: home_, harnessEnabled: id => { note("harnessEnabled", id); return true; }, post: update => note("post", update), settingsProblems: dir => { note("settingsProblems", dir); return folderSettingsProblems(dir); } };
       if (activity.onReady) await run("activity.onReady", () => activity.onReady!(api));
       if (activity.onPost) await run("activity.onPost", () => {
         const out = activity.onPost!({ ...sampleUpdate }, api);
@@ -437,6 +438,23 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       pass("pane", `${plugin.pane.page} sits on the ${side}, order ${order}, ${width} px wide, ${shown ? "shown" : "hidden"}.`);
     }
 
+    if (plugin?.panel && plugin.panelFile) {
+      const { panel, panelFile } = plugin;
+      await run(`panel (${panel.id})`, async () => {
+        const { bundledPanels, compilePanel } = await import("./panels.ts");
+        const code = readFileSync(new URL(compilePanel(panelFile, join(home, "panels"))), "utf8");
+        if (/^\s*import[\s{*"']|\bimport\s*\(|^\s*export\s[^;]*\bfrom\s*["']/m.test(code)) throw new Error(`${basename(panelFile)} still imports after its types are stripped; the window loads it as one file, so only import type is allowed.`);
+        if (!/export\s+(async\s+)?(function|const|let|var)\s+mount\b|export\s*\{[^}]*\bmount\b/.test(code)) throw new Error(`${basename(panelFile)} does not export mount(element, api).`);
+        const replaces = bundledPanels.some(one => one.panel.id === panel.id) ? `replaces the default ${panel.id} tab` : `adds a ${panel.id} tab`;
+        if (!panel.serve) return `${basename(panelFile)} exports mount; "${panel.title}" ${replaces}.`;
+        const server = panel.serve({ taskHome: home_, send: message => record("panel.serve")("send", message), openUrl: url => record("panel.serve")("openUrl", url) });
+        if (server && typeof server !== "object") throw new Error("serve must return { receive?, dispose? } or nothing.");
+        if (server?.receive) await server.receive({ check: true });
+        server?.dispose?.();
+        return `${basename(panelFile)} exports mount and serve answered a sample message; "${panel.title}" ${replaces}.`;
+      });
+    }
+
     if (plugin?.settings) {
       const owner = plugin.settings;
       await run("settings", async () => {
@@ -449,6 +467,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       });
     }
 
+    if (plugin?.settingsEditor) pass("settingsEditor", "settingsEditor has an open function; check does not open a file, since that shows a page or a terminal.");
     if (plugin?.composeCard) pass("composeCard", `${plugin.composeCard.page} exists.`);
     if (plugin?.skillsDir) pass("skills", `${plugin.skillsDir} is passed to sessions.`);
     if (plugin && !findings.some(one => one.what !== "folder")) fail("exports", "index.ts exports no capability passe knows.");
