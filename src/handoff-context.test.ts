@@ -52,7 +52,7 @@ try {
   assert.deepEqual(transcriptChain(undefined, third), [third]);
   assert.deepEqual(transcriptChain("20261109-000000-unknown"), []);
   const list = transcriptList(id, third);
-  assert.deepEqual(JSON.parse(readFileSync(list, "utf8")), [first, second, third]);
+  assert.deepEqual(JSON.parse(readFileSync(list!, "utf8")), [first, second, third]);
   assert.notEqual(transcriptList(id, third), list);
   assert.equal(transcriptList("20261109-000000-unknown"), undefined);
 
