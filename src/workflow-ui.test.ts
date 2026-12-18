@@ -22,7 +22,7 @@ function tool(name: string, body: string) {
   writeFileSync(join(bin, name), body);
   chmodSync(join(bin, name), 0o755);
 }
-const lunas = `phases:
+const shipOnly = `phases:
   - name: ship
     agent: claude
     model: claude-opus-5-5
@@ -34,10 +34,7 @@ if [ "$1" = "--list-models" ]; then
   printf 'provider      model\\nopenai-codex  gpt-6.2-astra\\nopenai-codex  gpt-6-luna\\nopenai-codex  gpt-6.2-sol\\n'
   exit 0
 fi
-[ "$1" = "-p" ] || exit 1
-for last; do :; done
-printf '%s' "$last" > "$HOME/luna-prompt"
-printf 'Here it is.\\n\\n\`\`\`yaml\\n${lunas.replace(/\n$/, "").replace(/\n/g, "\\n")}\\n\`\`\`\\n'
+exit 1
 `);
 tool("claude", `#!/bin/sh
 echo "$*" >> "$HOME/claude.log"
@@ -79,7 +76,7 @@ async function ask(view: string, js: string): Promise<unknown> {
   }
   throw new Error(`no answer from ${view}: ${output.slice(-2500)}\n${errors}`);
 }
-type State = { editing: boolean; composing: boolean; settling: boolean; asking: boolean };
+type State = { editing: boolean; composing: boolean; settling: boolean };
 async function state(): Promise<State> {
   const at = output.length;
   send("state");
@@ -173,7 +170,6 @@ try {
   send("press shift+z"); send("press shift+z");
   const failed = await popupSaying(/not saved/);
   assert.match(failed, /Phase ship: Claude Code did not answer as `claude-bogus`: There's an issue/);
-  assert.match(failed, /press ⌘A and ask gpt-6-luna/);
   assert.equal(existsSync(join(flows, "deploy-only.yaml")), false);
   await back();
   send("press shift+z"); send("press shift+z");
@@ -213,28 +209,16 @@ try {
   send("press shift+z"); send("press shift+z");
   const invalid = await popupSaying(/not saved/);
   assert.match(invalid, /The file is not a valid workflow/);
-  assert.match(invalid, /press ⌘A and ask gpt-6-luna/);
   await back();
   send("press shift+z"); send("press shift+z");
   await popupSaying(/not saved/);
   await back();
   assert.equal(readFileSync(join(flows, "feature.yaml"), "utf8"), before);
 
-  send("press cmd+a");
-  await until((s) => s.asking);
-  await ask("ask", "(()=>{document.getElementById('text').value='make it one ship phase';return true})()");
-  send("press enter");
-  const luna = await popupSaying(/gpt-6-luna's version/);
-  assert.match(luna, /make it one ship phase/);
-  assert.match(luna, /Every check passed/);
-  assert.equal((await state()).asking, false);
-  assert.equal((await top())?.text, lunas);
-  assert.match(readFileSync(join(home, "luna-prompt"), "utf8"), /The user asks:\nmake it one ship phase\n\nThe file now:\n```yaml\nphases: \[\]\n```/);
-  assert.equal(readFileSync(join(flows, "feature.yaml"), "utf8"), before);
-  await back();
+  await write(shipOnly);
   send("press shift+z"); send("press shift+z");
   await until((s) => !s.settling);
-  assert.equal(readFileSync(join(flows, "feature.yaml"), "utf8"), lunas);
+  assert.equal(readFileSync(join(flows, "feature.yaml"), "utf8"), shipOnly);
 
   send("workflows");
   await until(s => s.editing);
@@ -246,8 +230,8 @@ try {
   assert.equal(await ask("settings", "document.querySelector('#to').selectedIndex"), 1);
   assert.equal(await ask("settings", "document.querySelectorAll('#changes key').length"), 0);
   send("press escape");
-  await wait(async () => (await top())?.text === lunas ? true : undefined);
-  const draft = lunas.replace("Ship it with care", "Unsaved draft");
+  await wait(async () => (await top())?.text === shipOnly ? true : undefined);
+  const draft = shipOnly.replace("Ship it with care", "Unsaved draft");
   await write(draft);
   await click("history");
   assert.match(await comparison(/Unsaved draft/), /Ship it with care/);
@@ -259,7 +243,7 @@ try {
   assert.doesNotMatch(savedPair, /Unsaved draft/);
   await click("restore");
   assert.equal((await top())?.text, before);
-  assert.equal(readFileSync(join(flows, "feature.yaml"), "utf8"), lunas);
+  assert.equal(readFileSync(join(flows, "feature.yaml"), "utf8"), shipOnly);
   send("press u");
   await wait(async () => (await top())?.text === draft ? true : undefined);
   await click("history");
@@ -301,7 +285,7 @@ try {
 
   assert.equal(existsSync(join(home, "task", "pages")), false);
   assert.doesNotMatch(errors, /uncaughtException|unhandledRejection/);
-  console.log("real Electron settings editor: picker, problems that block every save, stacked files, gpt-6-luna's version, a checked models save and :q passed");
+  console.log("real Electron settings editor: picker, problems that block every save, stacked files, a checked models save and :q passed");
 } finally {
   if (child.exitCode === null) {
     send("quit");

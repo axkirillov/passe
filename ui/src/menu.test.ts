@@ -483,7 +483,7 @@ const context = createContext({
   popAttention() {},
   terminalKey: () => null, terminal: { owns: () => false, focus: () => false },
   linkedEditor: { owns: () => false, focus: () => false },
-  trackerView: view("tracker"), lineView, docView, readView: null, workflowView: null, askView: null, asking: false, paletting: false, acting: false, actionsView: null, composing: false, editing: false, sifting: false, listing: false, browsing: false, pruning: false, settling: false, settingsView: null, readOnTop: false, rowMenuUp: true, lineKeyed: false, movedByHandAt: 0, askCardFor: null,
+  trackerView: view("tracker"), lineView, docView, readView: null, workflowView: null, paletting: false, acting: false, actionsView: null, composing: false, editing: false, sifting: false, listing: false, browsing: false, pruning: false, settling: false, settingsView: null, readOnTop: false, rowMenuUp: true, lineKeyed: false, movedByHandAt: 0, askCardFor: null,
   sweep: () => ({ sessions: target ? [target] : [] }), refresh() {},
   rowAct: (...args: unknown[]) => { acts.push(args); },
 });

@@ -129,17 +129,6 @@
   #overlay .note { font-size: 14px; color: var(--dim); max-width: 60ch; }
   #overlay[data-tone="error"] .mark { color: var(--danger); }
   #overlay[data-tone="wait"] .mark { color: var(--idle); }
-  #overlay .request {
-    max-width: 72ch;
-    margin: 0;
-    padding: 2px 0 2px 14px;
-    border-left: 2px solid var(--line);
-    color: var(--said);
-    font-style: italic;
-    text-align: left;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
   #overlay ul {
     max-width: 72ch;
     max-height: 50vh;
@@ -171,7 +160,6 @@
     <span id="says"></span>
     <span id="note"></span>
     <span class="spacer"></span>
-    <span><kbd>⌘A</kbd> ask editor</span>
     <span><kbd>ZZ</kbd> or <kbd>:w</kbd> save</span>
     <span><kbd>:q</kbd> close without saving</span>
   </footer>
@@ -197,7 +185,6 @@
   <div id="overlay">
     <div class="mark"></div>
     <div class="title"></div>
-    <blockquote class="request" data-hidden></blockquote>
     <ul data-hidden></ul>
     <div class="note"></div>
   </div>

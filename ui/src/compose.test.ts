@@ -113,7 +113,7 @@ console.log("ok   Cmd-N says what enter starts under the text, and one enter sta
 const edited = { models: [
   { id: "opus", label: "Opus 5.5", agent: "claude", spec: "claude-opus-5-5", efforts: ["low", "max"] },
   { id: "sol", label: "6.2 Sol", agent: "pi", spec: "openai-codex/gpt-6.2-sol", efforts: ["off"] },
-], defaults: { claude: "opus", pi: "sol" }, expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "xhigh" }, editor: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "low" } };
+], defaults: { claude: "opus", pi: "sol" }, expo: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "xhigh" } };
 open!({ choice: { model: "opus", effort: "max" }, workflows, catalog: edited });
 assert.deepEqual(names(), ["default", "Opus 5.5", "6.2 Sol"]);
 assert.deepEqual(efforts(rowOf("model", "opus")).map(button => button.text), ["Low", "Max"]);

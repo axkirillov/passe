@@ -56,7 +56,7 @@ async function ask(view: string, js: string): Promise<unknown> {
   }
   throw new Error(`no answer from ${view}: ${output.slice(-2500)}\n${errors}`);
 }
-type State = { acting: boolean; editing: boolean; composing: boolean; settling: boolean; asking: boolean };
+type State = { acting: boolean; editing: boolean; composing: boolean; settling: boolean };
 async function state(): Promise<State> {
   const at = output.length;
   send("state");

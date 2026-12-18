@@ -107,21 +107,8 @@ check(
 }
 
 {
-  const f = fake(known, { "haiku": "It may not exist" });
-  const problems = await checkModels(edit((c) => { c.editor = { agent: "claude", spec: "haiku", effort: "low" }; }), saved, f.probe);
-  check("a changed Claude editor is called once", f.asked, ["haiku"]);
-  check("and a failed call names the editor", problems, [{ text: "The editor: Claude Code did not answer as `haiku`: It may not exist" }]);
-}
-
-{
-  const problems = await checkModels(edit((c) => { c.editor.spec = "openai-codex/gpt-7-sol"; }), saved, fake(known).probe);
-  check("a pi editor pi does not list is a problem", problems, [{ text: "The editor: pi does not list `openai-codex/gpt-7-sol`." }]);
-}
-
-{
-  const { editor, ...rest } = fixtureCatalog;
-  const problems = await checkModels(JSON.stringify(rest), saved, fake(known).probe);
-  check("a catalog without an editor is one problem", problems.map((p) => p.text.includes("editor are required")), [true]);
+  const problems = await checkModels(JSON.stringify({ ...fixtureCatalog, editor: { agent: "pi", spec: "openai-codex/gpt-6-luna", effort: "low" } }), saved, fake(known).probe);
+  check("a catalog that still has an editor is refused", problems.map((p) => p.text.includes("unknown catalog field")), [true]);
 }
 
 {

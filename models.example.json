@@ -6,6 +6,5 @@
     { "id": "sol", "label": "6.2 Sol", "agent": "pi", "spec": "openai-codex/gpt-6.2-sol", "efforts": ["medium", "high", "xhigh"] }
   ],
   "defaults": { "claude": "opus", "pi": "sol" },
-  "aliases": {},
-  "editor": { "agent": "pi", "spec": "openai-codex/gpt-6-luna", "effort": "low" }
+  "aliases": {}
 }
