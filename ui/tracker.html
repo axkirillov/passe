@@ -13,59 +13,10 @@
   .left-tabs .label { color: var(--dim); }
   .left-tabs .label[aria-selected="true"] { color: var(--accent); }
   .left-tabs .count { margin-left: 5px; letter-spacing: 0; font-weight: 400; }
-  #activity, #inbox, #done { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .inbox-heading { justify-content: flex-end; padding-top: 10px; }
-  #inbox .action { font-size: 11px; }
-  .inbox-refresh:disabled { color: var(--dim); cursor: default; text-decoration: none; }
-  .inbox-error:not(:empty) { padding: 0 var(--gutter) 8px; }
-  .inbox-filters { display: flex; gap: 8px; margin-right: auto; }
-  .inbox-row { display: flex; align-items: baseline; gap: 8px; }
-  .inbox-row .what { flex: 1; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; white-space: normal; overflow-wrap: anywhere; }
-  .inbox-ticket { flex: 0 0 auto; }
-  .inbox-top-end { margin: 4px var(--gutter); border-top: 1px solid var(--line-strong); }
+  .left-panel { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
-  .done-heading { justify-content: flex-end; padding-top: 10px; }
-  .done-range { appearance: none; border: 0; background: none; color: var(--accent); font: inherit; font-size: 11px; cursor: pointer; }
-  .done-range:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-mark); }
-  .done-row { display: flex; align-items: baseline; gap: 8px; }
-  .done-row .what { flex: 1; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
-  .done-link { flex: 0 0 auto; font-size: 11px; }
-  #done .quiet { display: block; padding: 0 var(--gutter) 12px; font-size: 11px; }
-  #inbox .quiet { display: block; padding: 0 var(--gutter) 12px; font-size: 11px; }
   #limits { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: auto; border-top: 1px solid var(--line); padding: 14px var(--gutter) 18px; -webkit-app-region: no-drag; }
   #limits > .head { padding: 0 0 9px; }
-  #activity .action { font-size: 11px; }
-  #activity .label.action { font-size: 10px; }
-  .activity-heading { flex-wrap: wrap; padding-top: 10px; }
-  .activity-heading .total { order: 1; flex-basis: 100%; margin-left: 0; }
-  .activity-heading .action:not(.label) { margin-left: auto; white-space: nowrap; }
-  .activity-item { margin: 0 10px 8px; }
-  .activity-item-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
-  .activity-icon { flex: 0 0 10px; }
-  .running .activity-icon { color: var(--working); }
-  .success .activity-icon { color: var(--dim); }
-  .attention .activity-icon { color: var(--needs); }
-  .offer .activity-icon { color: var(--accent); }
-  .activity-title { flex: 1; min-width: 0; color: var(--fg); overflow-wrap: anywhere; }
-  .activity-time { margin-left: auto; white-space: nowrap; color: var(--dim); font-size: 11px; }
-  #activity .activity-dismiss { font-size: 14px; line-height: 1; padding: 0 2px; }
-  .activity-target, .activity-detail { margin-left: 16px; font-size: 11px; overflow-wrap: anywhere; white-space: pre-wrap; }
-  .activity-target { margin-top: 4px; color: var(--fg); }
-  .activity-fix.fix, .activity-act.button { display: block; margin: 6px 0 0 auto; }
-  .activity-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 6px; }
-  .activity-buttons .activity-fix.fix, .activity-buttons .activity-act.button { margin: 0; }
-  .activity-detail { color: var(--dim); }
-  .activity-detail[data-clamped] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-  #activity .activity-more-detail { display: block; margin: 2px 0 0 16px; }
-  .tracked .activity-icon { color: var(--accent); }
-  .activity-member { margin-top: 8px; }
-  .activity-member + .activity-member { padding-top: 8px; border-top: 1px solid var(--line); }
-  .activity-member-title { display: block; margin-left: 16px; color: var(--fg); font-size: 12px; overflow-wrap: anywhere; }
-  .activity-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 var(--gutter) 8px; }
-  [data-history] .activity-item { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 10px var(--gutter); background: none; }
-  .activity-clear, .activity-more { display: block; margin: 6px var(--gutter) 8px auto; }
-  #activity .quiet { display: block; padding: 0 var(--gutter) 12px; font-size: 11px; }
-  .activity-announcer { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .provider + .provider { margin-top: 24px; }
   .provider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 12px; }
   .provider-inline .provider-head { margin-bottom: 0; }
@@ -97,17 +48,10 @@
 </head>
 <body>
 <section id="top">
-<div class="left-tabs" role="tablist" aria-label="Left column">
-<button type="button" class="label action" role="tab" id="activity-tab" aria-controls="activity" aria-selected="true">activity<span class="count"></span></button>
-<button type="button" class="label action" role="tab" id="inbox-tab" aria-controls="inbox" aria-selected="false">inbox<span class="count"></span></button>
-<button type="button" class="label action" role="tab" id="done-tab" data-hidden aria-controls="done" aria-selected="false">done<span class="count"></span></button>
-</div>
-<div id="activity" role="tabpanel" aria-labelledby="activity-tab"></div>
-<div id="inbox" role="tabpanel" aria-labelledby="inbox-tab" data-hidden></div>
-<div id="done" role="tabpanel" aria-labelledby="done-tab" data-hidden></div>
+<div class="left-tabs" role="tablist" aria-label="Left column"></div>
 </section>
 <section id="limits" aria-label="Limits" hidden><div class="head"><h2 class="label">limits</h2></div><div id="usage"></div></section>
 <script src="assets/tracker.js"></script>
-<script src="assets/activity-panel.js"></script>
+<script src="assets/tabs.js"></script>
 </body>
 </html>

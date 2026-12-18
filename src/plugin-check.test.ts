@@ -94,6 +94,28 @@ export const checkSettings: SettingsCheck = value => (value as { limit: number }
   assert.match(loader, /plugin\.json: /, formatReport(lost));
   console.log("ok checkSettings, a missing pane page and settings that break the schema fail");
 
+  const tabbed = write("tickets", {
+    "package.json": `{"type":"module"}\n`,
+    "index.ts": `
+import type { PluginPanel } from "passe/plugin-api";
+export const panel: PluginPanel = { id: "tickets", title: "Tickets", serve: api => ({ receive: message => { api.send({ seen: message }); return 1; } }) };
+`,
+    "panel.ts": `
+import type { PanelMount } from "passe/plugin-api";
+export const mount: PanelMount = (element, api) => { element.textContent = "tickets"; api.count(0); };
+`,
+  });
+  const tickets = await checkPlugin(tabbed);
+  assert.equal(tickets.clean, true, formatReport(tickets));
+  assert.ok(tickets.findings.some(one => one.what === "panel (tickets)" && /adds a tickets tab/.test(one.detail)), formatReport(tickets));
+  assert.ok(tickets.calls.some(call => call.from === "panel.serve" && call.call === "send"), formatReport(tickets));
+  console.log("ok a panel plugin passes, and what serve sends is recorded");
+
+  writeFileSync(join(tabbed, "panel.ts"), `import { helper } from "./helper.ts";\nexport function mount(element: HTMLElement) { element.textContent = helper; }\n`);
+  const importing = await checkPlugin(tabbed);
+  assert.ok(importing.findings.some(one => one.what === "panel (tickets)" && !one.ok && /only import type/.test(one.detail)), formatReport(importing));
+  console.log("ok a panel that imports more than types fails");
+
   const missing = await checkPlugin(join(home, "sources", "nothing"));
   assert.equal(missing.clean, false);
   assert.match(missing.findings[0]!.detail, /no index\.ts/);
