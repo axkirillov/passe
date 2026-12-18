@@ -214,8 +214,8 @@ usage and line columns around it.
 
 The Line is a default plugin, [line](plugins/line/README.md). It decides the groups, their order,
 which sessions go in each, the Filters row, the sender pin, keyboard navigation and **Switch to**.
-To change any of them, install a copy with `passe plugin install axkirillov/passe/plugins/line` and
-edit its `plugin.json`. A plugin that exports `line` replaces it. Passe itself keeps the sessions the
+To change any of them, write the settings you change in `~/.task/plugins/line/plugin.json`; the
+folder needs no `index.ts`. A plugin that exports `line` replaces it. Passe itself keeps the sessions the
 line reads and the actions on a row.
 
 Set `filters` in the line plugin's settings to show the **Filters** row at the top of the Line. Click a filter name to use only that field. Shift-click another name to add it, or Shift-click a selected name to turn it off. Values work the same way: click *working* to see only working sessions, then Shift-click *idle* to see both. Without `filters` the Line shows all rows and no filter bar. With `group` on, the stock line offers these states: *relay*, *working*, *scheduled*,
@@ -685,8 +685,9 @@ revision. This includes the original file on the first edit and changes made out
 Renaming a workflow in the editor moves its history with it. Unchanged and rejected saves add
 nothing. This history is independent of `keepsHistory`, which controls task archival.
 
-**The settings editor** is passe's own full-window editor for `~/.task/workflows/*.yaml` and
-`~/.task/models.json`. It is CodeMirror with vim keys and relay's colours, and it opens over
+**The settings editor** is passe's own full-window editor for `~/.task/workflows/*.yaml`,
+`~/.task/models.json`, themes, and the settings of any plugin with a schema (see
+[Settings and their schema](#settings-and-their-schema)). It is CodeMirror with vim keys and relay's colours, and it opens over
 whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup says
 "Checking…", then "Saved" and the file closes, or it lists the problems and `↵` or Esc goes
 back to the file. Every save runs every check, and any problem blocks it, including a check
@@ -1082,6 +1083,24 @@ Plugins come in two kinds:
   terminals, the Jira inbox, and the capabilities below. Passe needs at least one harness and
   one terminal, but none of them in particular.
 
+#### Settings and their schema
+
+A plugin keeps its settings in `plugin.json` beside its `index.ts`. It can describe them with a
+JSON Schema in `settings.schema.json` in the same folder. Passe then checks `plugin.json` against
+the schema every time it loads the plugin, and reports a mismatch as a plugin problem. A plugin
+can also export `checkSettings(value)` for checks a schema cannot express. It gets the parsed
+settings and returns a list of problems, or a promise of one; an empty list means the settings are
+fine. `checkSettings` needs a schema, and passe runs it only when you save in the settings editor.
+
+**Task ▸ Plugin Settings…** lists every plugin with a schema and opens its `plugin.json` in the
+settings editor. Saving checks the file against the schema and `checkSettings`, and any problem
+blocks the save. A file that does not exist yet opens with the plugin's defaults.
+
+A plugin that ships with passe, such as the expo or the Done card, keeps its settings in
+`~/.task/plugins/<name>/plugin.json` too. A folder that holds only `plugin.json` gives settings to
+the default plugin of that name and does not replace it. A folder with an `index.ts` replaces the
+default plugin.
+
 Passe imports every plugin's `index.ts` on demand, so an edited plugin takes effect without a
 restart. A folder whose name starts with a dot is skipped.
 
@@ -1132,8 +1151,8 @@ export const errorAction = {
    and the card says so. For example, `{"keys": {"merge": "m", "not-yet": "y"}}`.
 
    **The Done card is a plugin too.** Passe ships [done-card](plugins/done-card/README.md) and uses
-   it for `done` cards unless an installed plugin handles them. To change its letters, install it
-   with `passe plugin install axkirillov/passe/plugins/done-card` and edit its `plugin.json`. Two
+   it for `done` cards unless an installed plugin handles them. To change its letters, open
+   **Task ▸ Plugin Settings… ▸ done-card**, which edits `~/.task/plugins/done-card/plugin.json`. Two
    installed plugins for `done` cards are an error that names both.
 
 4. **`activity`**: observes and posts Activity items across passe's lifecycle. Any number of plugins
@@ -1207,6 +1226,8 @@ is asked. Passe still decides which rows can be asked and asks each session once
    key. To change the built-in card's keys, install it with
    `passe plugin install axkirillov/passe/plugins/compose` and edit its `plugin.json`.
 
+13. **`pane`**: `{ page }` puts a page in the window beside the document. See [Panes](#panes).
+
 **`inboxSource`**: a source can export any of `sync(context)`, `priority(context, items)` and `take(context, text)`. The context includes `taskHome` and an `inbox` with `list()`, `add(text, timestampMs)`, `rewrite(id, text)` and `remove(id)`. In windowed mode, Passe calls `sync` periodically, with `openRequests()` for running or parked tasks. The source controls its own polling interval and returns whether the list changed. When the user clicks **refresh**, `context.manual` is true: skip the polling delay, but still respect the source’s enabled setting. `priority` returns IDs to pin in order. `take` runs on an accepted task start from the composer or `passe inbox start`; it returns whether it removed an item.
 
 Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind, or
@@ -1222,6 +1243,51 @@ dismiss its notification.
 
 A message that a session did not show after passe pasted it is not grouped. Its item has
 **go to it**, which shows the session's pane, and no action button.
+
+### Panes
+
+The window is a frame: one row of panes with the document in the middle. The document takes the
+room the panes leave. Passe draws no pane of its own; plugins fill the row.
+
+A plugin adds a pane by exporting `pane`:
+
+```ts
+export const pane = { page: "notes.html" };
+```
+
+`page` is an `.html` file in the plugin's folder, or one of passe's own pages under
+`passe-ui://app/`. A page in the plugin's folder can call `passe.pane.show(true)` or
+`passe.pane.show(false)`. There is no other bridge yet.
+
+Where the pane goes lives in the plugin's `plugin.json`, not in code:
+
+```json
+{ "pane": { "side": "right", "order": 20, "width": 200, "shown": true } }
+```
+
+- `side`: `left` or `right` of the document.
+- `order`: panes on one side sit in this order, lowest at the window's edge. Two panes with the
+  same number go in plugin-name order.
+- `width`: pixels. `0` leaves the pane out and gives its room to the document.
+- `shown` (optional, default `true`): `false` starts the pane hidden. A hidden pane takes no room
+  until its page shows it.
+
+A plugin that exports `pane` without a valid `pane` entry is refused, and Activity says why.
+
+The window can be no narrower than the shown panes' widths plus 400 pixels for the document.
+
+Passe ships three panes as default plugins, which together give the usual layout:
+[activity](plugins/activity/README.md) on the left at the edge, [log-shelf](plugins/log-shelf/README.md)
+next to it while a log page is open, and [line](plugins/line/README.md) on the right.
+
+- **Move or resize a default pane:** write `~/.task/plugins/<name>/plugin.json` with a `pane` entry.
+  The folder needs no `index.ts`. For example, `{"pane": {"side": "left", "order": 30, "width": 300}}`
+  in `~/.task/plugins/line/plugin.json` puts the line on the left, after the shelf.
+- **Remove one:** set its `width` to `0`.
+- **Replace one:** install a plugin with the same name that exports its own `pane`.
+- **Add a panel:** install a plugin with any other name that exports `pane`.
+
+A change applies on the next refresh, without a restart.
 
 ## tasks — the thread across handoffs
 

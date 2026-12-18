@@ -1,18 +1,18 @@
-import "./fixture-catalog.ts";
+import "../../src/fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Line, ParkedRow, Session } from "./line.ts";
+import type { Line, ParkedRow, Session } from "../../src/line.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-schedule-others-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
-const { scheduleOthers } = await import("./park-cli.ts");
-const { ask, keyOf, read, scheduleOn, settled } = await import("./parked.ts");
-const { untilMessageFor, snoozeMessage, scheduleMessageFor } = await import("./parking.ts");
-const { when } = await import("./wake-times.ts");
+const { scheduleOthers } = await import("./cli.ts");
+const { ask, keyOf, read, scheduleOn, settled } = await import("../../src/parked.ts");
+const { untilMessageFor, snoozeMessage, scheduleMessageFor } = await import("./messages.ts");
+const { when } = await import("./times.ts");
 
 function tree(name: string): string {
   const path = join(home, "development", "worktrees", "passe", name);

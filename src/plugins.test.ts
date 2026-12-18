@@ -16,6 +16,7 @@ const {
   lineNavigationActionOf,
   lineNavigationEventOf,
   bundledLine,
+  stockLine,
   lineGroupsOf,
   lineIn,
   lineNavigationKeysOf,
@@ -95,15 +96,15 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
   }]);
   console.log("ok a plugin can export cli, askCard, and skills");
 
-  const bundledDone = askCardIn(withMerge, "done", bundledAskCards);
+  const bundledDone = askCardIn(withMerge, "done", bundledAskCards());
   assert.equal(bundledDone.ok && bundledDone.plugin.name, "done-card", "passe falls back to its own Done card");
   plugin("my-done", `export const askCard = { kind: "done", open: () => ({ face: () => ({ heading: "Finished?", buttons: [] }), press: () => ({ ok: true }) }) };`);
   writeFileSync(join(dir, "my-done", "plugin.json"), JSON.stringify({ keys: { done: "f" } }));
-  const replaced = askCardIn(await loadPlugins(), "done", bundledAskCards);
+  const replaced = askCardIn(await loadPlugins(), "done", bundledAskCards());
   assert.equal(replaced.ok && replaced.plugin.name, "my-done", "an installed Done card replaces the bundled one");
   assert.deepEqual(replaced.ok && replaced.plugin.keys, { done: "f" });
   plugin("other-done", `export const askCard = { kind: "done", open: () => ({}) };`);
-  const twoDone = askCardIn(await loadPlugins(), "done", bundledAskCards);
+  const twoDone = askCardIn(await loadPlugins(), "done", bundledAskCards());
   assert.equal(twoDone.ok ? "" : twoDone.why, 'more than one plugin handles "done" cards: my-done, other-done.');
   rmSync(join(dir, "other-done"), { recursive: true });
   writeFileSync(join(dir, "my-done", "plugin.json"), JSON.stringify({ keys: { done: "ff" } }));
@@ -143,6 +144,29 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
   rmSync(join(dir, "second-compose"), { recursive: true });
   rmSync(join(dir, "my-compose"), { recursive: true });
   console.log("ok passe ships the new task card, an installed plugin replaces its page, and its keys come from that plugin's plugin.json");
+
+  mkdirSync(join(dir, "done-card"), { recursive: true });
+  writeFileSync(join(dir, "done-card", "plugin.json"), JSON.stringify({ keys: { "not-done": "n" } }));
+  const own = askCardIn(await loadPlugins(), "done", bundledAskCards());
+  assert.equal(own.ok && own.plugin.name, "done-card", "a folder with only plugin.json does not replace the default plugin");
+  assert.deepEqual(own.ok && own.plugin.keys, { done: "d", end: "d", "not-done": "n" });
+  rmSync(join(dir, "done-card"), { recursive: true });
+  console.log("ok a plugin.json alone gives settings to the default plugin of that name");
+
+  plugin("schemed", `export const checkSettings = (value) => value.size > 3 ? ["size is too big."] : [];`);
+  writeFileSync(join(dir, "schemed", "settings.schema.json"), JSON.stringify({ type: "object", additionalProperties: false, properties: { size: { type: "number" } } }));
+  writeFileSync(join(dir, "schemed", "plugin.json"), JSON.stringify({ size: 2 }));
+  const schemed = (await loadPlugins()).plugins.find(p => p.name === "schemed");
+  assert.deepEqual(schemed?.settings?.schema, { type: "object", additionalProperties: false, properties: { size: { type: "number" } } });
+  assert.deepEqual(await schemed?.settings?.check?.({ size: 5 }), ["size is too big."]);
+  writeFileSync(join(dir, "schemed", "plugin.json"), JSON.stringify({ size: "big", colour: 1 }));
+  assert.deepEqual((await loadPlugins()).problems, ["plugin schemed: plugin.json: The settings must NOT have additional properties (colour). size must be number."]);
+  writeFileSync(join(dir, "schemed", "settings.schema.json"), JSON.stringify({ type: "nonsense" }));
+  assert.match((await loadPlugins()).problems.join("\n"), /plugin schemed: settings.schema.json is not a valid JSON Schema/);
+  rmSync(join(dir, "schemed", "settings.schema.json"));
+  assert.deepEqual((await loadPlugins()).problems, ["plugin schemed: checkSettings needs a settings.schema.json beside index.ts."]);
+  rmSync(join(dir, "schemed"), { recursive: true });
+  console.log("ok a plugin's settings.schema.json checks its plugin.json when it loads");
 
   const face = { heading: "Merge?", buttons: [{ id: "merge", label: "Merge", key: "m" }, { id: "diff", label: "Diff" }, { id: "open", label: "Open" }] };
   assert.deepEqual(keyed(face, undefined).buttons.map(b => b.key), [undefined, undefined, undefined], "a letter in code is ignored");
@@ -227,6 +251,16 @@ export const activity = { onPost: "nope" };
   assert.equal(bundledLine.line!.switcher!(), undefined, "and offers no Switch to menu");
   assert.deepEqual(bundledLine.line!.filters!(), []);
   assert.equal(senderOf(bundledLine.line!, { document: "pick" }), undefined);
+  mkdirSync(join(dir, "line"), { recursive: true });
+  writeFileSync(join(dir, "line", "plugin.json"), JSON.stringify({ groups: ["working", "idle"], sender: { group: "relay" } }));
+  assert.equal(lineIn(await loadPlugins()).plugin, bundledLine, "a settings-only line folder is not a plugin of its own");
+  assert.deepEqual(bundledLine.line!.groups({ sessions: [] } as never).map(group => group.id), ["working", "idle"], "the stock line takes its settings from that folder");
+  assert.equal(senderOf(bundledLine.line!, { document: "pick" })?.inlineGroup, "relay");
+  assert.deepEqual(stockLine.line!.groups({ sessions: [] } as never).length, 10, "the fallback keeps the shipped settings");
+  writeFileSync(join(dir, "line", "plugin.json"), "{");
+  utimesSync(join(dir, "line", "plugin.json"), new Date(), new Date(Date.now() + 5000));
+  assert.throws(() => bundledLine.line!.groups({ sessions: [] } as never), /is not JSON/);
+  rmSync(join(dir, "line"), { recursive: true });
   plugin("my-line", `export const line = {
   groups: () => [{ id: "all", title: "all", empty: "nothing", rows: [{ kind: "session", id: "s1" }] }],
   sender: (on) => { if (!on.document) throw new Error("missing"); return { label: on.document, inlineGroup: "all", extra: () => {} }; },

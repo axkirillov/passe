@@ -10,6 +10,7 @@ let shelf: Shelf = { title: null, at: null, logPages: [] };
 
 passe.logPages.onSet((page) => {
   shelf = page;
+  passe.pane.show(page.at !== null);
   trouble.toggleAttribute("data-hidden", true);
   draw();
 });

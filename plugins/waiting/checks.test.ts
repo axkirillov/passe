@@ -1,23 +1,25 @@
-import "./fixture-catalog.ts";
-import { installMachineFixture, machineFolders, placesUnder } from "./fixture-machines.ts";
+import "../../src/fixture-catalog.ts";
+import { installMachineFixture, machineFolders, placesUnder } from "../../src/fixture-machines.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Session } from "./line.ts";
-import type { Opened, OpenRequest } from "./lifecycle.ts";
+import type { Session } from "../../src/line.ts";
+import type { Opened, OpenRequest } from "../../src/lifecycle.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-scheduling-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
-const { askToStop, parkCaller, relayParkMessage, scheduleMessageFor, settleParking, snoozeMessage, wakeMessage } = await import("./parking.ts");
-const { parkOnUnansweredRelay, relayParkDelay } = await import("./long-wait.ts");
-const { rowWait } = await import("./wake-times.ts");
-const { checkSchedules, conditionArgv, ready, runCondition, scheduleCaller, snooze, wake } = await import("./scheduling.ts");
-const { keyOf, notePath, parked, read, scheduleOn, scheduled, unschedule } = await import("./parked.ts");
-const { parkedPick } = await import("./rowmenu.ts");
-const { pickFlags } = await import("./models.ts");
+const { parkCaller, settleParking, wakeAsParked: wake, wakeMessage } = await import("../../src/parking.ts");
+const { askToWait: askToStop, relayParkMessage, scheduleMessageFor, snoozeMessage } = await import("./messages.ts");
+const { scheduleCaller } = await import("./cli.ts");
+const { parkOnUnansweredRelay, relayParkDelay } = await import("./nudges.ts");
+const { rowWait } = await import("./times.ts");
+const { checkSchedules, conditionArgv, ready, runCondition, snooze } = await import("./checks.ts");
+const { keyOf, notePath, parked, read, scheduleOn, scheduled, unschedule } = await import("../../src/parked.ts");
+const { parkedPick } = await import("../../src/rowmenu.ts");
+const { pickFlags } = await import("../../src/models.ts");
 
 function tree(name: string): string {
   const path = join(home, "development", "worktrees", "passe", name);

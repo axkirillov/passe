@@ -12,6 +12,7 @@ import type {
   LineSender,
   PluginLine,
   PluginLineNavigation,
+  PluginPane,
 } from "../../src/plugins.ts";
 import type { SwitchGroup } from "../../src/rowmenu.ts";
 
@@ -173,3 +174,5 @@ function ownSettings(): LineSettings {
 }
 
 export const line = lineWith(ownSettings);
+
+export const pane: PluginPane = { page: "passe-ui://app/line.html" };

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Session } from "./line.ts";
 import type { Relay } from "./relays.ts";
-import { when } from "./wake-times.ts";
+import { when } from "./when.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-task-history-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");

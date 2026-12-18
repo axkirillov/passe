@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Jira inbox",
+  "description": "Settings for the Jira inbox, or false to turn it off.",
+  "type": ["object", "boolean"],
+  "not": { "const": true },
+  "additionalProperties": false,
+  "properties": {
+    "everySeconds": { "description": "Seconds between syncs.", "type": "number", "minimum": 1 },
+    "site": { "description": "The Jira site, such as example.atlassian.net.", "type": "string", "pattern": "\\S" },
+    "jql": { "type": "string", "pattern": "\\S" },
+    "sprintJql": { "type": "string", "pattern": "\\S" },
+    "firstJql": { "type": "string", "pattern": "\\S" }
+  }
+}
