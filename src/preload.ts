@@ -179,6 +179,11 @@ contextBridge.exposeInMainWorld("passe", {
       return ipcRenderer.invoke("errors:action");
     },
   },
+  pane: {
+    show(shown: boolean) {
+      ipcRenderer.send("pane:show", shown);
+    },
+  },
   logPages: {
     onSet(handler: (page: unknown) => void) {
       ipcRenderer.on("logPages:set", (_event, page: unknown) => handler(page));

@@ -6,11 +6,18 @@ import { askCard as doneCard } from "../plugins/done-card/index.ts";
 import doneCardSettings from "../plugins/done-card/plugin.json" with { type: "json" };
 import { composeCard as bundledComposeCard } from "../plugins/compose/index.ts";
 import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
+import { pane as activityPane } from "../plugins/activity/index.ts";
+import activitySettings from "../plugins/activity/plugin.json" with { type: "json" };
+import { pane as logShelfPane } from "../plugins/log-shelf/index.ts";
+import logShelfSettings from "../plugins/log-shelf/plugin.json" with { type: "json" };
+import { pane as linePane } from "../plugins/line/index.ts";
+import lineSettings from "../plugins/line/plugin.json" with { type: "json" };
 
 import type { ActivityUpdate } from "./activity.ts";
 import type { Chord } from "./chord.ts";
 import { doneHistoryOf, type DoneHistory } from "./done.ts";
 import type { ErrorReport } from "./error-report.ts";
+import { paneSettingsOf, type FramePane, type PaneSettings } from "./frame.ts";
 import type { OnScreen, Session } from "./line.ts";
 import type { Result } from "./lifecycle.ts";
 import { taskHome } from "./paths.ts";
@@ -133,12 +140,17 @@ export type Keymap = Record<string, string>;
 export const composeActions = ["open-task", "open-inbox", "start", "newline", "hold", "cancel", "up", "down", "less", "more", "erase", "edit", "remove", "models"] as const;
 export type PluginComposeCard = { page: string };
 export type ComposeCard = { plugin: string; page?: string; keys: ActionKeys; trouble?: string };
+export type PluginPane = { page: string };
+export type FramedPane = FramePane & { url: string };
 export type Plugin = {
   name: string;
   dir: string;
   keys?: Keymap;
   composeCard?: PluginComposeCard;
   composeKeys?: ActionKeys;
+  pane?: PluginPane;
+  paneSettings?: PaneSettings;
+  paneTrouble?: string;
   doneHistory?: DoneHistory;
   inboxSource?: InboxSource;
   errorAction?: ErrorAction;
@@ -193,6 +205,24 @@ function askCardOf(value: unknown): PluginAskCard | string | undefined {
   if (typeof kind !== "string" || !slugPattern.test(kind)) return "askCard.kind must be lowercase letters, digits, and hyphens, starting with a letter.";
   if (typeof open !== "function") return "askCard needs an open function.";
   return value as PluginAskCard;
+}
+
+export const uiPagePrefix = "passe-ui://app/";
+
+function paneOf(value: unknown, dir: string): PluginPane | string | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object") return "pane must be an object.";
+  const { page } = value as Record<string, unknown>;
+  if (typeof page !== "string" || !page.endsWith(".html")) return "pane.page must name an .html file in the plugin's folder or under passe-ui://app/.";
+  if (page.startsWith(uiPagePrefix)) return { page };
+  const inside = relative(dir, join(dir, page));
+  if (isAbsolute(page) || inside.startsWith("..")) return "pane.page must stay inside the plugin's folder.";
+  if (!existsSync(join(dir, page))) return `pane.page ${page} does not exist.`;
+  return { page };
+}
+
+function settingsPane(dir: string): PaneSettings | string {
+  return ownPaneSettings(dir) ?? paneSettingsOf(undefined);
 }
 
 function composeCardOf(value: unknown, dir: string): PluginComposeCard | string | undefined {
@@ -416,6 +446,10 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       if (typeof composeCard === "string") problems.push(`plugin ${name}: ${composeCard}`);
       const composeKeys = composeCard && typeof composeCard !== "string" ? settingsComposeKeys(pluginDir) : undefined;
       if (typeof composeKeys === "string") problems.push(`plugin ${name}: ${composeKeys}`);
+      const pane = paneOf(module.pane, pluginDir);
+      const paneSettings = pane && typeof pane !== "string" ? settingsPane(pluginDir) : undefined;
+      const paneTrouble = typeof pane === "string" ? pane : typeof paneSettings === "string" ? paneSettings : undefined;
+      if (paneTrouble) problems.push(`plugin ${name}: ${paneTrouble}`);
       const activity = activityOf(module.activity);
       const history = doneHistoryOf(module.doneHistory);
       if (typeof history === "string") problems.push(`plugin ${name}: ${history}`);
@@ -452,6 +486,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(cli && typeof cli !== "string" && { cli }),
         ...(askCard && typeof askCard !== "string" && { askCard }),
         ...(composeCard && typeof composeCard !== "string" && { composeCard, composeKeys: typeof composeKeys === "object" ? composeKeys : {} }),
+        ...(pane && typeof pane !== "string" && paneSettings && typeof paneSettings !== "string" && { pane, paneSettings }),
+        ...(paneTrouble && { paneTrouble }),
         ...(activity && typeof activity !== "string" && { activity }),
         ...(inboxSource && typeof inboxSource !== "string" && { inboxSource }),
         ...(lineNavigation && typeof lineNavigation !== "string" && { lineNavigation }),
@@ -543,6 +579,45 @@ export function composeCardIn(loaded: Plugins, bundled: Plugin = bundledCompose)
   const one = offering[0];
   if (!one) return fallback;
   return { plugin: one.name, page: join(one.dir, one.composeCard!.page), keys: one.composeKeys ?? {} };
+}
+
+export const bundledPanes: Plugin[] = [
+  { name: "activity", dir: "bundled:activity", pane: activityPane, paneSettings: paneSettingsOf(activitySettings.pane) as PaneSettings },
+  { name: "log-shelf", dir: "bundled:log-shelf", pane: logShelfPane, paneSettings: paneSettingsOf(logShelfSettings.pane) as PaneSettings },
+  { name: "line", dir: "bundled:line", pane: linePane, paneSettings: paneSettingsOf(lineSettings.pane) as PaneSettings },
+];
+
+function ownPaneSettings(dir: string): PaneSettings | string | undefined {
+  let settings: unknown;
+  try {
+    settings = pluginSettings(dir);
+  } catch (e) {
+    return `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  if (!settings || typeof settings !== "object" || !("pane" in settings)) return undefined;
+  return paneSettingsOf((settings as { pane: unknown }).pane);
+}
+
+export function panesIn(loaded: Plugins, bundled: readonly Plugin[] = bundledPanes, dir = pluginsDir()): { panes: FramedPane[]; problems: string[] } {
+  const problems: string[] = [];
+  const panes: FramedPane[] = [];
+  const replaced = new Set(loaded.plugins.filter((plugin) => plugin.pane).map((plugin) => plugin.name));
+  for (const plugin of bundled) {
+    if (replaced.has(plugin.name) || !plugin.pane || !plugin.paneSettings) continue;
+    let settings = plugin.paneSettings;
+    const changed = ownPaneSettings(join(dir, plugin.name));
+    if (typeof changed === "string") problems.push(`plugin ${plugin.name}: ${changed} Passe keeps its default.`);
+    else if (changed) settings = changed;
+    panes.push({ name: plugin.name, url: plugin.pane.page, ...settings });
+  }
+  for (const plugin of loaded.plugins) {
+    if (plugin.paneTrouble) problems.push(`plugin ${plugin.name}: ${plugin.paneTrouble}`);
+    if (!plugin.pane || !plugin.paneSettings) continue;
+    const { page } = plugin.pane;
+    const url = page.startsWith(uiPagePrefix) ? page : pathToFileURL(join(plugin.dir, page)).href;
+    panes.push({ name: plugin.name, url, ...plugin.paneSettings });
+  }
+  return { panes, problems };
 }
 
 export function activityPluginsIn(loaded: Plugins): { plugin: Plugin; activity: PluginActivity }[] {

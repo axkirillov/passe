@@ -184,7 +184,11 @@ import {
   type PluginLineNavigation,
   composeCardIn,
   type ComposeCard,
+  panesIn,
+  bundledPanes,
+  type FramedPane,
 } from "./plugins.ts";
+import { arrange, minimumWidth, type FramePane } from "./frame.ts";
 import { accelerator, actionOf } from "./keymap.ts";
 import { runLineButton } from "./line-buttons.ts";
 import { readLineFilters, type LineFilter } from "./line-filters.ts";
@@ -229,9 +233,6 @@ const wakeCheckMs = 5_000;
 const inboxCheckMs = 5_000;
 
 const binCheckMs = 60 * 60 * 1000;
-const sidebar = 380;
-const usageWidth = 340;
-const shelfWidth = 230;
 const readWaitMs = 10_000;
 const acceptWaitMs = 5_000;
 const acceptPollMs = 200;
@@ -383,6 +384,10 @@ function main() {
   let composeDirty = false;
   let composeCard: ComposeCard = composeCardIn({ plugins: [], problems: [] });
   let composePage: string | undefined;
+  let framed = panesIn({ plugins: [], problems: [] });
+  let frameTrouble = "";
+  const paneShown = new Map<string, boolean>();
+  const paneViews = new Map<string, { url: string; view: WebContentsView }>();
   let warned = false;
   let booksView: WebContentsView | null = null;
   let browsing = false;
@@ -790,6 +795,9 @@ function main() {
     ipcMain.handle("actions:snooze", async (_event, key: unknown, at: unknown) => announced(snoozeOne(key, at)));
 
     ipcMain.handle("logPages:show", async (_event, path: unknown) => showLogPage(path));
+    ipcMain.on("pane:show", (event, shown: unknown) => {
+      if (typeof shown === "boolean") showPane(event.sender, shown);
+    });
 
     ipcMain.handle("worktrees:list", async () => listTrees());
     ipcMain.handle("worktrees:landed", async () => landedTrees());
@@ -1114,7 +1122,7 @@ function main() {
       y: workArea.y,
       width: workArea.width,
       height: workArea.height,
-      minWidth: 1_000,
+      minWidth: minimumWidth(framePanes()),
       show: false,
       backgroundColor: theme.colours.crust,
       titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
@@ -1146,6 +1154,7 @@ function main() {
     w.contentView.addChildView(docView);
     w.contentView.addChildView(trackerView);
     w.contentView.addChildView(logPagesView);
+    syncPaneViews(w);
     w.on("resize", () => layout(w));
     w.on("focus", keepKeys);
     w.on("blur", closeRowMenu);
@@ -1699,26 +1708,105 @@ function main() {
     whenLoaded(askCardView, () => askCardView?.webContents.send("askCard:place", card));
   }
 
+  function framePanes(): FramePane[] {
+    return framed.panes.map(({ url: _url, ...pane }) => ({ ...pane, shown: paneShown.get(pane.name) ?? pane.shown }));
+  }
+
+  const builtInPanes: Record<string, () => WebContentsView | null> = {
+    "passe-ui://app/tracker.html": () => trackerView,
+    "passe-ui://app/log-pages.html": () => logPagesView,
+    "passe-ui://app/line.html": () => lineView,
+  };
+
+  function paneOfContents(contents: Electron.WebContents): FramedPane | undefined {
+    for (const pane of framed.panes) {
+      const view = builtInPanes[pane.url]?.() ?? paneViews.get(pane.name)?.view;
+      if (view?.webContents === contents) return pane;
+    }
+    return undefined;
+  }
+
+  function showPane(contents: Electron.WebContents, shown: boolean) {
+    const pane = paneOfContents(contents);
+    if (!pane || (paneShown.get(pane.name) ?? pane.shown) === shown) return;
+    paneShown.set(pane.name, shown);
+    if (win) layout(win);
+  }
+
+  function makePluginPaneView(url: string): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: { preload: join(__dirname, "pane-preload.cjs"), contextIsolation: true, nodeIntegration: false },
+    });
+    void view.webContents.loadURL(url);
+    view.webContents.on("focus", leaveLine);
+    view.webContents.on("did-fail-load", (_e, code, description) => {
+      process.stderr.write(`passe: the pane ${url} would not load (${code} ${description})\n`);
+    });
+    claimKeys(view);
+    return view;
+  }
+
+  function syncPaneViews(w: BaseWindow) {
+    const wanted = new Map(framed.panes.filter((pane) => !builtInPanes[pane.url]).map((pane) => [pane.name, pane.url]));
+    for (const [name, { url, view }] of paneViews) {
+      if (wanted.get(name) === url) continue;
+      try { w.contentView.removeChildView(view); } catch {}
+      view.webContents.close();
+      paneViews.delete(name);
+    }
+    for (const [name, url] of wanted) {
+      if (paneViews.has(name)) continue;
+      const view = makePluginPaneView(url);
+      paneViews.set(name, { url, view });
+      w.contentView.addChildView(view);
+    }
+  }
+
+  function useFrame(next: ReturnType<typeof panesIn>) {
+    const before = JSON.stringify(framed.panes);
+    framed = next;
+    const trouble = next.problems.join("\n");
+    if (trouble) post({ id: "frame-panes", title: "Window panes", state: "attention", detail: trouble });
+    else if (frameTrouble) post({ id: "frame-panes", state: "attention", title: "", gone: true });
+    frameTrouble = trouble;
+    if (before === JSON.stringify(next.panes) || !win) return;
+    for (const name of paneShown.keys()) if (!next.panes.some((pane) => pane.name === name)) paneShown.delete(name);
+    syncPaneViews(win);
+    layout(win);
+  }
+
   function layout(w: BaseWindow) {
     const { width, height } = w.getContentBounds();
-    const shelf = shelved ? shelfWidth : 0;
-    const documentWidth = width - usageWidth - shelf - sidebar;
-    trackerView?.setBounds({ x: 0, y: 0, width: usageWidth, height });
-    logPagesView?.setBounds({ x: usageWidth, y: 0, width: shelf, height });
-    logPagesView?.setVisible(shelf > 0);
+    const panes = framePanes();
+    w.setMinimumSize(minimumWidth(panes), 0);
+    const arranged = arrange(panes, { width, height });
+    const placed = new Set<WebContentsView>();
+    for (const pane of framed.panes) {
+      const view = builtInPanes[pane.url]?.() ?? paneViews.get(pane.name)?.view;
+      const rect = arranged.panes.get(pane.name);
+      if (!view || !rect || placed.has(view)) continue;
+      placed.add(view);
+      view.setBounds(rect);
+      view.setVisible(rect.width > 0);
+    }
+    for (const page of Object.values(builtInPanes)) {
+      const view = page();
+      if (view && !placed.has(view)) view.setVisible(false);
+    }
+    const documentWidth = arranged.document.width;
+    const documentLeft = arranged.document.x;
     const covered = composing || browsing || pruning || paletting || acting || settling || editing;
-    const documentBounds = { x: usageWidth + shelf, y: 0, width: documentWidth, height };
+    const documentBounds = { x: documentLeft, y: 0, width: documentWidth, height };
     linkedEditor.sync(documentBounds, covered);
     const terminalHeight = terminal.sync(documentBounds, covered || linkedEditor.active());
     const carded = !!askCardFor && !covered && !readView && !linkedEditor.active();
     const prompt = carded && !!shownFace?.prompt;
-    const documentArea = { x: usageWidth + shelf, y: 0, width: documentWidth, height: height - terminalHeight };
+    const documentArea = { x: documentLeft, y: 0, width: documentWidth, height: height - terminalHeight };
     const fitted = carded ? askCardLayout({ width, height }, askCardText, hasCommandSubtitle(shownFace) ? askHeaderHeight : null) : null;
     askCardView?.setVisible(carded);
     docView?.setVisible(!prompt);
     if (fitted) placeAskCard(w, fitted.card);
     if (!linkedEditor.active()) docView?.setBounds(fitted ? fitted.text : documentArea);
-    lineView?.setBounds({ x: width - sidebar, y: 0, width: sidebar, height });
     if (composing) composeView?.setBounds({ x: 0, y: 0, width, height });
     if (browsing) booksView?.setBounds({ x: 0, y: 0, width, height });
     if (pruning) treesView?.setBounds({ x: 0, y: 0, width, height });
@@ -1726,7 +1814,7 @@ function main() {
     if (acting) actionsView?.setBounds({ x: 0, y: 0, width, height });
     if (settling) settingsView?.setBounds({ x: 0, y: 0, width, height });
     if (editing) workflowView?.setBounds({ x: 0, y: 0, width, height });
-    if (readView) readView.setBounds({ x: usageWidth + shelf, y: 0, width: documentWidth, height: height - terminalHeight });
+    if (readView) readView.setBounds({ x: documentLeft, y: 0, width: documentWidth, height: height - terminalHeight });
   }
 
 
@@ -3077,10 +3165,8 @@ function main() {
     const id = page?.log?.id;
     const mark = id ? `${path}\u0000${logWrittenAt(summaryOf(id))}` : "";
     if (mark === shelfMark) return;
-    const widthChanged = (shelved === null) !== (path === null);
     shelfMark = mark;
     shelved = path;
-    if (widthChanged && win) layout(win);
     paintLogPages();
   }
 
@@ -3944,7 +4030,8 @@ function main() {
     if (loadingTrackerPlugins) return;
     loadingTrackerPlugins = true;
     try {
-      const stamp = `${pluginsStamp()}:${filterSettings ? statSync(filterSettings, { throwIfNoEntry: false })?.mtimeMs : ""}`;
+      const paneSettings = bundledPanes.map(({ name }) => statSync(join(pluginsDir(), name, "plugin.json"), { throwIfNoEntry: false })?.mtimeMs ?? "").join(",");
+      const stamp = `${pluginsStamp()}:${filterSettings ? statSync(filterSettings, { throwIfNoEntry: false })?.mtimeMs : ""}:${paneSettings}`;
       if (stamp === trackerPluginsStamp) return;
       const loaded = await loadPlugins();
       if (!dark && !quitting) {
@@ -3966,6 +4053,7 @@ function main() {
       }
       useDoneHistory(doneHistoryIn(loaded));
       useComposeCard(composeCardIn(loaded));
+      useFrame(panesIn(loaded));
       lineButtons = loaded.plugins.flatMap(({ name, lineButton }) => lineButton ? [{ id: name, label: lineButton.label, group: lineButton.group }] : []);
       trackerPluginsStamp = stamp;
       push();
