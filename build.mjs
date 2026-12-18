@@ -67,7 +67,7 @@ await build({
   logLevel: "info",
 });
 
-for (const name of ["file-editor", "terminal", "host-terminal", "line", "compose", "logs", "worktrees", "palette", "actions", "tracker", "tabs", "log-pages", "workflow", "settings", "ask-card"]) {
+for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "actions", "tracker", "tabs", "log-pages", "workflow", "settings", "ask-card"]) {
   await build({
     entryPoints: [`ui/src/${name}.ts`],
     bundle: true,
@@ -80,6 +80,17 @@ for (const name of ["file-editor", "terminal", "host-terminal", "line", "compose
     logLevel: "info",
   });
 }
+
+await build({
+  entryPoints: ["plugins/compose/compose.ts"],
+  bundle: true,
+  format: "iife",
+  target: "es2022",
+  outfile: "dist/assets/compose.js",
+  minify: !dev,
+  sourcemap: dev,
+  logLevel: "info",
+});
 
 for (const name of ["file-editor", "terminal", "document"]) {
   await build({
@@ -94,7 +105,6 @@ for (const page of [
   "terminal.html",
   "host-terminal.html",
   "file-editor.html",
-  "compose.html",
   "logs.html",
   "worktrees.html",
   "palette.html",
@@ -108,6 +118,7 @@ for (const page of [
   "design.css",
 ])
   copyFileSync(`ui/${page}`, `dist/${page}`);
+copyFileSync("plugins/compose/compose.html", "dist/compose.html");
 copyFileSync("assets/icon.png", "dist/icon.png");
 
 function headCommit() {

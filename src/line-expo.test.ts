@@ -5,6 +5,8 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { Session } from "./line.ts";
+
 const home = mkdtempSync(join(tmpdir(), "passe-line-expo-"));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
@@ -38,7 +40,9 @@ try {
   assert.deepEqual(line.expos?.map((s) => [s.sessionId, s.expo]), [["expo", { dir: round, task: "20261029-141834-proj-106", unrouted: false }]]);
   writeFileSync(join(round, "accepted.md"), "# Fix the gate\n\nmore\n");
   const { recordExpoFeedback, saveExpoReason } = await import("./expo.ts");
-  const { dueNudges, idleBeforeNudge, nudged, nudgeMessage } = await import("./idle-nudge.ts");
+  const { dueNudges: due, expoIdleBeforeReminder: idleBeforeNudge, nudged } = await import("./idle-nudge.ts");
+  const dueNudges = (rows: Session[], nudging: Map<string, { idleSince: number; nudged: boolean }>, now: number) => due(rows, nudging, now, undefined).map((one) => one.session);
+  const nudgeMessage = (row: Session) => due([row], new Map([[row.sessionId, { idleSince: 0, nudged: false }]]), idleBeforeNudge, undefined)[0]!.message;
   const idleExpo = () => ({ ...scan().expos![0], bucket: "idle" as const, status: "idle" as const });
   const nudging = new Map();
   saveExpoReason(round, "Already shipped.");
