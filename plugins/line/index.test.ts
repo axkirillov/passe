@@ -22,9 +22,11 @@ assert.deepEqual(Object.fromEntries(groups.map(group => [group.id, group.rows.ma
 });
 assert.equal(groups[0].leaveWhenEmpty, true);
 assert.deepEqual(lineWith(() => ({ groups: ["idle", "working"] })).groups(line).map(group => group.title), ["idle", "working"]);
-assert.throws(() => groupsOf({ groups: ["busy"] }), /Unknown Line group: busy/);
+assert.deepEqual(groupsOf({ groups: ["busy", "idle"] }), ["idle"], "a name no group has is left out");
+assert.throws(() => groupsOf({ groups: [3] }), /not one/);
 assert.deepEqual(groupsOf({ groups: ["waiting", "idle"] }, ["waiting"]), ["waiting", "idle"]);
-assert.throws(() => groupsOf({ groups: ["waiting"] }), /Unknown Line group: waiting/, "a wait group shows only while a waiting plugin offers it");
+assert.deepEqual(groupsOf({ groups: ["waiting", "idle"] }), ["idle"], "a wait group shows only while a waiting plugin offers it");
+assert.deepEqual(lineWith(() => ({ groups: ["relay", "scheduled", "idle"] })).groups({ ...line, waitGroups: undefined, scheduled: [] } as unknown as Line).map(group => group.id), ["relay", "idle"], "the shipped list still draws with waiting off");
 assert.deepEqual(lineWith(() => ({})).groups({ ...line, waitGroups: undefined, scheduled: [] } as unknown as Line).map(group => group.id), ["relay", "working", "parked", "promptUp", "idle", "expos", "noWindow", "lost"]);
 assert.equal(groups.find(group => group.id === "waiting")?.empty, "nothing waiting");
 assert.throws(() => groupsOf({ groups: ["idle", "idle"] }), /distinct/);
