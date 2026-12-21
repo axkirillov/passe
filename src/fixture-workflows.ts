@@ -1,6 +1,10 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { workflows } from "../plugins/workflows/index.ts";
+import type { Plugin } from "./plugins.ts";
+import { useWorkflows } from "./workflows-use.ts";
+
 export const feature = `requires:
   match: '^\\s*(?:https?://[a-z0-9-]+\\.atlassian\\.net/browse/)?([A-Z][A-Z0-9]*-\\d+)\\b'
 suggestWhen:
@@ -199,7 +203,12 @@ phases:
       final status in the log.
 `;
 
+export function useWorkflowsPlugin(): void {
+  useWorkflows({ plugin: { name: "workflows", dir: join(import.meta.dirname, "..", "plugins", "workflows") } as Plugin, workflows });
+}
+
 export function plantWorkflows(dir: string): void {
   writeFileSync(join(dir, "feature.yaml"), feature);
   writeFileSync(join(dir, "bug.yaml"), bug);
+  useWorkflowsPlugin();
 }

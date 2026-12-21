@@ -21,6 +21,9 @@ function fakeEngine(blocks: Record<string, Block>, retried: { ok: boolean }) {
   const calls: string[] = [];
   const engine = {
     entries: () => [{ name: "review", file: "/w/review.yaml", phases: [] }],
+    start: (name: string) => ({ name, first: { agent: "claude" }, requiresText: false, admits: async () => undefined, create: () => {} }),
+    starting: (round: string) => round === "/r/run" ? { routed: () => {}, failed: () => {} } : undefined,
+    firstLaunch: (round: string) => round === "/r/run" ? { log: "/l" } : undefined,
     activityUpdates: (_input: WorkflowActivity, reported: Map<string, Block>) => {
       for (const [id, block] of Object.entries(blocks)) reported.set(id, block);
       return [];
@@ -139,4 +142,14 @@ function fakeEngine(blocks: Record<string, Block>, retried: { ok: boolean }) {
   assert.deepEqual(workflows.list(api).map(entry => entry.name), ["review"]);
   assert.equal(workflows.settings.says, "New tasks use the saved workflow.");
   console.log("ok   the list and the settings come from the engine");
+}
+
+{
+  const { api } = fakeEngine({}, { ok: true });
+  assert.equal(workflows.start("review", api).name, "review");
+  assert.ok(workflows.starting("/r/run", api));
+  assert.equal(workflows.starting("/r/plain", api), undefined);
+  assert.equal(workflows.firstLaunch("/r/run", api)?.log, "/l");
+  assert.equal(workflows.firstLaunch("/r/plain", api), undefined);
+  console.log("ok   task start and the first launch come from the engine");
 }

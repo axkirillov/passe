@@ -23,7 +23,7 @@ import { panelFileIn, panelOf, type PluginPanel } from "./panels.ts";
 import { settingsEditorOf } from "./settings-editor-api.ts";
 import { taskHome } from "./paths.ts";
 import { initFileBeside, pluginFolders } from "./init-script.ts";
-import { waitingOf, type PluginWaiting } from "./waiting-api.ts";
+import type { WaitingPlugin } from "./waiting-api.ts";
 import { readSchema, replaces, schemaProblems, settingsFileOf, userSettings } from "./plugin-settings.ts";
 import { workflowsOf, type PluginWorkflows } from "./workflows-api.ts";
 import { actionKeysOf, type ActionKeys } from "./keymap.ts";
@@ -84,7 +84,7 @@ export type Plugin = {
   workflows?: PluginWorkflows;
   namedPicks?: PluginNamedPicks;
   prices?: PluginPrices;
-  waiting?: PluginWaiting;
+  waiting?: WaitingPlugin;
   settings?: { schema: object; check?: SettingsCheck };
   settingsEditor?: SettingsEditor;
   skillsDir?: string;
@@ -447,8 +447,8 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     if (typeof namedPicks === "string") problems.push(`plugin ${name}: ${namedPicks}`);
     const prices = pricesOf(module.prices);
     if (typeof prices === "string") problems.push(`plugin ${name}: ${prices}`);
-    const waiting = waitingOf(module.waiting);
-    if (typeof waiting === "string") problems.push(`plugin ${name}: ${waiting}`);
+    const waiting = module.waiting;
+    if (waiting !== undefined && typeof waiting !== "function") problems.push(`plugin ${name}: waiting must be a function that takes passe's waiting api.`);
     const lineButton = lineButtonOf(module.lineButton);
     if (typeof lineButton === "string") problems.push(`plugin ${name}: ${lineButton}`);
     const { usage } = module;
@@ -508,7 +508,7 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
       ...(workflows && typeof workflows !== "string" && { workflows }),
       ...(namedPicks && typeof namedPicks !== "string" && { namedPicks }),
       ...(prices && typeof prices !== "string" && { prices }),
-      ...(waiting && typeof waiting !== "string" && { waiting }),
+      ...(typeof waiting === "function" && { waiting: waiting as WaitingPlugin }),
       ...(settings && typeof settings !== "string" && { settings }),
       ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),
       ...(skillsDir && { skillsDir }),
@@ -592,7 +592,7 @@ export function commandSourcesIn(loaded: Plugins, bundled: Plugin = bundledPalet
   return plugins.flatMap((plugin) => plugin.commands ? [{ name: plugin.name, commands: plugin.commands, ...(plugin.commandKeys && { keys: plugin.commandKeys }) }] : []);
 }
 
-export function installedWaitingIn(loaded: Plugins): PluginWaiting | undefined {
+export function installedWaitingIn(loaded: Plugins): WaitingPlugin | undefined {
   const offering = loaded.plugins.filter(plugin => plugin.waiting);
   return offering.length === 1 ? offering[0].waiting : undefined;
 }

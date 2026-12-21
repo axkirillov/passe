@@ -51,6 +51,7 @@ import { refreshQueue } from "./refresh-queue.ts";
 import { front } from "./front.ts";
 import { waiting, type StopAsk } from "./waiting.ts";
 import { initWaiting } from "./waiting-load.ts";
+import { waitingSend } from "./waiting-host.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
 import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type LineSwitcher, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
@@ -139,7 +140,7 @@ import { promptUpUpdates } from "./prompt-up.ts";
 import { firstLaunchActivity, firstLaunchUpdates, type FirstLaunch } from "./first-launch.ts";
 import { wakeUpdates } from "./wake-launch.ts";
 import { workflowsApi } from "./workflow-engine.ts";
-import { guarded, noWorkflows, withRunner, workflowChoices, type Runner } from "./workflows-use.ts";
+import { guarded, noWorkflows, useWorkflows, withRunner, workflowChoices, type Runner } from "./workflows-use.ts";
 import { choose as chooseWorkflowSettings, finishFinal as finishFinalPhase, finalSettings } from "./workflow-run.ts";
 import { atomic, settingsOf as workflowSettings } from "./workflow.ts";
 import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
@@ -1840,9 +1841,8 @@ function main() {
 
 
   function useRunner(next: Runner | undefined) {
-    const changed = (runner?.plugin.dir) !== (next?.plugin.dir);
     runner = next;
-    if (changed) rebuildCommands();
+    useWorkflows(next);
   }
 
   function composeCancels(input: Electron.Input): boolean {
@@ -2009,7 +2009,10 @@ function main() {
   }
 
   async function currentRunner(): Promise<Runner | undefined> {
-    useRunner(workflowsIn(await loadPlugins()));
+    const next = workflowsIn(await loadPlugins());
+    const changed = runner?.plugin.dir !== next?.plugin.dir;
+    useRunner(next);
+    if (changed) rebuildCommands();
     return runner;
   }
 
@@ -2498,7 +2501,7 @@ function main() {
   }
 
   async function openActions(step: Step, sessionId: string, selected?: Session) {
-    if (!win || quitting) return;
+    if (!win || quitting || !waiting()) return;
     const session = selected ?? (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
     const card = session ? cardOf(session) : undefined;
     if (!card || !win || quitting) return;
@@ -3914,8 +3917,8 @@ function main() {
     if (!wait) return;
     for (const session of seen.sessions) {
       sendFromRedraw(session, longWaitErrors, (why) => `asking ${session.worktree} to schedule its wait: ${why}`, async (send) => {
-        await wait.askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, send);
-        await wait.parkOnUnansweredRelay(session, askedToParkOnRelay, send);
+        await wait.askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, waitingSend(send));
+        await wait.parkOnUnansweredRelay(session, askedToParkOnRelay, waitingSend(send));
       });
     }
   }
@@ -3931,7 +3934,7 @@ function main() {
     menuSource = line?.sessions.find((s) => s.sessionId === sessionId);
     if (!menuSource) return line?.expos?.some((s) => s.sessionId === sessionId) ? expoItems() : [];
     if (typeof lineSwitcher === "function") reloadModels();
-    return rowItems(menuSource, menuSource.pendingRestart, lineSwitcher);
+    return rowItems(menuSource, menuSource.pendingRestart, lineSwitcher, waiting() !== undefined);
   }
 
   async function closeExpo(sessionId: string) {
@@ -4185,7 +4188,7 @@ function main() {
       useTabs(loaded);
       loadedPlugins = loaded;
       useComposeCard(composeCardIn(loaded));
-      runner = workflowsIn(loaded);
+      useRunner(workflowsIn(loaded));
       rebuildCommands();
       useFrame(panesIn(loaded));
       lineButtons = loaded.plugins.flatMap(({ name, lineButton }) => lineButton ? [{ id: name, label: lineButton.label, group: lineButton.group }] : []);
@@ -4379,7 +4382,7 @@ function main() {
     if (!source) return { ok: false as const, why: "that session is not there any more." };
     const lookup = { sessions, missing: !found, acceptOriginal: acceptOnScreen };
     const wait = waiting();
-    const done = stop.how === "park" ? await askToStop(source, stop, sendFromClick, lookup) : wait ? await wait.askToWait(source, stop, sendFromClick, lookup) : { ok: false as const, why: "waiting is turned off." };
+    const done = stop.how === "park" ? await askToStop(source, stop, sendFromClick, lookup) : wait ? await wait.askToWait(source, stop, waitingSend(sendFromClick), lookup) : { ok: false as const, why: "waiting is turned off." };
     if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
     refresh();
     return done;
@@ -4679,12 +4682,10 @@ function main() {
   async function checkWakes() {
     const wait = waiting();
     if (!line || !wait) return;
-    const { schedule } = passSettings();
     const occupied = occupiedParkKeys(line);
     const records = scheduledRecords().filter((one) => !occupied.has(one.key));
     if (records.length === 0) return;
-    const woke = await wait.check(
-      { now: Date.now(), everyMs: schedule.everySeconds * 1000, timeoutMs: schedule.timeoutSeconds * 1000, busy: checkingWakes, records });
+    const woke = await wait.check({ now: Date.now(), busy: checkingWakes, records });
     const stillOccupied = occupiedParkKeys(line);
     const ready = woke.filter((one) => !stillOccupied.has(one.key));
     if (ready.length === 0) return;

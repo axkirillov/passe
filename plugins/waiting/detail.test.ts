@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { readyOf } from "../../src/actions.ts";
 import { notePath } from "../../src/parked.ts";
 import { parkedDir } from "../../src/paths.ts";
-import { wakeDetail } from "./detail.ts";
+import { waitingApi } from "../../src/waiting-host.ts";
+import { wakeDetail as detailWith } from "./detail.ts";
+
+const wakeDetail = (one: Parameters<typeof detailWith>[1]) => detailWith(waitingApi(), one);
 
 const home = mkdtempSync(join(tmpdir(), "passe-wake-detail-"));
 const previous = process.env.RELAY_QUEUE_DIR;
@@ -22,6 +25,10 @@ try {
   assert.equal(ready.impact, "Stops pod restarts; watch the rollout.");
   assert.equal(ready.handoff, note);
   assert.equal(ready.meta, "backend · PR #7 · verify · model · high");
+  assert.equal(ready.why, "its snooze ended", "the plugin says why the session is ready");
+  assert.equal(wakeDetail({ ...record, wake: { command: "gh pr checks 7", waitingOn: "CI on #7" } }).why, "CI on #7");
+  assert.equal(wakeDetail({ ...record, wake: { relay: "r1" } }).why, "you answered its relay window");
+  assert.equal(wakeDetail({ ...record, wake: { unknown: true } }).why, "", "a wake the plugin does not know gives no reason");
   writeFileSync(notePath("tree"), "Older handoff without a summary.");
   assert.equal(wakeDetail(record).impact, undefined);
   assert.equal(wakeDetail(record).handoff, "Older handoff without a summary.");

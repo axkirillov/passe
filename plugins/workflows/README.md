@@ -15,6 +15,8 @@ files in their rounds; with the plugin gone, nothing shows or advances them.
 
 - The workflow choices in ⌘N and **Task ▸ Workflows…**, with the settings editor's Rename and
   History for a workflow file.
+- Starting a workflow task: its first harness, model and effort, the `requires` check, and the
+  run it creates, routes and launches as the task's first session.
 - The workflow label on Line rows.
 - The Activity items for blocked runs, with Retry and Resume.
 - `passe phase done --message <file.md> [--next <phase>]` and `passe workflow retry <task id>`.
@@ -23,6 +25,6 @@ How workflows behave is described under "Workflow tasks" in the passe [README](.
 
 ## For now
 
-The workflow engine itself still lives in passe and reaches the plugin as `passe.engine`. Task
-start, handoff, the tick, parking and recovery still run in passe; later steps move them into the
+The workflow engine itself still lives in passe and reaches the plugin as `passe.engine`. Handoff,
+the tick, parking and recovery still run in passe; later steps move them into the
 plugin, behind public calls for locks, launches and handoff.

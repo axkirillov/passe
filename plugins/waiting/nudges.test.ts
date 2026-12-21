@@ -3,9 +3,15 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Session } from "../../src/line.ts";
+import type { WaitingSession } from "../../src/waiting-api.ts";
 
 process.env.RELAY_QUEUE_DIR = join(mkdtempSync(join(tmpdir(), "long-wait-")), "queue");
-const { askToScheduleLongWait, assumedCacheLifeMs, parkOnUnansweredRelay, relayParkDelay, scheduleRequest } = await import("./nudges.ts");
+const nudges = await import("./nudges.ts");
+const { assumedCacheLifeMs, relayParkDelay, scheduleRequest } = nudges;
+const { waitingApi } = await import("../../src/waiting-host.ts");
+const passe = waitingApi();
+const parkOnUnansweredRelay = (one: Session, asked: Set<string>, later: Parameters<typeof nudges.parkOnUnansweredRelay>[3], now?: number) => nudges.parkOnUnansweredRelay(passe, one, asked, later, now);
+const askToScheduleLongWait = (one: Session, asked: Map<string, number>, seen: Map<string, number>, later: Parameters<typeof nudges.askToScheduleLongWait>[4], now?: number) => nudges.askToScheduleLongWait(passe, one, asked, seen, later, now);
 
 const half = assumedCacheLifeMs / 2;
 const now = 10 * assumedCacheLifeMs;
@@ -16,7 +22,7 @@ const session = (sessionId: string, extra: Partial<Session> = {}) => ({
   steps: [], ...extra,
 }) as Session;
 const sent: [string, string][] = [];
-const send = async (row: Session, text: string) => { sent.push([row.sessionId, text]); return { ok: true as const }; };
+const send = async (row: WaitingSession, text: string) => { sent.push([row.sessionId, text]); return { ok: true as const }; };
 
 for (const agent of ["claude", "pi"] as const) {
   const asked = new Map<string, number>();
@@ -24,7 +30,7 @@ for (const agent of ["claude", "pi"] as const) {
   sent.length = 0;
   assert.equal(await askToScheduleLongWait({ ...row, statusUpdatedAt: due + 1 }, asked, new Map(), send, now), false);
   assert.equal(await askToScheduleLongWait(row, asked, new Map(), send, now), true);
-  assert.deepEqual(sent, [[agent, scheduleRequest()]]);
+  assert.deepEqual(sent, [[agent, scheduleRequest(passe)]]);
   assert.equal(await askToScheduleLongWait(row, asked, new Map(), send, now + 60_000), false);
   assert.equal(sent.length, 1);
   const later = { ...row, statusUpdatedAt: now + 1_000 };

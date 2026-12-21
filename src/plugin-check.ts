@@ -227,6 +227,18 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       });
     }
 
+    if (plugin?.waiting) {
+      const factory = plugin.waiting;
+      await run("waiting", async () => {
+        const { waitingOf } = await import("./waiting-api.ts");
+        const { waitingApi } = await import("./waiting-host.ts");
+        const made = waitingOf(factory(waitingApi({ taskHome: home_ })));
+        if (typeof made === "string") throw new Error(made);
+        if (!made) throw new Error("waiting must return an object.");
+        return `offers ${made.groups.length} wait group(s)${made.cli ? ` and passe ${made.cli.name}` : ""}.`;
+      });
+    }
+
     if (plugin?.namedPicks) {
       const picker = plugin.namedPicks;
       await run("namedPicks.picks", () => {

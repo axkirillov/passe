@@ -52,7 +52,7 @@ export function firstLaunchNotice(record: SessionRecord, state: HostState, recor
   return { ...attempt, record: record.id, detail: hostDetail(state), ...(exited ? { exited: true } : {}) };
 }
 
-export function waitingForFirstLaunch(run: Run, attempt: Attempt): boolean {
+export function waitingForFirstLaunch(run: Run, attempt: Omit<Attempt, "task">): boolean {
   const p = run.pending;
   return run.round === attempt.round && run.status === "blocked" && run.index === 0 && !run.completed.length && !!p && p.index === 0 &&
     !p.ready && p.target === attempt.pane && p.cwd === attempt.cwd && matches(attempt.expo, p.source) && matches(attempt.expo, run.owner);
@@ -88,7 +88,7 @@ export function firstLaunchUpdates(launches: readonly FirstLaunch[], reported: M
   return updates;
 }
 
-export function checkFirstLaunch(task: string, expected: string | undefined, workflow: Run | undefined, io: Runtime) {
+export function checkFirstLaunch(task: string, expected: string | undefined, waiting: ((attempt: Attempt) => boolean) | undefined, io: Runtime) {
   const round = roundDir(task);
   const records = allRecords();
   const newest = records.filter(record => record.task === task).sort((a, b) => b.run.startedAt - a.run.startedAt)[0];
@@ -99,7 +99,7 @@ export function checkFirstLaunch(task: string, expected: string | undefined, wor
     throw new Error("No matching interrupted first launch.");
   }
   const { cwd, pane, expo } = attempt;
-  if (workflow && !waitingForFirstLaunch(workflow, attempt)) {
+  if (waiting && !waiting(attempt)) {
     throw new Error("The workflow is not waiting for this first launch.");
   }
   if (io.validate(cwd) !== cwd || onMachine(cwd)?.machine !== latest.run.machine || claimed(cwd) !== task || !existsSync(requestOf(task))) {
@@ -113,8 +113,8 @@ export function checkFirstLaunch(task: string, expected: string | undefined, wor
   return { cwd, expo, latest, pane };
 }
 
-export function sealFirstLaunch(task: string, expected: string | undefined, workflow: Run | undefined, io: Runtime) {
-  const { cwd, expo, latest, pane } = checkFirstLaunch(task, expected, workflow, io);
+export function sealFirstLaunch(task: string, expected: string | undefined, waiting: ((attempt: Attempt) => boolean) | undefined, io: Runtime) {
+  const { cwd, expo, latest, pane } = checkFirstLaunch(task, expected, waiting, io);
   if (exitedBeforeReady(latest.run.hostExit)) throw new Error("The agent exited before readiness. Check Activity for a completed replacement.");
   const state = confirmLaunchFailure(pane);
   return { cwd, expo, latest, state };

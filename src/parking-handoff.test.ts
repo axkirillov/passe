@@ -8,7 +8,9 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-parking-handoff-")))
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { askToStop: parkAsk } = await import("./parking.ts");
 const { askToWait } = await import("../plugins/waiting/messages.ts");
-const askToStop = (session: Session, stop: { how: "park" } | Parameters<typeof askToWait>[1], send: Parameters<typeof parkAsk>[2], lookup?: Parameters<typeof parkAsk>[3]) => stop.how === "park" ? parkAsk(session, stop, send, lookup) : askToWait(session, stop, send, lookup);
+const { waitingApi, waitingSend } = await import("./waiting-host.ts");
+const passe = waitingApi();
+const askToStop = (session: Session, stop: { how: "park" } | Parameters<typeof askToWait>[2], send: Parameters<typeof parkAsk>[2], lookup?: Parameters<typeof parkAsk>[3]) => stop.how === "park" ? parkAsk(session, stop, send, lookup) : askToWait(passe, session, stop, waitingSend(send), lookup);
 const { parkingSources } = await import("./park-cli.ts");
 const { read, keyOf } = await import("./parked.ts");
 const { advanceLeaving, beginLeaving, changeState, createRecord, readRecord } = await import("./session-record.ts");
