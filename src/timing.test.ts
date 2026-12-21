@@ -196,7 +196,7 @@ function documents(text: string): string[] {
   const text = plainTiming(got, now);
   check(
     "the text says as much and stops",
-    text.includes("no documents in relay's ledger for this task, so there are no hours to place."),
+    text.includes("no requests recorded for this task, so there are no hours to place."),
     true,
   );
   check("with no table under it", documents(text), []);

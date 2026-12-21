@@ -385,7 +385,7 @@ try {
     assert.ok(kept.ok && /skips to phase implement/.test(kept.note), "a repeat without --next keeps the chosen next phase");
     stuck.current().request = { onScreen: true };
     const held = await endPhase(stuck.current(), "Research was done.", "architect", stuck.io);
-    assert.ok(held.ok && /relay window is open/.test(held.note), JSON.stringify(held));
+    assert.ok(held.ok && /request window is open/.test(held.note), JSON.stringify(held));
     assert.equal(stuck.state().next, undefined, "naming the following phase clears an earlier skip");
     assert.equal(stuck.state().index, 0, "an open relay holds the next phase");
     assert.equal(stuck.spawns().length, 1);

@@ -7,7 +7,6 @@ import ts from "typescript";
 import { readyOf, type Ready } from "./actions.ts";
 import { keyOf as parkKeyOf, read as parkedRecord, recordPath, unschedule, type Parked } from "./parked.ts";
 import { parkedDir } from "./paths.ts";
-import { bundledWaiting } from "./waiting.ts";
 
 const source = ts.createSourceFile("main.ts", readFileSync(new URL("./main.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
 const main = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "main") as ts.FunctionDeclaration;
@@ -142,7 +141,7 @@ try {
         checkedBatches.push(records.map(one => one.key));
         return onCheck(records);
       },
-      startsAtOnce: bundledWaiting().startsAtOnce,
+      startsAtOnce: waitHost.waiting()!.startsAtOnce,
     }),
     wakeAside: (key: string) => wokenAside.push(key),
     wakePending: false,

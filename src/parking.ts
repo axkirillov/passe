@@ -38,7 +38,7 @@ export function parkMessage(): string {
     "Write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
     wakeNote,
     "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run, and the note is what the next session is handed.",
-    "Do not ask for input or reply.",
+    "Do not ask for input. Do not reply.",
   ].join(" ");
 }
 

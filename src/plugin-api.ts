@@ -1237,7 +1237,8 @@ export type PastRequest = {
   unseen?: boolean;
 };
 export type RequestAnswer = { said?: string; unchanged?: boolean; cwd?: string; gone?: boolean };
-export type RequestReader = { url: string; child: import("node:child_process").ChildProcess } | { why: string };
+export type ReaderProcess = { kill(signal: "SIGTERM"): boolean };
+export type RequestReader = { url: string; child: ReaderProcess } | { why: string };
 export type RequestSource = {
   queue: {
     list(): QueuedRequest[];

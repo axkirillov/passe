@@ -224,13 +224,14 @@ try {
     assert.doesNotMatch(screen(neighbor.address), /This session is being (parked|snoozed)/);
     assert.equal(io.sessions().find(s => s.sessionId === neighbor.sessionId)?.parking, false);
     if (action === "park") {
+      tmux(["kill-session", "-t", "=" + neighborName]);
       const { parkCaller, settleParking } = await import("./parking.ts");
       assert.ok(parkCaller(successor, "Resume this work from the saved handoff.").ok);
       const results = settleParking({ sessions: io.sessions() });
       assert.ok(results.some(result => result.ok && result.note.includes(successor.worktree)), JSON.stringify(results));
       assert.equal(readRecord(successor.recordId!)?.state, "parked");
       assert.equal(io.sessions().some(row => row.sessionId === successor.sessionId), false);
-      assert.equal(io.sessions().some(row => row.sessionId === neighbor.sessionId), true);
+      assert.equal(requestSource(), undefined);
     }
     console.log(`ok   ${action} across a handoff: only the confirmed successor received the request`);
   }

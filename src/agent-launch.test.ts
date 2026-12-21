@@ -4,10 +4,10 @@ import { delimiter } from "node:path";
 
 import { agentSpec } from "./agent-launch.ts";
 
-const isolated = agentSpec({ agent: "pi", record: "sample" });
+const isolated = agentSpec({ agent: "pi", record: "20261218-154029-0abc" });
 assert.ok(!isolated.argv.some(word => word.includes("/relay/")));
 assert.equal(isolated.env.RELAY_SESSION, undefined);
-assert.equal(isolated.env.PASSE_SESSION, "sample");
+assert.equal(isolated.env.PASSE_SESSION, "20261218-154029-0abc");
 
 const base = { extensions: ["/relay"], agent: "/agent" };
 const extra = [

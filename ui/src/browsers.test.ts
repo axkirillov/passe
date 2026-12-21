@@ -104,7 +104,7 @@ function fixture() {
   let listed = 0;
   let bodies: { id: string; text: string; why?: string }[] = [];
   let textRequest: ReturnType<typeof pending<typeof bodies>> | undefined;
-  const relays = pending<Record<string, string>>();
+  const requests = pending<Record<string, string>>();
   const actions: string[] = [];
   let closed = 0;
   const api = {
@@ -112,7 +112,7 @@ function fixture() {
     onClose: (callback: () => void) => { onClose = callback; },
     list: () => { listed++; return request.promise; },
     texts: (ids: string[]) => textRequest?.promise ?? Promise.resolve(bodies.filter(body => ids.includes(body.id))),
-    relays: () => relays.promise,
+    requests: () => requests.promise,
     open: async (id: string) => {
       actions.push(id);
       return { drawn: true };
@@ -152,7 +152,7 @@ function fixture() {
     history: (value: unknown) => history.resolve(value),
     back: () => onBack(),
     request: () => request,
-    relays: (text: Record<string, string>) => relays.resolve(text),
+    requests: (text: Record<string, string>) => requests.resolve(text),
     resolve: (items: unknown[]) => { bodies = items as typeof bodies; request.resolve(items); },
     listed: () => listed,
     close: () => api.close(),
@@ -268,13 +268,13 @@ const settle = () => new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(f.selected(), 2, "retained rows still select the right task on click");
   assert.deepEqual(f.actions, ["history:item-2"], "click opens the selected task");
   f.back();
-  f.relays({ "item-120": "new relay words" });
+  f.requests({ "item-120": "new request words" });
   await settle();
-  f.search("new relay");
-  assert.equal(f.element("list").children.length, 1, "new relay text invalidates the search cache");
+  f.search("new request");
+  assert.equal(f.element("list").children.length, 1, "new request text invalidates the search cache");
   f.key("Enter");
   assert.equal(f.actions.at(-1), "history:item-120");
-  console.log("ok   search text is reused, late relays refresh it, and navigation retains the rows");
+  console.log("ok   search text is reused, late requests refresh it, and navigation retains the rows");
 }
 
 for (const failed of [false, true]) {
@@ -302,7 +302,7 @@ assert.equal(task.element("browser-label").textContent, "tasks");
 task.key("Enter");
 await settle();
 assert.deepEqual(task.actions, ["history:item-0"]);
-task.history({ id: "item-0", original: "<script>untrusted request</script>", sessions: [], relays: [], warnings: [], artifacts: [] });
+task.history({ id: "item-0", original: "<script>untrusted request</script>", sessions: [], requests: [], warnings: [], artifacts: [] });
 await settle();
 assert.equal(task.element("task-detail").hasAttribute("data-hidden"), false);
 assert.equal(task.element("list").hasAttribute("data-hidden"), true);
@@ -349,7 +349,7 @@ staleTask.resolve(items(1));
 await settle();
 staleTask.key("Enter");
 staleTask.open();
-staleTask.history({ id: "item-0", sessions: [], relays: [], warnings: [], artifacts: [] });
+staleTask.history({ id: "item-0", sessions: [], requests: [], warnings: [], artifacts: [] });
 await settle();
 assert.equal(staleTask.element("task-detail").hasAttribute("data-hidden"), true, "late task detail cannot replace a reopened list");
 console.log("ok   stale task detail is ignored after reopening");
@@ -374,7 +374,7 @@ assert.deepEqual(browsing.actions, ["artifact:/t/item-0/artifacts/report.md"]);
 browsing.chord("t");
 await settle();
 assert.deepEqual(browsing.actions.at(-1), "history:item-0", "⌃T opens the file's task page");
-browsing.history({ id: "item-0", sessions: [], relays: [], warnings: [], artifacts: [] });
+browsing.history({ id: "item-0", sessions: [], requests: [], warnings: [], artifacts: [] });
 await settle();
 browsing.key("Escape");
 assert.equal(browsing.element("browser-label").textContent, "artifacts", "back from the task page is the artifacts list");
@@ -464,7 +464,7 @@ console.log("ok   artifacts filter by type: a dot word, and Tab through the type
   const g = fixture();
   g.open("item-0");
   g.close();
-  g.history({ id: "item-0", sessions: [], relays: [], warnings: [], artifacts: [] });
+  g.history({ id: "item-0", sessions: [], requests: [], warnings: [], artifacts: [] });
   await settle();
   assert.equal(g.element("task-detail").hasAttribute("data-hidden"), true, "a task page that arrives after close is dropped");
   console.log("ok   closing during a load drops the reply");

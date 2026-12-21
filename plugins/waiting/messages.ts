@@ -14,7 +14,7 @@ export function snoozeMessage(passe: Lines): string {
     "Write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
     wakeNote,
     "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run.",
-    "Do not ask for input or reply.",
+    "Do not ask for input. Do not reply.",
   ].join(" ");
 }
 
@@ -27,7 +27,7 @@ export function untilMessageFor(passe: Lines, waitingOn: string): string {
     "Write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
     wakeNote,
     "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run.",
-    "Do not ask for input or reply.",
+    "Do not ask for input. Do not reply.",
   ].join(" ");
 }
 
@@ -42,7 +42,7 @@ export function scheduleMessageFor(passe: Lines, condition: string): string {
     "Add `--every 1d` (or 30m, 2h) to check less often when the thing waited for is slow or the check calls a rate-limited service; the first check runs at once.",
     "Check the command against the condition, not a different one: if the condition cannot be checked by a command, say so in the note and use the closest check you can.",
     "Do nothing after it: passe closes this session once it has run.",
-    "Do not ask for input or reply.",
+    "Do not ask for input. Do not reply.",
   ].join(" ");
 }
 

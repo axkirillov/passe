@@ -42,7 +42,7 @@ const context = vm.createContext({
   readRequest: 0, quitting: false, linkedEditor: { active: () => false },
   win: { contentView: { addChildView() {}, removeChildView() {} }, isDestroyed: () => false },
   WebContentsView: View, __dirname: home, join, dirname, pathToFileURL, layout() {}, keepKeys() {}, claimKeys() {},
-  readingRound: null, readingPage: null, readRelay: null, readView: null, readingUrl: null, readOnTop: false,
+  readingRound: null, readingPage: null, readerChild: null, readView: null, readingUrl: null, readOnTop: false,
   asked: "waiting", books: [book], existsSync: (path: string) => { try { statSync(path); return true; } catch { return false; } },
   readFileSync, statSync, artifactPage,
   endBrowse() {}, markdownFile, opensInChrome, homedir: () => home, tilde: (p: string) => p,
@@ -53,7 +53,7 @@ const context = vm.createContext({
   endCompose() {}, endPrune() {}, reloadModels() {}, windowUp: () => true, startTaskReads() {}, whenLoaded() {},
   browsingTask: null, historyRequest: 0, booksRequest: 0, browsingDirect: false,
   process: { env: {}, stderr: { write: (text: string) => errors.push(text) } },
-  stopRelay: () => assert.fail("reading a page must not touch a relay"),
+  stopReader: () => assert.fail("reading a page must not touch a relay"),
   spawn: () => assert.fail("reading a page must not start a program"),
 });
 const api = vm.runInContext(js, context);

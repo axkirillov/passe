@@ -21,7 +21,7 @@ try {
   const leave = enterCard("done.md", "http://127.0.0.1:23456/", home);
   assert.equal(requestSource(), undefined);
   assert.deepEqual(plugins().extensions, []);
-  assert.ok(!("RELAY_SESSION" in recordEnv("owner")));
+  assert.ok(!("RELAY_SESSION" in recordEnv("20261218-154029-0abc")));
   assert.deepEqual(history(), []);
   assert.deepEqual(userQueue().map(item => item.source), ["done.md"]);
   const release = holdScreen();
@@ -34,7 +34,7 @@ try {
   const listed = await listInstalledPlugins();
   assert.deepEqual(listed.problems, []);
   assert.deepEqual(listed.plugins[0].provides.sort(), ["lineContribution", "requests", "wakeCondition"]);
-  assert.equal(recordEnv("owner").RELAY_SESSION, "owner");
+  assert.equal(recordEnv("20261218-154029-0abc").RELAY_SESSION, "20261218-154029-0abc");
   assert.ok((await readUserQueue()).some(item => item.id === "external"));
   const stop = holdScreen();
   assert.ok(existsSync(join(home, "window.json")));

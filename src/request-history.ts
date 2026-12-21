@@ -6,6 +6,7 @@ export function history(beat?: () => void, strict = false): PastRequest[] {
 }
 
 export async function historySliced(pause: () => Promise<void>, beat?: () => void): Promise<PastRequest[]> {
+  await pause();
   return requestSource()?.history?.sliced(pause, beat) ?? [];
 }
 

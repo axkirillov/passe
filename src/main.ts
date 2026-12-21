@@ -1,5 +1,5 @@
 import { validHarnessId } from "./harness-models.ts";
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, watch, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -122,7 +122,7 @@ import { taskIdFor, type Conversation, type TaskHistory } from "./task-history.t
 import { artifactPage, everyArtifact, markdownFile, opensInChrome, taskOfArtifact } from "./artifacts.ts";
 import { requireWorktree } from "./worktree.ts";
 import { confirmLanded, moved, plainWorktrees, treeAt, worktrees, type Pruned, type Tree } from "./worktrees.ts";
-import type { PastRequest } from "./plugin-api.ts";
+import type { PastRequest, ReaderProcess, RequestReader } from "./plugin-api.ts";
 import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
@@ -555,7 +555,7 @@ function main() {
   let readingUrl: string | null = null;
   let readingPage: PreviewPage | null = null;
   let readRequest = 0;
-  let readerChild: ChildProcess | null = null;
+  let readerChild: ReaderProcess | null = null;
   let tray: Tray | null = null;
   let logPagesView: WebContentsView | null = null;
   let shelved: string | null = null;
@@ -5194,13 +5194,13 @@ type PreviewPage = { source: string; cwd?: string; log?: { id: string; owner?: s
 
 type Read = { drawn: true } | { drawn: false; why: string };
 
-type Served = { url: string; child: ChildProcess } | { why: string };
+type Served = RequestReader;
 
 function serveRound(r: PastRequest): Promise<Served> {
   return requestSource()?.history?.serve(r.id, withoutSessionMarkers(toolEnv())) ?? Promise.resolve({ why: "No request reader enabled." });
 }
 
-function stopReader(child: ChildProcess) {
+function stopReader(child: ReaderProcess) {
   try {
     child.kill("SIGTERM");
   } catch {}
