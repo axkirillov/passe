@@ -17,7 +17,6 @@ function historyLabel(record: PendingStart): string {
 
 export function waiting(passe: WaitingApi): PluginWaiting {
   return {
-    page: "waiting.html",
     steps,
     stopped,
     wokenBecause: (record) => wokenBecause(passe, record),

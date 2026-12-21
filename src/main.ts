@@ -50,7 +50,7 @@ import { dismissOf } from "./dismiss.ts";
 import { menuBarTitle, plainText, readLineSnapshot, readOldMs, scan, scanAsync, scanKey, stale, type ScanArgs, type Agent, type Line, type LineScan, type Session } from "./line.ts";
 import { refreshQueue } from "./refresh-queue.ts";
 import { front } from "./front.ts";
-import { waiting, waitingPage, waitingSteps, bundledWaiting, type StopAsk } from "./waiting.ts";
+import { waiting, waitingPage, waitingSteps, type StopAsk } from "./waiting.ts";
 import { initWaiting } from "./waiting-load.ts";
 import { waitingSend } from "./waiting-host.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
@@ -2585,7 +2585,7 @@ function main() {
     view.setBackgroundColor("#00000000");
     view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     view.webContents.on("will-navigate", event => event.preventDefault());
-    view.webContents.loadFile(waitingPage() ?? join(__dirname, bundledWaiting().page!));
+    view.webContents.loadFile(waitingPage() ?? join(__dirname, "waiting.html"));
     view.webContents.on("did-finish-load", () => {
       if (view === actionsView) actionsReady = true;
     });

@@ -57,7 +57,7 @@ try {
   assert.equal(waitingOf(bundled), bundled);
   console.log("ok   an exported waiting must carry every function core calls and a list of groups");
 
-  const { cli: _bundledCli, page: _bundledPage, ...withoutCli } = bundled;
+  const { cli: _bundledCli, ...withoutCli } = bundled;
   const replacement = { ...withoutCli, groups: [] };
   const factory = () => replacement;
   const offered = (...names: string[]): Plugins => ({ plugins: names.map(name => ({ name, dir: join(home, name), waiting: factory })), problems: [] });
