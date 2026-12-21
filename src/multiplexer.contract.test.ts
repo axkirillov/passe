@@ -59,8 +59,8 @@ try {
     const first = mux.launch({ session: name, window: name, cwd: work, env: { MARK: "m1" }, command: waiting, alongside: false, sized: false });
     assert.equal(backendOf(first), backend);
     assert.equal(sessionOf(first), name);
-    assert.equal(mux.hasSession(name), true);
-    assert.equal(mux.paneExists(first), true);
+    await eventually(`${backend}: the new session is listed`, () => mux.hasSession(name));
+    await eventually(`${backend}: the new pane is listed`, () => mux.paneExists(first));
     const pid = mux.panePid(first);
     assert.ok(pid, `${backend} names the pane's process`);
     assert.equal(processName(pid!), "sleep", `${backend}: the pane's process is the command itself`);
