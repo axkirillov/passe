@@ -1,9 +1,10 @@
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 
-import { cli as bundledScheduleCli } from "../plugins/waiting/index.ts";
 import { cliCommandIn, installedWaitingIn, loadPlugins, pluginsDir, type PluginCli, type Plugins } from "./plugins.ts";
 import { initFileBeside, pluginFolders } from "./init-script.ts";
-import { bundledWaiting, useWaiting, waiting, waitingSettingsFile } from "./waiting.ts";
+import { waitingOf } from "./waiting-api.ts";
+import { bundledWaiting, startWaiting, useWaiting, waiting, waitingSettingsFile } from "./waiting.ts";
 
 const noPlugins: Plugins = { plugins: [], problems: [] };
 
@@ -13,7 +14,17 @@ function anyInstalled(dir: string): boolean {
 
 export function initWaiting(loaded?: Plugins, dir = pluginsDir()): Plugins | Promise<Plugins> {
   if (loaded) {
-    useWaiting(installedWaitingIn(loaded));
+    const plugin = installedWaitingIn(loaded);
+    const owner = plugin && loaded.plugins.find(one => one.waiting === plugin);
+    const started = plugin && startWaiting(plugin);
+    const checked = typeof started === "string" ? started : waitingOf(started, owner?.dir);
+    if (typeof checked === "string") {
+      useWaiting(undefined);
+      const name = owner?.name ?? "waiting";
+      process.stderr.write(`passe: plugin ${name}: ${checked} passe uses its own waiting.\n`);
+      return { ...loaded, problems: [...loaded.problems, `plugin ${name}: ${checked}`] };
+    }
+    useWaiting(checked, owner && checked?.page ? join(owner.dir, checked.page) : undefined);
     return loaded;
   }
   if (!anyInstalled(dir)) {
@@ -32,7 +43,7 @@ export function readyWaiting(): Promise<void> {
 export function waitingCliIn(loaded: Plugins, name: string): { ok: true; cli: PluginCli } | { ok: false; why: string } {
   if (loaded.plugins.some(plugin => plugin.cli?.some(command => command.name === name))) return cliCommandIn(loaded, name);
   const using = waiting();
-  if (using === bundledWaiting() && bundledScheduleCli.name === name) return { ok: true, cli: bundledScheduleCli };
+  if (using?.cli?.name === name) return { ok: true, cli: using.cli };
   if (!using) return { ok: false, why: `waiting is turned off in ${waitingSettingsFile()}, so there is no "passe ${name}".` };
-  return { ok: false, why: `the installed waiting plugin does not provide "passe ${name}".` };
+  return { ok: false, why: `the ${using === bundledWaiting() ? "bundled" : "installed"} waiting plugin does not provide "passe ${name}".` };
 }

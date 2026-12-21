@@ -284,7 +284,7 @@ export const activity = { onPost: "nope" };
   assert.equal(lineIn(await loadPlugins()).plugin, bundledLine, "a settings-only line folder is not a plugin of its own");
   assert.deepEqual(bundledLine.line!.groups({ sessions: [] } as never).map(group => group.id), ["working", "idle"], "the stock line takes its settings from that folder");
   assert.equal(senderOf(bundledLine.line!, { document: "pick" })?.inlineGroup, "relay");
-  assert.deepEqual(stockLine.line!.groups({ sessions: [] } as never).length, 10, "the fallback keeps the shipped settings");
+  assert.deepEqual(stockLine.line!.groups({ sessions: [], waitGroups: [{ id: "scheduled", title: "scheduled" }, { id: "waiting", title: "waiting" }] } as never).length, 10, "the fallback keeps the shipped settings");
   writeFileSync(join(dir, "line", "plugin.json"), "{");
   utimesSync(join(dir, "line", "plugin.json"), new Date(), new Date(Date.now() + 5000));
   assert.throws(() => bundledLine.line!.groups({ sessions: [] } as never), /is not JSON/);

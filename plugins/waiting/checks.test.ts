@@ -12,12 +12,21 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-scheduling-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
 const { parkCaller, settleParking, wakeAsParked: wake, wakeMessage } = await import("../../src/parking.ts");
-const { askToWait: askToStop, relayParkMessage, scheduleMessageFor, snoozeMessage } = await import("./messages.ts");
-const { scheduleCaller } = await import("./cli.ts");
-const { parkOnUnansweredRelay, relayParkDelay } = await import("./nudges.ts");
+const { askToWait, relayParkMessage, scheduleMessageFor, snoozeMessage } = await import("./messages.ts");
+const cli = await import("./cli.ts");
+const nudges = await import("./nudges.ts");
+const { relayParkDelay } = nudges;
 const { rowWait } = await import("./times.ts");
-const { checkSchedules, conditionArgv, ready, runCondition, snooze } = await import("./checks.ts");
+const checks = await import("./checks.ts");
+const { conditionArgv, runCondition, waitingApi, waitingSend } = await import("../../src/waiting-host.ts");
 const { keyOf, notePath, parked, read, scheduleOn, scheduled, unschedule } = await import("../../src/parked.ts");
+const passe = waitingApi();
+const askToStop = (one: Session, ask: Parameters<typeof askToWait>[2], later: typeof sendLater) => askToWait(passe, one, ask, waitingSend(later));
+const scheduleCaller = (one: Session, command: string, waitingOn: string, note: string, everyMs?: number) => cli.scheduleCaller(passe, one, command, waitingOn, note, everyMs, passe.pending.askedOf(one));
+const parkOnUnansweredRelay = (one: Session, asked: Set<string>, later: typeof sendLater) => nudges.parkOnUnansweredRelay(passe, one, asked, waitingSend(later));
+const checkSchedules = (run: Parameters<typeof checks.checkSchedules>[1]) => checks.checkSchedules(passe, run);
+const snooze = (key: string, at: number) => checks.snooze(passe, key, at);
+const ready = () => checks.ready(scheduled());
 const { parkedPick } = await import("../../src/rowmenu.ts");
 const { pickFlags } = await import("../../src/models.ts");
 
@@ -62,13 +71,13 @@ const close = (s: Session) => {
 };
 
 try {
-  const message = scheduleMessageFor("CI on the fix to go green");
+  const message = scheduleMessageFor(passe, "CI on the fix to go green");
   assert.doesNotMatch(message, /\n/);
   assert.match(message, /"CI on the fix to go green"/);
   assert.match(message, /passe schedule '<command>' --waiting-on '<the user's words>' --message <file\.md>/);
-  assert.doesNotMatch(snoozeMessage(), /\n/);
-  assert.match(snoozeMessage(), /passe park --message <file\.md>/);
-  for (const text of [message, snoozeMessage(), relayParkMessage()]) assert.doesNotMatch(text, /\blog\b/, "without a log plugin nothing mentions a log");
+  assert.doesNotMatch(snoozeMessage(passe), /\n/);
+  assert.match(snoozeMessage(passe), /passe park --message <file\.md>/);
+  for (const text of [message, snoozeMessage(passe), relayParkMessage(passe)]) assert.doesNotMatch(text, /\blog\b/, "without a log plugin nothing mentions a log");
   console.log("ok   the schedule message is one line that carries the user's condition, and snooze asks for a plain park");
 
   const ci = tree("proj-6167-billing-fix");
@@ -78,8 +87,8 @@ try {
   assert.equal(sent.length, 0);
   assert.equal((await askToStop(live, { how: "schedule", condition: "CI on the fix to go green" }, sendLater)).ok, true);
   assert.equal(sent.length, 1);
-  assert.equal(sent[0], scheduleMessageFor("CI on the fix to go green"));
-  assert.equal(read(key)?.condition, "CI on the fix to go green");
+  assert.equal(sent[0], scheduleMessageFor(passe, "CI on the fix to go green"));
+  assert.deepEqual(read(key)?.waitRequest, { condition: "CI on the fix to go green" });
   assert.equal(read(key)?.scheduling, true);
   assert.equal(read(key)?.wake, undefined);
 
@@ -206,7 +215,7 @@ try {
   const asked = await askToStop(sleepyLive, { how: "snooze", at: until }, sendLater);
   assert.equal(asked.ok, true);
   assert.match(asked.ok ? asked.note : "", /sleeps until/);
-  assert.deepEqual(sent, [snoozeMessage()]);
+  assert.deepEqual(sent, [snoozeMessage(passe)]);
   assert.deepEqual(read(sleepyKey)?.wake, { at: until });
   assert.equal(read(sleepyKey)?.scheduling, true);
   assert.deepEqual(scheduled().map((one) => one.key).includes(sleepyKey), false, "not on the line as scheduled until it has parked");
@@ -231,7 +240,7 @@ try {
   sent.length = 0;
   const askedToPark = new Set<string>();
   assert.equal(await parkOnUnansweredRelay(relayHeld, askedToPark, sendLater), true);
-  assert.deepEqual(sent, [relayParkMessage()]);
+  assert.deepEqual(sent, [relayParkMessage(passe)]);
   assert.deepEqual(read(askingKey)?.wake, { relay: roundId, document: "which-way" });
   assert.equal(read(askingKey)?.scheduling, true);
   assert.equal(await parkOnUnansweredRelay(relayHeld, askedToPark, sendLater), false, "one round is asked once");
@@ -283,7 +292,7 @@ try {
   } });
   assert.deepEqual(await checking, [], "a check finishing after Park cannot make the session ready");
   assert.equal(read(wordedKey)?.checkedAt, undefined);
-  assert.equal(read(wordedKey)?.condition, undefined);
+  assert.equal(read(wordedKey)?.waitRequest, undefined);
   assert.equal(only(wordedKey).length, 0);
   assert.ok(parked().some(one => one.key === wordedKey));
   assert.equal(readFileSync(notePath(wordedKey), "utf8"), "Wait for the merge.\n");

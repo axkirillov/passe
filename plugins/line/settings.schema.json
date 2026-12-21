@@ -17,10 +17,10 @@
       }
     },
     "groups": {
-      "description": "The groups to show, in order.",
+      "description": "The groups to show, in order: relay, working, parked, promptUp, idle, expos, noWindow, lost, and the waiting plugin's groups (scheduled and waiting for the bundled one).",
       "type": "array",
       "uniqueItems": true,
-      "items": { "enum": ["relay", "working", "scheduled", "waiting", "parked", "promptUp", "idle", "expos", "noWindow", "lost"] }
+      "items": { "type": "string", "minLength": 1 }
     },
     "filters": {
       "description": "Filter fields in display order. always starts a field on, foldable starts it off, inactive hides it.",

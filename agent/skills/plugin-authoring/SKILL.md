@@ -82,6 +82,7 @@ lists them all:
 | `activity` | `PluginActivity` | watches and posts Activity items | any number |
 | `idleCheck` | `PluginIdleCheck` | what an idle session is asked, and after how long | one, replaces the default |
 | `namedPicks` | `PluginNamedPicks` | names for a model and an effort (aliases), from the plugin's settings | one |
+| `waiting` | `WaitingPlugin` | `waiting(passe)` takes `WaitingApi` and returns wake checks, groups, optional `steps`, an optional card `page` using `WaitingCardApi` and an optional `cli` | one, replaces the bundled `waiting` plugin |
 | `prices` | `PluginPrices` | dollars per million tokens for each model, from the plugin's settings; the usage view's costs | one |
 | `line` | `PluginLine` | the session line's groups and rows; optional `filters`, `sender`, `navigation` and `switcher`. Most changes need only settings of the default `line` plugin, in `~/.task/plugins/line/plugin.json` | one, replaces the default |
 | `lineButton` | `LineButton` | an action on a group's right-click menu | any number |

@@ -3,7 +3,8 @@ import { defaultModelId, defaultPick, effortLabel, modelAlias, modelAliases, mod
 import type { Session } from "./line.ts";
 import type { Pr } from "./prs.ts";
 import type { Ticket } from "./tickets.ts";
-import type { SwitchGroup, LineSwitcher } from "./plugin-api.ts";
+import { steps } from "../plugins/waiting/steps.ts";
+import type { SwitchGroup, LineSwitcher, WaitingAction } from "./plugin-api.ts";
 export type { SwitchGroup, LineSwitcher };
 
 export type Item =
@@ -182,7 +183,7 @@ export function parkedItems(pr?: Pr, was?: ParkedOn, ticket?: Ticket): Item[] {
 }
 
 
-export function rowItems(session: Session, pending?: Restart, switcher?: LineSwitcher | string): Item[] {
+export function rowItems(session: Session, pending?: Restart, switcher?: LineSwitcher | string, waits: readonly WaitingAction[] = steps): Item[] {
   const items: Item[] = [
     opens(session.pr, session.ticket, { task: "task", log: "log", pr: "pr", ticket: "ticket" }),
   ];
@@ -194,7 +195,10 @@ export function rowItems(session: Session, pending?: Restart, switcher?: LineSwi
   else {
     const waiting = waitingFor(session);
     if (waiting) items.push({ kind: "note", label: waiting }, ...(session.stalled ? [{ kind: "act", label: "Ask again", act: "askEndAgain" } satisfies Item] : []));
-    else items.push({ kind: "act", label: "Park it", act: "park" }, { kind: "act", label: "Snooze it…", act: "snooze" }, { kind: "act", label: "Schedule it…", act: "schedule" }, { kind: "act", label: "Archive it", act: "archive" });
+    else items.push(
+      { kind: "act", label: "Park it", act: "park" },
+      ...waits.map(({ act, label }): Item => ({ kind: "act", act, label })),
+      { kind: "act", label: "Archive it", act: "archive" });
     if (!waiting && session.workflow) items.push({ kind: "act", label: "Done", act: "done" });
     if (!waiting) items.push({ kind: "act", label: "Close", act: "close" });
   }

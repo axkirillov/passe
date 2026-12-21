@@ -13,7 +13,7 @@ import { workflowsInUse } from "./workflows-use.ts";
 import type { Owner } from "./session-identity.ts";
 import type { Recovery } from "./workflows-api.ts";
 import { endSession, rememberSession, taskIdFor } from "./task-history.ts";
-import { forget, keyOf, noted, notePath, parked, pendingIntent, read, sameOwner, scheduleOn, settled, waiting as waitingStops, type Asking, type Parked, type Wake } from "./parked.ts";
+import { forget, keyOf, noted, notePath, parked, pendingIntent, read, sameOwner, scheduleOn, settled, waiting as waitingStops, wakeOf, type Asking, type Parked, type Wake } from "./parked.ts";
 import { backendOf } from "./multiplexer.ts";
 import { onMachine } from "./machine.ts";
 import { endUnstartedLaunch, readRecord, recordsAt } from "./session-record.ts";
@@ -22,6 +22,7 @@ import { wakeAttempt, wakeFingerprint } from "./wake-launch.ts";
 import { lockFolder } from "./folder-lock.ts";
 import { parkedDir, requestOf, roundDir } from "./paths.ts";
 import { waiting } from "./waiting.ts";
+import type { WaitStop } from "./plugin-api.ts";
 import { parkedPick } from "./rowmenu.ts";
 import { closeSession } from "./teardown.ts";
 import type { SendLater, Sent } from "./send.ts";
@@ -41,18 +42,7 @@ export function parkMessage(): string {
   ].join(" ");
 }
 
-export type WaitStep = { label: string; doing: string; menu: string };
-
-export type WaitStop = {
-  how: "wait";
-  verb: string;
-  message: string;
-  asked: string;
-  step: WaitStep;
-  wake?: Wake;
-  condition?: string;
-  relay?: string;
-};
+export type { WaitStep, WaitStop } from "./plugin-api.ts";
 
 export type Stop = { how: "park" } | WaitStop;
 
@@ -91,9 +81,9 @@ async function askSelectedToStop(session: Session, stop: Stop, send: SendLater, 
   if (!begun.ok) return { ok: false, why: `${session.worktree} was not asked to ${verb}: ${begun.why}`, ...(begun.refusedId ? { refusedId: begun.refusedId } : {}) };
   const request = requestStop({
     ...asking.record,
-    ...(stop.how === "wait" && stop.wake ? { wake: stop.wake } : {}),
+    ...(stop.how === "wait" && wakeOf(stop.wake) ? { wake: wakeOf(stop.wake) } : {}),
     ...(scheduling ? { scheduling: true } : {}),
-    ...(stop.how === "wait" && stop.condition ? { condition: stop.condition } : {}),
+    ...(stop.how === "wait" && stop.waitRequest !== undefined ? { waitRequest: stop.waitRequest } : {}),
   }, begun);
   const sent: Sent = await send(session, stop.how === "park" ? parkMessage() : stop.message).catch(error => ({ ok: false as const, why: String(error) }));
   if (!sent.ok) {
@@ -118,8 +108,7 @@ export function parkCaller(session: Session, note: string, wake?: Wake): Result 
   const step = noteStep(session, asked ? pendingIntent(asked) : wake ? "schedule" : "park", "passe park ran", asked);
   if (!step.ok) return step;
   if (asking) requestStop({ ...asking.record, ...(wake ? { scheduling: true } : {}) }, step);
-  const condition = asked?.condition;
-  if (wake) scheduleOn(key, condition && "command" in wake ? { ...wake, waitingOn: condition } : wake);
+  if (wake) scheduleOn(key, wake);
   const record = noted(key, note);
   if (!record) return { ok: false, why: `${session.worktree} lost its parking record; run this again.` };
   if (!record.wake) return { ok: true, note: `${session.worktree} is parked. Passe closes this session now; stop here.` };

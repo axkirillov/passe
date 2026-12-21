@@ -8,7 +8,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { buildSync } from "esbuild";
-import type { Line, ParkedRow, Session } from "../../src/line.ts";
+import { placeWaits, type Line, type ParkedRow, type Session } from "../../src/line.ts";
+import { bundledWaiting } from "../../src/waiting.ts";
+
+let waitingOn = true;
 import type { Parked } from "../../src/parked.ts";
 import { rowItems } from "../../src/rowmenu.ts";
 import type { ActivityUpdate } from "../../src/activity.ts";
@@ -202,7 +205,7 @@ const context = createContext({
     notify: (words: string, bad: boolean) => {
       if (words) activity({ id: `line-${words}`, title: bad ? "Needs attention" : "Done", state: bad ? "attention" : "success", detail: words });
     },
-    onLine: (callback: typeof render) => { render = line => callback({ lineFilters: groupFilters, groups: stockLine.groups(line), ...line }); },
+    onLine: (callback: typeof render) => { render = line => { const placed = { ...line, ...placeWaits([...line.parked, ...line.scheduled], waitingOn ? bundledWaiting() : undefined, line.scannedAt) }; callback({ lineFilters: groupFilters, groups: stockLine.groups(placed), ...placed }); }; },
     pressLineButton: async (id: string, group: string) => { actions.push(`button:${id}:${group}`); return { ok: true, note: "requests sent" }; },
     groupMenuOpened: () => actions.push("groupMenuOpened"),
     onMenuClose() {},
@@ -548,6 +551,18 @@ for (const [state, key, detail] of [
 }
 assert.doesNotMatch(page, /id="ready"/, "the pane has no box of its own");
 console.log("ok   Scheduled shows wake times and ready rows in both groups open the wake card");
+
+const waitChips = () => chips().map(chip => chip.dataset.state).filter(state => state === "scheduled" || state === "waiting");
+waitingOn = false;
+render({ ...blank, scheduled: [waiting(), byTime] });
+assert.deepEqual(waitChips(), [], "with waiting off, its groups have no chips");
+pick("parked");
+assert.deepEqual(element("list").children.map(child => child.dataset.parked), ["s", "t"], "rows with a wake show as parked");
+waitingOn = true;
+render({ ...blank, scheduled: [waiting(), byTime] });
+assert.deepEqual(waitChips(), ["scheduled", "waiting"], "turning waiting back on brings its groups back after working");
+assert.deepEqual(chips().map(chip => chip.dataset.state).slice(0, 5), ["relay", "working", "scheduled", "waiting", "parked"]);
+console.log("ok   the wait groups come from the plugin and go away when waiting is off");
 
 const sheet = readFileSync(new URL("../design.css", import.meta.url), "utf8");
 const tokens = Object.fromEntries([...sheet.matchAll(/--([\w-]+): ([^;]+);/g)].map(match => [match[1], match[2].trim()]));
