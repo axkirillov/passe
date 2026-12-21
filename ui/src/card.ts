@@ -2,9 +2,12 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { EditorState } from "@codemirror/state";
 import { drawSelection, EditorView, keymap } from "@codemirror/view";
+import { vim } from "@replit/codemirror-vim";
+import type { PassConfig } from "../../src/passe-config.ts";
 import { codeHighlight, theme } from "./theme.ts";
 
-type CardHost = { text(name: string): Promise<string | undefined> };
+type CardDocument = { text: string; keymap: PassConfig["cardKeymap"] };
+type CardHost = { open(name: string): Promise<CardDocument | undefined> };
 
 const host = (window as unknown as { passeCard: CardHost }).passeCard;
 const parent = document.getElementById("editor")!;
@@ -14,26 +17,38 @@ const fitted = EditorView.theme({ ".cm-content": { padding: "0.75rem 0" } });
 
 let view: EditorView | null = null;
 
-function draw(text: string): void {
+function draw({ text, keymap: keys }: CardDocument): void {
   view = new EditorView({
     parent,
     state: EditorState.create({
       doc: text,
-      extensions: [history(), drawSelection(), EditorView.lineWrapping, markdown(), codeHighlight, theme, fitted, keymap.of([...historyKeymap, ...defaultKeymap])],
+      extensions: [
+        keys === "vim" ? vim({ status: true }) : [],
+        history(),
+        drawSelection(),
+        EditorView.lineWrapping,
+        markdown(),
+        codeHighlight,
+        theme,
+        fitted,
+        keymap.of([...historyKeymap, ...defaultKeymap]),
+      ],
     }),
   });
+  view.focus();
 }
 
 Object.assign(window, {
   cardText: () => view?.state.doc.toString(),
   cardTextHeight: () => {
-    const content = view?.contentDOM;
-    return content ? Math.ceil(content.getBoundingClientRect().height) : null;
+    if (!view) return null;
+    const panels = view.dom.getBoundingClientRect().height - view.scrollDOM.getBoundingClientRect().height;
+    return Math.ceil(view.contentDOM.getBoundingClientRect().height + panels);
   },
 });
 
-void host.text(name).then((text) => {
-  if (text !== undefined) return draw(text);
+void host.open(name).then((card) => {
+  if (card) return draw(card);
   const trouble = document.createElement("p");
   trouble.id = "trouble";
   trouble.textContent = "This card's text is gone.";
