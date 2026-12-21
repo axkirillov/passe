@@ -1664,6 +1664,7 @@ function main() {
     view.webContents.on("did-finish-load", () => {
       docReady = true;
       noteDocumentLoaded();
+      if (cardName(showing) && view.webContents.getURL() === showing) keepKeys();
     });
     watchResponsive(view, "document");
     view.webContents.on("focus", () => { terminal.leave(); leaveLine(); });

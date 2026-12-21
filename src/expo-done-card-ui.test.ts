@@ -87,14 +87,18 @@ try {
   await cardShowing(doubt);
   assert.equal(await doc('!!document.querySelector("body > footer #accept") && !document.querySelector("body > header, .cm-lineNumbers")'), true);
   assert.equal(await doc('document.body.hasAttribute("data-standalone")'), true);
-  const mode = () => doc('document.querySelector("#mode")?.innerText ?? ""');
-  assert.match(String(await mode()), /NORMAL/);
+  async function mode() {
+    const state = await doc('({mode:document.querySelector("#mode")?.textContent, active:document.activeElement?.className, vim:document.querySelector(".cm-scroller")?.className, focused:document.hasFocus()})');
+    return (state as { mode?: string } | null)?.mode;
+  }
+  assert.equal(await mode(), "NORMAL");
+  await wait(async () => await doc('document.activeElement?.classList.contains("cm-content")') === true, "editor focus after card navigation");
   child.stdin.write("press o\n");
-  await wait(async () => String(await mode()).includes("INSERT"), "o to open a line without clicking the editor");
+  await wait(async () => await mode() === "INSERT", "o to open a line without clicking the editor");
   assert.equal(await doc(`document.execCommand("insertText", false, ${JSON.stringify(question)})`), true);
   await wait(async () => String(await doc("window.relayText()")).includes(question), "the edit in the card's text");
   child.stdin.write("esc\n");
-  await wait(async () => String(await mode()).includes("NORMAL"), "Escape to return to normal mode");
+  await wait(async () => await mode() === "NORMAL", "Escape to return to normal mode");
   await card('(Array.from(document.querySelectorAll("#buttons button")).find(b => b.querySelector(".label")?.textContent === "Not yet").click(), true)');
   const asked = await first.exit;
   assert.equal(asked.code, 0, asked.complaint);
