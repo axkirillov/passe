@@ -14,15 +14,15 @@ const ids = (installed: PanelPlugin[], order?: string[]) => {
 };
 const plugin = (name: string, id: string): PanelPlugin => ({ name, panel: { id, title: id }, panelFile: `/plugins/${name}/panel.ts` });
 
-assert.deepEqual(ids([]), { tabs: ["activity:activity-tab", "inbox:inbox-tab", "done:done-tab"], problems: [] });
-console.log("ok   with nothing installed, the tabs are the bundled Activity, Inbox and Done in that order");
+assert.deepEqual(ids([]), { tabs: ["activity:activity-tab"], problems: [] });
+console.log("ok   with nothing installed, only Activity is present");
 
 assert.deepEqual(ids([plugin("later", "inbox"), plugin("notes", "notes"), plugin("alerts", "alerts")]).tabs,
-  ["activity:activity-tab", "inbox:later", "done:done-tab", "notes:notes", "alerts:alerts"]);
-console.log("ok   an installed tab with a default's ID takes its place, and new IDs follow the defaults in plugin order");
+  ["activity:activity-tab", "inbox:later", "notes:notes", "alerts:alerts"]);
+console.log("ok   optional tabs follow Activity in plugin order");
 
 const clash = ids([plugin("one", "inbox"), plugin("two", "inbox"), plugin("three", "extra"), plugin("four", "extra")]);
-assert.deepEqual(clash.tabs, ["activity:activity-tab", "inbox:inbox-tab", "done:done-tab"]);
+assert.deepEqual(clash.tabs, ["activity:activity-tab"]);
 assert.deepEqual(clash.problems, [
   'more than one plugin provides the "inbox" tab: one, two.',
   'more than one plugin provides the "extra" tab: three, four.',

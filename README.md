@@ -905,8 +905,8 @@ is gone says `forgotten` and is never in the lot. `src/worktrees.ts` decides all
 
 ## Activity — status without taking focus
 
-The left column has **ACTIVITY** and **INBOX** at the top, with Limits below. Installing the `done` plugin adds the **DONE** tab.
-Each tab is a default plugin (`plugins/activity-tab`, `plugins/inbox-tab`, `plugins/done-tab`), so a plugin can
+The left column starts with **ACTIVITY**, with Limits below. Add `passe.use("./plugins/inbox-tab")` or `passe.use("./plugins/done-tab")` in `init.ts` to show the optional tabs. The Done tab needs a history provider.
+Activity is built in. A plugin can
 replace, drop or add tabs; see **`panel`** under [Plugins](#plugins). Activity itself, the stream of updates that
 `activity` plugins post to and watch, stays in passe.
 Click a tab to switch; there is no key. Each section scrolls independently; the tabs use at most half
@@ -1049,7 +1049,7 @@ Upgrading from built-in sync: install the plugin to resume. It reuses the three 
 
 ## Done — what you finished
 
-Install `passe plugin install axkirillov/passe-plugins done` to show the **DONE** tab. It lists sessions finished with **Done** that have a ticket, newest first. Without the plugin, Done still closes or archives the session, but there is no tab and no ticket history is written. The plugin does not read or change Jira.
+Load `./plugins/done-tab` and install the history provider with `passe plugin install axkirillov/passe-plugins done` to show the **DONE** tab. It lists sessions finished with **Done** that have a ticket, newest first. Without the plugin, Done still closes or archives the session, but there is no tab and no ticket history is written. The plugin does not read or change Jira.
 Clicking the name opens the task's page, as
 `⌘P → tasks` does; clicking the key opens the ticket in the browser.
 
@@ -1450,16 +1450,15 @@ plugin's settings.
    - `send(message)`, which resolves to what `serve`'s `receive(message)` returns in passe, and
      `onMessage(handler)` for what `serve`'s `send` posts back;
    - `openUrl(url)` for an http or https link and `focus(pane)` to show a session's pane;
-   - `activity` (`onUpdate`, `onSay`, `take`, `dismiss`, `errorAction`, `act`), `inbox` (`onItems`,
+   - `activity` (`onUpdate`, `onSay`, `take`, `dismiss`, `errorAction`, `act`), `inbox` (`headingOf`, `age`, `onItems`,
      `open`, `openTicket`, `refresh`) and `done` (`onItems`, `open`, `openLink`), the same events and
      actions the default tabs use. Each `on…` returns a function that stops it.
 
    `serve({ taskHome, send, openUrl })` runs in passe when the tab is chosen and returns
    `{ receive?(message), dispose?() }`.
 
-   Passe ships three tabs, with the IDs `activity`, `inbox` and `done`. An installed plugin with one of
-   those IDs replaces that default in its place. A new ID adds a tab after the defaults, in plugin name
-   order. Two installed plugins with one ID are an error under Activity that names both; the default, if
+   An installed tab with ID `activity` replaces the built-in Activity tab. New IDs appear
+   after Activity in plugin load order. Two installed plugins with one ID are an error under Activity that names both; the default, if
    there is one, stays. To choose and order the tabs, list their IDs in `~/.task/passe.json`:
 
    ```json

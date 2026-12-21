@@ -6,8 +6,6 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { panel as activityPanel } from "../plugins/activity-tab/index.ts";
-import { panel as donePanel } from "../plugins/done-tab/index.ts";
-import { panel as inboxPanel } from "../plugins/inbox-tab/index.ts";
 
 import type { PanelServer, PluginPanel } from "./plugin-api.ts";
 export type { PanelServeApi, PanelServer, PluginPanel } from "./plugin-api.ts";
@@ -19,8 +17,6 @@ export type Chosen = { id: string; title: string; plugin: string; panel: PluginP
 
 export const bundledPanels: { name: string; panel: PluginPanel }[] = [
   { name: "activity-tab", panel: activityPanel },
-  { name: "inbox-tab", panel: inboxPanel },
-  { name: "done-tab", panel: donePanel },
 ];
 
 const idPattern = /^[a-z][a-z0-9-]*$/;

@@ -1,3 +1,5 @@
+import { headingOf } from "../../src/inbox-item.ts";
+import { ago } from "../../ui/src/say.ts";
 import assert from "node:assert/strict";
 import type { InboxItem } from "../../src/inbox-item.ts";
 
@@ -23,7 +25,7 @@ class Element {
 }
 
 Object.assign(globalThis, { document: { createElement: (tag: string) => new Element(tag) } });
-const { createInboxList } = await import("./inbox-list.ts");
+const { createInboxList } = await import("./panel.ts");
 
 function check(name: string, actual: unknown, expected: unknown): void {
   assert.deepEqual(actual, expected, name);
@@ -36,7 +38,7 @@ const ticketed: string[] = [];
 let finish!: () => void;
 let fail!: (e: Error) => void;
 let refreshes = 0;
-const update = createInboxList(host as unknown as HTMLElement, () => 120_000, id => opened.push(id), id => ticketed.push(id), () => {
+const update = createInboxList({ headingOf, age: ago }, host as unknown as HTMLElement, () => 120_000, id => opened.push(id), id => ticketed.push(id), () => {
   refreshes++;
   return new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; });
 });

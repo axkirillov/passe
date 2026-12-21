@@ -15,6 +15,8 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-done-open-ui-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
+const { installPlugins } = await import("./plugin-install.ts");
+installPlugins("./plugins", ["done-tab"]);
 mkdirSync(join(home, "task"), { recursive: true });
 seedModels(join(home, "task"));
 const { start } = await import("./log.ts");

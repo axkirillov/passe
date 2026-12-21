@@ -364,6 +364,8 @@ export type PanelApi = {
     act(reports: ErrorReport[]): void;
   };
   inbox: {
+    headingOf(item: InboxItem): { title: string; ticket?: { key: string } };
+    age(ms: number): string;
     onItems(handler: (items: ListedInboxItem[]) => void): Unsubscribe;
     open(id?: string): void;
     openTicket(id: string): void;
