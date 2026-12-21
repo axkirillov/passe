@@ -15,6 +15,22 @@ const write = (name: string, files: Record<string, string>) => {
 };
 
 try {
+  const init = join(home, "config", "init.ts");
+  assert.equal((await checkPlugin(init)).clean, false);
+  mkdirSync(join(home, "config", "hello"), { recursive: true });
+  writeFileSync(join(home, "config", "hello", "index.ts"), 'export const errorAction = { label: "Hide", run: () => ({ ok: true, note: "hidden" }) };');
+  writeFileSync(init, 'export default passe => passe.use("./hello");');
+  const config = await checkPlugin(init);
+  assert.equal(config.clean, true, formatReport(config));
+  assert.ok(config.findings.some(one => one.what.startsWith("hello/")));
+  writeFileSync(init, 'export default passe => passe.use("./absent");');
+  assert.match(formatReport(await checkPlugin(init)), /absent/);
+  writeFileSync(init, 'export default () => { throw new Error("broken"); };');
+  assert.match(formatReport(await checkPlugin(init)), /broken/);
+  writeFileSync(init, 'export default () => {};');
+  assert.equal((await checkPlugin(init)).clean, true);
+  assert.equal(process.env.RELAY_QUEUE_DIR, join(home, "queue"));
+
   const clean = write("merge", {
     "package.json": `{"type":"module"}\n`,
     "plugin.json": JSON.stringify({ keys: { merge: "m" } }),

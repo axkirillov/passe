@@ -9,6 +9,12 @@ Passe keeps only what every setup needs. Everything else, including how a person
 is a plugin or a plugin setting. When the user wants passe to behave differently, write a plugin
 instead of changing passe.
 
+For a script you keep in your configuration, call `passe.use("./config/example")` from
+`~/.passe/init.ts`. Relative paths start beside that file. For an independently installed
+plugin, use `passe plugin install`. Check one folder with `passe plugin check <folder>`
+or the whole configuration with `passe plugin check ~/.passe/init.ts`. Run checks in CI
+when required by the workspace.
+
 ## The loop
 
 1. Write the plugin in a folder of its own, outside `~/.passe/plugins/`, for example in the user's
