@@ -42,7 +42,13 @@ export type PluginApi = { taskHome: string; startTask(start: TaskStart): Promise
 export type ErrorAction = { label: string; key?: string; run(reports: ErrorReport[], passe: PluginApi): Promise<Started> | Started };
 
 export type PluginAskOptions = { kind: string; message: string; data?: unknown; declinedText?: string };
-export type PluginCliApi = { taskHome: string; caller(): PluginSession; ask(options: PluginAskOptions): Promise<number> };
+export type WorkflowOutcome = { ok: true; note: string } | { ok: false; why: string };
+export type PhaseEnd = { ok: true; note: string; final: boolean } | { ok: false; why: string };
+export type WorkflowCommands = {
+  endPhase(message: string, next?: string): Promise<PhaseEnd>;
+  retryTask(id: string): Promise<WorkflowOutcome>;
+};
+export type PluginCliApi = { taskHome: string; caller(): PluginSession; ask(options: PluginAskOptions): Promise<number>; workflows?: WorkflowCommands };
 export type PluginCli = { name: string; summary: string; run(args: string[], passe: PluginCliApi): Promise<number> | number };
 
 export type AskCardButton = { id: string; label: string; key?: string; tone?: "primary" | "default"; disabled?: boolean };

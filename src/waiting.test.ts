@@ -79,7 +79,7 @@ try {
   const replaced = waitingCliIn(none, "schedule");
   assert.ok(!replaced.ok && replaced.why.includes("does not provide"), "a replacement without its own schedule command offers none");
   const ownCli = { name: "schedule", summary: "", run: () => 0 };
-  const own = waitingCliIn({ plugins: [{ name: "mine", dir: home, waiting: replacement, cli: ownCli }], problems: [] }, "schedule");
+  const own = waitingCliIn({ plugins: [{ name: "mine", dir: home, waiting: replacement, cli: [ownCli] }], problems: [] }, "schedule");
   assert.ok(own.ok && own.cli === ownCli);
   useWaiting(undefined);
   console.log("ok   passe schedule is the waiting plugin's command, and goes with it");
