@@ -5,6 +5,22 @@
   "additionalProperties": false,
   "properties": {
     "keys": {
+      "default": {
+        "open-task": ["Cmd+N"],
+        "open-inbox": ["Cmd+I"],
+        "start": ["Enter", "Ctrl+J"],
+        "newline": ["Shift+Enter", "Alt+Enter"],
+        "hold": ["Tab"],
+        "cancel": ["Escape"],
+        "up": ["ArrowUp", "Ctrl+P"],
+        "down": ["ArrowDown", "Ctrl+N"],
+        "less": ["ArrowLeft"],
+        "more": ["ArrowRight"],
+        "erase": ["Backspace"],
+        "edit": ["e"],
+        "remove": ["Backspace", "Delete"],
+        "models": ["o"]
+      },
       "description": "The keys for each action of the card.",
       "type": "object",
       "propertyNames": { "enum": ["open-task", "open-inbox", "start", "newline", "hold", "cancel", "up", "down", "less", "more", "erase", "edit", "remove", "models"] },

@@ -268,8 +268,12 @@ export function pluginSettings(dir: string): unknown {
 function settingsComposeKeys(dir: string): ActionKeys | string {
   const { values, problem } = valuesOf(dir);
   if (problem) return problem;
-  if (!values || typeof values !== "object" || Array.isArray(values)) return {};
-  return actionKeysOf((values as { keys?: unknown }).keys, composeActions);
+  const schema = readSchema(dir);
+  const fields = typeof schema === "object" ? (schema as { properties?: { keys?: { default?: unknown } } }).properties : undefined;
+  const defaults = actionKeysOf(fields?.keys?.default, composeActions);
+  if (typeof defaults === "string") return defaults;
+  const own = actionKeysOf(settingsField(values, "keys"), composeActions);
+  return typeof own === "string" ? own : { ...defaults, ...own };
 }
 
 function valuesOf(dir: string): { values?: unknown; problem?: string } {

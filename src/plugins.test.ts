@@ -185,6 +185,9 @@ export const cli = [{ name: "phase", summary: "end a phase", run: () => 0 }, { n
   const badCompose = await loadPlugins();
   assert.match(badCompose.problems.join("\n"), /plugin my-compose: keys: launch is not one of open-task/);
   assert.deepEqual(composeCardIn(badCompose).keys, {});
+  writeFileSync(join(dir, "my-compose", "settings.schema.json"), JSON.stringify({ properties: { keys: { default: { start: ["Enter"], hold: ["Tab"] } } } }));
+  writeFileSync(join(dir, "my-compose", "plugin.json"), JSON.stringify({ task: "custom", keys: { hold: [] } }));
+  assert.deepEqual(composeCardIn(await loadPlugins()).keys, { start: ["Enter"], hold: [] });
   plugin("outside", `export const composeCard = { page: "../my-compose/card.html" };`);
   assert.match((await loadPlugins()).problems.join("\n"), /plugin outside: composeCard.page must stay inside the plugin's folder/);
   rmSync(join(dir, "outside"), { recursive: true });
