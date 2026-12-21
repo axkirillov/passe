@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { buildRepository } from "./app-update.ts";
@@ -50,12 +50,12 @@ export function prepareDefaults(pluginsDir: string, init: string, source: Defaul
     done.wroteStarter = true;
   }
   const home = resolve(pluginsDir);
-  const requested = readInit(init).requested.filter(dir => dirname(dir) === home);
+  const requested = [...new Set(readInit(init).requested)].filter(dir => dirname(dir) === home && /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(basename(dir)));
   const missing = requested.filter(dir => !existsSync(join(dir, "index.ts")));
   const stale = source.kind === "git" && source.commit
     ? requested.filter(dir => {
       const meta = existsSync(join(dir, "index.ts")) ? readInstallMeta(dir) : undefined;
-      return meta?.kind === "git" && meta.source === source.url && meta.subpath === `plugins/${basename(dir)}` && meta.commit !== source.commit;
+      return meta?.managedByInit && meta.kind === "git" && meta.source === source.url && meta.subpath === `plugins/${basename(dir)}` && meta.commit !== source.commit;
     })
     : [];
   if (!missing.length && !stale.length) return done;
@@ -86,7 +86,10 @@ export function prepareDefaults(pluginsDir: string, init: string, source: Defaul
         ? { kind: "local" as const, source: from }
         : { kind: "git" as const, source: source.url, subpath: `plugins/${name}`, ...(commit && { commit }) };
       try {
-        installPluginDir(from, dir, meta);
+        if (missing.includes(dir) && existsSync(dir) && readdirSync(dir).some(file => file !== "plugin.json")) {
+          throw new Error(`${dir} contains files other than plugin.json. Move them before installing.`);
+        }
+        installPluginDir(from, dir, { ...meta, managedByInit: true });
         (missing.includes(dir) ? done.installed : done.updated).push(name);
       } catch (e) {
         done.problems.push(`Passe could not ${missing.includes(dir) ? "install" : "update"} ${name}: ${e instanceof Error ? e.message : String(e)}`);

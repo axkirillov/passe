@@ -16,6 +16,7 @@ export type PluginInstallMeta = {
   kind: "local" | "git";
   subpath?: string;
   commit?: string;
+  managedByInit?: boolean;
   installedAt: string;
   files?: Record<string, string>;
 };
@@ -236,6 +237,7 @@ export function readInstallMeta(pluginDir: string): PluginInstallMeta | undefine
       source: raw.source,
       kind: raw.kind,
       ...(typeof raw.subpath === "string" && raw.subpath ? { subpath: raw.subpath } : {}),
+      ...(raw.managedByInit === true && { managedByInit: true }),
       ...(typeof raw.commit === "string" && raw.commit ? { commit: raw.commit } : {}),
       installedAt: raw.installedAt,
       ...(files && { files }),
@@ -295,6 +297,10 @@ export function updatePlugins(
     if (!existsSync(join(pluginDir, "index.ts"))) throw new Error(`plugin "${target}" is not installed.`);
     const meta = readInstallMeta(pluginDir);
     if (!meta) throw new Error(`plugin "${target}" has no install record; reinstall it with passe plugin install <source>.`);
+    if (meta.managedByInit) {
+      if (name) throw new Error(`Passe updates "${target}" with the app. Remove its path from init.ts to disable it.`);
+      continue;
+    }
     entries.push({ name: target, meta });
   }
 

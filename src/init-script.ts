@@ -15,7 +15,7 @@ export function initFileBeside(pluginsDir: string): string {
 
 function freshRequire(file: string): Record<string, unknown> {
   const version = createHash("sha1").update(readFileSync(file)).digest("hex").slice(0, 12);
-  const copy = join(dirname(file), `.${basename(file, ".ts")}-${version}.ts`);
+  const copy = join(dirname(file), `.${basename(file, ".ts")}-${process.pid}-${version}.ts`);
   copyFileSync(file, copy);
   try {
     return createRequire(copy)(copy);
@@ -67,7 +67,18 @@ export function pluginFolders(dir: string, init = initFileBeside(dir)): PluginFo
   for (const name of installed) {
     const folder = { name, dir: join(dir, name) };
     const same = chosen.get(name);
-    if (!same) folders.push(folder);
+    if (!same) {
+      const record = join(folder.dir, ".passe-plugin.json");
+      if (existsSync(record)) {
+        try {
+          if (JSON.parse(readFileSync(record, "utf8")).managedByInit === true) continue;
+        } catch {
+          problems.push(`Cannot read the install record at ${record}.`);
+          continue;
+        }
+      }
+      folders.push(folder);
+    }
     else if (resolve(same.dir) !== resolve(folder.dir)) problems.push(`${basename(init)} uses ${same.dir} and ${folder.dir} is also named ${name}; passe loads the one in ${basename(init)}.`);
   }
   return { folders, problems };

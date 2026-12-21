@@ -38,8 +38,19 @@ try {
   console.log("ok a second launch changes nothing");
 
   writeFileSync(init, `export default function (passe) {\n  passe.use("./plugins/line");\n  passe.use("./plugins/tmux");\n  passe.use("./plugins/nonesuch");\n  passe.use("./mine/line");\n}\n`);
+  mkdirSync(join(plugins, "manual"));
+  writeFileSync(join(plugins, "manual", "index.ts"), "export {};");
   const named = prepareDefaults(plugins, init, { kind: "local", dir: local });
   assert.deepEqual(named.installed, ["tmux"], "an optional plugin named by path is installed too");
+  assert.deepEqual(pluginFolders(plugins, init).folders.map(f => f.name), ["line", "tmux", "manual"]);
+  assert.ok(existsSync(join(plugins, "expo", "index.ts")), "removing a path disables the default but keeps its files");
+  mkdirSync(join(plugins, "protected"));
+  mkdirSync(join(local, "protected"));
+  writeFileSync(join(local, "protected", "index.ts"), "export {};");
+  writeFileSync(join(plugins, "protected", "notes.md"), "keep");
+  writeFileSync(init, starterInit(["protected"]));
+  assert.match(prepareDefaults(plugins, init, { kind: "local", dir: local }).problems.join("\n"), /contains files/);
+  assert.equal(readFileSync(join(plugins, "protected", "notes.md"), "utf8"), "keep");
   assert.match(named.problems.join("\n"), /passe ships no plugin named nonesuch/);
   assert.ok(!existsSync(join(config, "mine", "line")), "a folder outside the plugins folder is never filled in");
   console.log("ok only folders in the plugins folder that passe ships are installed");

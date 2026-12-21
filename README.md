@@ -1131,6 +1131,10 @@ from its own `plugins/` folder. After an update, passe brings the folders it ins
 build's commit and keeps their `plugin.json`. A folder you edited in place stays as it is, and
 Activity says so.
 
+Remove a path from `init.ts` to stop loading a folder Passe installed for you. Its files stay
+in place so you can restore the path later. Plugins you install with `passe plugin install`
+load independently and follow `passe plugin update`.
+
 #### Installed plugins
 
 Install, inspect, update, and remove plugins in `~/.task/plugins/` with `passe plugin`:
