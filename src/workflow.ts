@@ -73,7 +73,7 @@ export function parse(text: string, stored = false): Parsed {
       if (explicitKeys.some((key) => key in phase)) return problem("use alias or agent, model and effort, not both.", [...path, "alias"]);
       if (typeof phase.alias !== "string" || !phase.alias.trim()) return problem("alias must be a model alias name.", [...path, "alias"]);
       const pick = modelAlias(phase.alias);
-      if (!pick) return problem(`unknown model alias ${JSON.stringify(phase.alias)}. Set it in Models or use agent, model and effort.`, [...path, "alias"]);
+      if (!pick) return problem(`unknown model alias ${JSON.stringify(phase.alias)}. Name it in the aliases plugin (or another plugin that provides namedPicks), or use agent, model and effort.`, [...path, "alias"]);
       const model = modelFor(pick.model);
       phases.push({ name, agent: model.agent, model: model.spec, effort: pick.effort, instruction });
       usesAliases = true;
