@@ -3142,3 +3142,17 @@ there and `needs you` here. Same fact, addressed to the other party.
 
 `overview` is where this pane comes from and is meant to be **retired once passe replaces it**,
 so the number of implementations of the same scan stays at two rather than becoming three.
+
+### Adding a group or a wake condition
+
+A script can export `lineContribution` with `groups(view)`, `sender(onScreen)`, or both.
+Passe passes the extra groups to the line's `groups` function and the first matching caption
+to its `sender` function. The default line shows contributed groups first unless the user
+selects a specific order. A session in one of those groups leaves its usual group. Without
+a line, Passe leaves the contribution unused.
+
+An exported `wakeCondition` identifies saved requests with `matches(wake)`. Its `status(record)`
+returns `waiting`, `ready` or `cancel`. The latter keeps the session parked and clears the
+condition. Supply `row`, `why` and `message` for the status, wake prompt and resumed session.
+Set `immediate` to wake without another prompt. The waiting host must be enabled for these
+checks to run.

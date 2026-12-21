@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cliCommandIn, installedWaitingIn, loadPlugins, pluginsDir, type PluginCli, type Plugins } from "./plugins.ts";
 import { initFileBeside, pluginFolders } from "./init-script.ts";
 import { waitingOf } from "./waiting-api.ts";
-import { bundledWaiting, startWaiting, useWaiting, waiting, waitingSettingsFile } from "./waiting.ts";
+import { bundledWaiting, startWaiting, useWaiting, useWakeConditions, waiting, waitingSettingsFile } from "./waiting.ts";
 
 const noPlugins: Plugins = { plugins: [], problems: [] };
 
@@ -14,6 +14,7 @@ function anyInstalled(dir: string): boolean {
 
 export function initWaiting(loaded?: Plugins, dir = pluginsDir()): Plugins | Promise<Plugins> {
   if (loaded) {
+    useWakeConditions(loaded.plugins.flatMap(p => p.wakeCondition ? [p.wakeCondition] : []));
     const plugin = installedWaitingIn(loaded);
     const owner = plugin && loaded.plugins.find(one => one.waiting === plugin);
     const started = plugin && startWaiting(plugin);
@@ -28,6 +29,7 @@ export function initWaiting(loaded?: Plugins, dir = pluginsDir()): Plugins | Pro
     return loaded;
   }
   if (!anyInstalled(dir)) {
+    useWakeConditions([]);
     useWaiting(undefined);
     return noPlugins;
   }

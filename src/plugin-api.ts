@@ -278,10 +278,14 @@ export type LineView = {
 };
 export type LineRowRef = { kind: "session" | "expo" | "scheduled" | "parked" | "lost"; id: string };
 export type LineGroup = { id: string; title: string; empty: string; leaveWhenEmpty?: boolean; rows: LineRowRef[] };
-export type PluginLine = {
-  groups(line: LineView): LineGroup[];
-  filters?(): readonly LineFilter[];
+export type LineContribution = {
+  groups?(line: LineView): LineGroup[];
   sender?(onScreen: OnScreen): LineSender | undefined;
+};
+export type PluginLine = {
+  groups(line: LineView, additions?: readonly LineGroup[]): LineGroup[];
+  filters?(): readonly LineFilter[];
+  sender?(onScreen: OnScreen, caption?: LineSender): LineSender | undefined;
   navigation?(): PluginLineNavigation | undefined;
 };
 
@@ -565,6 +569,17 @@ export type WakeDetail = { taskTitle?: string; handoff?: string; impact?: string
 export type RelayOutcome = { kind: "open" } | { kind: "closed" } | { kind: "answered"; dir: string; patch?: string };
 export type WaitTarget = { kind: "running"; session: WaitingSession } | { kind: "pending"; start: PendingStart };
 export type WaitingSettings = { everySeconds: number; timeoutSeconds: number };
+export type WakeCondition = {
+  matches(wake: unknown): boolean;
+  status(record: PendingStart): "waiting" | "ready" | "cancel";
+  row(record: PendingStart): string;
+  why(record: PendingStart): string;
+  message(record: PendingStart): string;
+  stopped?(record: PendingStart): string;
+  abandoned?(record: PendingStart, session: WaitingSession): boolean;
+  immediate?: boolean;
+  offer?(api: WaitingApi, session: WaitingSession, asked: Set<string>, send: SendLater): Promise<boolean>;
+};
 export type WaitingApi = {
   taskHome: string;
   settings(): WaitingSettings;

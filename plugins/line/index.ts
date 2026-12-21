@@ -57,15 +57,15 @@ function object(value: unknown, what: string): Record<string, unknown> {
 
 const waitsAfter = "working";
 
-export function groupsOf(settings: LineSettings, waitIds: readonly string[] = []): string[] {
+export function groupsOf(settings: LineSettings, waitIds: readonly string[] = [], extraIds: readonly string[] = []): string[] {
   const { groups } = settings;
-  const known = Object.keys(groupRules);
+  const known = [...extraIds, ...Object.keys(groupRules)];
   if (groups === undefined) return known.flatMap(id => id === waitsAfter ? [id, ...waitIds] : [id]);
   if (!Array.isArray(groups) || new Set(groups).size !== groups.length) throw new Error("groups must be a list of distinct group names.");
   for (const id of groups) {
     if (typeof id !== "string") throw new Error(`Line groups are names; ${String(id)} is not one. Choose from ${[...known, ...waitIds].join(", ")}.`);
   }
-  return groups.filter((id: string) => id in groupRules || waitIds.includes(id));
+  return groups.filter((id: string) => known.includes(id) || waitIds.includes(id));
 }
 
 export function filtersOf(settings: LineSettings) {
@@ -79,10 +79,11 @@ export function filtersOf(settings: LineSettings) {
   });
 }
 
-export function senderOf(settings: LineSettings, onScreen: OnScreen): LineSender | undefined {
+export function senderOf(settings: LineSettings, onScreen: OnScreen, caption?: LineSender): LineSender | undefined {
   if (settings.sender === undefined) return undefined;
   const { group } = object(settings.sender, "sender");
   if (group !== undefined && typeof group !== "string") throw new Error("sender.group must name a group.");
+  if (caption) return { ...caption, ...(group && { inlineGroup: group }) };
   const { sessionId, document, card, task } = onScreen;
   const showing = card ? `showing the ${card} card` : document ? `showing ${document}` : "showing a document";
   const folder = !sessionId && task?.split("/").filter(Boolean).pop();
@@ -127,17 +128,26 @@ export function navigationOf(settings: LineSettings): PluginLineNavigation | und
 
 export function lineWith(read: () => LineSettings): PluginLine {
   return {
-    groups(line: LineView): LineGroup[] {
+    groups(line: LineView, additions: readonly LineGroup[] = []): LineGroup[] {
       const waitGroups = line.waitGroups ?? [];
-      return groupsOf(read(), waitGroups.map(group => group.id)).map(id => {
+      const extras = new Map<string, LineGroup>();
+      for (const group of additions) {
+        if (group.id in groupRules || extras.has(group.id) || waitGroups.some(wait => wait.id === group.id)) throw new Error(`Line group ${group.id} is already in use.`);
+        extras.set(group.id, group);
+      }
+      const ids = groupsOf(read(), waitGroups.map(group => group.id), [...extras.keys()]);
+      const claimed = new Set(ids.flatMap(id => extras.get(id)?.rows.flatMap(row => row.kind === "session" ? [row.id] : []) ?? []));
+      return ids.map(id => {
+        const extra = extras.get(id);
+        if (extra) return extra;
         const wait = waitGroups.find(group => group.id === id);
         if (wait) return { id, title: wait.title, empty: `nothing ${wait.title}`, rows: waits(line, id) };
         const { rows, ...rule } = groupRules[id];
-        return { id, ...rule, rows: rows(line) };
+        return { id, ...rule, rows: rows(line).filter(row => row.kind !== "session" || !claimed.has(row.id)) };
       });
     },
     filters: () => filtersOf(read()),
-    sender: (onScreen: OnScreen) => senderOf(read(), onScreen),
+    sender: (onScreen, caption) => senderOf(read(), onScreen, caption),
     navigation: () => navigationOf(read()),
   };
 }

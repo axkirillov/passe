@@ -21,14 +21,14 @@ import { taskHome } from "./paths.ts";
 import { initFileBeside, pluginFolders, type PluginFolders } from "./init-script.ts";
 import type { WaitingPlugin } from "./waiting-api.ts";
 import { readSchema, replaces, schemaProblems, settingsFileOf, userSettings } from "./plugin-settings.ts";
-import type { PluginPullRequests, PluginWorkflows } from "./plugin-api.ts";
+import type { PluginPullRequests, PluginWorkflows, WakeCondition } from "./plugin-api.ts";
 import { workflowsOf } from "./workflows-api.ts";
 import { actionKeysOf, type ActionKeys } from "./keymap.ts";
 import {
   type AskCardFace, type DoneHistory, type ErrorAction, type InboxSource, type Keymap, type LineButton, type LineGroup, type LineRowRef, type LineSender,
   type LineNavigationAction, type LineNavigationGroup, type LineNavigationKeyEvent, type LineNavigationKeys,
   type LineNavigationRow, type LineNavigationState, type OnScreen, type PaneSettings, type PluginActivity, type PluginAskCard,
-  type PluginCli, type PluginCommand, type PluginComposeCard, type PluginDiffReview, type PluginIdleCheck, type PluginNamedPicks, type PluginPrices, type PluginLine, type PluginPalette, type PluginPane, type PluginRowActions, type PluginSkillDir, type RowMenuItem,
+  type PluginCli, type PluginCommand, type PluginComposeCard, type PluginDiffReview, type PluginIdleCheck, type PluginNamedPicks, type PluginPrices, type LineContribution, type PluginLine, type PluginPalette, type PluginPane, type PluginRowActions, type PluginSkillDir, type RowMenuItem,
   type SettingsCheck, type SettingsEditor, type UsageProvider,
 } from "./plugin-api.ts";
 export type {
@@ -75,6 +75,7 @@ export type Plugin = {
   diffReview?: PluginDiffReview;
   activity?: PluginActivity;
   line?: PluginLine;
+  lineContribution?: LineContribution;
   rowActions?: PluginRowActions;
   lineButton?: LineButton;
   usage?: UsageProvider;
@@ -85,6 +86,7 @@ export type Plugin = {
   namedPicks?: PluginNamedPicks;
   prices?: PluginPrices;
   waiting?: WaitingPlugin;
+  wakeCondition?: WakeCondition;
   settings?: { configured?: boolean; schema: object; check?: SettingsCheck };
   settingsEditor?: SettingsEditor;
   skillsDir?: string;
@@ -467,6 +469,13 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     if (typeof history === "string") problems.push(`plugin ${name}: ${history}`);
     const inboxSource = inboxSourceOf(module.inboxSource);
     if (typeof inboxSource === "string") problems.push(`plugin ${name}: ${inboxSource}`);
+    const contribution = module.lineContribution as LineContribution | undefined;
+    if (contribution !== undefined && (!contribution || typeof contribution !== "object"
+      || (contribution.groups === undefined && contribution.sender === undefined)
+      || (contribution.groups !== undefined && typeof contribution.groups !== "function")
+      || (contribution.sender !== undefined && typeof contribution.sender !== "function"))) {
+      throw new Error("lineContribution needs a groups or sender function.");
+    }
     const line = lineOf(module.line);
     if (typeof line === "string") problems.push(`plugin ${name}: ${line}`);
     for (const old of retired) {
@@ -485,6 +494,12 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     if (typeof namedPicks === "string") problems.push(`plugin ${name}: ${namedPicks}`);
     const prices = pricesOf(module.prices);
     if (typeof prices === "string") problems.push(`plugin ${name}: ${prices}`);
+    const condition = module.wakeCondition as WakeCondition | undefined;
+    if (condition !== undefined && (!condition || typeof condition !== "object"
+      || !["matches", "status", "row", "why", "message"].every(key => typeof Reflect.get(condition, key) === "function")
+      || !["stopped", "abandoned", "offer"].every(key => Reflect.get(condition, key) === undefined || typeof Reflect.get(condition, key) === "function"))) {
+      throw new Error("wakeCondition needs matches, status, row, why and message functions.");
+    }
     const waiting = module.waiting;
     if (waiting !== undefined && typeof waiting !== "function") problems.push(`plugin ${name}: waiting must be a function that takes passe's waiting api.`);
     const lineButton = lineButtonOf(module.lineButton);
@@ -523,6 +538,7 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     return {
       name,
       dir: pluginDir,
+      ...(condition && { wakeCondition: condition }),
       ...(keys && typeof keys !== "string" && { keys }),
       ...(commands && typeof commands !== "string" && { commands }),
       ...(commandKeys && typeof commandKeys !== "string" && { commandKeys }),
@@ -540,6 +556,7 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
       ...(activity && typeof activity !== "string" && { activity }),
       ...(inboxSource && typeof inboxSource !== "string" && { inboxSource }),
       ...(line && typeof line !== "string" && { line }),
+      ...(contribution && { lineContribution: contribution }),
       ...(rowActions && typeof rowActions !== "string" && { rowActions }),
       ...(lineButton && typeof lineButton !== "string" && { lineButton }),
       ...(validUsage && { usage: usage as UsageProvider }),
@@ -759,7 +776,27 @@ function bundledSettingsOf<T extends object>(dir: string, name: string, defaults
 export function lineIn(loaded: Plugins): { plugin: Plugin; line: PluginLine } | undefined {
   const offering = loaded.plugins.filter(plugin => plugin.line);
   if (offering.length !== 1) return undefined;
-  return { plugin: offering[0], line: offering[0].line! };
+  const plugin = offering[0];
+  const host = plugin.line!;
+  const additions = loaded.plugins.flatMap(p => p.lineContribution ? [p.lineContribution] : []);
+  if (!additions.length) return { plugin, line: host };
+  return {
+    plugin,
+    line: {
+      ...host,
+      groups(view) {
+        const groups = additions.flatMap(extra => extra.groups ? lineGroupsOf(extra.groups(view)) : []);
+        return host.groups(view, groups);
+      },
+      sender(screen) {
+        for (const extra of additions) {
+          const caption = extra.sender?.(screen);
+          if (caption) return host.sender ? host.sender(screen, caption) : caption;
+        }
+        return host.sender?.(screen);
+      },
+    },
+  };
 }
 
 export function bundledRowActionsSettings(dir = pluginsDir()): RowActionsSettings {

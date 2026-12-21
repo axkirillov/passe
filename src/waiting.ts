@@ -1,3 +1,5 @@
+import type { WakeCondition } from "./plugin-api.ts";
+import { extendWaiting } from "./wake-conditions.ts";
 import { steps } from "../plugins/waiting/steps.ts";
 import { waiting as bundledPlugin } from "../plugins/waiting/index.ts";
 import type { PluginWaiting, WaitingPlugin } from "./waiting-api.ts";
@@ -15,10 +17,19 @@ export function bundledWaiting(): PluginWaiting {
 }
 
 let installed: PluginWaiting | undefined;
+let conditions: readonly WakeCondition[] = [];
+let extended: { base: PluginWaiting; active: PluginWaiting } | undefined;
+
+export function useWakeConditions(next: readonly WakeCondition[]) {
+  conditions = next;
+  extended = undefined;
+}
 
 export function waiting(): PluginWaiting | undefined {
-  if (installed) return installed;
-  return waitingSettings().enabled ? bundledWaiting() : undefined;
+  const base = installed ?? (waitingSettings().enabled ? bundledWaiting() : undefined);
+  if (!base || !conditions.length) return base;
+  if (extended?.base !== base) extended = { base, active: extendWaiting(base, waitingApi(), conditions) };
+  return extended.active;
 }
 
 export function waitingSteps() {
