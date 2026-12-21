@@ -85,8 +85,14 @@ try {
   const question = "Then the ticket should be moved to won't do?";
   const first = expoDone(doubt);
   await cardShowing(doubt);
-  assert.equal(await doc(`(() => { const content = document.querySelector(".cm-content"); content.focus(); const range = document.createRange(); range.selectNodeContents(content); range.collapse(false); const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range); return document.execCommand("insertText", false, ${JSON.stringify(question + "\n")}); })()`), true);
+  const mode = () => doc('document.querySelector(".cm-vim-panel")?.textContent ?? ""');
+  assert.match(String(await mode()), /NORMAL/);
+  child.stdin.write("press o\n");
+  await wait(async () => String(await mode()).includes("INSERT"), "o to open a line without clicking the editor");
+  assert.equal(await doc(`document.execCommand("insertText", false, ${JSON.stringify(question)})`), true);
   await wait(async () => String(await doc("window.cardText()")).includes(question), "the edit in the card's text");
+  child.stdin.write("esc\n");
+  await wait(async () => String(await mode()).includes("NORMAL"), "Escape to return to normal mode");
   await card('(Array.from(document.querySelectorAll("#buttons button")).find(b => b.querySelector(".label")?.textContent === "Not yet").click(), true)');
   const asked = await first.exit;
   assert.equal(asked.code, 0, asked.complaint);
@@ -103,8 +109,10 @@ try {
   console.log("ok   a question on the Done card returns the diff and the routing instructions and keeps the round open");
 
   const answer = "It shipped and is live, so the ticket belongs in Done, not Won't Do. No session needs to take it.";
+  writeFileSync(join(home, "task", "passe.json"), JSON.stringify({ cardKeymap: "standard" }));
   const second = expoDone(answer);
   await cardShowing(answer);
+  assert.equal(await mode(), "", "the next card uses the standard keymap when configured");
   assert.equal(inRound("expo-feedback"), false, "a fresh card clears the earlier feedback");
   assert.equal(inRound("ended.md"), false, "showing a second card does not end the round");
   await card('(document.querySelector("#buttons [data-tone=primary]").click(), true)');
