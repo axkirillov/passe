@@ -701,9 +701,10 @@ function main() {
 
     ipcMain.on("line:want", () => push());
     ipcMain.handle("reader:page", (event) => readerPage(event.sender));
-    ipcMain.handle("card:text", (event, name: unknown) => {
+    ipcMain.handle("card:open", (event, name: unknown) => {
       if (event.sender !== docView?.webContents || typeof name !== "string" || cardName(event.sender.getURL()) !== name) return undefined;
-      return cardText(name);
+      const text = cardText(name);
+      return text === undefined ? undefined : { text, keymap: passSettings().cardKeymap };
     });
     ipcMain.on("reader:open-url", (event, url: unknown) => {
       if (event.sender === readView?.webContents && typeof url === "string" && /^https?:\/\//.test(url)) void shell.openExternal(url);
