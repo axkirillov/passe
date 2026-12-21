@@ -42,6 +42,12 @@ try {
   assert.deepEqual(discoverPluginsIn(join(repo, "merge")).map((one) => one.name), ["merge"]);
   assert.throws(() => discoverPluginsIn(repo, ["missing"]), /not found/);
 
+  const cache = "scripts/__pycache__";
+  const bytecode = "scripts/helper.pyc";
+  mkdirSync(join(repo, "fixer", cache), { recursive: true });
+  writeFileSync(join(repo, "fixer", cache, "helper.cpython-313.pyc"), "cached");
+  writeFileSync(join(repo, "fixer", bytecode), "cached");
+
   const installed = installPlugins(repo);
   assert.deepEqual(installed.map((one) => ({ name: one.name, updated: one.updated })), [
     { name: "error-ledger", updated: false },
@@ -60,7 +66,21 @@ try {
 
   writeFileSync(join(pluginsDir(), "fixer", "plugin.json"), JSON.stringify({ model: "user-model" }));
   writeFileSync(join(repo, "fixer", "index.ts"), `export const errorAction = { label: "mend", key: "f", run: () => ({ ok: false, why: "x" }) };\n`);
+  const fixerDir = join(pluginsDir(), "fixer");
+  assert.equal(existsSync(join(fixerDir, cache)), false);
+  assert.equal(existsSync(join(fixerDir, bytecode)), false);
+  mkdirSync(join(fixerDir, cache), { recursive: true });
+  writeFileSync(join(fixerDir, cache, "helper.cpython-314.pyc"), "generated");
+  writeFileSync(join(fixerDir, bytecode), "generated");
+  const metadata = join(fixerDir, ".passe-plugin.json");
+  const previous = JSON.parse(readFileSync(metadata, "utf8"));
+  previous.files[cache + "/old.cache"] = "legacy";
+  previous.files["old.pyc"] = "legacy";
+  writeFileSync(metadata, JSON.stringify(previous));
+
   const refreshed = updatePlugins("fixer");
+  assert.equal(existsSync(join(fixerDir, cache)), false);
+  assert.equal(existsSync(join(fixerDir, bytecode)), false);
   assert.deepEqual(refreshed.map((one) => ({ name: one.name, updated: one.updated })), [{ name: "fixer", updated: true }]);
   assert.equal(JSON.parse(readFileSync(join(pluginsDir(), "fixer", "plugin.json"), "utf8")).model, "user-model", "updating preserves existing plugin.json settings");
   assert.match(readFileSync(join(pluginsDir(), "fixer", "index.ts"), "utf8"), /label: "mend"/);

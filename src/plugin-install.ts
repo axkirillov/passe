@@ -151,13 +151,17 @@ function clonePluginSource(url: string, repoDir: string, clone: CloneGit, dev = 
   return build?.tag;
 }
 
+function isPythonCache(entry: string): boolean {
+  return entry === "__pycache__" || entry.endsWith(".pyc");
+}
+
 function shouldCopyEntry(srcRoot: string, currentPath: string): boolean {
   if (currentPath === srcRoot) return true;
   const rel = relative(srcRoot, currentPath);
   const parts = rel.split(sep);
   if (parts.some((part) => part === ".git" || part === "node_modules")) return false;
   const file = parts[parts.length - 1]!;
-  if (file === metaFileName) return false;
+  if (isPythonCache(file) || file === metaFileName) return false;
   if (file.endsWith(".test.ts") || file.endsWith(".test.mjs")) return false;
   return true;
 }
@@ -181,7 +185,7 @@ function fileHashes(dir: string, base = ""): Record<string, string> {
   const hashes: Record<string, string> = {};
   for (const entry of readdirSync(join(dir, base)).sort()) {
     const rel = base ? `${base}/${entry}` : entry;
-    if (entry === "node_modules" || entry === ".git" || rel === metaFileName || rel === "plugin.json") continue;
+    if (isPythonCache(entry) || entry === "node_modules" || entry === ".git" || rel === metaFileName || rel === "plugin.json") continue;
     const path = join(dir, rel);
     const stat = lstatSync(path);
     if (stat.isDirectory()) Object.assign(hashes, fileHashes(dir, rel));
@@ -196,7 +200,8 @@ export function editedInPlace(pluginDir: string): string[] {
   if (!recorded) return [];
   const current = fileHashes(pluginDir);
   for (const file of meta?.documents ?? []) delete current[file];
-  return [...new Set([...Object.keys(recorded), ...Object.keys(current)])].sort().filter((path) => recorded[path] !== current[path]);
+  const tracked = Object.keys(recorded).filter(path => !path.split("/").some(isPythonCache));
+  return [...new Set([...tracked, ...Object.keys(current)])].sort().filter((path) => recorded[path] !== current[path]);
 }
 
 export function installPluginDir(
