@@ -1,9 +1,10 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import { onMachine } from "./machine.ts";
 import { pluginsDir } from "./plugins.ts";
+import { pluginFolders } from "./init-script.ts";
 import type { WorktreeReady } from "./plugin-api.ts";
 export type { WorktreeReady };
 
@@ -16,11 +17,10 @@ function message(e: unknown): string {
 }
 
 export function worktreeHooks(dir = pluginsDir(), warn = console.error): WorktreeHook[] {
-  if (!existsSync(dir)) return [];
   const hooks: WorktreeHook[] = [];
-  for (const plugin of readdirSync(dir).sort()) {
-    const file = join(dir, plugin, hookFile);
-    if (plugin.startsWith(".") || !existsSync(join(dir, plugin, "index.ts")) || !existsSync(file)) continue;
+  for (const { name: plugin, dir: folder } of pluginFolders(dir).folders) {
+    const file = join(folder, hookFile);
+    if (!existsSync(file)) continue;
     try {
       const { worktreeReady } = createRequire(file)(file);
       if (typeof worktreeReady !== "function") throw new Error(`${hookFile} needs a worktreeReady function.`);
