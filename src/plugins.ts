@@ -27,7 +27,7 @@ import {
   type AskCardFace, type DoneHistory, type ErrorAction, type InboxSource, type Keymap, type LineButton, type LineGroup, type LineRowRef, type LineSender,
   type LineNavigationAction, type LineNavigationGroup, type LineNavigationKeyEvent, type LineNavigationKeys,
   type LineNavigationRow, type LineNavigationState, type OnScreen, type PaneSettings, type PluginActivity, type PluginAskCard,
-  type PluginCli, type PluginComposeCard, type PluginDiffReview, type PluginIdleCheck, type PluginNamedPicks, type PluginLine, type PluginPane, type PluginRowActions, type PluginSkillDir,
+  type PluginCli, type PluginComposeCard, type PluginDiffReview, type PluginIdleCheck, type PluginNamedPicks, type PluginLine, type PluginPane, type PluginRowActions, type PluginSkillDir, type RowMenuItem,
   type SettingsCheck, type SettingsEditor, type UsageProvider,
 } from "./plugin-api.ts";
 export type {
