@@ -11,9 +11,9 @@ installPlacesFixture(join(home, "task"), home);
 
 const { logs } = await import("./logs.ts");
 const { logList, logTexts } = await import("./log-browser.ts");
-const { first, open, save } = await import("./log.ts");
+const { open, save } = await import("./log.ts");
 const { slug } = await import("./about.ts");
-const { archivedDir, roundDir, logDir } = await import("./paths.ts");
+const { archivedDir, logDir, requestFile, roundDir } = await import("./paths.ts");
 
 const physical = join(home, "development", "worktrees");
 mkdirSync(physical, { recursive: true });
@@ -57,7 +57,7 @@ const held = join(physical, "passe", "log-search-open");
 mkdirSync(held, { recursive: true });
 writeFileSync(join(held, ".git"), "gitdir: /somewhere/.git/worktrees/log-search-open\n");
 open(held);
-save(first(slug(held))!, "# The card on screen\n\nIt has never been rendered.\n");
+save(join(logDir(slug(held)), "prompted.md"), "# The card on screen\n\nIt has never been rendered.\n");
 save(join(logDir(slug(held)), "SUMMARY.md"), "# The card on screen\n\n- [The card on screen](prompted.md)\n");
 aged(slug(held), 4000);
 
@@ -129,6 +129,14 @@ writeFileSync(join(logDir(bare), "SUMMARY.md"), "# Bare\n");
 assert.deepEqual(await logList(owners, signal, bare), [], "a log without pages is not listed");
 const [bareText] = await logTexts([bare], signal);
 assert.match(bareText.why ?? "", /no longer has readable pages/);
+const asked = "20260912-000000-asked";
+mkdirSync(logDir(asked), { recursive: true });
+writeFileSync(requestFile(asked), "# Asked only\n\nno log plugin wrote pages.\n");
+const [askedBook] = await logList(owners, signal, asked);
+assert.equal(askedBook?.entry, requestFile(asked), "a log without pages opens on the task's request");
+assert.equal(askedBook?.title, "Asked only");
+const [askedText] = await logTexts([asked], signal);
+assert.equal(askedText.text, "# Asked only\n\nno log plugin wrote pages.\n");
 const [ghost] = await logTexts(["20260911-000000-ghost"], signal);
 assert.match(ghost.why ?? "", /no longer has readable pages/, "an unknown log is unreadable, not empty");
 console.log("ok   log browser: missing pages are said, not hidden");
@@ -137,7 +145,7 @@ writeFileSync(join(archivedDir(), "broken.json"), "{not json");
 await assert.rejects(logList(owners, signal), /Could not read archived task broken\.json/, "an unreadable archive record fails the listing");
 rmSync(join(archivedDir(), "broken.json"));
 writeFileSync(join(archivedDir(), "stranger.json"), JSON.stringify({ key: "stranger" }));
-assert.equal((await logList(owners, signal)).length, 5, "an archive record that is not a session is skipped");
+assert.equal((await logList(owners, signal)).length, 6, "an archive record that is not a session is skipped");
 console.log("ok   log browser: archive records are validated");
 
 rmSync(home, { recursive: true, force: true });

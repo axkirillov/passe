@@ -1,11 +1,14 @@
 import { heldByRelay } from "../../src/border.ts";
 import type { Session } from "../../src/line.ts";
+import { leaveLines } from "../../src/handoff-plugins.ts";
 import { askToParkOnRelay } from "./messages.ts";
 import type { SendLater } from "../../src/send.ts";
 
 export const assumedCacheLifeMs = 60 * 60_000;
 export const longCacheRelayParkRatio = 0.8;
-export const scheduleRequest = "Bring your log up to date, write a note, and schedule yourself with `passe schedule`.";
+export function scheduleRequest(): string {
+  return [...leaveLines(), "Write a note and schedule yourself with `passe schedule`."].join(" ");
+}
 
 export function halfCacheLife(session: Session): number {
   return (session.cacheLifeMs ?? assumedCacheLifeMs) / 2;
@@ -26,7 +29,7 @@ export async function askToScheduleLongWait(session: Session, asked: Map<string,
   if (session.handingOff || session.moving
     || session.restarting || session.parking || session.scheduling || session.archiving || session.closing) return false;
   if (asked.get(session.sessionId) === idleSince) return false;
-  const sent = await send(session, scheduleRequest);
+  const sent = await send(session, scheduleRequest());
   if (!sent.ok) throw new Error(sent.why ?? "the request to schedule could not be pasted.");
   asked.set(session.sessionId, idleSince);
   return true;

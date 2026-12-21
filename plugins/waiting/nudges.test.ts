@@ -24,7 +24,7 @@ for (const agent of ["claude", "pi"] as const) {
   sent.length = 0;
   assert.equal(await askToScheduleLongWait({ ...row, statusUpdatedAt: due + 1 }, asked, new Map(), send, now), false);
   assert.equal(await askToScheduleLongWait(row, asked, new Map(), send, now), true);
-  assert.deepEqual(sent, [[agent, scheduleRequest]]);
+  assert.deepEqual(sent, [[agent, scheduleRequest()]]);
   assert.equal(await askToScheduleLongWait(row, asked, new Map(), send, now + 60_000), false);
   assert.equal(sent.length, 1);
   const later = { ...row, statusUpdatedAt: now + 1_000 };

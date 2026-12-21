@@ -11,6 +11,8 @@ process.env.GIT_AUTHOR_EMAIL = "test@passe.invalid";
 process.env.GIT_COMMITTER_NAME = "passe Test";
 process.env.GIT_COMMITTER_EMAIL = "test@passe.invalid";
 
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
 const { placeTree, reopenConversation, reopenTask } = await import("./reopen.ts");
 const { saveMessage } = await import("./continuation.ts");
 const { binary } = await import("./git.ts");
@@ -160,7 +162,7 @@ try {
     check("it continues the newest conversation", request.previous, { agent: "claude", sessionId: "newest" });
     check("it gets the task's log", request.log, join(taskDir(id), "log"));
     check("the message names the request", request.message?.includes(`Read ${join(taskDir(id), "request.md")} first`), true);
-    check("the message says the tree was rebuilt", request.message?.endsWith(`it has just been rebuilt at ${cwd}. It is on its old branch \`feat/whole-task\`.`), true);
+    check("the message says the tree was rebuilt", request.message?.includes(`it has just been rebuilt at ${cwd}. It is on its old branch \`feat/whole-task\`.`), true);
     const live = await reopenTask({ ...history, sessions: [{ ...member, sessionId: "live", address: "s:@1.%1" }] }, { model: "opus", effort: "medium" }, places, launch as never);
     check("a task with a live conversation is not reopened", live, { ok: false, why: "a conversation in this task is still live — go to it instead." });
     const scheduled = await reopenTask({ ...history, sessions: [{ ...member, sessionId: "scheduled", schedule: { key: "wake-key", label: "Waiting for CI" } }] }, { model: "opus", effort: "medium" }, places, launch as never);
@@ -211,8 +213,9 @@ try {
     check("the chain is that transcript", list && JSON.parse(readFileSync(JSON.parse(list), "utf8")), [transcript]);
     check("the message names the request", message.includes(`Read ${join(taskDir(id), "request.md")} first`), true);
     const rebuilt = `This task was finished and its worktree removed; it has just been rebuilt at ${cwd}. It is on its old branch \`feat/one-conversation\`.`;
-    const prepared = "\n\nMessage from the previous session (for context):\nPick up at the second test.\n";
-    check("the rebuild sentence sits before the prepared message", message.endsWith(`${rebuilt}${prepared}`), true);
+    const prepared = "\n\nMessage from the previous session (for context):\nPick up at the second test.";
+    check("the rebuild sentence sits before the prepared message", message.includes(`${rebuilt}${prepared}`), true);
+    check("the log plugin's lines come last", /Your log is \S+\. Read it and keep it current\. Files you make .* go in \S+\.$/.test(message), true);
 
     const again = await reopenConversation(history, who, places, launch as never);
     check("a tree that is still there is used as it is", again, { ok: true, note: "claude ended-ab goes on in a new session in one-conversation." });

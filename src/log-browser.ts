@@ -8,7 +8,7 @@ import { bookTitle, parse } from "./log-pages.ts";
 import { dir, idOf, summaryPath } from "./log.ts";
 import { worktreesRootIfSet } from "./worktree.ts";
 import { clip, heading, type Log, type Owner } from "./logs.ts";
-import { archivedDir, logAtDir, roundDir, tasksHome } from "./paths.ts";
+import { archivedDir, logAtDir, requestOf, roundDir, tasksHome } from "./paths.ts";
 
 export type LogText = { id: string; text: string; why?: string };
 
@@ -88,13 +88,13 @@ export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?:
   let index: Map<string, string> | undefined;
   for (const owner of live) {
     let id = (await read.softText(join(logAtDir(), slug(owner.task))))?.trim();
-    if (id && !(await read.info(summaryPath(id)))) id = undefined;
+    if (id && !(await read.directory(dir(id)))) id = undefined;
     if (!id) {
       if (!index) {
         const rounds = await concurrent(ids.filter(stamped).sort().reverse(), signal, async id => {
           const tree = await binding(id);
           const physical = tree ? await read.optional(() => realpath(tree)) ?? tree : undefined;
-          return physical && await read.info(summaryPath(id)) ? { id, tree: physical } : undefined;
+          return physical && await read.directory(dir(id)) ? { id, tree: physical } : undefined;
         });
         index = new Map();
         for (const round of rounds) if (round && !index.has(round.tree)) index.set(round.tree, round.id);
@@ -136,6 +136,7 @@ export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?:
       paths = (await read.names(dir(id))).filter(name => name.endsWith(".md") && name !== "SUMMARY.md").sort().map(name => join(dir(id), name));
       parts = await partsOf(paths);
     }
+    if (!parts.length) parts = await partsOf([requestOf(id)]);
     if (!parts.length) return undefined;
     let title = bookTitle(summary ?? "");
     if (title) title = clip(title);
@@ -194,6 +195,7 @@ export async function logTexts(ids: string[], signal: AbortSignal): Promise<LogT
         paths = (await read.names(dir(id))).filter(name => name.endsWith(".md") && name !== "SUMMARY.md").sort().map(name => join(dir(id), name));
         await append(paths);
       }
+      if (!parts.length && (await read.info(requestOf(id)))?.isFile()) await append([requestOf(id)]);
       if (!parts.length) return { id, text: "", why: "This log no longer has readable pages. Reopen Tasks to refresh the list." };
       return { id, text: parts.join("\n\n") };
     } catch (error) {

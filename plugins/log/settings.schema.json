@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Log",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "summary": { "description": "The table of contents a new log starts with. Empty writes none.", "type": "string" },
+    "pages": {
+      "description": "The pages a new log starts with.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "file"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "file": { "description": "A file name ending in .md, with no folder.", "type": "string", "pattern": "^[^/\\\\]+\\.md$" },
+          "text": { "description": "Text under the heading. {request} is what was asked, {title} the task's title.", "type": "string" }
+        }
+      }
+    },
+    "prompt": { "description": "Sentences every new session gets. {log} is the log folder, {artifacts} the artifacts folder.", "type": "array", "items": { "type": "string" } },
+    "beforeLeaving": { "description": "The sentence that goes into the handoff request.", "type": "string" }
+  }
+}

@@ -6,7 +6,9 @@ import type { Session } from "./line.ts";
 
 const home = mkdtempSync(join(tmpdir(), "continuation-watch-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-const { askToMove, handoffRequest, remindToHandOff } = await import("./handoff-watch.ts");
+const { askToMove, remindToHandOff } = await import("./handoff-watch.ts");
+const { handoffRequest: requestText } = await import("./handoff-plugins.ts");
+const { installSessionPlugin } = await import("./fixture-session-plugins.ts");
 const { messagePath } = await import("./continuation.ts");
 const session = (sessionId: string, context: number | undefined = 200_000, extra: Partial<Session> = {}) => ({
   agent: "claude", sessionId, context, address: "source:@1.%1", status: "busy", steps: [], ...extra,
@@ -18,6 +20,15 @@ const turnEnded = (): Partial<Session> => ({ status: "idle", statusUpdatedAt: Da
 const endTurn = (row: Session) => Object.assign(row, turnEnded());
 
 try {
+  assert.equal(requestText(), undefined);
+  await remindToHandOff(session("no-plugin", 250_000), send);
+  assert.equal(sent.length, 0, "without a handoff plugin no session is asked to hand off");
+  await assert.rejects(() => askToMove(session("no-plugin-move", 10, { status: "idle" }), new Set(), send), /needs a handoff plugin/);
+  installSessionPlugin("handoff");
+  assert.doesNotMatch(requestText()!, /log/);
+  installSessionPlugin("log");
+  const handoffRequest = requestText()!;
+  assert.match(handoffRequest, /^Stop the session and hand it over\. Bring your log up to date\. Write a short message/);
   assert.match(handoffRequest, /passe handoff --message <file\.md>/);
 
   for (const agent of ["claude", "pi"] as const) {

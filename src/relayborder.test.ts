@@ -10,6 +10,8 @@ for (const dir of [queue, sessions, join(home, "task"), join(home, "relay", "dis
   mkdirSync(dir, { recursive: true });
 }
 process.env.RELAY_QUEUE_DIR = queue;
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
 
 const calls = join(home, "tmux-calls");
 const tmux = join(home, "tmux");

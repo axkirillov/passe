@@ -9,7 +9,7 @@ process.env.RELAY_QUEUE_DIR = join(home, "queue");
 installPlacesFixture(join(home, "task"), home);
 
 const { logs, logsSliced } = await import("./logs.ts");
-const { first, open, save } = await import("./log.ts");
+const { open, save } = await import("./log.ts");
 const { slug } = await import("./about.ts");
 const { roundDir, logDir } = await import("./paths.ts");
 
@@ -58,7 +58,7 @@ const held = join(physical, "passe", "log-search-open");
 mkdirSync(held, { recursive: true });
 writeFileSync(join(held, ".git"), "gitdir: /somewhere/.git/worktrees/log-search-open\n");
 open(held);
-save(first(slug(held))!, "# The card on screen\n\nIt has never been rendered.\n");
+save(join(logDir(slug(held)), "prompted.md"), "# The card on screen\n\nIt has never been rendered.\n");
 save(join(logDir(slug(held)), "SUMMARY.md"), "# The card on screen\n\n- [The card on screen](prompted.md)\n");
 aged(slug(held), 4000);
 

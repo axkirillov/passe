@@ -14,7 +14,7 @@ const PASSE_SCHEDULE = /\bpasse\s+schedule\b/u;
 const PINNED_ONE_SHOT = /^(\d{1,2})\s+(\d{1,2})\s+(\d{1,2})\s+(\d{1,2})\s+\S+$/u;
 
 export const scheduleInstead = "This waits an hour or more, past the prompt cache. Do not wait in place: schedule yourself instead. "
-  + "Bring the log up to date, write a note for the next session to a markdown file — what you are waiting for and what to do once it has happened — "
+  + "Write a note for the next session to a markdown file — what you are waiting for and what to do once it has happened — "
   + "and run `passe schedule '<command>' --waiting-on '<plain words>' --message <file.md>` as your last action, "
   + "with a shell command that exits 0 once the work can go on. Passe runs it every minute and wakes the work when it passes; add `--every 1d` (or 30m, 2h) to check less often.";
 

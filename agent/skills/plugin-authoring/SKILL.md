@@ -67,6 +67,8 @@ my-plugin/
   multiplexer.ts       optional: export multiplexerPlugin (MultiplexerPlugin)
   expo.ts              optional: export expoPlugin (ExpoPlugin), replaces the default expo
   machine-provider.ts  optional: export machineProvider (MachineProvider)
+  handoff.ts           optional: export handoffPlugin (HandoffPlugin), enables passe handoff
+  log.ts               optional: export logPlugin (LogPlugin), gives each task a log
 ```
 
 Everything a plugin offers through `index.ts` is a named export. `PluginModule` in the module
@@ -115,7 +117,8 @@ Where the table says one, two installed plugins offering it is an error that nam
   refuses it.
 - **Synchronous hooks stay synchronous.** `line` and its hooks,
   `idleCheck.nudge`, `namedPicks.picks`, `prices.prices`, `doneHistory`, `worktreeReady` and everything in
-  `harness.ts`, `multiplexer.ts`, `expo.ts` and `machine-provider.ts` must not return promises.
+  `harness.ts`, `multiplexer.ts`, `expo.ts`, `machine-provider.ts`, `handoff.ts` and `log.ts` must
+  not return promises.
 - **A card does work through `ctx.complete(run, activity)`.** Passe closes the card, runs `run`
   in the background and shows it under Activity. Use `ctx.decline()` for a no, and `ctx.replyAndClose(text)` to answer the
   session.
