@@ -6,8 +6,10 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { pluginApiFile } from "./paths.ts";
+import { passEnv } from "./pass-env.ts";
 import { folderSettingsProblems } from "./plugin-settings.ts";
 import { loadPlugins, pluginsDir } from "./plugins.ts";
+import { buildRepository, latestBuildArgs, parsePublishedBuild, type Build } from "./published-build.ts";
 
 export type PluginSource = { kind: "local"; path: string } | { kind: "git"; url: string; subpath?: string };
 
@@ -18,6 +20,7 @@ export type PluginInstallMeta = {
   commit?: string;
   managedByInit?: boolean;
   documents?: string[];
+  build?: string;
   installedAt: string;
   files?: Record<string, string>;
 };
@@ -31,12 +34,13 @@ export type ListedPlugin = {
   provides: string[];
 };
 
-export type CloneGit = (url: string, targetDir: string) => void;
+export type CloneGit = (url: string, targetDir: string, ref?: Build | "main") => void;
 
 export type InstallOptions = { dir?: string; clone?: CloneGit; now?: Date; force?: boolean };
 
 export const pluginUsage = [
-  "usage: passe plugin install <source> [<name>...] [--force]  install plugins from a folder, git URL, or GitHub owner/repo[/subpath]",
+  "usage: passe plugin install <source> [<name>...] [--force] [--dev]  install plugins from a folder, git URL, or GitHub owner/repo[/subpath]",
+  "                                                  --dev installs Passe plugins from main instead of the latest published build",
   "       passe plugin list                          list installed plugins and what they provide",
   "       passe plugin update [<name>] [--force]     refresh one or all installed plugins from their source",
   "                                                  --force replaces files that were edited in place",
@@ -114,12 +118,37 @@ export function discoverPluginsIn(rootDir: string, names: readonly string[] = []
   return found.filter((one) => names.includes(one.name));
 }
 
-function defaultCloneGit(url: string, targetDir: string): void {
-  execFileSync("git", ["clone", "--depth", "1", "--quiet", url, targetDir], {
-    encoding: "utf8",
-    timeout: 120_000,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+function isPasseRepository(url: string): boolean {
+  const repo = /^(?:https?:\/\/github\.com\/|git@github\.com:|ssh:\/\/(?:git@)?github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(url)?.[1];
+  return repo?.toLowerCase() === buildRepository;
+}
+
+function publishedBuild(): Build {
+  let out: string;
+  try {
+    out = execFileSync(passEnv("GH") ?? "gh", latestBuildArgs, { encoding: "utf8", timeout: 60_000, stdio: "pipe" });
+  } catch {
+    throw new Error("Could not read the latest published Passe build. Check that gh is installed and signed in, then retry.");
+  }
+  const build = parsePublishedBuild(out);
+  if (!build) throw new Error("The latest Passe release is not a valid published build.");
+  return build;
+}
+
+function defaultCloneGit(url: string, targetDir: string, ref?: Build | "main"): void {
+  const branch = ref === "main" ? ref : ref?.tag;
+  const options = { encoding: "utf8", timeout: 120_000, stdio: "pipe" } as const;
+  execFileSync("git", ["clone", "--depth", "1", "--quiet", ...(branch ? ["--branch", branch] : []), url, targetDir], options);
+  if (ref && ref !== "main") {
+    const head = execFileSync("git", ["-C", targetDir, "rev-parse", "HEAD"], options).trim();
+    if (head !== ref.commit) throw new Error(`The published tag ${ref.tag} no longer matches the release commit.`);
+  }
+}
+
+function clonePluginSource(url: string, repoDir: string, clone: CloneGit, dev = false): string | undefined {
+  const build = !dev && isPasseRepository(url) ? publishedBuild() : undefined;
+  clone(url, repoDir, dev ? "main" : build);
+  return build?.tag;
 }
 
 function shouldCopyEntry(srcRoot: string, currentPath: string): boolean {
@@ -273,6 +302,7 @@ export function readInstallMeta(pluginDir: string): PluginInstallMeta | undefine
       ...(Array.isArray(raw.documents) && { documents: raw.documents.filter(userDocument) }),
       ...(raw.managedByInit === true && { managedByInit: true }),
       ...(typeof raw.commit === "string" && raw.commit ? { commit: raw.commit } : {}),
+      ...(typeof raw.build === "string" && raw.build ? { build: raw.build } : {}),
       installedAt: raw.installedAt,
       ...(files && { files }),
     };
@@ -284,10 +314,13 @@ export function readInstallMeta(pluginDir: string): PluginInstallMeta | undefine
 export function installPlugins(
   source: string,
   names: readonly string[] = [],
-  options: InstallOptions = {},
+  options: InstallOptions & { dev?: boolean } = {},
 ): InstalledPlugin[] {
   const destRoot = options.dir ?? pluginsDir();
   const parsed = parsePluginSource(source);
+  if (options.dev && (parsed.kind !== "git" || !isPasseRepository(parsed.url))) {
+    throw new Error(`--dev only applies to plugins from ${buildRepository}.`);
+  }
   const now = options.now ?? new Date();
   if (parsed.kind === "local") {
     const found = discoverPluginsIn(parsed.path, names);
@@ -297,14 +330,21 @@ export function installPlugins(
   const stage = mkdtempSync(join(tmpdir(), "passe-plugin-git-"));
   try {
     const repoDir = join(stage, "repo");
-    clone(parsed.url, repoDir);
+    const build = clonePluginSource(parsed.url, repoDir, clone, options.dev);
     const searchRoot = parsed.subpath ? resolve(repoDir, parsed.subpath) : repoDir;
     if (!inside(repoDir, searchRoot)) throw new Error(`invalid subpath "${parsed.subpath}".`);
-    const found = discoverPluginsIn(searchRoot, names);
+    let found;
+    try {
+      found = discoverPluginsIn(searchRoot, names);
+    } catch (error) {
+      if (!build || !(error instanceof Error)) throw error;
+      const detail = error.message.replace(repoDir, build);
+      throw new Error(`${detail} Wait for a new Passe build or use --dev for main.`);
+    }
     return found.map((one) => {
       const rel = relative(repoDir, one.dir);
       const subpath = rel ? rel.split(sep).join("/") : undefined;
-      return installPluginDir(one.dir, join(destRoot, one.name), { kind: "git", source: parsed.url, ...(subpath && { subpath }) }, now, options.force);
+      return installPluginDir(one.dir, join(destRoot, one.name), { kind: "git", source: parsed.url, subpath, build }, now, options.force);
     });
   } finally {
     rmSync(stage, { recursive: true, force: true });
@@ -360,13 +400,13 @@ export function updatePlugins(
     const stage = mkdtempSync(join(tmpdir(), "passe-plugin-git-"));
     try {
       const repoDir = join(stage, "repo");
-      clone(url, repoDir);
+      const build = clonePluginSource(url, repoDir, clone);
       for (const { name: target, meta } of group) {
         const srcDir = meta.subpath ? resolve(repoDir, meta.subpath) : repoDir;
         if (!inside(repoDir, srcDir) || !existsSync(join(srcDir, "index.ts"))) {
-          throw new Error(`plugin "${target}" was not found in ${url}${meta.subpath ? `/${meta.subpath}` : ""}.`);
+          throw new Error(`plugin "${target}" was not found in ${build ?? url}${meta.subpath ? `/${meta.subpath}` : ""}.`);
         }
-        results.push(installPluginDir(srcDir, join(destRoot, target), { kind: "git", source: url, ...(meta.subpath && { subpath: meta.subpath }) }, now, options.force));
+        results.push(installPluginDir(srcDir, join(destRoot, target), { kind: "git", source: url, subpath: meta.subpath, build }, now, options.force));
       }
     } finally {
       rmSync(stage, { recursive: true, force: true });
@@ -432,9 +472,11 @@ export async function runPluginCli(args: string[]): Promise<number> {
   }
   if (sub === "install") {
     const force = rest.includes("--force");
-    const [source, ...names] = rest.filter((arg) => arg !== "--force");
+    const dev = rest.includes("--dev");
+    const [source, ...names] = rest.filter((arg) => arg !== "--force" && arg !== "--dev");
     if (!source || source.startsWith("-") || names.some((n) => n.startsWith("-"))) throw new Error(pluginUsage);
-    const installed = installPlugins(source, names, { force });
+    const installed = installPlugins(source, names, { force, dev });
+    if (dev) console.error("passe: installed from main. Update checks may fail until these plugins are published.");
     for (const one of installed) {
       console.log(`passe: ${one.updated ? "updated" : "installed"} plugin ${one.name} (${one.dir})`);
     }

@@ -1141,11 +1141,17 @@ load independently and follow `passe plugin update`.
 
 Install, inspect, update, and remove plugins in `~/.task/plugins/` with `passe plugin`:
 
-- `passe plugin install <source> [<name>...]` copies one or more plugins from a local folder, git
+- `passe plugin install <source> [<name>...] [--dev] [--force]` copies one or more plugins from a local folder, git
   URL, or GitHub `owner/repo[/subpath]` into `~/.task/plugins/<name>/`, records the source in
   `.passe-plugin.json`, and generates `package.json` (`{"type":"module"}`),
   `.claude-plugin/plugin.json` (when `skills/` exists) and `tsconfig.json` (see
   [Writing a plugin](#writing-a-plugin)) when they are missing.
+  For plugins in `axkirillov/passe`, install and update use `gh` to find the latest published
+  Passe build and verify that its Git tag points to the release commit. If a plugin is missing
+  from that build, wait for the next release. For development, run
+  `passe plugin install axkirillov/passe/plugins/handoff --dev` to install from `main`.
+  Update checks can fail until the plugin ships. The next `passe plugin update` uses the latest
+  published build again. Local folders and other repositories keep their usual behavior.
 - `passe plugin list` shows separately installed plugins, what they provide, and their source. A terminal plugin has an `index.ts` and a synchronous `multiplexer.ts` entry exporting `multiplexerPlugin` (`version: 1`, a stable `id`, and `create(context)`). See `MultiplexerPlugin` in [the plugin API](src/plugin-api.ts). Use `<id>/…` addresses; unprefixed addresses belong to tmux. A pane provider lists local panes; a run provider opens, inspects and stops an exact saved address. Two installed providers cannot claim the same ID.
 - An expo plugin has an `index.ts` and an `expo.ts` exporting `expoPlugin` (`version: 1`, an `id`,
   and `plan(task, passe)`). See [the expo plugin](plugins/expo/README.md).
