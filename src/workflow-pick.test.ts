@@ -32,7 +32,7 @@ test("a workflow that does not parse says why, and carries it", () => {
 test("typing filters by name, ignoring case, and offers the typed name as new", () => {
   const found = picks(entries, "  RE ");
   assert.deepEqual(found.map((p) => [p.name, p.fresh]), [["review", false], ["RE", true]]);
-  assert.equal(found[1].says, "starts from the feature phases");
+  assert.equal(found[1].says, "starts from the workflow template");
   assert.equal(found[1].why, undefined);
 });
 

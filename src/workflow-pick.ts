@@ -6,7 +6,7 @@ export type Listed = { name: string; says?: string; why?: string };
 
 export const identifier = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
-const startsFrom: Record<Exclude<Kind, "plugin">, string> = { workflow: "starts from the feature phases", theme: "starts from Macchiato" };
+const startsFrom: Record<Exclude<Kind, "plugin">, string> = { workflow: "starts from the workflow template", theme: "starts from Macchiato" };
 
 export function listedWorkflows(entries: readonly Entry[]): Listed[] {
   return entries.map((e) => ({ name: e.name, says: phasesOf(e), ...(e.why ? { why: e.why } : {}) }));

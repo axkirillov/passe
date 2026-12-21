@@ -22,12 +22,10 @@ The core keeps only what every setup needs and nothing else can own:
 - the event bus that plugins watch and post to (what Activity shows);
 - the `passe` command as a frame for subcommands.
 
-Everything else ships as a default plugin in `plugins/`. A default plugin is on unless an installed
-plugin replaces it, the way the expo is now. That includes relay, which draws the document; the
-line; the Activity, Inbox and Done tabs; the palette; the cards; scheduling and automatic wake checks;
-workflows; and the settings editor. Some opinions ship as optional plugins instead, off until a user
-installs them, such as the idle check and aliases. Parts of passe that are still built in are being
-moved out in this direction. See [Plugins](#plugins) for what a plugin can do today.
+Default plugins in `plugins/` are on unless an installed plugin replaces them. These include the
+expo, relay, the line, the Activity, Inbox and Done tabs, the palette, the cards, scheduling,
+automatic wake checks and the settings editor. Optional plugins such as workflows, the idle check
+and aliases stay off until a user installs them. See [Plugins](#plugins) for the available hooks.
 
 A plugin is something an agent session writes for its user. The API lives in one typed module,
 a plugin-authoring skill explains it, and a test harness loads a plugin against a stand-in passe.
@@ -653,12 +651,13 @@ passe plugin install axkirillov/passe/plugins/workflows
 
 Without it, ⌘N offers no workflow, **Task ▸ Workflows…** is gone, and `passe phase done` and
 `passe workflow retry` say that no plugin provides them. See [workflows](plugins/workflows/README.md).
-For now the plugin drives the workflow engine that still lives in passe; later steps move the engine
-into the plugin.
+The plugin runs the phases and owns their state. Without it, handoffs use the ordinary handoff
+prompt and leave saved workflow runs untouched. Restart Passe after installing, updating or
+removing the plugin so the window and its workers use the same version.
 
 Select a workflow in ⌘N instead of a model. Its phase sequence is on its row, and on the line under the text once it is taken.
 **Task ▸ Workflows…** lists the workflows on disk. Type to filter; the last row, "New workflow
-<name>", starts a new one from the default phases under the name you typed. Picking a row opens
+<name>", starts a new one from the plugin’s template under the name you typed. Picking a row opens
 the file in the settings editor.
 
 **Rename** in the settings editor's top bar renames the open workflow. Type the new name and press
