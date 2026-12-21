@@ -159,6 +159,104 @@ export type Model = { id: string; label: string; agent: string; spec: string; ef
 export type SwitchGroup = { label: string; models: readonly string[] } | { label: string; aliases: readonly string[] };
 export type LineSwitcher = (catalog: { models: readonly Model[]; aliases: readonly string[] }) => readonly SwitchGroup[];
 
+export type ModelPick = { model: string; effort: EffortId; chrome?: true };
+export type Catalog = { models: readonly Model[]; profiles?: HarnessModel[]; defaults: Record<string, string>; aliases?: Readonly<Record<string, ModelPick>> };
+
+type LineLinks = { pr?: { number: number; url: string }; ticket?: { key: string; url: string } };
+
+export type LineRelay = {
+  hasDoneAsk?: true;
+  onlyDoneAsk?: true;
+  queued?: string;
+  round?: string;
+  document?: string;
+  source?: string;
+  since?: number;
+  onScreen: boolean;
+};
+
+export type LineSession = PluginSession & LineLinks & {
+  driver?: string;
+  statusUpdatedAt?: number;
+  startedAt?: number;
+  address?: string;
+  pane?: string;
+  waitingFor?: string;
+  relay?: LineRelay;
+  unread?: string[];
+  first: boolean;
+  lastWords?: string;
+  steps: Step[];
+  context?: number;
+  cacheLifeMs?: number;
+  tooFull: boolean;
+  childProcess?: boolean;
+  backgroundJob?: boolean;
+  restarting?: string;
+  pendingRestart?: { flag: string; label: string; choice?: ModelPick; chrome?: true };
+  moving?: string | ModelPick;
+  handingOff?: string;
+  parking?: boolean;
+  scheduling?: boolean;
+  waitStep?: { label: string; doing: string; menu: string };
+  archiving?: boolean;
+  closing?: boolean;
+  stalled?: "missing" | "ignored";
+  bucket: LineBucket;
+  since?: number;
+  detail: string;
+  expo?: { dir: string; task: string; unrouted: boolean; feedback?: boolean };
+  unseen?: boolean;
+  recordId?: string;
+  host?: HostState;
+  origin?: "launched" | "found";
+};
+
+export type LineGone = {
+  sessionId: string;
+  agent: string;
+  cwd: string;
+  name: string;
+  repo?: string;
+  worktree: string;
+  status: string;
+  seenAt: number;
+  startedAt?: number;
+  lastWords?: string;
+  model?: string;
+  provider?: string;
+  effort?: string;
+  why?: string;
+  record?: string;
+  went?: string;
+  lostAt?: number;
+  hostNotice?: boolean;
+  pane?: string;
+};
+
+export type LineParked = LineLinks & {
+  key: string;
+  mode: "park" | "archive";
+  cwd: string;
+  agent: string;
+  worktree: string;
+  repo?: string;
+  sessionId: string;
+  pid: number;
+  log?: string;
+  askedAt: number;
+  parkedAt?: number;
+  note?: string;
+  model?: string;
+  provider?: string;
+  effort?: string;
+  wake?: { command: string; waitingOn?: string; everyMs?: number } | { at: number } | { relay: string; document?: string };
+  checkedAt?: number;
+  readyAt?: number;
+  workflowPhase?: string;
+  workflow?: PluginSession["workflow"];
+};
+
 export type LineBucket = "needsYou" | "idle" | "working" | "noWindow";
 export type LineSessionView = { sessionId: string; bucket: LineBucket; relay?: object };
 export type LineEntryView = { key: string; wake?: object };
@@ -184,9 +282,9 @@ export type RowMenuItem =
   | { kind: "act"; label: string; act: string; key?: string; checked?: boolean }
   | { kind: "submenu"; label: string; key?: string; checked?: boolean; items: RowMenuItem[] };
 export type PluginRowActions = {
-  session(row: import("./line.ts").Session): RowMenuItem[];
-  parked(row: import("./line.ts").ParkedRow): RowMenuItem[];
-  expo?(row: import("./line.ts").Session): RowMenuItem[];
+  session(row: LineSession): RowMenuItem[];
+  parked(row: LineParked): RowMenuItem[];
+  expo?(row: LineSession): RowMenuItem[];
 };
 
 export type LineButtonFace = { id: string; label: string; group: string };
@@ -275,7 +373,15 @@ export type PanelApi = {
 export type PanelMount = (element: HTMLElement, api: PanelApi) => void | (() => void);
 
 type Said = { ok: true; note: string } | { ok: false; why: string };
-export type LinePayload = import("./line.ts").Line & {
+export type LinePayload = {
+  sessions: LineSession[];
+  expos?: LineSession[];
+  gone: LineGone[];
+  parked: LineParked[];
+  scheduled: LineParked[];
+  onScreen?: OnScreen;
+  checkEveryMs?: number;
+  scannedAt: number;
   groups: LineGroup[];
   lineButtons?: LineButtonFace[];
   lineFilters?: LineFilter[];
@@ -304,14 +410,14 @@ export type LinePanelApi = {
   groupMenuOpened(): void;
   menuClosed(): void;
   onMenuClose(handler: () => void): Unsubscribe;
-  models(): import("./models.ts").Catalog | null;
+  models(): Catalog | null;
   openModels(): void;
   pressLineButton(id: string, group: string): Promise<Said>;
   endStray(sessionId: string): Promise<Said>;
   reviveStray(sessionId: string): Promise<Said>;
   restore(sessionId: string): void;
   forget(sessionId: string): void;
-  unpark(key: string, choice: import("./models.ts").ModelPick): Promise<Said>;
+  unpark(key: string, choice: ModelPick): Promise<Said>;
   forgetParked(key: string): void;
   archiveParked(key: string): Promise<Said>;
   parkScheduled(key: string, agent: string, sessionId: string): Promise<Said>;

@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 
 import type {
   ActivityUpdate, AskCardContext, Completion, ErrorReport, ExpoContext, ExpoTask, InboxContext, Launch,
-  LineNavigationState, LineView, Model, OnScreen, PluginActivityApi, PluginLineNavigation, PluginApi, PluginCliApi, PluginRowActions, PluginSession, Started, UsageContext,
+  LineNavigationState, LineView, Model, OnScreen, PluginActivityApi, PluginLineNavigation, PluginApi, PluginCliApi, LineSession, LineParked, PluginSession, Started, UsageContext,
 } from "./plugin-api.ts";
 import { folderSettingsProblems } from "./plugin-settings.ts";
 import { parsePrices } from "./prices.ts";
@@ -290,8 +290,8 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
 
     if (plugin?.rowActions) {
       const actions = plugin.rowActions;
-      const live = { agent: "claude", pid: 1, sessionId: sampleSession.sessionId, cwd: home_, name: "check", worktree: "check", status: "idle", first: false, steps: [], tooFull: false, bucket: "idle", detail: "check" } as unknown as Parameters<PluginRowActions["session"]>[0];
-      const parked = { key: "check", cwd: home_, mode: "park", agent: "claude", worktree: "check", sessionId: "check", pid: 1, askedAt: 0 } as unknown as Parameters<PluginRowActions["parked"]>[0];
+      const live: LineSession = { agent: "claude", pid: 1, sessionId: sampleSession.sessionId, cwd: home_, name: "check", worktree: "check", status: "idle", first: false, steps: [], tooFull: false, bucket: "idle", detail: "check" };
+      const parked: LineParked = { key: "check", cwd: home_, mode: "park", agent: "claude", worktree: "check", sessionId: "check", pid: 1, askedAt: 0 };
       await run("rowActions.session", () => `offers ${rowMenuOf(actions.session(live)).length} item(s).`);
       await run("rowActions.parked", () => `offers ${rowMenuOf(actions.parked(parked)).length} item(s).`);
       if (actions.expo) await run("rowActions.expo", () => `offers ${rowMenuOf(actions.expo!(live)).length} item(s).`);
@@ -459,13 +459,25 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       pass("pane", `${plugin.pane.page} sits on the ${side}, order ${order}, ${width} px wide, ${shown ? "shown" : "hidden"}.`);
     }
 
+    const { bundledPanels, compilePanel, linePanelFileIn } = await import("./panels.ts");
+    function checkMount(panelFile: string) {
+      const code = readFileSync(new URL(compilePanel(panelFile, join(home, "panels"))), "utf8");
+      if (/^\s*import[\s{*"']|\bimport\s*\(|^\s*export\s[^;]*\bfrom\s*["']/m.test(code)) throw new Error(`${basename(panelFile)} still imports after its types are stripped; the window loads it as one file, so only import type is allowed.`);
+      if (!/export\s+(async\s+)?(function|const|let|var)\s+mount\b|export\s*\{[^}]*\bmount\b/.test(code)) throw new Error(`${basename(panelFile)} does not export mount(element, api).`);
+    }
+
+    const linePanel = plugin?.line && linePanelFileIn(plugin.dir);
+    if (linePanel) {
+      await run("line panel", () => {
+        checkMount(linePanel);
+        return `${basename(linePanel)} exports mount for the line pane.`;
+      });
+    }
+
     if (plugin?.panel && plugin.panelFile) {
       const { panel, panelFile } = plugin;
       await run(`panel (${panel.id})`, async () => {
-        const { bundledPanels, compilePanel } = await import("./panels.ts");
-        const code = readFileSync(new URL(compilePanel(panelFile, join(home, "panels"))), "utf8");
-        if (/^\s*import[\s{*"']|\bimport\s*\(|^\s*export\s[^;]*\bfrom\s*["']/m.test(code)) throw new Error(`${basename(panelFile)} still imports after its types are stripped; the window loads it as one file, so only import type is allowed.`);
-        if (!/export\s+(async\s+)?(function|const|let|var)\s+mount\b|export\s*\{[^}]*\bmount\b/.test(code)) throw new Error(`${basename(panelFile)} does not export mount(element, api).`);
+        checkMount(panelFile);
         const replaces = bundledPanels.some(one => one.panel.id === panel.id) ? `replaces the default ${panel.id} tab` : `adds a ${panel.id} tab`;
         if (!panel.serve) return `${basename(panelFile)} exports mount; "${panel.title}" ${replaces}.`;
         const server = panel.serve({ taskHome: home_, send: message => record("panel.serve")("send", message), openUrl: url => record("panel.serve")("openUrl", url) });

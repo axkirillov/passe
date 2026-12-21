@@ -6,7 +6,7 @@ import { idleDetail, relayDetail } from "../../src/line-detail.ts";
 import { rowWait, stalledCheck } from "../../plugins/waiting/times.ts";
 import { createChips, selectChip } from "./chips.ts";
 import { createFilterBar } from "./filter-bar.ts";
-import type { LinePanelMount } from "passe/plugin-api";
+import type { LineBucket as Bucket, LineGone as Gone, LineGroup as Group, LineNavigationState, LinePanelMount, LineParked as Parked, LinePayload as Line, LineRowRef as RowRef, LineSession as Session } from "passe/plugin-api";
 import css from "./panel.css";
 
 export const mount: LinePanelMount = (element, api) => {
@@ -17,8 +17,6 @@ export const mount: LinePanelMount = (element, api) => {
     noWindow: "var(--danger)",
   };
   type Shown = string;
-  type Group = import("../../src/plugins.ts").LineGroup;
-  type RowRef = import("../../src/plugins.ts").LineRowRef;
 
   api.style(css);
   element.classList.add("line-panel");
@@ -96,7 +94,7 @@ export const mount: LinePanelMount = (element, api) => {
     settled = settled && shown.size > 0;
   }
 
-  const stops = [api.onLine((line) => render(line as unknown as Line))];
+  const stops = [api.onLine(render)];
   stops.push(api.onKeys((on) => {
     keyed = on;
     frozen = null;

@@ -1,5 +1,4 @@
-import type { LineButtonFace, LinePanelApi } from "passe/plugin-api";
-import type { ModelPick } from "../../src/models.ts";
+import type { LineBucket as Bucket, LineButtonFace, LinePanelApi, LineParked as Parked, LineSession as Session, ModelPick, RowMenuItem as Item } from "passe/plugin-api";
 import { wakeGroup } from "../../plugins/waiting/times.ts";
 import { moveOf } from "../../ui/src/keys.ts";
 import { spot } from "../../ui/src/spot.ts";

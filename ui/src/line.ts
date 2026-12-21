@@ -18,7 +18,7 @@ function hub<T>(subscribe: (handler: Listener<T>) => void, keepLast: boolean) {
   };
 }
 
-const lines = hub<LinePayload>((handler) => passe.onLine(handler as (line: Line) => void), true);
+const lines = hub<LinePayload>(passe.onLine, true);
 const keys = hub<boolean>(passe.onKeys, true);
 const menuCloses = hub<void>((handler) => passe.onMenuClose(() => handler()), false);
 const root = document.getElementById("line")!;

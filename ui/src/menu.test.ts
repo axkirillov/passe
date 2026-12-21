@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { buildSync } from "esbuild";
 import ts from "typescript";
-import type { RowMenuItem as Item } from "../../src/plugin-api.ts";
+import type { LineParked as Parked, RowMenuItem as Item } from "../../src/plugin-api.ts";
 import { rowActionsWith } from "../../plugins/row-actions/index.ts";
 import { switcherRowItems as rowItems } from "../../src/fixture-line-switcher.ts";
 import type { Session } from "../../src/line.ts";
@@ -131,7 +131,7 @@ function fixture() {
     archiveParked: async (key: string) => { archived.push(key); return result; },
     parkedTask: async (key: string) => { opened.push(["task", key]); return result; },
     parkedLog: async (key: string) => { opened.push(["log", key]); return result; },
-    parkedMenu: async (key: string) => rowActions.parked((key === parked.key ? parked : withPr) as never),
+    parkedMenu: async (key: string) => rowActions.parked(key === parked.key ? parked : withPr),
     openUrl: (url: string) => { opened.push(["url", url]); },
     rename: async (...args: unknown[]) => { renames.push(args); if (failRename) throw Error("fixture failure"); return renamed; },
   };

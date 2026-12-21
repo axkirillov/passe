@@ -204,6 +204,7 @@ const context = createContext({
     notify: (words: string, bad: boolean) => {
       if (words) activity({ id: `line-${words}`, title: bad ? "Needs attention" : "Done", state: bad ? "attention" : "success", detail: words });
     },
+    linePanel: { onPanel: (handler: (panel: import("../../src/panels.ts").LinePanelRef) => void) => handler({ plugin: "line" }) },
     onLine: (callback: typeof render) => { render = line => callback({ lineFilters: groupFilters, groups: stockLine.groups(line), ...line }); },
     pressLineButton: async (id: string, group: string) => { actions.push(`button:${id}:${group}`); return { ok: true, note: "requests sent" }; },
     groupMenuOpened: () => actions.push("groupMenuOpened"),

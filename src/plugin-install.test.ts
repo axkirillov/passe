@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import ts from "typescript";
 
 const home = mkdtempSync(join(tmpdir(), "passe-plugin-install-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
@@ -51,6 +52,7 @@ try {
   assert.equal(existsSync(join(pluginsDir(), "merge", ".claude-plugin", "plugin.json")), true, "plugins with skills get a Claude plugin manifest");
   const [api] = JSON.parse(readFileSync(join(pluginsDir(), "fixer", "tsconfig.json"), "utf8")).compilerOptions.paths["passe/plugin-api"];
   assert.equal(existsSync(api), true, "installed plugins get a tsconfig that finds passe's plugin API");
+  assert.deepEqual(ts.preProcessFile(readFileSync(api, "utf8")).importedFiles, [], "the packaged app ships plugin-api.ts on its own");
   assert.equal(readInstallMeta(join(pluginsDir(), "fixer"))?.source, join(repo, "fixer"));
   console.log("ok installing a local multi-plugin repo copies plugins, generates manifests, and skips tests");
 

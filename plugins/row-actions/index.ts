@@ -1,7 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import type { ParkedRow, Session } from "../../src/line.ts";
 import type { PluginRowActions, RowMenuItem, SwitchGroup } from "passe/plugin-api";
 import { expoItems, linksOf, parkedItems, rowItems, scheduledItems } from "./menus.ts";
 
@@ -46,8 +45,8 @@ function switcherOf(read: () => RowActionsSettings) {
 
 export function rowActionsWith(read: () => RowActionsSettings): PluginRowActions {
   return {
-    session: (row: Session): RowMenuItem[] => rowItems(row, row.pendingRestart, switcherOf(read)),
-    parked: (row: ParkedRow): RowMenuItem[] => row.wake ? scheduledItems(linksOf(row)) : parkedItems(linksOf(row), row),
+    session: (row): RowMenuItem[] => rowItems(row, row.pendingRestart, switcherOf(read)),
+    parked: (row): RowMenuItem[] => row.wake ? scheduledItems(linksOf(row)) : parkedItems(linksOf(row), row),
     expo: (): RowMenuItem[] => expoItems(),
   };
 }
