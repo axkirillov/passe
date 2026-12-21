@@ -1512,9 +1512,9 @@ A plugin that exports `pane` without a valid `pane` entry is refused, and Activi
 
 The window can be no narrower than the shown panes' widths plus 400 pixels for the document.
 
-Passe ships three panes as default plugins, which together give the usual layout:
-[activity](plugins/activity/README.md) on the left at the edge, [log-shelf](plugins/log-shelf/README.md)
-next to it while a log page is open, and [line](plugins/line/README.md) on the right.
+The starter places [activity](plugins/activity/README.md) on the left and
+[line](plugins/line/README.md) on the right. To list log pages beside Activity while a log
+is open, add `passe.use("./plugins/log-shelf")` to `init.ts`.
 
 - **Move or resize a default pane:** write `~/.task/plugins/<name>/plugin.json` with a `pane` entry.
   The folder needs no `index.ts`. For example, `{"pane": {"side": "left", "order": 30, "width": 300}}`

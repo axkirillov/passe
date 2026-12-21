@@ -10,8 +10,6 @@ import { composeCard as bundledComposeCard } from "../plugins/compose/index.ts";
 import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
 import { pane as activityPane } from "../plugins/activity/index.ts";
 import activitySettings from "../plugins/activity/plugin.json" with { type: "json" };
-import { pane as logShelfPane } from "../plugins/log-shelf/index.ts";
-import logShelfSettings from "../plugins/log-shelf/plugin.json" with { type: "json" };
 import { lineWith, pane as linePane, type LineSettings } from "../plugins/line/index.ts";
 import lineSettings from "../plugins/line/plugin.json" with { type: "json" };
 import { rowActionsWith, type RowActionsSettings } from "../plugins/row-actions/index.ts";
@@ -686,7 +684,6 @@ export function composeCardIn(loaded: Plugins, bundled: Plugin = bundledCompose,
 
 export const bundledPanes: Plugin[] = [
   { name: "activity", dir: "bundled:activity", pane: activityPane, paneSettings: paneSettingsOf(activitySettings.pane) as PaneSettings },
-  { name: "log-shelf", dir: "bundled:log-shelf", pane: logShelfPane, paneSettings: paneSettingsOf(logShelfSettings.pane) as PaneSettings },
   { name: "line", dir: "bundled:line", pane: linePane, paneSettings: paneSettingsOf(lineSettings.pane) as PaneSettings },
 ];
 
