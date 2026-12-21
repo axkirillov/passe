@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ webPreferences: { preload: ${JSON.stringify(resolve("dist/preload.cjs"))} } });
   const page = win.webContents;
   const run = script => page.executeJavaScript(script);
-  await win.loadFile(${JSON.stringify(resolve("dist/compose.html"))});
+  await win.loadFile(${JSON.stringify(resolve("plugins/compose/compose.html"))});
   page.send("compose:open", { catalog, choice: { model: "opus", effort: "medium" }, workflows: [], keys: ${JSON.stringify(composeSettings.keys)}, mac: false });
   await ready;
   win.focus();

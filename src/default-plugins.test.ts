@@ -76,7 +76,7 @@ try {
   writeFileSync(join(plugins, "line", "plugin.json"), `{"pane":{"side":"right"}}\n`);
   writeFileSync(join(plugins, "expo", "index.ts"), `export const version = "edited";\n`);
   const updated = prepareDefaults(plugins, init, { kind: "git", url, commit: "two" }, fetch);
-  assert.deepEqual(updated.updated.sort(), ["line", "session-host"], "a new build updates its defaults");
+  assert.deepEqual(updated.updated.sort(), starterDefaults.filter(name => name !== "expo").sort(), "a new build updates its defaults");
   assert.match(readFileSync(join(plugins, "line", "index.ts"), "utf8"), /"two"/);
   assert.equal(readFileSync(join(plugins, "line", "plugin.json"), "utf8"), `{"pane":{"side":"right"}}\n`, "settings survive an update");
   assert.match(updated.problems.join("\n"), /could not update expo: .*edited in place/);

@@ -119,7 +119,6 @@ for (const page of [
 ])
   copyFileSync(`ui/${page}`, `dist/${page}`);
 copyFileSync("plugins/waiting/waiting.html", "dist/waiting.html");
-copyFileSync("plugins/compose/compose.html", "dist/compose.html");
 copyFileSync("assets/icon.png", "dist/icon.png");
 
 await build({
@@ -132,8 +131,6 @@ await build({
   sourcemap: dev,
   logLevel: "info",
 });
-mkdirSync("dist/plugins/settings-editor/page", { recursive: true });
-copyFileSync("plugins/settings-editor/page/settings.html", "dist/plugins/settings-editor/page/settings.html");
 
 function headCommit() {
   try {

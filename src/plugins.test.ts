@@ -9,7 +9,6 @@ const {
   activityPluginsIn,
   askCardIn,
   bundledAskCards,
-  bundledCompose,
   cliCommandIn,
   composeCardIn,
   errorActionIn,
@@ -173,11 +172,7 @@ export const cli = [{ name: "phase", summary: "end a phase", run: () => 0 }, { n
   for (const name of ["notes", "my-palette", "other-palette", "bad-commands"]) rmSync(join(dir, name), { recursive: true });
   console.log("ok plugins register commands with keys from plugin.json, and an installed palette replaces passe's");
 
-  const builtIn = composeCardIn(await loadPlugins());
-  assert.equal(builtIn.plugin, "compose");
-  assert.equal(builtIn.page, undefined, "passe draws its own new task card when no plugin offers one");
-  assert.deepEqual(builtIn.keys, bundledCompose.composeKeys);
-  assert.deepEqual(builtIn.keys["open-task"], ["Cmd+N"]);
+  assert.deepEqual(composeCardIn(await loadPlugins()), { plugin: "", keys: {} });
   plugin("my-compose", `export const composeCard = { page: "card.html" };`);
   assert.match((await loadPlugins()).problems.join("\n"), /plugin my-compose: composeCard.page card.html does not exist/);
   writeFileSync(join(dir, "my-compose", "card.html"), "<!doctype html>");
@@ -197,10 +192,10 @@ export const cli = [{ name: "phase", summary: "end a phase", run: () => 0 }, { n
   writeFileSync(join(dir, "second-compose", "card.html"), "<!doctype html>");
   const twoCompose = composeCardIn(await loadPlugins());
   assert.equal(twoCompose.page, undefined);
-  assert.equal(twoCompose.trouble, "more than one plugin offers the new task card: my-compose, second-compose. Passe shows its own.");
+  assert.equal(twoCompose.trouble, "more than one plugin offers the new task card: my-compose, second-compose.");
   rmSync(join(dir, "second-compose"), { recursive: true });
   rmSync(join(dir, "my-compose"), { recursive: true });
-  console.log("ok passe ships the new task card, an installed plugin replaces its page, and its keys come from that plugin's plugin.json");
+  console.log("ok only the installed card supplies its page and keys");
 
   mkdirSync(join(dir, "done-card"), { recursive: true });
   writeFileSync(join(dir, "done-card", "plugin.json"), JSON.stringify({ keys: { "not-done": "n" } }));
@@ -389,21 +384,18 @@ export const activity = { onPost: "nope" };
   assert.deepEqual(lineNavigationActionOf({ kind: "group", id: "" }), { kind: "none" });
   console.log("ok the plugin stamp follows settings, and line navigation payloads are sanitized");
 
-  const shipped = { name: "settings-editor", dir: "/app/plugins/settings-editor", settingsEditor: { open() {} } };
-  const fallback = settingsEditorIn(await loadPlugins(), shipped);
-  assert.equal(fallback.ok && fallback.plugin.name, "settings-editor", "passe uses its own settings editor when no plugin offers one");
   assert.deepEqual(settingsEditorIn(await loadPlugins()), { ok: false, why: `no plugin in ${pluginsDir()} provides a settings editor.` });
   plugin("nvim-settings", `export const settingsEditor = { open() {} };`);
-  const installed = settingsEditorIn(await loadPlugins(), shipped);
-  assert.equal(installed.ok && installed.plugin.name, "nvim-settings", "an installed settings editor replaces passe's");
+  const installed = settingsEditorIn(await loadPlugins());
+  assert.equal(installed.ok && installed.plugin.name, "nvim-settings", "an installed settings editor is used");
   plugin("other-settings", `export const settingsEditor = { open() {} };`);
-  assert.deepEqual(settingsEditorIn(await loadPlugins(), shipped), { ok: false, why: "more than one plugin provides the settings editor: nvim-settings, other-settings." });
+  assert.deepEqual(settingsEditorIn(await loadPlugins()), { ok: false, why: "more than one plugin provides the settings editor: nvim-settings, other-settings." });
   rmSync(join(dir, "other-settings"), { recursive: true });
   plugin("broken-settings", `export const settingsEditor = { show() {} };`);
   assert.match((await loadPlugins()).problems.join("\n"), /plugin broken-settings: settingsEditor needs an open function/);
   rmSync(join(dir, "broken-settings"), { recursive: true });
   rmSync(join(dir, "nvim-settings"), { recursive: true });
-  console.log("ok passe ships a settings editor that one installed plugin replaces");
+  console.log("ok only one settings editor can be active");
 } finally {
   rmSync(home, { recursive: true, force: true });
 }

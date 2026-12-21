@@ -6,8 +6,6 @@ import { askCard as doneCard } from "../plugins/done-card/index.ts";
 import doneCardSettings from "../plugins/done-card/plugin.json" with { type: "json" };
 import { commands as paletteCommands, palette as bundledPaletteProvider } from "../plugins/palette/index.ts";
 import paletteSettings from "../plugins/palette/plugin.json" with { type: "json" };
-import { composeCard as bundledComposeCard } from "../plugins/compose/index.ts";
-import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
 import { pane as activityPane } from "../plugins/activity/index.ts";
 import activitySettings from "../plugins/activity/plugin.json" with { type: "json" };
 import { rowActionsWith, type RowActionsSettings } from "../plugins/row-actions/index.ts";
@@ -637,10 +635,10 @@ export function pricesIn(loaded: Plugins): { plugin: string; dir: string; prices
   return { plugin: offering[0].name, dir: offering[0].dir, prices: offering[0].prices! };
 }
 
-export function settingsEditorIn(loaded: Plugins, bundled?: Plugin): { ok: true; plugin: Plugin; editor: SettingsEditor } | { ok: false; why: string } {
+export function settingsEditorIn(loaded: Plugins): { ok: true; plugin: Plugin; editor: SettingsEditor } | { ok: false; why: string } {
   const offering = loaded.plugins.filter((plugin) => plugin.settingsEditor);
   if (offering.length > 1) return { ok: false, why: `more than one plugin provides the settings editor: ${offering.map((plugin) => plugin.name).join(", ")}.` };
-  const chosen = offering[0] ?? (bundled?.settingsEditor ? bundled : undefined);
+  const chosen = offering[0];
   if (!chosen) return { ok: false, why: `no plugin in ${pluginsDir()} provides a settings editor.` };
   return { ok: true, plugin: chosen, editor: chosen.settingsEditor! };
 }
@@ -654,32 +652,17 @@ export function askCardIn(loaded: Plugins, kind: string, bundled: readonly Plugi
   return { ok: true, plugin: offering[0], askCard: offering[0].askCard! };
 }
 
-export const bundledCompose: Plugin = {
-  name: "compose",
-  dir: "bundled:compose",
-  composeCard: bundledComposeCard,
-  composeKeys: actionKeysOf(composeSettings.keys, composeActions) as ActionKeys,
-};
-
 function composeTask(settings: unknown): { task?: string } {
   const task = settings && typeof settings === "object" ? (settings as { task?: unknown }).task : undefined;
   return typeof task === "string" && task ? { task } : {};
 }
 
-function bundledComposeSettings(dir: string, bundled: Plugin): { keys: ActionKeys; task?: string } {
-  const defaults = bundled.composeKeys ?? {};
-  let own: unknown;
-  try { own = userSettings(dir, bundled.name); } catch { return { keys: defaults }; }
-  const keys = own && typeof own === "object" ? actionKeysOf((own as { keys?: unknown }).keys, composeActions) : undefined;
-  return { keys: keys && typeof keys === "object" ? { ...defaults, ...keys } : defaults, ...composeTask(own) };
-}
-
-export function composeCardIn(loaded: Plugins, bundled: Plugin = bundledCompose, dir = pluginsDir()): ComposeCard {
+export function composeCardIn(loaded: Plugins): ComposeCard {
   const offering = loaded.plugins.filter((plugin) => plugin.composeCard);
-  const fallback = { plugin: bundled.name, ...bundledComposeSettings(dir, bundled) };
-  if (offering.length > 1) return { ...fallback, trouble: `more than one plugin offers the new task card: ${offering.map((plugin) => plugin.name).join(", ")}. Passe shows its own.` };
+  const empty = { plugin: "", keys: {} };
+  if (offering.length > 1) return { ...empty, trouble: `more than one plugin offers the new task card: ${offering.map((plugin) => plugin.name).join(", ")}.` };
   const one = offering[0];
-  if (!one) return fallback;
+  if (!one) return empty;
   let own: unknown;
   try { own = pluginSettings(one.dir); } catch { own = undefined; }
   return { plugin: one.name, page: join(one.dir, one.composeCard!.page), keys: one.composeKeys ?? {}, ...composeTask(own) };

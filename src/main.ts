@@ -149,7 +149,6 @@ import { bundledSettings, editablePlugins, folderSettingsProblems, settingsProbl
 import { pluginSurfaces } from "./plugin-surface.ts";
 import type { SettingsEditorApi, SettingsFile } from "./plugin-api.ts";
 import type { WorkflowSettings } from "./plugin-api.ts";
-import { settingsEditor as bundledSettingsEditor } from "../plugins/settings-editor/index.ts";
 import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
 import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";
 import { closeRelays, removeTree, type Said, type Torn } from "./teardown.ts";
@@ -237,7 +236,13 @@ function updatable() {
 
 function availableCommands(run: typeof describedOnly, runner: Runner | undefined, card: ComposeCard, update: (id: string) => void) {
   const updates = updatable().map(p => ({ id: p.model.id, label: p.updates!.label, run: () => update(p.model.id) }));
-  return coreCommands({ ...run, workflows: runner ? run.workflows : undefined }, updates, {
+  return coreCommands({
+    ...run,
+    "new-task": card.page ? run["new-task"] : undefined,
+    inbox: card.page ? run.inbox : undefined,
+    "restart-tmux": adapters().has("tmux") ? run["restart-tmux"] : undefined,
+    workflows: runner ? run.workflows : undefined,
+  }, updates, {
     "new-task": card.keys["open-task"],
     inbox: card.keys["open-inbox"],
   });
@@ -427,7 +432,6 @@ function main() {
   const limits = usageMonitor(usageContext(), sections => { usage = sections; pushSpend(); });
   let composeView: WebContentsView | null = null;
   const composeIntake = new ComposeIntake();
-  const composeFile = join(__dirname, "compose.html");
   let composing = false;
   let composeMode: "task" | "inbox" = "task";
   let composeDirty = false;
@@ -1868,6 +1872,11 @@ function main() {
 
   function compose(mode: "task" | "inbox" = "task", focus?: string) {
     if (!win || quitting) return;
+    const page = composeCard.page;
+    if (!page) {
+      post({ id: "compose-card", title: "New task card unavailable", state: "attention", detail: composeCard.trouble ?? 'Add passe.use("./plugins/compose") to init.ts and restart Passe.' });
+      return;
+    }
     reloadModels();
     const trouble = modelsTrouble();
     const choice = trouble ? null : pickOf();
@@ -1875,7 +1884,6 @@ function main() {
     endWorkflows();
     endBrowse();
     endActions();
-    const page = composeCard.page ?? composeFile;
     if (composeView && composePage !== page) {
       if (composing) {
         try {
@@ -3326,7 +3334,7 @@ function main() {
       body: text,
       ...(problems?.length ? { problems } : {}),
     };
-    const found = settingsEditorIn(await loadPlugins(), { name: "settings-editor", dir: join(__dirname, "plugins", "settings-editor"), settingsEditor: bundledSettingsEditor });
+    const found = settingsEditorIn(await loadPlugins());
     if (!found.ok) return noSettingsEditor(found.why);
     const dir = found.plugin.dir;
     const api: SettingsEditorApi = {

@@ -5,8 +5,6 @@ import { Ajv, type ErrorObject, type ValidateFunction } from "ajv";
 
 import claudeDefaults from "../plugins/claude/plugin.json" with { type: "json" };
 import claudeSchema from "../plugins/claude/settings.schema.json" with { type: "json" };
-import composeDefaults from "../plugins/compose/plugin.json" with { type: "json" };
-import composeSchema from "../plugins/compose/settings.schema.json" with { type: "json" };
 import doneCardDefaults from "../plugins/done-card/plugin.json" with { type: "json" };
 import doneCardSchema from "../plugins/done-card/settings.schema.json" with { type: "json" };
 import piDefaults from "../plugins/pi/plugin.json" with { type: "json" };
@@ -30,7 +28,6 @@ export const schemaFileName = "settings.schema.json";
 
 export const bundledSettings: readonly SettingsOwner[] = [
   { name: "claude", schema: claudeSchema, defaults: claudeDefaults },
-  { name: "compose", schema: composeSchema, defaults: composeDefaults },
   { name: "done-card", schema: doneCardSchema, defaults: doneCardDefaults },
   { name: "pi", schema: piSchema, defaults: piDefaults },
   { name: "row-actions", schema: rowActionsSchema, defaults: rowActionsDefaults },

@@ -689,8 +689,8 @@ that could not run (pi failing to list its models, Claude Code not answering). `
 saving; Esc does not. Opening a second file puts it on top of the first; saving or closing the
 top one shows the one under it, with its edits.
 
-The editor is a default plugin, [settings-editor](plugins/settings-editor/index.ts), and an
-installed plugin that exports `settingsEditor` replaces it (see `settingsEditor` under
+The starter loads [settings-editor](plugins/settings-editor/index.ts). Change the path
+in `init.ts` to use another plugin that exports `settingsEditor` (see `settingsEditor` under
 [Plugins](#plugins)). Passe keeps the list of settings files, reads them, checks them and saves
 them; the plugin only draws the editing screen. With no editor, the menu items that open a file
 say so under Activity.
@@ -1120,6 +1120,8 @@ export default function (passe) {
   passe.use("./plugins/session-host");
   passe.use("./plugins/line");
   passe.use("./plugins/expo");
+  passe.use("./plugins/settings-editor");
+  passe.use("./plugins/compose");
 }
 ```
 
@@ -1400,14 +1402,13 @@ plugin's settings.
    `keys` and `mac` with each open. Passe does not build the page: ship ready-to-run HTML and
    JavaScript. The page may load passe's own UI files from `passe-ui://app/`, such as
    `passe-ui://app/design.css` and the built card script `passe-ui://app/assets/compose.js`.
-   Passe ships [compose](plugins/compose/README.md), the built-in card, and uses it when no
-   installed plugin offers one. With two, passe shows its own card and says so under Activity.
+   The starter loads [compose](plugins/compose/README.md). With no card the new task and
+   inbox commands are unavailable. With two, Activity reports the conflict.
 
    **Its keys are settings too.** `keys` in the plugin's `plugin.json` maps each action to a list
    of keys, such as `"start": ["Enter", "Ctrl+J"]`. This includes `open-task` (⌘N) and
    `open-inbox` (⌘I), which open the card from anywhere in passe. An action with no entry has no
-   key. To change the built-in card's keys, install it with
-   `passe plugin install axkirillov/passe/plugins/compose` and edit its `plugin.json`.
+   key. Edit `~/.task/plugins/compose/plugin.json` to change the starter card's keys.
 
 14. **`pane`**: `{ page }` puts a page in the window beside the document. See [Panes](#panes).
 
@@ -1436,9 +1437,8 @@ plugin's settings.
      program exits. Edit a copy of the file, not `file.path`, then pass its text to `save`, so
      passe checks it before it reaches the real file.
 
-   Passe ships [settings-editor](plugins/settings-editor/index.ts), CodeMirror with vim keys,
-   and uses it when no installed plugin offers an editor. With two, no file opens and Activity
-   names both.
+   The starter loads [settings-editor](plugins/settings-editor/index.ts), CodeMirror with vim keys.
+   If two editors are active, Activity names both and no file opens.
 
 16. **`panel`**: a tab in the left column. `index.ts` exports `panel = { id, title, serve? }`, and a
    `panel.ts` or `panel.js` beside it exports `mount(element, api)`. Passe gives `mount` the tab's empty

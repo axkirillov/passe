@@ -1,19 +1,14 @@
 # New task card
 
-Draws the ⌘N card and the ⌘I inbox card. Passe ships this plugin and uses it when no installed
-plugin offers `composeCard`.
+Draws the ⌘N card and the ⌘I inbox card. The starter loads it with
+`passe.use("./plugins/compose")`. Change this path to use a different card.
 
-To change its settings, open **Task ▸ Plugin Settings ▸ compose**, which saves
-`~/.task/plugins/compose/plugin.json`. To change the card itself, install a copy:
-
-```sh
-passe plugin install axkirillov/passe/plugins/compose
-```
+Edit `~/.task/plugins/compose/plugin.json` under **Task ▸ Plugin Settings ▸ compose**.
 
 `task` names the alias or model ID the ⌘N card opens with. Without it, or when it names
 nothing passe knows, the card opens with the default model.
 
-The copy's page loads passe's built card script from `passe-ui://app/assets/compose.js`, so it
+The page loads passe's built card script from `passe-ui://app/assets/compose.js`, so it
 runs without a build step.
 
 `keys` maps each action to a list of keys. The first key in a list is the one the card shows. An
