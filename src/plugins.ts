@@ -10,8 +10,6 @@ import { composeCard as bundledComposeCard } from "../plugins/compose/index.ts";
 import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
 import { pane as activityPane } from "../plugins/activity/index.ts";
 import activitySettings from "../plugins/activity/plugin.json" with { type: "json" };
-import { lineWith, pane as linePane, type LineSettings } from "../plugins/line/index.ts";
-import lineSettings from "../plugins/line/plugin.json" with { type: "json" };
 import { rowActionsWith, type RowActionsSettings } from "../plugins/row-actions/index.ts";
 import rowActionsSettings from "../plugins/row-actions/plugin.json" with { type: "json" };
 
@@ -164,7 +162,11 @@ function paneOf(value: unknown, dir: string): PluginPane | string | undefined {
 }
 
 function settingsPane(dir: string): PaneSettings | string {
-  return ownPaneSettings(dir) ?? paneSettingsOf(undefined);
+  const own = ownPaneSettings(dir);
+  if (own !== undefined) return own;
+  const schema = readSchema(dir);
+  const fields = typeof schema === "object" ? (schema as { properties?: { pane?: { default?: unknown } } }).properties : undefined;
+  return paneSettingsOf(fields?.pane?.default);
 }
 
 function composeCardOf(value: unknown, dir: string): PluginComposeCard | string | undefined {
@@ -405,7 +407,7 @@ export async function loadPlugins(dir = pluginsDir(), load: ModuleLoad = (url) =
     if (plugin) plugins.push(plugin);
   }
   const lines = plugins.filter(plugin => plugin.line);
-  if (lines.length > 1) problems.push(`more than one plugin provides the line: ${lines.map(plugin => plugin.name).join(", ")}. Passe uses its own.`);
+  if (lines.length > 1) problems.push(`more than one plugin provides the line: ${lines.map(plugin => plugin.name).join(", ")}. Choose one in init.ts.`);
   const rowActionPlugins = plugins.filter(plugin => plugin.rowActions);
   if (rowActionPlugins.length > 1) problems.push(`more than one plugin provides rowActions: ${rowActionPlugins.map(plugin => plugin.name).join(", ")}. Passe uses its own.`);
   const idleChecks = plugins.filter(plugin => plugin.idleCheck);
@@ -684,7 +686,6 @@ export function composeCardIn(loaded: Plugins, bundled: Plugin = bundledCompose,
 
 export const bundledPanes: Plugin[] = [
   { name: "activity", dir: "bundled:activity", pane: activityPane, paneSettings: paneSettingsOf(activitySettings.pane) as PaneSettings },
-  { name: "line", dir: "bundled:line", pane: linePane, paneSettings: paneSettingsOf(lineSettings.pane) as PaneSettings },
 ];
 
 function ownPaneSettings(dir: string): PaneSettings | string | undefined {
@@ -726,8 +727,6 @@ export function activityPluginsIn(loaded: Plugins): { plugin: Plugin; activity: 
     .map((plugin) => ({ plugin, activity: plugin.activity }));
 }
 
-export const stockLine: Plugin = { name: "line", dir: "bundled:line", line: lineWith(() => lineSettings) };
-
 const ownSettings = new Map<string, { file: string; mtimeMs: number; settings: object }>();
 
 function bundledSettingsOf<T extends object>(dir: string, name: string, defaults: T): T {
@@ -748,16 +747,10 @@ function bundledSettingsOf<T extends object>(dir: string, name: string, defaults
   return settings;
 }
 
-export function bundledLineSettings(dir = pluginsDir()): LineSettings {
-  return bundledSettingsOf<LineSettings>(dir, "line", lineSettings);
-}
-
-export const bundledLine: Plugin = { name: "line", dir: "bundled:line", line: lineWith(() => bundledLineSettings()) };
-
-export function lineIn(loaded: Plugins, bundled: Plugin = bundledLine): { plugin: Plugin; line: PluginLine } {
+export function lineIn(loaded: Plugins): { plugin: Plugin; line: PluginLine } | undefined {
   const offering = loaded.plugins.filter(plugin => plugin.line);
-  const plugin = offering.length === 1 ? offering[0] : bundled;
-  return { plugin, line: plugin.line! };
+  if (offering.length !== 1) return undefined;
+  return { plugin: offering[0], line: offering[0].line! };
 }
 
 export function bundledRowActionsSettings(dir = pluginsDir()): RowActionsSettings {

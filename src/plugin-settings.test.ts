@@ -75,7 +75,6 @@ test("the editor lists installed plugins and the defaults they do not replace", 
       ["compose", false, join(dir, "compose", "plugin.json")],
       ["done-card", false, join(dir, "done-card", "plugin.json")],
       ["expo", false, join(dir, "expo", "plugin.json")],
-      ["line", false, join(dir, "line", "plugin.json")],
       ["login", true, join(dir, "login", "plugin.json")],
       ["pi", false, join(dir, "pi", "plugin.json")],
       ["row-actions", false, join(dir, "row-actions", "plugin.json")],
@@ -83,7 +82,7 @@ test("the editor lists installed plugins and the defaults they do not replace", 
     ]);
     mkdirSync(join(dir, "expo"));
     writeFileSync(join(dir, "expo", "index.ts"), "");
-    assert.deepEqual(editablePlugins(dir, installed).map(p => p.name), ["claude", "compose", "done-card", "line", "login", "pi", "row-actions", "waiting"], "an installed expo replaces the default one");
+    assert.deepEqual(editablePlugins(dir, installed).map(p => p.name), ["claude", "compose", "done-card", "login", "pi", "row-actions", "waiting"], "an installed expo replaces the default one");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -222,8 +222,8 @@ usage and line columns around it.
 
 The Line is a default plugin, [line](plugins/line/README.md). It decides the groups, their order,
 which sessions go in each, the Filters row, the sender pin and keyboard navigation.
-To change any of them, write the settings you change in `~/.task/plugins/line/plugin.json`; the
-folder needs no `index.ts`. A plugin that exports `line` replaces it. What a row's right-click menu
+Edit `~/.task/plugins/line/plugin.json` to change those settings. To replace the line,
+change its path in `init.ts`. What a row's right-click menu
 offers comes from another default plugin, [row-actions](plugins/row-actions/README.md). Passe itself
 keeps the sessions the line reads and carries out the operations a menu item names.
 
@@ -1298,9 +1298,9 @@ export const errorAction = {
    panel without re-entering `onPost`, including quiet `state: "tracked"` items (accent-coloured,
    optional `icon`, not counted in the tab badge, no `×`, supporting `pane` and an `action` button).
 
-7. **`line`**: one plugin draws the session line. Passe ships [line](plugins/line/README.md) and
-   uses it unless an installed plugin exports `line`; with two, passe uses its own and says so
-   under Activity. `groups(line)` returns the groups in order as `{ id, title, empty,
+7. **`line`**: one plugin draws the session line. The starter loads [line](plugins/line/README.md).
+   Without its path, the pane disappears. When two plugins export `line`, Passe leaves
+   the groups empty and reports the conflict under Activity. `groups(line)` returns the groups in order as `{ id, title, empty,
    leaveWhenEmpty?, rows }`, each row a `{ kind, id }` reference to a `session`, `expo`,
    `scheduled`, `parked` or `lost` entry of the line passe read. Optional `filters()`,
    `sender(onScreen)` and `navigation()` supply the Filters row, the sender pin and keyboard
@@ -1517,7 +1517,7 @@ The starter places [activity](plugins/activity/README.md) on the left and
 is open, add `passe.use("./plugins/log-shelf")` to `init.ts`.
 
 - **Move or resize a default pane:** write `~/.task/plugins/<name>/plugin.json` with a `pane` entry.
-  The folder needs no `index.ts`. For example, `{"pane": {"side": "left", "order": 30, "width": 300}}`
+  For example, `{"pane": {"side": "left", "order": 30, "width": 300}}`
   in `~/.task/plugins/line/plugin.json` puts the line on the left, after the shelf.
 - **Remove one:** set its `width` to `0`.
 - **Replace one:** install a plugin with the same name that exports its own `pane`.

@@ -10,8 +10,6 @@ import composeSchema from "../plugins/compose/settings.schema.json" with { type:
 import doneCardDefaults from "../plugins/done-card/plugin.json" with { type: "json" };
 import doneCardSchema from "../plugins/done-card/settings.schema.json" with { type: "json" };
 import expoSchema from "../plugins/expo/settings.schema.json" with { type: "json" };
-import lineDefaults from "../plugins/line/plugin.json" with { type: "json" };
-import lineSchema from "../plugins/line/settings.schema.json" with { type: "json" };
 import piDefaults from "../plugins/pi/plugin.json" with { type: "json" };
 import piSchema from "../plugins/pi/settings.schema.json" with { type: "json" };
 import rowActionsDefaults from "../plugins/row-actions/plugin.json" with { type: "json" };
@@ -36,7 +34,6 @@ export const bundledSettings: readonly SettingsOwner[] = [
   { name: "compose", schema: composeSchema, defaults: composeDefaults },
   { name: "done-card", schema: doneCardSchema, defaults: doneCardDefaults },
   { name: "expo", schema: expoSchema, defaults: {} },
-  { name: "line", schema: lineSchema, defaults: lineDefaults },
   { name: "pi", schema: piSchema, defaults: piDefaults },
   { name: "row-actions", schema: rowActionsSchema, defaults: rowActionsDefaults },
   { name: "waiting", schema: waitingSchema, defaults: waitingDefaults },

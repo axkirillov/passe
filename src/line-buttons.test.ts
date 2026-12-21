@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { Line, Session } from "./line.ts";
 import { runLineButton } from "./line-buttons.ts";
-import { bundledLine } from "./plugins.ts";
+import { line as installedLine } from "../plugins/line/index.ts";
 import type { Result } from "./lifecycle.ts";
 
 function row(name: string, extra: Partial<Session> = {}): Session {
@@ -16,5 +16,5 @@ await runLineButton({ group: "working", label: "Sample", async run(rows) {
   const results = await Promise.all(rows.map(r => r.park()));
   assert.deepEqual(results.map(r => r.ok), [true, true, false, false, false, false, false]);
   return { ok: true, note: "done" };
-} }, async () => ({ sessions: live, gone: [], parked: [], scheduled: [], scannedAt: 0 }) as Line, line => bundledLine.line!.groups(line), async (s): Promise<Result> => { asked.push(s.worktree); return { ok: true, note: "requested" }; });
+} }, async () => ({ sessions: live, gone: [], parked: [], scheduled: [], scannedAt: 0 }) as Line, line => installedLine.groups(line), async (s): Promise<Result> => { asked.push(s.worktree); return { ok: true, note: "requested" }; });
 assert.deepEqual(asked, ["feature", "triage"]);

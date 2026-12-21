@@ -1,13 +1,13 @@
 # Line
 
 Draws the session line in its pane and decides which groups there are, in what order, which sessions go in
-each, the Filters row, the sender pin and keyboard navigation. Passe ships
-this plugin and uses it when no installed plugin exports `line`.
+each, the Filters row, the sender pin and keyboard navigation. The starter loads it with
+`passe.use("./plugins/line")`. Remove that call to hide the line or point it at your own plugin.
 
 ## Settings
 
 To change a setting, write `~/.task/plugins/line/plugin.json` with only the settings you change,
-or edit it in the plugin settings editor. The folder needs no `index.ts`. Every setting except
+or edit it in the plugin settings editor. Every setting except
 `pane` and `groups` is off when it is left out.
 
 ```json

@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { arrange, minimumWidth, paneSettingsOf, type FramePane } from "./frame.ts";
+import { pane as line } from "../plugins/line/index.ts";
+import lineSettings from "../plugins/line/plugin.json" with { type: "json" };
 import { pane as shelf } from "../plugins/log-shelf/index.ts";
 import shelfSettings from "../plugins/log-shelf/plugin.json" with { type: "json" };
 import { bundledPanes, loadPlugins, panesIn } from "./plugins.ts";
@@ -14,7 +16,8 @@ const pane = (name: string, side: "left" | "right", order: number, width: number
 
 {
   const today = panesIn({ plugins: [], problems: [] }, bundledPanes, "/nowhere").panes;
-  assert.ok(!today.some(p => p.name === "log-shelf"));
+  assert.deepEqual(today.map(p => p.name), ["activity"]);
+  today.push({ name: "line", url: line.page, ...lineSettings.pane, side: "right", shown: true });
   today.push({ name: "log-shelf", url: shelf.page, ...shelfSettings.pane, side: "left" });
   const arranged = arrange(today, size);
   assert.deepEqual(arranged.panes.get("activity"), { x: 0, y: 0, width: 340, height: 900 });
@@ -59,6 +62,7 @@ const pane = (name: string, side: "left" | "right", order: number, width: number
 {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-frame-")));
   mkdirSync(join(home, "line"));
+  writeFileSync(join(home, "line", "index.ts"), 'export const pane = { page: "passe-ui://app/line.html" };');
   writeFileSync(join(home, "line", "plugin.json"), JSON.stringify({ pane: { side: "left", order: 1, width: 300 } }));
   mkdirSync(join(home, "notes"));
   writeFileSync(join(home, "notes", "index.ts"), `export const pane = { page: "notes.html" };\n`);
@@ -72,7 +76,7 @@ const pane = (name: string, side: "left" | "right", order: number, width: number
   assert.deepEqual(panes.map((p) => p.name).sort(), ["activity", "line", "notes"]);
   assert.deepEqual(panes.find((p) => p.name === "line"), { name: "line", url: "passe-ui://app/line.html", side: "left", order: 1, width: 300, shown: true });
   assert.equal(panes.find((p) => p.name === "notes")!.url, pathToFileURL(join(home, "notes", "notes.html")).href);
-  console.log("ok   a settings-only folder moves a default pane, an installed plugin adds one, and a same-named plugin without a pane leaves the default alone");
+  console.log("ok   settings move an installed pane, an installed plugin adds one, and a same-named plugin without a pane leaves the default alone");
 
   mkdirSync(join(home, "log-shelf"));
   writeFileSync(join(home, "log-shelf", "index.ts"), `export const pane = { page: "shelf.html" };\n`);
@@ -82,10 +86,10 @@ const pane = (name: string, side: "left" | "right", order: number, width: number
   assert.deepEqual(replacing.map((p) => [p.url, p.side, p.width]), [[pathToFileURL(join(home, "log-shelf", "shelf.html")).href, "right", 150]]);
   console.log("ok   the optional log shelf uses the installed pane");
 
-  writeFileSync(join(home, "line", "plugin.json"), JSON.stringify({ pane: { side: "middle", order: 1, width: 300 } }));
+  writeFileSync(join(home, "activity", "plugin.json"), JSON.stringify({ pane: { side: "middle", order: 1, width: 300 } }));
   const bad = panesIn(await loadPlugins(home), bundledPanes, home);
-  assert.equal(bad.panes.find((p) => p.name === "line")!.width, 380);
-  assert.match(bad.problems[0], /plugin line: .*left or right.*keeps its default/);
+  assert.equal(bad.panes.find((p) => p.name === "activity")!.width, 340);
+  assert.match(bad.problems[0], /plugin activity: .*left or right.*keeps its default/);
   console.log("ok   broken settings for a default pane keep the default and say why");
 
   mkdirSync(join(home, "stray"));

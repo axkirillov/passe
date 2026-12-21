@@ -172,11 +172,9 @@ import {
   errorActionIn,
   lineNavigationActionOf,
   lineNavigationEventOf,
-  bundledLine,
   bundledRowActions,
   rowActionsIn,
   rowMenuOf,
-  stockLine,
   lineGroupsOf,
   lineIn,
   lineNavigationKeysOf,
@@ -590,7 +588,8 @@ function main() {
   let rowMenuUp = false;
   let lineKeyed = false;
   let activeLineNav: PluginLineNavigation | undefined;
-  let activeLine: PluginLine = bundledLine.line!;
+  const emptyLine: PluginLine = { groups: () => [] };
+  let activeLine = emptyLine;
   let activeRowActions: PluginRowActions = bundledRowActions.rowActions!;
   let lineTrouble: string | undefined;
   let linePanel: LinePanelRef = { plugin: "line" };
@@ -4179,8 +4178,8 @@ function main() {
         catch (error) { limits.dispose(); console.error(`passe: ${error}`); }
       }
       const chosenLine = lineIn(loaded);
-      useLine(chosenLine.line, loaded.problems.filter(problem => problem.startsWith("more than one plugin provides the line")));
-      useLinePanel(chosenLine.plugin);
+      useLine(chosenLine?.line ?? emptyLine, loaded.problems.filter(problem => problem.startsWith("more than one plugin provides the line")));
+      useLinePanel(chosenLine?.plugin);
       activeRowActions = rowActionsIn(loaded).rowActions;
       for (const problem of loaded.problems.filter(problem => problem.startsWith("more than one plugin provides rowActions"))) {
         post({ id: "row-actions-plugin", title: "Row actions plugin conflict", state: "attention", detail: problem });
@@ -4234,10 +4233,10 @@ function main() {
     lineFilters = lineHook("filters", () => next.filters ? readLineFilters(next.filters()) : [], []);
   }
 
-  function useLinePanel(plugin: Plugin) {
-    let next: LinePanelRef = { plugin: plugin.name };
-    const file = linePanelFileIn(plugin.dir);
-    if (file) {
+  function useLinePanel(plugin?: Plugin) {
+    let next: LinePanelRef = { plugin: plugin?.name ?? "" };
+    const file = plugin && linePanelFileIn(plugin.dir);
+    if (plugin && file) {
       try { next = { plugin: plugin.name, module: compilePanel(file) }; }
       catch (e) { post({ id: "line-panel", title: "Line panel unavailable", state: "attention", detail: `plugin ${plugin.name}: its line panel did not load: ${e instanceof Error ? e.message : String(e)}. Passe draws its own line.` }); }
     }
@@ -4253,9 +4252,9 @@ function main() {
       return groups;
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
-      if (why !== lineTrouble) post({ id: "line-groups", title: "Line groups unavailable", state: "attention", detail: `${why} Passe shows its own groups.` });
+      if (why !== lineTrouble) post({ id: "line-groups", title: "Line groups unavailable", state: "attention", detail: why });
       lineTrouble = why;
-      return stockLine.line!.groups(of);
+      return [];
     }
   }
 

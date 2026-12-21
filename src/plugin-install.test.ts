@@ -99,7 +99,7 @@ try {
   ]);
 
   installPlugins("./plugins/line");
-  assert.deepEqual((await listInstalledPlugins()).plugins.find(plugin => plugin.name === "line")?.provides, ["pane (right, 380px)", "line (replaces the default)"]);
+  assert.deepEqual((await listInstalledPlugins()).plugins.find(plugin => plugin.name === "line")?.provides, ["pane (right, 380px)", "line"]);
   removePlugin("line");
 
   installPlugins("./plugins/waiting");
