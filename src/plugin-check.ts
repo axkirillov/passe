@@ -224,6 +224,20 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       });
     }
 
+    if (plugin?.namedPicks) {
+      const picker = plugin.namedPicks;
+      await run("namedPicks.picks", () => {
+        const file = join(source, "plugin.json");
+        const settings: unknown = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
+        const picks: unknown = picker.picks(settings);
+        if (!isRecord(picks)) throw new Error("picks must return an object of names.");
+        for (const [named, pick] of Object.entries(picks)) {
+          if (!isRecord(pick) || typeof pick.model !== "string" || typeof pick.effort !== "string") throw new Error(`${named} needs a model and an effort.`);
+        }
+        return `gives ${Object.keys(picks).length} name(s) from its plugin.json; passe checks them against the models when it loads them.`;
+      });
+    }
+
     if (plugin?.line) {
       const line = plugin.line;
       await run("line.groups", () => `draws ${lineGroupsOf(line.groups(sampleLine)).length} group(s).`);
