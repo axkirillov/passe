@@ -149,7 +149,7 @@ export function retryRun(round: string, io: LaunchApi, expectedAddress?: string)
     if (run.status !== "blocked" || (!p && !next) || p?.ready) return { ok: false, why: `workflow ${run.name} has no stuck handoff to retry; it is ${run.status}.` };
     if (!existsSync(join(run.round, "worktree"))) return { ok: false, why: `workflow ${run.name} never started its first session; inspect the task before starting it again.` };
     const sessions = io.sessions();
-    const owner = sessions.find((s) => workflows.matches(s, run.owner)) ?? (p ? wokenOwner(run.owner, sessions, host.allRecords()) : undefined);
+    const owner = sessions.find((s) => workflows.matches(s, run.owner)) ?? wokenOwner(run.owner, sessions, host.allRecords());
     if (!owner) return { ok: false, why: `the session that owns workflow ${run.name} is not running; nothing was retried.` };
     if (!p) {
       if (!owner.address || host.leftPaneOf(owner) || sessions.some(s => s !== owner && s.cwd === owner.cwd)) return { ok: false, why: "Cannot confirm the owner is the only session in the worktree; nothing was retried." };

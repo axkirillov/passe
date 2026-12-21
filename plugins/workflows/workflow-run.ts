@@ -209,7 +209,7 @@ export function handOver(from: Owner, to: Session): boolean {
   } finally { release(); }
 }
 function awaitingOwner(run: Run): boolean {
-  return run.status === "running" || run.status === "parked" || (run.status === "blocked" && !!run.orphaned);
+  return run.status === "running" || run.status === "parked" || (run.status === "blocked" && (!!run.orphaned || !!run.blockedBeforeLaunch));
 }
 export function latchDir(run: Run): string { return join(host.workflowDir(run.id), run.id); }
 export function latch(run: Run, index = run.index): string { return join(latchDir(run), `${run.phases[index].name}.done`); }
