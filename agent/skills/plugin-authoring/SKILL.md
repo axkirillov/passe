@@ -84,7 +84,8 @@ lists them all:
 | `namedPicks` | `PluginNamedPicks` | names for a model and an effort (aliases), from the plugin's settings | one |
 | `waiting` | `WaitingPlugin` | `waiting(passe)` takes `WaitingApi` and returns wake checks, groups, optional `steps`, an optional card `page` using `WaitingCardApi` and an optional `cli` | one, replaces the bundled `waiting` plugin |
 | `prices` | `PluginPrices` | dollars per million tokens for each model, from the plugin's settings; the usage view's costs | one |
-| `line` | `PluginLine` | the session line's groups and rows; optional `filters`, `sender`, `navigation` and `switcher`. Most changes need only settings of the default `line` plugin, in `~/.task/plugins/line/plugin.json` | one, replaces the default |
+| `line` | `PluginLine` | The line plugin defines groups and rows and can supply `filters`, `sender` and `navigation`. A `line-panel.ts` beside `index.ts` exporting `mount(element, api)` (`LinePanelMount`) draws the line itself. Most changes need only settings of the default `line` plugin, in `~/.task/plugins/line/plugin.json` | one, replaces the default |
+| `rowActions` | `PluginRowActions` | `session(row, context)`, `parked(row)` and optional `expo(row)` build row menus. Each item's `act` names an operation passe carries out, such as `park` or `url:<address>`. **Switch to** is the `switchTo` setting of the default `row-actions` plugin, in `~/.task/plugins/row-actions/plugin.json` | one, replaces the default |
 | `lineButton` | `LineButton` | an action on a group's right-click menu | any number |
 | `usage` | `UsageProvider` | the Limits section and `passe --usage` | one |
 | `inboxSource` | `InboxSource` | fills and orders the ⌘I inbox | any number |

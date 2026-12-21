@@ -12,7 +12,8 @@ import { harnessSettings } from "./harness-plugins.ts";
 import { fixtureCatalog } from "./fixture-catalog.ts";
 import { catalog, configureModels, defaultModelId, defaultPick, modelPick, models, parseCatalog, pickFlags } from "./models.ts";
 import { switcherRowItems as rowItems } from "./fixture-line-switcher.ts";
-import { parkedItems, restartFor } from "./rowmenu.ts";
+import { restartFor } from "./rowmenu.ts";
+import { parkedItems } from "../plugins/row-actions/menus.ts";
 import { blank, parse } from "./workflow.ts";
 import type { Session } from "./line.ts";
 

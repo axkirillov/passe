@@ -1,9 +1,10 @@
-import { switcherRowItems as rowItems } from "./fixture-line-switcher.ts";
-import { fixtureCatalog } from "./fixture-catalog.ts";
+import { switcherRowItems as rowItems } from "../../src/fixture-line-switcher.ts";
+import { fixtureCatalog } from "../../src/fixture-catalog.ts";
 import assert from "node:assert/strict";
-import type { Bucket, Session } from "./line.ts";
-import { parkedItems, withKeys, restartFor, scheduledItems, rowItems as coreRowItems, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
-import { configureModels, pickFlags, pickFromAct } from "./models.ts";
+import type { Bucket, Session } from "../../src/line.ts";
+import { restartFor, withRestart, type Act, type Item, type Restart } from "../../src/rowmenu.ts";
+import { linksOf, parkedItems, withKeys, scheduledItems, rowItems as coreRowItems } from "./menus.ts";
+import { configureModels, pickFlags, pickFromAct } from "../../src/models.ts";
 
 function session(over: Partial<Session> = {}): Session {
   return {
@@ -46,14 +47,16 @@ function family(items: Item[], name: string) {
 assert.deepEqual(labels(parkedItems()), ["Open", "—", "Opus 5.5", "Fable 5.2", "Astra", "6.2 Sol", "—", "Archive it", "Forget", "—", "Copy name"]);
 assert.deepEqual(labels(scheduledItems()), ["Open", "—", "Wake now", "Park it", "Archive it", "Forget", "—", "Copy name"]);
 assert.deepEqual(labels(submenu(parkedItems(), "Open").items), ["Task", "Log"]);
-assert.deepEqual(labels(submenu(parkedItems({ number: 3586, url: "https://example.test/pull/3586" }), "Open").items), ["Task", "Log", "PR #3586"]);
-assert.ok(action(parkedItems({ number: 3586, url: "https://example.test/pull/3586" }), "parkedPr"));
-assert.deepEqual(labels(submenu(parkedItems({ number: 3586, url: "https://example.test/pull/3586" }, undefined, { key: "PROJ-6378", url: "https://example.atlassian.net/browse/PROJ-6378" }), "Open").items), ["Task", "Log", "PR #3586", "PROJ-6378"]);
-assert.deepEqual(labels(submenu(scheduledItems(undefined, { key: "PROJ-6378", url: "https://example.atlassian.net/browse/PROJ-6378" }), "Open").items), ["Task", "Log", "PROJ-6378"]);
-assert.equal(action(parkedItems(), "parkedTicket"), undefined);
+const prLink = { label: "PR #3586", url: "https://example.test/pull/3586" };
+const ticketLink = { label: "PROJ-6378", url: "https://example.atlassian.net/browse/PROJ-6378" };
+assert.deepEqual(labels(submenu(parkedItems([prLink]), "Open").items), ["Task", "Log", "PR #3586"]);
+assert.ok(action(parkedItems([prLink]), "url:https://example.test/pull/3586"));
+assert.deepEqual(labels(submenu(parkedItems([prLink, ticketLink]), "Open").items), ["Task", "Log", "PR #3586", "PROJ-6378"]);
+assert.deepEqual(labels(submenu(scheduledItems([ticketLink]), "Open").items), ["Task", "Log", "PROJ-6378"]);
+assert.deepEqual(linksOf({ pr: { number: 3586, url: prLink.url }, ticket: { key: "PROJ-6378", url: ticketLink.url } }), [prLink, ticketLink]);
 assert.deepEqual(labels(submenu(rowItems(session({ pr: { number: 3586, url: "https://example.test/pull/3586" }, ticket: { key: "PROJ-6378", url: "https://example.atlassian.net/browse/PROJ-6378" } })), "Open").items), ["Task", "Log", "PR #3586", "PROJ-6378"]);
-assert.equal(action(rowItems(session()), "ticket"), undefined);
-assert.equal(action(parkedItems(), "parkedPr"), undefined);
+assert.equal(submenu(rowItems(session()), "Open").items.some(item => item.kind === "act" && item.act.startsWith("url:")), false);
+assert.equal(submenu(parkedItems(), "Open").items.some(item => item.kind === "act" && item.act.startsWith("url:")), false);
 assert.ok(action(parkedItems(), "wake:opus:max"));
 assert.ok(action(parkedItems(), "wake:sol:medium"));
 assert.equal(action(parkedItems(), "move:sol:medium"), undefined);
@@ -121,9 +124,9 @@ const waiting = { document: "/fixture/ask.md", since: 1000, onScreen: false };
 const navigation = rowItems(session({ relay: waiting, pr: { number: 3451, url: "https://example.test/3451" } }));
 assert.deepEqual(navigation.slice(2, 5).map(item => item.kind === "separator" ? "—" : item.label), ["Switch to", "Show relay", "—"]);
 assert.deepEqual(navigation[3], { kind: "act", label: "Show relay", act: "show", key: "h" });
-assert.deepEqual(action(submenu(navigation, "Open").items, "pr"), { kind: "act", label: "PR #3451", act: "pr", key: "p" });
+assert.deepEqual(action(submenu(navigation, "Open").items, "url:https://example.test/3451"), { kind: "act", label: "PR #3451", act: "url:https://example.test/3451", key: "p" });
 assert.equal(action(rowItems(session({ relay: { ...waiting, onScreen: true } })), "show"), undefined);
-assert.equal(action(rowItems(session()), "pr"), undefined);
+assert.equal(action(rowItems(session()), "url:https://example.test/3451"), undefined);
 console.log("ok   navigation, runtime, priority and lifecycle groups keep their state-aware actions");
 
 const runningWorkflow = { name: "default", phase: "research", status: "running" };
@@ -274,7 +277,7 @@ assert.deepEqual(letters(family(rowItems(session(everything)), "Claude").items),
 assert.deepEqual(letters(submenu(rowItems(session()), "More").items), ["r", "e"]);
 assert.deepEqual(letters(submenu(family(rowItems(session()), "Claude").items, "Opus 5.5").items), ["m", "h", "x", "a"]);
 assert.deepEqual(letters(family(rowItems(session()), "GPT").items), ["a", "s"]);
-assert.deepEqual(letters(parkedItems({ number: 12, url: "https://example.test/12" }, { agent: "claude", model: "claude-opus-5-5", effort: "max" }, ticketed.ticket)), ["w", "o", "p", "f", "a", "s", "r", "g", "c"]);
+assert.deepEqual(letters(parkedItems(linksOf({ pr: { number: 12, url: "https://example.test/12" }, ticket: ticketed.ticket }), { agent: "claude", model: "claude-opus-5-5", effort: "max" })), ["w", "o", "p", "f", "a", "s", "r", "g", "c"]);
 assert.deepEqual(letters(scheduledItems()), ["o", "w", "p", "a", "f", "c"]);
 console.log("ok   each item takes the first letter of its label that is still free on its page");
 

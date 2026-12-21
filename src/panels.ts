@@ -12,6 +12,7 @@ import { panel as inboxPanel } from "../plugins/inbox-tab/index.ts";
 import type { PanelServer, PluginPanel } from "./plugin-api.ts";
 export type { PanelServeApi, PanelServer, PluginPanel } from "./plugin-api.ts";
 
+export type LinePanelRef = { plugin: string; module?: string };
 export type Tab = { id: string; title: string; plugin: string; module?: string };
 export type PanelPlugin = { name: string; panel?: PluginPanel; panelFile?: string };
 export type Chosen = { id: string; title: string; plugin: string; panel: PluginPanel; file?: string };
@@ -32,6 +33,11 @@ export function panelOf(value: unknown): PluginPanel | string | undefined {
   if (typeof title !== "string" || !title.trim()) return "panel needs a title.";
   if (serve !== undefined && typeof serve !== "function") return "panel.serve must be a function.";
   return value as PluginPanel;
+}
+
+export function linePanelFileIn(dir: string): string | undefined {
+  if (dir.startsWith("bundled:")) return undefined;
+  return ["line-panel.ts", "line-panel.js"].map((name) => join(dir, name)).find((file) => existsSync(file));
 }
 
 export function panelFileIn(dir: string): string | undefined {

@@ -1,6 +1,7 @@
 import type { Session } from "./line.ts";
-import { rowItems, type Restart } from "./rowmenu.ts";
-import { switchGroups } from "../plugins/line/index.ts";
+import type { Restart } from "./rowmenu.ts";
+import { rowItems } from "../plugins/row-actions/menus.ts";
+import { switchGroups } from "../plugins/row-actions/index.ts";
 
 const families = { Claude: ["opus", "fable"], GPT: ["astra", "sol"], Gemini: ["neon"] };
 const lineSwitcher = (catalog: Parameters<typeof switchGroups>[0]) => switchGroups(catalog, { switchTo: { families } });

@@ -14,6 +14,8 @@ import lineDefaults from "../plugins/line/plugin.json" with { type: "json" };
 import lineSchema from "../plugins/line/settings.schema.json" with { type: "json" };
 import piDefaults from "../plugins/pi/plugin.json" with { type: "json" };
 import piSchema from "../plugins/pi/settings.schema.json" with { type: "json" };
+import rowActionsDefaults from "../plugins/row-actions/plugin.json" with { type: "json" };
+import rowActionsSchema from "../plugins/row-actions/settings.schema.json" with { type: "json" };
 import waitingDefaults from "../plugins/waiting/plugin.json" with { type: "json" };
 import waitingSchema from "../plugins/waiting/settings.schema.json" with { type: "json" };
 
@@ -36,6 +38,7 @@ export const bundledSettings: readonly SettingsOwner[] = [
   { name: "expo", schema: expoSchema, defaults: {} },
   { name: "line", schema: lineSchema, defaults: lineDefaults },
   { name: "pi", schema: piSchema, defaults: piDefaults },
+  { name: "row-actions", schema: rowActionsSchema, defaults: rowActionsDefaults },
   { name: "waiting", schema: waitingSchema, defaults: waitingDefaults },
 ];
 

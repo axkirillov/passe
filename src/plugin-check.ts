@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 
 import type {
   ActivityUpdate, AskCardContext, Completion, ErrorReport, ExpoContext, ExpoTask, InboxContext, Launch,
-  LineNavigationState, LineSwitcher, LineView, Model, OnScreen, PluginActivityApi, PluginLineNavigation, PluginApi, PluginCliApi, PluginSession, Started, UsageContext,
+  LineNavigationState, LineView, Model, OnScreen, PluginActivityApi, PluginLineNavigation, PluginApi, PluginCliApi, LineSession, LineParked, PluginSession, Started, UsageContext,
 } from "./plugin-api.ts";
 import type { Command } from "./commands.ts";
 import { folderSettingsProblems } from "./plugin-settings.ts";
@@ -86,7 +86,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
   process.env.RELAY_QUEUE_DIR = join(home, "queue");
   try {
     const { taskHome, inboxDir } = await import("./paths.ts");
-    const { loadPlugins, pluginsDir, keyed, lineGroupsOf, lineNavigationKeysOf, lineNavigationStateOf } = await import("./plugins.ts");
+    const { loadPlugins, pluginsDir, keyed, lineGroupsOf, lineNavigationKeysOf, lineNavigationStateOf, rowMenuOf } = await import("./plugins.ts");
     const { readLineFilters } = await import("./line-filters.ts");
     const { inboxContext } = await import("./inbox-sources.ts");
     const { worktreeHooks } = await import("./worktree-hooks.ts");
@@ -299,21 +299,15 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
           return `answers 1 with ${action.kind}.`;
         });
       }
-      let switcher = undefined as LineSwitcher | undefined;
-      if (line.switcher) await run("line.switcher", () => {
-        switcher = line.switcher!();
-        return switcher === undefined ? "offers no Switch to menu." : "offers a Switch to menu.";
-      });
-      const switchTo = switcher;
-      if (switchTo) await run("line.switcher groups", () => {
-        const groups: unknown = switchTo({ models: sampleModels, aliases: ["opus"] });
-        if (!Array.isArray(groups)) throw new Error("the switcher must return an array of groups.");
-        for (const group of groups) {
-          const ok = isRecord(group) && typeof group.label === "string" && (Array.isArray(group.models) || Array.isArray(group.aliases));
-          if (!ok) throw new Error("every group needs a label and either models or aliases.");
-        }
-        return `offers ${groups.length} group(s).`;
-      });
+    }
+
+    if (plugin?.rowActions) {
+      const actions = plugin.rowActions;
+      const live: LineSession = { agent: "claude", pid: 1, sessionId: sampleSession.sessionId, cwd: home_, name: "check", worktree: "check", status: "idle", first: false, steps: [], tooFull: false, bucket: "idle", detail: "check" };
+      const parked: LineParked = { key: "check", cwd: home_, mode: "park", agent: "claude", worktree: "check", sessionId: "check", pid: 1, askedAt: 0 };
+      await run("rowActions.session", () => `offers ${rowMenuOf(actions.session(live, { waitingSteps: [] })).length} item(s).`);
+      await run("rowActions.parked", () => `offers ${rowMenuOf(actions.parked(parked)).length} item(s).`);
+      if (actions.expo) await run("rowActions.expo", () => `offers ${rowMenuOf(actions.expo!(live)).length} item(s).`);
     }
 
     if (plugin?.lineButton) {
@@ -478,13 +472,25 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       pass("pane", `${plugin.pane.page} sits on the ${side}, order ${order}, ${width} px wide, ${shown ? "shown" : "hidden"}.`);
     }
 
+    const { bundledPanels, compilePanel, linePanelFileIn } = await import("./panels.ts");
+    function checkMount(panelFile: string) {
+      const code = readFileSync(new URL(compilePanel(panelFile, join(home, "panels"))), "utf8");
+      if (/^\s*import[\s{*"']|\bimport\s*\(|^\s*export\s[^;]*\bfrom\s*["']/m.test(code)) throw new Error(`${basename(panelFile)} still imports after its types are stripped; the window loads it as one file, so only import type is allowed.`);
+      if (!/export\s+(async\s+)?(function|const|let|var)\s+mount\b|export\s*\{[^}]*\bmount\b/.test(code)) throw new Error(`${basename(panelFile)} does not export mount(element, api).`);
+    }
+
+    const linePanel = plugin?.line && linePanelFileIn(plugin.dir);
+    if (linePanel) {
+      await run("line panel", () => {
+        checkMount(linePanel);
+        return `${basename(linePanel)} exports mount for the line pane.`;
+      });
+    }
+
     if (plugin?.panel && plugin.panelFile) {
       const { panel, panelFile } = plugin;
       await run(`panel (${panel.id})`, async () => {
-        const { bundledPanels, compilePanel } = await import("./panels.ts");
-        const code = readFileSync(new URL(compilePanel(panelFile, join(home, "panels"))), "utf8");
-        if (/^\s*import[\s{*"']|\bimport\s*\(|^\s*export\s[^;]*\bfrom\s*["']/m.test(code)) throw new Error(`${basename(panelFile)} still imports after its types are stripped; the window loads it as one file, so only import type is allowed.`);
-        if (!/export\s+(async\s+)?(function|const|let|var)\s+mount\b|export\s*\{[^}]*\bmount\b/.test(code)) throw new Error(`${basename(panelFile)} does not export mount(element, api).`);
+        checkMount(panelFile);
         const replaces = bundledPanels.some(one => one.panel.id === panel.id) ? `replaces the default ${panel.id} tab` : `adds a ${panel.id} tab`;
         if (!panel.serve) return `${basename(panelFile)} exports mount; "${panel.title}" ${replaces}.`;
         const server = panel.serve({ taskHome: home_, send: message => record("panel.serve")("send", message), openUrl: url => record("panel.serve")("openUrl", url) });

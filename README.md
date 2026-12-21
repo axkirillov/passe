@@ -221,10 +221,11 @@ needs-you count. The middle column is relay, unchanged and unaware it is in here
 usage and line columns around it.
 
 The Line is a default plugin, [line](plugins/line/README.md). It decides the groups, their order,
-which sessions go in each, the Filters row, the sender pin, keyboard navigation and **Switch to**.
+which sessions go in each, the Filters row, the sender pin and keyboard navigation.
 To change any of them, write the settings you change in `~/.task/plugins/line/plugin.json`; the
-folder needs no `index.ts`. A plugin that exports `line` replaces it. Passe itself keeps the sessions the
-line reads and the actions on a row.
+folder needs no `index.ts`. A plugin that exports `line` replaces it. What a row's right-click menu
+offers comes from another default plugin, [row-actions](plugins/row-actions/README.md). Passe itself
+keeps the sessions the line reads and carries out the operations a menu item names.
 
 Set `filters` in the line plugin's settings to show the **Filters** row at the top of the Line. Click a filter name to use only that field. Shift-click another name to add it, or Shift-click a selected name to turn it off. Values work the same way: click *working* to see only working sessions, then Shift-click *idle* to see both. Without `filters` the Line shows all rows and no filter bar. With `group` on, the stock line offers these states: *relay*, *working*, *scheduled*,
 *waiting*, *parked*, *prompt up*, *idle*, *expos*, *no window* or *lost*, each with its dot and its count. `groups` in the settings chooses which of them appear and in what order. They
@@ -257,19 +258,19 @@ carry a dim `pi` after the repo; Claude rows keep the established unlabelled for
 ## Right-click — session actions
 
 The menu names its task, repository, agent and state. The items used most come first. **Open**
-holds **Task**, **Log**, the row's PR and its ticket. Then **Switch to** if the line plugin's settings have `switchTo`, and **Show relay**
+holds **Task**, **Log**, the row's PR and its ticket. Then **Switch to** if the row-actions plugin's settings have `switchTo`, and **Show relay**
 when the session has a relay open that is not on screen. Then **Park it**, **Snooze it…**, **Schedule it…**,
 **Archive it**, **Done** and **Close**, or **Bring it back** for a session with no window. **Copy
 name** and **More** come last; **More** holds **Rename…** and **Relays first**.
 Available actions still depend on the session.
 
-Every item has a key, drawn in front of its label, and passe assigns them in menu order: an item
+Every item has a key, drawn in front of its label, and the row-actions plugin assigns them in menu order: an item
 takes the first letter of its label that no item above it on the same page has taken. When every
 letter is taken it takes `1`–`9`, then `0`; after that it has none. So
 a key can change when an item above it comes or goes, and the same effort can have a different
 letter under two models.
 
-Set `switchTo` in the line plugin's settings to add **Switch to**. Choose a family, a version and an effort, for example **GPT ▸ Astra ▸ High**. The path is the same whichever harness the row runs on. **Aliases** lets you choose a saved model and effort in one step. Set the family names and model IDs as `"switchTo": {"families": {"GPT": ["astra", "sol"]}}` in `~/.task/plugins/line/plugin.json`; models not assigned to a family appear under **Other models**. This changes neither the parked-row menu nor the new-task picker.
+Set `switchTo` in the row-actions plugin's settings to add **Switch to**. Choose a family, a version and an effort, for example **GPT ▸ Astra ▸ High**. The path is the same whichever harness the row runs on. **Aliases** lets you choose a saved model and effort in one step. Set the family names and model IDs as `"switchTo": {"families": {"GPT": ["astra", "sol"]}}` in `~/.task/plugins/row-actions/plugin.json`; models not assigned to a family appear under **Other models**. This changes neither the parked-row menu nor the new-task picker.
 Changing the model hands off; changing the effort on the model you are already on restarts the
 session at once, or just after you answer its open relay. Every other pick waits for an
 unanswered relay and the handoff message before starting the configured successor. Picking the
@@ -1278,10 +1279,20 @@ export const errorAction = {
    under Activity. `groups(line)` returns the groups in order as `{ id, title, empty,
    leaveWhenEmpty?, rows }`, each row a `{ kind, id }` reference to a `session`, `expo`,
    `scheduled`, `parked` or `lost` entry of the line passe read. Optional `filters()`,
-   `sender(onScreen)`, `navigation()` and `switcher()` supply the Filters row, the sender pin,
-   keyboard navigation and **Switch to**; see `PluginLine` in `src/plugin-api.ts`. A plugin that
-   still exports `lineFilters`, `lineSender`, `lineNavigation` or `lineSwitcher` is told that they
-   are now settings of the line plugin.
+   `sender(onScreen)` and `navigation()` supply the Filters row, the sender pin and keyboard
+   navigation; see `PluginLine` in `src/plugin-api.ts`. A plugin that still exports
+   `lineFilters`, `lineSender` or `lineNavigation` is told that they are now settings of the line
+   plugin. The line plugin also draws the line: a `line-panel.ts` beside its `index.ts` exports
+   `mount(element, api)`, which passe calls in the line's pane with a `LinePanelApi`. Without that
+   file, passe draws the plugin's groups with the default line's `panel.ts`.
+
+   **`rowActions`** builds the right-click menus of rows. Passe ships
+   [row-actions](plugins/row-actions/README.md) and uses it unless one installed plugin exports
+   `rowActions`. `session(row, context)`, `parked(row)` and the optional `expo(row)` return menu items;
+   an item's `act` names an operation passe carries out, such as `park`, `log`, `wake:<model>:<effort>`
+   or `url:<address>`. See `PluginRowActions` in `src/plugin-api.ts`. `switchTo`, which used to be
+   a setting of the line plugin, is now a setting of row-actions; a plugin that still exports
+   `lineSwitcher` or `line.switcher` is told so.
 
 8. **`lineButton`**: `{ group, label, run(rows) }` adds an action to a group's right-click menu.
    `group` names one of the line's groups. Right-click a nonempty group's chip to see its actions
@@ -1341,9 +1352,9 @@ keeps no prices of its own: without one, the usage view counts tokens and shows 
 passe kept prices in `~/.task/prices.json` and does not move them; copy them into the providing
 plugin's settings.
 
-11. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
+10. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 
-12. **`worktree-hook.ts`**: a file beside `index.ts` exporting `worktreeReady(event)`. Passe loads
+11. **`worktree-hook.ts`**: a file beside `index.ts` exporting `worktreeReady(event)`. Passe loads
    it synchronously and calls it in every plugin that has it after it creates a worktree, restores
    one from the archive, or rebuilds one on reopen. `event` is `{ worktree, main, machine?, how }`:
    `main` is the Git main checkout, `machine` names the machine the worktree is on, and `how` is
@@ -1352,10 +1363,10 @@ plugin's settings.
    files such as `AGENTS.md` and skills into local worktrees, and the `machines` plugin into a
    machine's worktrees.
 
-13. **`skills/`**: passe passes every installed plugin's `skills/` directory to Claude sessions
+12. **`skills/`**: passe passes every installed plugin's `skills/` directory to Claude sessions
    (`--plugin-dir`) and pi sessions (`PASSE_PLUGIN_SKILLS`).
 
-14. **`composeCard`**: `{ page }` names an `.html` file in the plugin's folder. Passe loads it in
+13. **`composeCard`**: `{ page }` names an `.html` file in the plugin's folder. Passe loads it in
    place of its own ⌘N card, with the same `passe.task` and `passe.inbox` bridge. Passe sends
    `keys` and `mac` with each open. Passe does not build the page: ship ready-to-run HTML and
    JavaScript. The page may load passe's own UI files from `passe-ui://app/`, such as
@@ -1369,9 +1380,9 @@ plugin's settings.
    key. To change the built-in card's keys, install it with
    `passe plugin install axkirillov/passe/plugins/compose` and edit its `plugin.json`.
 
-15. **`pane`**: `{ page }` puts a page in the window beside the document. See [Panes](#panes).
+14. **`pane`**: `{ page }` puts a page in the window beside the document. See [Panes](#panes).
 
-16. **`settingsEditor`**: `{ open(file, passe) }` edits one settings file. Passe calls `open`
+15. **`settingsEditor`**: `{ open(file, passe) }` edits one settings file. Passe calls `open`
    every time a menu item or a picker opens a file, even while an earlier file is still open.
    `file` has `key`, `title`, `path`, `lang` (`json` or `yaml`), `says` (a short note), `body`,
    any `problems` (`[{ text }]`) found before it opened, `actions` (extra buttons such as
@@ -1400,7 +1411,7 @@ plugin's settings.
    and uses it when no installed plugin offers an editor. With two, no file opens and Activity
    names both.
 
-17. **`panel`**: a tab in the left column. `index.ts` exports `panel = { id, title, serve? }`, and a
+16. **`panel`**: a tab in the left column. `index.ts` exports `panel = { id, title, serve? }`, and a
    `panel.ts` or `panel.js` beside it exports `mount(element, api)`. Passe gives `mount` the tab's empty
    panel and calls the function it returns, if any, when the tab goes away. Passe strips the types from
    `panel.ts` and loads it in the window as it is, so it is one file whose only imports are
@@ -2353,7 +2364,7 @@ refuses the move rather than handing Claude a dead path.
 
 ## Changing a pi model or effort
 
-With `switchTo` set in the line plugin's settings, choose **Switch to ▸ GPT** for **Astra** or **6.2 Sol** in the default family configuration. Each offers the efforts in the catalog. The model and current effort ticks come from the transcript,
+With `switchTo` set in the row-actions plugin's settings, choose **Switch to ▸ GPT** for **Astra** or **6.2 Sol** in the default family configuration. Each offers the efforts in the catalog. The model and current effort ticks come from the transcript,
 so changes made inside pi also appear in passe.
 
 Picking another effort under the current model restarts the row the way a Claude row restarts:

@@ -53,7 +53,7 @@ import { waiting, waitingPage, waitingSteps, type StopAsk } from "./waiting.ts";
 import { initWaiting } from "./waiting-load.ts";
 import { waitingSend } from "./waiting-host.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
-import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type LineSwitcher, type Restart } from "./rowmenu.ts";
+import { restartFor, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
 import { answerGap, chromeRestarted, cutOff, due, keep, restarted, sessionResumeCommand } from "./restarts.ts";
 import { allRecords, guestRestarted } from "./session-record.ts";
@@ -100,7 +100,7 @@ import { askToStop, parkCurrentSession, settleParking, unpark as unparkSession, 
 import { sameParkingSession } from "./parking-target.ts";
 import { pricesPlugin, pricesProblems, usePrices } from "./prices.ts";
 import { passConfigFile, passConfigProblems, defaultConfig, loadPassConfig, type PassConfig } from "./passe-config.ts";
-import { chooseTabs, compilePanel, type PanelServer, type Tab } from "./panels.ts";
+import { chooseTabs, compilePanel, linePanelFileIn, type LinePanelRef, type PanelServer, type Tab } from "./panels.ts";
 import { flip } from "@axkirillov/relay-contract/priority";
 import { prOf, repr } from "./prs.ts";
 import { prLinkReporter } from "./pr-link-report.ts";
@@ -108,7 +108,7 @@ import { harnessSettingsOf, harnesses, loadHarnesses } from "./harness-plugins.t
 import { builtCommit, ghRunner, newerBuild, startInstall, startRestart, updateCheckMs, updateOffer, type Newer } from "./app-update.ts";
 import { fseventsdCheckMs, fseventsdFootprint, watchFseventsd } from "./fseventsd-watch.ts";
 import { pluginCodeCheckMs, pluginCodeStamp, pluginsChangedCardId, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
-import { configuredJiraSite, reticket, ticketOf } from "./tickets.ts";
+import { configuredJiraSite, reticket } from "./tickets.ts";
 import { rename as renameTask, type Renamed } from "./rename.ts";
 import { holdScreen, noteClosed, stillHere } from "@axkirillov/relay-contract/presence";
 import { relaysOwnWindow } from "./presence.ts";
@@ -171,6 +171,9 @@ import {
   lineNavigationActionOf,
   lineNavigationEventOf,
   bundledLine,
+  bundledRowActions,
+  rowActionsIn,
+  rowMenuOf,
   stockLine,
   lineGroupsOf,
   lineIn,
@@ -196,12 +199,14 @@ import {
   type AskCardRunResult,
   type PluginActivity,
   type PluginActivityApi,
+  type Plugin,
   type Plugins,
   type LineButtonFace,
   type LineNavigationAction,
   type LineNavigationKeys,
   type LineGroup,
   type PluginLine,
+  type PluginRowActions,
   type PluginLineNavigation,
   composeCardIn,
   type ComposeCard,
@@ -584,8 +589,9 @@ function main() {
   let lineKeyed = false;
   let activeLineNav: PluginLineNavigation | undefined;
   let activeLine: PluginLine = bundledLine.line!;
-  let lineSwitcher: LineSwitcher | string | undefined;
+  let activeRowActions: PluginRowActions = bundledRowActions.rowActions!;
   let lineTrouble: string | undefined;
+  let linePanel: LinePanelRef = { plugin: "line" };
   let idleCheck: IdleCheck | undefined;
   let trackerPluginsStamp: string | undefined;
   let loadingTrackerPlugins = false;
@@ -714,6 +720,9 @@ function main() {
     ipcMain.on("inbox:want", () => sendInbox());
     ipcMain.handle("inbox:refresh", () => dark ? sendInbox() : inboxSync.refresh());
     ipcMain.on("done:want", () => sendDone());
+    ipcMain.on("line:panelWant", (event) => {
+      if (event.sender === lineView?.webContents) event.sender.send("line:panel", linePanel);
+    });
     ipcMain.on("tabs:want", (event) => {
       if (event.sender === trackerView?.webContents && tabs) event.sender.send("tabs:list", tabs);
     });
@@ -741,6 +750,7 @@ function main() {
       focus(target, attachRun);
     });
     ipcMain.handle("line:menu", (_event, sessionId: unknown) => typeof sessionId === "string" && sessionId ? menuItems(sessionId) : []);
+    ipcMain.handle("line:parkedMenu", (_event, key: unknown) => parkedMenuItems(key));
     ipcMain.handle("line:act", async (event, sessionId: unknown, act: unknown) => {
       if (typeof sessionId === "string" && sessionId && typeof act === "string") {
         return rowAct(sessionId, act as Act, saidTo(event.sender));
@@ -804,14 +814,8 @@ function main() {
     ipcMain.on("line:openPr", (_event, sessionId: unknown) => {
       if (typeof sessionId === "string" && sessionId) void openPr(sessionId);
     });
-    ipcMain.on("parked:openPr", (_event, key: unknown) => {
-      if (typeof key === "string" && key) openParkedPr(key);
-    });
-    ipcMain.on("line:openTicket", (_event, sessionId: unknown) => {
-      if (typeof sessionId === "string" && sessionId) void openTicket(sessionId);
-    });
-    ipcMain.on("parked:openTicket", (_event, key: unknown) => {
-      if (typeof key === "string" && key) openParkedTicket(key);
+    ipcMain.on("line:openUrl", (event, url: unknown) => {
+      if (event.sender === lineView?.webContents) openPanelUrl(url);
     });
 
     ipcMain.handle("stray:end", async (_event, sessionId: unknown) => endOne(sessionId));
@@ -3932,10 +3936,32 @@ function main() {
   function menuItems(sessionId: string): Item[] {
     rowMenuUp = true;
     keepKeys();
-    menuSource = line?.sessions.find((s) => s.sessionId === sessionId);
-    if (!menuSource) return line?.expos?.some((s) => s.sessionId === sessionId) ? expoItems() : [];
-    if (typeof lineSwitcher === "function") reloadModels();
-    return rowItems(menuSource, menuSource.pendingRestart, lineSwitcher, waitingSteps());
+    const session = line?.sessions.find((s) => s.sessionId === sessionId);
+    menuSource = session;
+    const expo = session ? undefined : line?.expos?.find((s) => s.sessionId === sessionId);
+    if (!session && !expo) return [];
+    reloadModels();
+    const actions = activeRowActions;
+    return rowMenu(() => session ? actions.session(session, { waitingSteps: waitingSteps() }) : actions.expo?.(expo!) ?? []);
+  }
+
+  function parkedMenuItems(key: unknown): Item[] {
+    if (typeof key !== "string" || !key) return [];
+    const row = line?.parked.find((one) => one.key === key) ?? line?.scheduled.find((one) => one.key === key);
+    if (!row) return [];
+    reloadModels();
+    const actions = activeRowActions;
+    return rowMenu(() => actions.parked(row));
+  }
+
+  function rowMenu(build: () => unknown): Item[] {
+    try {
+      return rowMenuOf(build());
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      post({ id: "row-actions", title: "Row actions unavailable", state: "attention", detail: why });
+      return [{ kind: "note", label: `Row actions: ${why}` }];
+    }
   }
 
   async function closeExpo(sessionId: string) {
@@ -3951,8 +3977,7 @@ function main() {
     if (act === "task") return openTask(await taskIdOf(sessionId));
     if (act === "log") return openLog(sessionId);
     if (act === "show") return showDocument(sessionId);
-    if (act === "pr") return openPr(sessionId);
-    if (act === "ticket") return openTicket(sessionId);
+    if (act.startsWith("url:")) return openPanelUrl(act.slice("url:".length));
     if (act === "first") return putFirst(sessionId);
     if (act === "models") {
       void editListing("plugin");
@@ -4092,36 +4117,6 @@ function main() {
     void shell.openExternal(url);
   }
 
-  function openParkedPr(key: string) {
-    const record = parkedRecord(key);
-    const url = record ? prOf(taskOf(record.cwd))?.url : undefined;
-    if (!url) {
-      process.stderr.write("passe: that parked row has no pull request to open any more.\n");
-      return refresh();
-    }
-    void shell.openExternal(url);
-  }
-
-  async function openTicket(sessionId: string) {
-    const session = await drawnSession(sessionId);
-    const url = session ? ticketOf(taskOf(session.cwd))?.url : undefined;
-    if (!url) {
-      process.stderr.write("passe: that row has no ticket to open any more.\n");
-      return refresh();
-    }
-    void shell.openExternal(url);
-  }
-
-  function openParkedTicket(key: string) {
-    const record = parkedRecord(key);
-    const url = record ? ticketOf(taskOf(record.cwd))?.url : undefined;
-    if (!url) {
-      process.stderr.write("passe: that parked row has no ticket to open any more.\n");
-      return refresh();
-    }
-    void shell.openExternal(url);
-  }
-
   function closeRowMenu() {
     const wasOpen = rowMenuUp;
     rowMenuUp = false;
@@ -4179,7 +4174,13 @@ function main() {
         try { limits.use(usageProviderIn(loaded)); }
         catch (error) { limits.dispose(); console.error(`passe: ${error}`); }
       }
-      useLine(lineIn(loaded).line, loaded.problems.filter(problem => problem.startsWith("more than one plugin provides the line")));
+      const chosenLine = lineIn(loaded);
+      useLine(chosenLine.line, loaded.problems.filter(problem => problem.startsWith("more than one plugin provides the line")));
+      useLinePanel(chosenLine.plugin);
+      activeRowActions = rowActionsIn(loaded).rowActions;
+      for (const problem of loaded.problems.filter(problem => problem.startsWith("more than one plugin provides rowActions"))) {
+        post({ id: "row-actions-plugin", title: "Row actions plugin conflict", state: "attention", detail: problem });
+      }
       idleCheck = checkingIdle(idleCheckIn(loaded));
       useNamedPicks(namedPicksIn(loaded));
       usePrices(pricesIn(loaded));
@@ -4226,8 +4227,19 @@ function main() {
     lineTrouble = undefined;
     for (const problem of problems) post({ id: "line-plugin", title: "Line plugin conflict", state: "attention", detail: problem });
     activeLineNav = lineHook("navigation", () => next.navigation?.(), undefined);
-    lineSwitcher = lineHook("switcher", () => next.switcher?.(), undefined);
     lineFilters = lineHook("filters", () => next.filters ? readLineFilters(next.filters()) : [], []);
+  }
+
+  function useLinePanel(plugin: Plugin) {
+    let next: LinePanelRef = { plugin: plugin.name };
+    const file = linePanelFileIn(plugin.dir);
+    if (file) {
+      try { next = { plugin: plugin.name, module: compilePanel(file) }; }
+      catch (e) { post({ id: "line-panel", title: "Line panel unavailable", state: "attention", detail: `plugin ${plugin.name}: its line panel did not load: ${e instanceof Error ? e.message : String(e)}. Passe draws its own line.` }); }
+    }
+    if (next.plugin === linePanel.plugin && next.module === linePanel.module) return;
+    linePanel = next;
+    lineView?.webContents.send("line:panel", linePanel);
   }
 
   function lineGroups(of: Line): LineGroup[] {
