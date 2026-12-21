@@ -127,7 +127,7 @@ try {
   send("press ctrl+n");
   await wait(async () => await ask("logs", "document.querySelector('#task-detail .task-reopen').hasAttribute('data-on')") ? true : undefined);
   send("press enter");
-  await wait(async () => await ask("logs", "document.querySelector('#task-detail .ask')?.textContent?.startsWith('reopen Follow the task through two agents. on:')") ? true : undefined);
+  await wait(async () => await ask("logs", "document.querySelector('#task-detail .ask')?.textContent?.startsWith('reopen Follow the task through two agents. on:') ?? false") ? true : undefined);
   assert.equal(await ask("logs", "document.getElementById('open-key').textContent"), "reopen it");
   send("esc");
   await wait(async () => await ask("logs", "!document.getElementById('task-detail').hasAttribute('data-hidden') && document.querySelector('#task-detail .ask') === null") ? true : undefined);

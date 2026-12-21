@@ -1,44 +1,53 @@
 import assert from "node:assert/strict";
 
-import { taskMenu, type TaskMenuActions } from "./app-menu.ts";
+import { taskMenu } from "./app-menu.ts";
+import { registryOf, type Command } from "./commands.ts";
+import { coreCommands, describedOnly } from "./core-commands.ts";
 
-const called: string[] = [];
-const actions: TaskMenuActions = {
-  newTask: () => called.push("new task"),
-  inbox: () => called.push("inbox"),
-  palette: () => called.push("palette"),
-  workflows: () => called.push("workflows"),
-  themes: () => called.push("themes"),
-  plugins: () => called.push("plugins"),
-  usage: () => called.push("usage"),
-  settings: () => called.push("settings"),
-  updates: [{ label: "Update Pi", click: () => called.push("update pi") }],
-  restartTmux: () => called.push("restart tmux"),
-  installUpdate: () => called.push("install update"),
-};
-const items = taskMenu(actions);
+const core = coreCommands(describedOnly, [{ id: "pi", label: "Update Pi", run: () => {} }], { "new-task": ["Cmd+N"], inbox: ["Cmd+Shift+I", "Cmd+I"] });
+const { commands } = registryOf(core, [
+  { name: "palette", commands: [{ id: "palette", name: "Command Palette…", run: () => {} }], keys: { palette: ["Cmd+P"] } },
+  { name: "notes", commands: [{ id: "standup", name: "Standup", run: () => {} }] },
+], () => ({ taskHome: "", startTask: async () => ({}), post: () => {}, openPalette: () => {} }));
+const ran: string[] = [];
+const items = taskMenu(commands, (command: Command) => ran.push(command.id));
 
 assert.deepEqual(items.map((item) => item.type === "separator" ? "-" : item.label), [
   "New Task",
   "Inbox",
-  "Command Palette…",
+  "Tasks",
+  "Artifacts",
+  "Worktrees",
   "Workflows…",
   "Themes…",
   "Plugin Settings…",
   "Settings…",
   "Token Usage…",
   "-",
+  "Command Palette…",
+  "Standup",
+  "-",
   "Update Pi",
   "Restart tmux Server…",
   "Install Update",
 ]);
-console.log("ok   Update Pi and Restart tmux Server sit above Install Update at the bottom of the Task menu");
+console.log("ok   the Task menu lists the registry: passe's commands, then plugin commands, then upkeep");
+
+assert.deepEqual(items.filter((item) => item.accelerator).map((item) => [item.label, item.accelerator]), [["New Task", "CmdOrCtrl+N"], ["Inbox", "CmdOrCtrl+Shift+I"], ["Command Palette…", "CmdOrCtrl+P"]]);
+console.log("ok   a command's first key is its menu shortcut");
+
+const unkeyed = taskMenu(registryOf(coreCommands(describedOnly), [], () => { throw new Error("unused"); }).commands, () => {});
+assert.equal(unkeyed[0]!.accelerator, undefined, "without a key in the new task card's keymap, New Task has no shortcut");
+console.log("ok   New Task and Inbox take their shortcuts from the new task card's keymap");
 
 for (const item of items) {
   if (typeof item.click === "function") (item.click as () => void)();
 }
-assert.deepEqual(called, ["new task", "inbox", "palette", "workflows", "themes", "plugins", "settings", "usage", "update pi", "restart tmux", "install update"]);
-console.log("ok   every Task item runs its assigned action");
+assert.deepEqual(ran, commands.map((command) => command.id));
+console.log("ok   every Task item runs its command");
+
+assert.equal(unkeyed.filter((item) => item.type === "separator").length, 1);
+console.log("ok   with no plugin commands there is one separator, before upkeep");
 
 for (const removed of [
   "Aliases…",
@@ -52,16 +61,9 @@ for (const removed of [
 }
 console.log("ok   the retired line-wide controls are absent from the Task menu");
 
-const keyed = taskMenu(actions, { newTask: "CmdOrCtrl+N", inbox: "CmdOrCtrl+Shift+I" });
-assert.equal(keyed[0]!.accelerator, "CmdOrCtrl+N");
-assert.equal(keyed[1]!.accelerator, "CmdOrCtrl+Shift+I");
-assert.equal(items[0]!.accelerator, undefined, "without a key in the keymap, New Task has no shortcut");
-assert.equal(items[2]!.accelerator, "CmdOrCtrl+P");
-console.log("ok   New Task and Inbox take their shortcuts from the new task card's keymap, and the palette keeps ⌘P");
-
 {
-  const { workflows: _, ...without } = actions;
-  const labels = taskMenu(without).map((item) => item.type === "separator" ? "-" : item.label);
+  const { workflows: _, ...withoutWorkflows } = describedOnly;
+  const labels = taskMenu(registryOf(coreCommands(withoutWorkflows), [], () => { throw new Error("unused"); }).commands, () => {}).map((item) => item.type === "separator" ? "-" : item.label);
   assert.ok(!labels.includes("Workflows…"));
   assert.ok(labels.includes("Themes…"));
   console.log("ok   without a workflows plugin the Task menu has no Workflows… item");

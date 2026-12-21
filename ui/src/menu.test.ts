@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { buildSync } from "esbuild";
 import ts from "typescript";
+import { closesLog } from "../../src/close.ts";
+import { commandOfChord, type Command } from "../../src/commands.ts";
 import type { LineParked as Parked, RowMenuItem as Item } from "../../src/plugin-api.ts";
 import { rowActionsWith } from "../../plugins/row-actions/index.ts";
 import { switcherRowItems as rowItems } from "../../src/fixture-line-switcher.ts";
@@ -489,7 +491,14 @@ const lineView = view("line");
 const docView = view("document");
 let target: Session | undefined = session();
 const acts: unknown[][] = [];
+const invoked: string[] = [];
+const registry: Command[] = [{
+  id: "notes", name: "Notes", says: "", group: "plugins", from: "notes",
+  keys: ["Cmd+J", "Ctrl+Alt+J"], run: () => { invoked.push("notes"); },
+}];
 const context = createContext({
+  closesLog, commandOfChord, registry, process: { platform: "linux" },
+  runRegistered: (command: Command) => command.run(),
   randomUUID: () => "fixture-cleanup",
   popAttention() {},
   terminalKey: () => null, terminal: { owns: () => false, focus: () => false },
@@ -519,6 +528,10 @@ assert.equal(focused.at(-1), "document");
 assert.equal(sent.at(-1), "line:menuClose");
 api.closeRowMenu();
 assert.equal(sent.length, 2);
+handlers.get("documentbefore-input-event")!({ preventDefault: () => { prevented = true; } }, { type: "keyDown", key: "j", control: true, alt: true });
+assert.ok(prevented);
+assert.deepEqual(invoked, ["notes"]);
+console.log("ok   the window dispatches a plugin command by its secondary Alt chord");
 context.lineKeyed = true;
 api.keepKeys();
 assert.equal(focused.at(-1), "line");

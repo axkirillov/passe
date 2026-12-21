@@ -4,6 +4,8 @@ import { pathToFileURL } from "node:url";
 
 import { askCard as doneCard } from "../plugins/done-card/index.ts";
 import doneCardSettings from "../plugins/done-card/plugin.json" with { type: "json" };
+import { commands as paletteCommands, palette as bundledPaletteProvider } from "../plugins/palette/index.ts";
+import paletteSettings from "../plugins/palette/plugin.json" with { type: "json" };
 import { composeCard as bundledComposeCard } from "../plugins/compose/index.ts";
 import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
 import { pane as activityPane } from "../plugins/activity/index.ts";
@@ -17,6 +19,8 @@ import rowActionsSettings from "../plugins/row-actions/plugin.json" with { type:
 
 import { doneHistoryOf } from "./done.ts";
 import { paneSettingsOf, type FramePane } from "./frame.ts";
+import { commandKeysOf, pluginCommandsOf, type CommandSource } from "./commands.ts";
+import { paletteOf } from "./palette.ts";
 import { panelFileIn, panelOf, type PluginPanel } from "./panels.ts";
 import { settingsEditorOf } from "./settings-editor-api.ts";
 import { taskHome } from "./paths.ts";
@@ -29,7 +33,7 @@ import {
   type AskCardFace, type DoneHistory, type ErrorAction, type InboxSource, type Keymap, type LineButton, type LineGroup, type LineRowRef, type LineSender,
   type LineNavigationAction, type LineNavigationGroup, type LineNavigationKeyEvent, type LineNavigationKeys,
   type LineNavigationRow, type LineNavigationState, type OnScreen, type PaneSettings, type PluginActivity, type PluginAskCard,
-  type PluginCli, type PluginComposeCard, type PluginDiffReview, type PluginIdleCheck, type PluginNamedPicks, type PluginPrices, type PluginLine, type PluginPane, type PluginRowActions, type PluginSkillDir, type RowMenuItem,
+  type PluginCli, type PluginCommand, type PluginComposeCard, type PluginDiffReview, type PluginIdleCheck, type PluginNamedPicks, type PluginPrices, type PluginLine, type PluginPalette, type PluginPane, type PluginRowActions, type PluginSkillDir, type RowMenuItem,
   type SettingsCheck, type SettingsEditor, type UsageProvider,
 } from "./plugin-api.ts";
 export type {
@@ -58,6 +62,10 @@ export type Plugin = {
   name: string;
   dir: string;
   keys?: Keymap;
+  commands?: PluginCommand[];
+  commandKeys?: ActionKeys;
+  palette?: PluginPalette;
+  values?: unknown;
   composeCard?: PluginComposeCard;
   composeKeys?: ActionKeys;
   pane?: PluginPane;
@@ -259,25 +267,23 @@ export function pluginSettings(dir: string): unknown {
 }
 
 function settingsComposeKeys(dir: string): ActionKeys | string {
-  let settings: unknown;
-  try {
-    settings = pluginSettings(dir);
-  } catch (e) {
-    return `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`;
-  }
-  if (!settings || typeof settings !== "object" || Array.isArray(settings)) return {};
-  return actionKeysOf((settings as { keys?: unknown }).keys, composeActions);
+  const { values, problem } = valuesOf(dir);
+  if (problem) return problem;
+  if (!values || typeof values !== "object" || Array.isArray(values)) return {};
+  return actionKeysOf((values as { keys?: unknown }).keys, composeActions);
 }
 
-function settingsKeys(dir: string): Keymap | string | undefined {
-  let settings: unknown;
+function valuesOf(dir: string): { values?: unknown; problem?: string } {
   try {
-    settings = pluginSettings(dir);
+    return { values: pluginSettings(dir) };
   } catch (e) {
-    return `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`;
+    return { problem: `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}` };
   }
+}
+
+function settingsField(settings: unknown, field: string): unknown {
   if (!settings || typeof settings !== "object" || Array.isArray(settings)) return undefined;
-  return keymapOf((settings as { keys?: unknown }).keys);
+  return (settings as Record<string, unknown>)[field];
 }
 
 function settingsOf(dir: string, check: unknown): Plugin["settings"] | string | undefined {
@@ -472,6 +478,13 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     if (typeof cli === "string") problems.push(`plugin ${name}: ${cli}`);
     if (typeof askCard === "string") problems.push(`plugin ${name}: ${askCard}`);
     if (typeof activity === "string") problems.push(`plugin ${name}: ${activity}`);
+    const commands = pluginCommandsOf(module.commands);
+    if (typeof commands === "string") problems.push(`plugin ${name}: ${commands}`);
+    const palette = paletteOf(module.palette);
+    if (typeof palette === "string") problems.push(`plugin ${name}: ${palette}`);
+    const wantsValues = (askCard && typeof askCard !== "string") || (commands && typeof commands !== "string") || (palette && typeof palette !== "string");
+    const { values, problem } = wantsValues ? valuesOf(pluginDir) : {};
+    if (problem) problems.push(`plugin ${name}: ${problem}`);
     let panel = panelOf(module.panel);
     const panelFile = panelFileIn(pluginDir);
     if (typeof panel === "string") problems.push(`plugin ${name}: ${panel}`);
@@ -483,14 +496,20 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     const settingsEditor = settingsEditorOf(module.settingsEditor);
     if (typeof settingsEditor === "string") problems.push(`plugin ${name}: ${settingsEditor}`);
     if (typeof settings === "string") problems.push(`plugin ${name}: ${settings}`);
-    const keys = askCard && typeof askCard !== "string" ? settingsKeys(pluginDir) : undefined;
+    const keys = askCard && typeof askCard !== "string" ? keymapOf(settingsField(values, "keys")) : undefined;
     if (typeof keys === "string") problems.push(`plugin ${name}: ${keys}`);
+    const commandKeys = commands && typeof commands !== "string" ? commandKeysOf(settingsField(values, "commands")) : undefined;
+    if (typeof commandKeys === "string") problems.push(`plugin ${name}: ${commandKeys}`);
     const skills = join(pluginDir, "skills");
     const skillsDir = existsSync(skills) ? skills : undefined;
     return {
       name,
       dir: pluginDir,
       ...(keys && typeof keys !== "string" && { keys }),
+      ...(commands && typeof commands !== "string" && { commands }),
+      ...(commandKeys && typeof commandKeys !== "string" && { commandKeys }),
+      ...(palette && typeof palette !== "string" && { palette }),
+      ...(values !== undefined && { values }),
       ...(history && typeof history !== "string" && { doneHistory: history }),
       ...(errorAction && typeof errorAction !== "string" && { errorAction }),
       ...(cli && typeof cli !== "string" && { cli }),
@@ -565,6 +584,33 @@ function bundledKeys(dir: string, name: string, defaults: Keymap): Keymap {
   } catch {
     return defaults;
   }
+}
+
+export const bundledPalette: Plugin = {
+  name: "palette",
+  dir: "bundled:palette",
+  commands: paletteCommands,
+  commandKeys: commandKeysOf(paletteSettings.commands) as ActionKeys,
+  palette: bundledPaletteProvider,
+  values: paletteSettings,
+};
+
+export function paletteIn(loaded: Plugins, bundled: Plugin = bundledPalette): { plugin: Plugin & { palette: PluginPalette }; problem?: string } {
+  const offering = loaded.plugins.filter((plugin): plugin is Plugin & { palette: PluginPalette } => Boolean(plugin.palette));
+  const fallback = bundled as Plugin & { palette: PluginPalette };
+  if (offering.length > 1) return { plugin: fallback, problem: `more than one plugin provides the palette: ${offering.map((plugin) => plugin.name).join(", ")}.` };
+  return { plugin: offering[0] ?? fallback };
+}
+
+export function paletteProvider(loaded: Plugins, bundled: Plugin = bundledPalette): { name: string; palette: PluginPalette; settings: unknown; problem?: string } {
+  const { plugin, problem } = paletteIn(loaded, bundled);
+  return { name: plugin.name, palette: plugin.palette, settings: plugin.values, ...(problem && { problem }) };
+}
+
+export function commandSourcesIn(loaded: Plugins, bundled: Plugin = bundledPalette): CommandSource[] {
+  const palette = paletteIn(loaded, bundled).plugin;
+  const plugins = palette === bundled ? [bundled, ...loaded.plugins] : loaded.plugins;
+  return plugins.flatMap((plugin) => plugin.commands ? [{ name: plugin.name, commands: plugin.commands, ...(plugin.commandKeys && { keys: plugin.commandKeys }) }] : []);
 }
 
 export function installedWaitingIn(loaded: Plugins): WaitingPlugin | undefined {

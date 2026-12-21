@@ -6,6 +6,7 @@ import type {
   ActivityUpdate, AskCardContext, Completion, ErrorReport, ExpoContext, ExpoTask, InboxContext, Launch,
   LineNavigationState, LineView, Model, OnScreen, PluginActivityApi, PluginLineNavigation, PluginApi, PluginCliApi, LineSession, LineParked, PluginSession, Started, UsageContext,
 } from "./plugin-api.ts";
+import type { Command } from "./commands.ts";
 import { folderSettingsProblems } from "./plugin-settings.ts";
 import { parsePrices } from "./prices.ts";
 
@@ -509,6 +510,26 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
         const problems = await settingsProblems(readFileSync(file, "utf8"), owner);
         if (problems.length) throw new Error(`plugin.json: ${problems.join(" ")}`);
         return `plugin.json matches settings.schema.json${owner.check ? " and passes checkSettings" : ""}.`;
+      });
+    }
+
+    if (plugin?.commands) {
+      const keys = plugin.commandKeys ?? {};
+      const listed = plugin.commands.map(command => keys[command.id]?.length ? `${command.id} (${keys[command.id].join(", ")})` : command.id);
+      pass("commands", `${listed.join(", ")}; not run.`);
+    }
+
+    if (plugin?.palette) {
+      const palette = plugin.palette;
+      const samples: Command[] = [
+        { id: "new-task", name: "New Task", says: "Open the new task card", group: "passe", from: "passe", keys: ["Cmd+N"], run() {} },
+        { id: "check-sample", name: "Sample", says: "A sample command from passe plugin check", group: "plugins", from: "check", run() {} },
+      ];
+      await run("palette.rows", async () => {
+        const { paletteRows } = await import("./palette.ts");
+        const shown = paletteRows(samples, { name, palette, settings: plugin.values });
+        if (shown.problems.length) throw new Error(shown.problems.join(" "));
+        return `listed ${shown.rows.length} of ${samples.length} sample commands.`;
       });
     }
 

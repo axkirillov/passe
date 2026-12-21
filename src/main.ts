@@ -35,7 +35,6 @@ import { currentPick, editedCatalog, harnessOwning, modelsTrouble, namedPicksPlu
 import { migrateModels } from "./model-migration.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, probeWith, run, type Probe } from "./config-check.ts";
-import { chordOf } from "./chord.ts";
 import { uiFile, uiScheme } from "./ui-scheme.ts";
 import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
 import { doneItems, type DoneHistory } from "./done.ts";
@@ -116,7 +115,9 @@ import { relaysOwnWindow } from "./presence.ts";
 import type { Log, Owner } from "./logs.ts";
 import { logId as validLogId } from "./log-browser.ts";
 import { taskReader } from "./task-reader.ts";
-import { commands, plainPalette, type CommandId } from "./palette.ts";
+import { commandOfChord, registryOf, type Command as RegisteredCommand, type CommandApi, type CommandResult } from "./commands.ts";
+import { coreCommands, describedOnly } from "./core-commands.ts";
+import { paletteRows, plainPalette } from "./palette.ts";
 import { taskIdFor, type Conversation, type TaskHistory } from "./task-history.ts";
 import { artifactPage, everyArtifact, markdownFile, opensInChrome, taskOfArtifact } from "./artifacts.ts";
 import { requireWorktree } from "./worktree.ts";
@@ -179,7 +180,9 @@ import {
   lineNavigationStateOf,
   senderOf,
   loadPlugins,
+  commandSourcesIn,
   offeredOf,
+  paletteProvider,
   pluginsDir,
   pluginsStamp,
   type AskCardActivity,
@@ -211,7 +214,7 @@ import {
   type FramedPane,
 } from "./plugins.ts";
 import { arrange, minimumWidth, type FramePane } from "./frame.ts";
-import { accelerator, actionOf } from "./keymap.ts";
+import { actionOf } from "./keymap.ts";
 import { runLineButton } from "./line-buttons.ts";
 import { readLineFilters, type LineFilter } from "./line-filters.ts";
 import type { Started } from "./start-task.ts";
@@ -227,6 +230,18 @@ import { isHost, type SlowHost } from "./session-host.ts";
 import { leftTheLine, pasteLater, receipt, sizeOf, stillWorking, type SendLater } from "./send.ts";
 import { oneSendAtATime } from "./send-turns.ts";
 import { usageMonitor, usageProviderIn, type UsageSection } from "./usage.ts";
+
+function updatable() {
+  return [...harnesses().values()].filter(p => p.updates && models.some(m => m.agent === p.model.id));
+}
+
+function availableCommands(run: typeof describedOnly, runner: Runner | undefined, card: ComposeCard, update: (id: string) => void) {
+  const updates = updatable().map(p => ({ id: p.model.id, label: p.updates!.label, run: () => update(p.model.id) }));
+  return coreCommands({ ...run, workflows: runner ? run.workflows : undefined }, updates, {
+    "new-task": card.keys["open-task"],
+    inbox: card.keys["open-inbox"],
+  });
+}
 
 function usageContext() {
   return { taskHome: taskHome(), relayHome: relayHome(), ...Object.assign({}, ...[...harnesses().values()].map(p => p.usageContext?.())), models: () => models };
@@ -286,6 +301,15 @@ if (process.argv.includes("--print")) {
     if (report.text) console.log(report.text);
     process.exitCode = report.hasValues ? 0 : 1;
   }).catch(error => { console.error(`passe: ${error.message}`); process.exitCode = 1; });
+} else if (process.argv.includes("--palette")) {
+  void loadPlugins().then(loaded => {
+    const core = availableCommands(describedOnly, workflowsIn(loaded), composeCardIn(loaded), () => {});
+    const registry = registryOf(core, commandSourcesIn(loaded), () => { throw new Error("--palette runs nothing."); });
+    const shown = paletteRows(registry.commands, paletteProvider(loaded));
+    for (const problem of [...loaded.problems, ...registry.problems, ...shown.problems]) console.error(`passe: ${problem}`);
+    console.log(plainPalette(shown.rows));
+    process.exit(0);
+  }).catch(error => { console.error(`passe: ${error.message}`); process.exit(1); });
 } else if (process.argv.includes("--worktrees")) {
   void worktrees(scan().sessions)
     .then(confirmLanded)
@@ -318,11 +342,6 @@ if (process.argv.includes("--print")) {
     } else {
       console.log(openLogFile(task));
     }
-    process.exit(0);
-  }
-
-  if (process.argv.includes("--palette")) {
-    console.log(plainPalette());
     process.exit(0);
   }
 
@@ -512,7 +531,11 @@ function main() {
   const themed = new Map<WebContents, string>();
   let checkingWorkflows = false;
   const stuckLocksPosted = new Set<string>();
-  let handedOff: CommandId | null = null;
+  let handedOff: string | null = null;
+  let loadedPlugins: Plugins = { plugins: [], problems: [] };
+  let registry: RegisteredCommand[] = [];
+  let registryProblems: string[] = [];
+  let registrySaid = "";
   let books: Log[] | null = null;
   let taskReads: ReturnType<typeof taskReader> | undefined;
   const startTaskReads = () => taskReads ??= taskReader(join(__dirname, "task-worker.cjs"));
@@ -663,7 +686,7 @@ function main() {
     } else {
       app.dock?.setIcon(join(__dirname, "icon.png"));
     }
-    menu();
+    rebuildCommands();
     release = holdScreen();
     app.on("web-contents-created", (_event, contents) => {
       contents.on("dom-ready", () => {
@@ -1821,19 +1844,12 @@ function main() {
   }
 
 
-  function menu() {
-    const keys = { newTask: accelerator(composeCard.keys, "open-task"), inbox: accelerator(composeCard.keys, "open-inbox") };
-    createMenu(compose, () => compose("inbox"), openPalette, runner ? () => void editListing("workflow") : undefined, () => editListing("theme"), () => editListing("plugin"), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
-  }
-
-  function useRunner(next: Runner | undefined) {
-    const changed = (runner?.plugin.dir) !== (next?.plugin.dir);
+  function useRunner(next: Runner | undefined): boolean {
+    const changed = runner?.plugin.dir !== next?.plugin.dir;
     runner = next;
     useWorkflows(next);
-    if (changed) {
-      guarded(next, "migrate", undefined, workflows => workflows.migrate());
-      menu();
-    }
+    if (changed) guarded(next, "migrate", undefined, workflows => workflows.migrate());
+    return changed;
   }
 
   function composeCancels(input: Electron.Input): boolean {
@@ -1841,12 +1857,10 @@ function main() {
   }
 
   function useComposeCard(next: ComposeCard) {
-    const menuChanged = accelerator(next.keys, "open-task") !== accelerator(composeCard.keys, "open-task") || accelerator(next.keys, "open-inbox") !== accelerator(composeCard.keys, "open-inbox");
     const hadTrouble = Boolean(composeCard.trouble);
     composeCard = next;
     if (next.trouble) post({ id: "compose-card", title: "New task card", state: "attention", detail: next.trouble });
     else if (hadTrouble) post({ id: "compose-card", state: "attention", title: "", gone: true });
-    if (menuChanged) menu();
   }
 
   function compose(mode: "task" | "inbox" = "task", focus?: string) {
@@ -2002,7 +2016,8 @@ function main() {
   }
 
   async function currentRunner(): Promise<Runner | undefined> {
-    useRunner(workflowsIn(await loadPlugins()));
+    const next = workflowsIn(await loadPlugins());
+    if (useRunner(next)) rebuildCommands();
     return runner;
   }
 
@@ -2247,7 +2262,9 @@ function main() {
       layout(win);
     }
     if (!windowUp()) raise();
-    whenLoaded(paletteView, () => paletteView?.webContents.send("palette:open", { commands }));
+    const shown = paletteRows(registry, paletteProvider(loadedPlugins));
+    const trouble = [...registryProblems, ...shown.problems].join(" ");
+    whenLoaded(paletteView, () => paletteView?.webContents.send("palette:open", { commands: shown.rows, ...(trouble && { trouble }) }));
     paletteView.webContents.focus();
   }
 
@@ -2368,10 +2385,6 @@ function main() {
       recovering.delete(pane);
       refresh();
     }
-  }
-
-  function updatable() {
-    return [...harnesses().values()].filter(p => p.updates && models.some(m => m.agent === p.model.id));
   }
 
   async function runHarnessUpdate(agent: string, id: string = randomUUID()) {
@@ -2646,13 +2659,51 @@ function main() {
 
   function runCommand(id: unknown): Read {
     if (typeof id !== "string") return { drawn: false, why: "no command was named." };
-    if (id !== "tasks" && id !== "worktrees" && id !== "artifacts") return { drawn: false, why: `there is no command called \`${id}\`.` };
+    const command = registry.find(one => one.id === id);
+    if (!command) return { drawn: false, why: `there is no command called \`${id}\`.` };
     endPalette();
-    handedOff = id;
-    if (id === "tasks") browse();
-    else if (id === "artifacts") browse(null, "artifacts");
-    else prune();
+    handedOff = id === "tasks" || id === "artifacts" || id === "worktrees" ? id : null;
+    void runRegistered(command);
     return { drawn: true };
+  }
+
+  function commandApi(): CommandApi {
+    return { taskHome: taskHome(), startTask: lifecycle.startTask, post, openPalette };
+  }
+
+  function rebuildCommands(): void {
+    const core = availableCommands({
+      "new-task": () => compose(),
+      inbox: () => compose("inbox"),
+      tasks: () => browse(),
+      artifacts: () => browse(null, "artifacts"),
+      worktrees: () => prune(),
+      workflows: () => void editListing("workflow"),
+      themes: () => editListing("theme"),
+      "plugin-settings": () => editListing("plugin"),
+      settings: () => showSettings({ kind: "passe" }),
+      usage: () => browse(null, "usage"),
+      "restart-tmux": () => void restartTmux(),
+      "install-update": () => void installUpdate(),
+    }, runner, composeCard, id => void runHarnessUpdate(id));
+    const built = registryOf(core, commandSourcesIn(loadedPlugins), commandApi);
+    registry = built.commands;
+    registryProblems = built.problems;
+    const said = registryProblems.join("\n");
+    if (said && said !== registrySaid) for (const problem of registryProblems) process.stderr.write(`passe: ${problem}\n`);
+    registrySaid = said;
+    createMenu(registry, command => void runRegistered(command));
+  }
+
+  async function runRegistered(command: RegisteredCommand): Promise<void> {
+    let done: unknown;
+    try { done = await command.run(); }
+    catch (e) { done = { ok: false, why: e instanceof Error ? e.message : String(e) }; }
+    if (command.from === "passe" || !done || typeof done !== "object") return;
+    const result = done as Partial<CommandResult> & { why?: unknown; note?: unknown };
+    const id = `command:${command.from}:${command.id}`;
+    if (result.ok === false) post({ id, state: "attention", title: `${command.name} failed`, detail: typeof result.why === "string" ? result.why : "the command gave no reason.", error: id });
+    else if (result.ok === true && typeof result.note === "string" && result.note) post({ id, state: "success", title: command.name, detail: result.note });
   }
 
   function backToPalette(): boolean {
@@ -3490,8 +3541,9 @@ function main() {
     });
     view.webContents.on("before-input-event", (event, input) => {
       if (input.type === "keyDown" && (input.meta || input.control)) movedByHandAt = Date.now();
-      if (input.type !== "keyDown" || input.alt) return;
+      if (input.type !== "keyDown") return;
       if (linkedEditor.owns(view)) {
+        if (input.alt) return;
         if ((input.meta || (process.platform !== "darwin" && input.control)) && input.key.toLowerCase() === "w") {
           event.preventDefault();
           void linkedEditor.back();
@@ -3515,23 +3567,22 @@ function main() {
         event.preventDefault();
         return void pressAskCard(askButton);
       }
+      const logShortcut = closesLog(input);
+      if (logShortcut && logOnScreen()) {
+        event.preventDefault();
+        return endRead();
+      }
+      const command = commandOfChord(registry, input, process.platform === "darwin");
+      if (command) {
+        event.preventDefault();
+        void runRegistered(command);
+        return;
+      }
+      if (input.alt || logShortcut) return;
       if (input.key === "Escape") {
         if (!rowMenuUp || composing || view === lineView) return;
         event.preventDefault();
         return closeRowMenu();
-      }
-      if (closesLog(input)) {
-        if (!logOnScreen()) return;
-        event.preventDefault();
-        return endRead();
-      }
-      const opens = chordOf(input, process.platform === "darwin", composeCard.keys);
-      if (opens !== "through") {
-        event.preventDefault();
-        if (opens === "compose") compose();
-        else if (opens === "inbox") compose("inbox");
-        else openPalette();
-        return;
       }
       if (!overlayUp() && matchesLineNavChord(input)) {
         event.preventDefault();
@@ -4147,8 +4198,10 @@ function main() {
       }
       useDoneHistory(doneHistoryIn(loaded));
       useTabs(loaded);
+      loadedPlugins = loaded;
       useComposeCard(composeCardIn(loaded));
       useRunner(workflowsIn(loaded));
+      rebuildCommands();
       useFrame(panesIn(loaded));
       lineButtons = loaded.plugins.flatMap(({ name, lineButton }) => lineButton ? [{ id: name, label: lineButton.label, group: lineButton.group }] : []);
       trackerPluginsStamp = stamp;
@@ -5077,25 +5130,12 @@ function main() {
   }
 }
 
-function createMenu(
-  newTask: () => void,
-  inbox: () => void,
-  palette: () => void,
-  workflows: (() => void) | undefined,
-  themes: () => void,
-  plugins: () => void,
-  usage: () => void,
-  settings: () => void,
-  updates: { label: string; click: () => void }[],
-  restartTmux: () => void,
-  installUpdate: () => void,
-  keys: { newTask?: string; inbox?: string },
-) {
+function createMenu(commands: readonly RegisteredCommand[], run: (command: RegisteredCommand) => void) {
   if (process.platform !== "darwin") return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
-      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, plugins, usage, settings, updates, restartTmux, installUpdate }, keys) },
+      { label: "Task", submenu: taskMenu(commands, run) },
       {
         label: "Edit",
         submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],

@@ -476,6 +476,24 @@ export type SettingsCheck = (value: unknown) => readonly string[] | Promise<read
 export type WorktreeReady = { worktree: string; main: string; machine?: string; how: "created" | "restored" | "rebuilt" };
 export type WorktreeHook = { worktreeReady(event: WorktreeReady): void };
 
+export type CommandResult = { ok: true; note?: string } | { ok: false; why: string };
+export type CommandApi = {
+  taskHome: string;
+  startTask(start: unknown): Promise<unknown>;
+  post(update: ActivityUpdate): void;
+  openPalette(): void;
+};
+export type PluginCommand = {
+  id: string;
+  name: string;
+  says?: string;
+  run(passe: CommandApi): CommandResult | void | Promise<CommandResult | void>;
+};
+
+export type PaletteEntry = { id: string; name: string; says: string; keys?: string[] };
+export type PaletteChoice = { id: string; letter?: string };
+export type PluginPalette = { rows(commands: PaletteEntry[], settings: unknown): PaletteChoice[] };
+
 export type Keymap = Record<string, string>;
 
 export type OnMachine = { machine: string; inside: string };
@@ -626,6 +644,8 @@ export type PluginModule = {
   pane?: PluginPane;
   panel?: PluginPanel;
   checkSettings?: SettingsCheck;
+  commands?: PluginCommand[];
+  palette?: PluginPalette;
   settingsEditor?: SettingsEditor;
 };
 
