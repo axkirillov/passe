@@ -23,10 +23,11 @@ function pending<T>() {
   return { promise, resolve, reject };
 }
 const code = buildSync({
-  entryPoints: [fileURLToPath(new URL("./menu.ts", import.meta.url))], bundle: true, write: false,
+  entryPoints: [fileURLToPath(new URL("../../plugins/line/menu.ts", import.meta.url))], bundle: true, write: false,
   format: "iife", globalName: "LineMenus", platform: "browser",
 }).outputFiles[0].text;
-const page = readFileSync(new URL("../line.html", import.meta.url), "utf8");
+const page = readFileSync(new URL("../line.html", import.meta.url), "utf8")
+  .replace("</head>", `<style>${readFileSync(new URL("../../plugins/line/panel.css", import.meta.url), "utf8")}</style></head>`);
 const sheet = readFileSync(new URL("../design.css", import.meta.url), "utf8");
 const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
@@ -115,10 +116,10 @@ function fixture() {
   const opened: [string, string][] = [];
   const parked: Parked = { key: "parked-a", cwd: "/fixture/parked", mode: "park", agent: "claude", worktree: "parked-task", repo: "passe", sessionId: "old", pid: 2, askedAt: 1, parkedAt: 2 };
   const withPr: Parked = { ...parked, key: "parked-pr", model: "claude-fable-5-2", effort: "xhigh", pr: { number: 3586, url: "https://example.test/pull/3586" }, ticket: { key: "PROJ-6378", url: "https://example.atlassian.net/browse/PROJ-6378" } };
-  const context = createContext({ document, window, setInterval, clearInterval, passe: {
+  const passe = {
     modelCatalog: fixtureCatalog,
     models: () => fixtureCatalog,
-    onMenuClose: (callback: () => void) => { externalClose = callback; },
+    onMenuClose: (callback: () => void) => { externalClose = callback; return () => {}; },
     menu: () => { const request = pending<Item[]>(); requests.push(request); return request.promise; },
     menuClosed: () => { closed++; },
     copy: (text: string) => copied.push(text),
@@ -132,12 +133,15 @@ function fixture() {
     openParkedPr: (key: string) => { opened.push(["pr", key]); },
     openParkedTicket: (key: string) => { opened.push(["ticket", key]); },
     rename: async (...args: unknown[]) => { renames.push(args); if (failRename) throw Error("fixture failure"); return renamed; },
-  } });
+  };
+  const context = createContext({ document, window, setInterval, clearInterval, passe });
   const exports = runInContext(code + "; LineMenus", context);
   const menu = exports.createLineMenu(
     (id: string) => targets.find(target => target.sessionId === id),
     (key: string) => key === parked.key ? parked : key === withPr.key ? withPr : undefined,
     (...args: unknown[]) => notices.push(args),
+    undefined,
+    passe,
   ) as {
     open(id: string, point: { x: number; y: number }): Promise<void>;
     openParked(key: string, point: { x: number; y: number }): void;

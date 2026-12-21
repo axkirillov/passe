@@ -341,6 +341,9 @@ declare const passe: {
     pick(kind: string, name: string, fresh: boolean): Promise<{ drawn: true } | { drawn: false; why: string }>;
     close(): void;
   };
+  linePanel: {
+    onPanel(handler: (panel: import("../../src/panels.ts").LinePanelRef) => void): void;
+  };
   panels: {
     onTabs(handler: (tabs: import("../../src/panels.ts").Tab[]) => void): void;
     send(id: string, message: unknown): Promise<unknown>;

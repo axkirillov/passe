@@ -1,6 +1,6 @@
 # Line
 
-Draws the session line in its pane: which groups there are, in what order, which sessions go in
+Draws the session line in its pane and decides which groups there are, in what order, which sessions go in
 each, the Filters row, the sender pin, keyboard navigation and the **Switch to** menu. Passe ships
 this plugin and uses it when no installed plugin exports `line`.
 
@@ -35,3 +35,15 @@ groups in order as `{ id, title, empty, leaveWhenEmpty?, rows }`, each row a
 line. It may also provide `filters()`, `sender(onScreen)`, `navigation()` and `switcher()`. See
 `PluginLine` in `src/plugin-api.ts`. A plugin named `line` that exports its own `pane` also replaces
 this plugin's pane.
+
+### Drawing the line
+
+This plugin draws the line in `panel.ts`, which exports `mount(element, api)`. Passe calls it in the
+line's pane with the element to draw into. `api` (`LinePanelApi` in `src/plugin-api.ts`) brings the
+line data through `onLine`, the keyboard state through `onKeys`, and the row actions passe carries
+out, such as `menu`, `act`, `unpark` and `restore`. `mount` may return a function that undoes it.
+
+A plugin that exports `line` and has a `line-panel.ts` or `line-panel.js` beside its `index.ts`
+draws the line itself: passe mounts that file's `mount` instead of this one. Passe loads the file on
+its own, without bundling, so it can use only `import type`. Without the file, passe draws the
+replacing plugin's groups with this plugin's `panel.ts`.

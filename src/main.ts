@@ -99,7 +99,7 @@ import { askToStop, parkCurrentSession, settleParking, unpark as unparkSession, 
 import { sameParkingSession } from "./parking-target.ts";
 import { defaultPricesText, pricesProblems, sowPrices } from "./prices.ts";
 import { passConfigFile, passConfigProblems, defaultConfig, loadPassConfig, type PassConfig } from "./passe-config.ts";
-import { chooseTabs, compilePanel, type PanelServer, type Tab } from "./panels.ts";
+import { chooseTabs, compilePanel, linePanelFileIn, type LinePanelRef, type PanelServer, type Tab } from "./panels.ts";
 import { flip } from "@axkirillov/relay-contract/priority";
 import { prOf, repr } from "./prs.ts";
 import { prLinkReporter } from "./pr-link-report.ts";
@@ -183,6 +183,7 @@ import {
   type AskCardRunResult,
   type PluginActivity,
   type PluginActivityApi,
+  type Plugin,
   type Plugins,
   type LineButtonFace,
   type LineNavigationAction,
@@ -550,6 +551,7 @@ function main() {
   let activeLine: PluginLine = bundledLine.line!;
   let lineSwitcher: LineSwitcher | string | undefined;
   let lineTrouble: string | undefined;
+  let linePanel: LinePanelRef = { plugin: "line" };
   let idleCheck: IdleCheck | undefined;
   let trackerPluginsStamp: string | undefined;
   let loadingTrackerPlugins = false;
@@ -670,6 +672,9 @@ function main() {
     ipcMain.on("inbox:want", () => sendInbox());
     ipcMain.handle("inbox:refresh", () => dark ? sendInbox() : inboxSync.refresh());
     ipcMain.on("done:want", () => sendDone());
+    ipcMain.on("line:panelWant", (event) => {
+      if (event.sender === lineView?.webContents) event.sender.send("line:panel", linePanel);
+    });
     ipcMain.on("tabs:want", (event) => {
       if (event.sender === trackerView?.webContents && tabs) event.sender.send("tabs:list", tabs);
     });
@@ -4160,7 +4165,9 @@ function main() {
         try { limits.use(usageProviderIn(loaded)); }
         catch (error) { limits.dispose(); console.error(`passe: ${error}`); }
       }
-      useLine(lineIn(loaded).line, loaded.problems.filter(problem => problem.startsWith("more than one plugin provides the line")));
+      const chosenLine = lineIn(loaded);
+      useLine(chosenLine.line, loaded.problems.filter(problem => problem.startsWith("more than one plugin provides the line")));
+      useLinePanel(chosenLine.plugin);
       idleCheck = checkingIdle(idleCheckIn(loaded));
       void initWaiting(loaded);
       useDoneHistory(doneHistoryIn(loaded));
@@ -4194,6 +4201,18 @@ function main() {
     activeLineNav = lineHook("navigation", () => next.navigation?.(), undefined);
     lineSwitcher = lineHook("switcher", () => next.switcher?.(), undefined);
     lineFilters = lineHook("filters", () => next.filters ? readLineFilters(next.filters()) : [], []);
+  }
+
+  function useLinePanel(plugin: Plugin) {
+    let next: LinePanelRef = { plugin: plugin.name };
+    const file = linePanelFileIn(plugin.dir);
+    if (file) {
+      try { next = { plugin: plugin.name, module: compilePanel(file) }; }
+      catch (e) { post({ id: "line-panel", title: "Line panel unavailable", state: "attention", detail: `plugin ${plugin.name}: its line panel did not load: ${e instanceof Error ? e.message : String(e)}. Passe draws its own line.` }); }
+    }
+    if (next.plugin === linePanel.plugin && next.module === linePanel.module) return;
+    linePanel = next;
+    lineView?.webContents.send("line:panel", linePanel);
   }
 
   function lineGroups(of: Line): LineGroup[] {

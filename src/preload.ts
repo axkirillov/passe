@@ -321,6 +321,12 @@ contextBridge.exposeInMainWorld("passe", {
       return ipcRenderer.invoke("askCard:press", buttonId);
     },
   },
+  linePanel: {
+    onPanel(handler: (panel: import("./panels.ts").LinePanelRef) => void) {
+      ipcRenderer.on("line:panel", (_event, panel: import("./panels.ts").LinePanelRef) => handler(panel));
+      ipcRenderer.send("line:panelWant");
+    },
+  },
   panels: {
     onTabs(handler: (tabs: import("./panels.ts").Tab[]) => void) {
       ipcRenderer.on("tabs:list", (_event, tabs: import("./panels.ts").Tab[]) => handler(tabs));

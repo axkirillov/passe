@@ -249,6 +249,56 @@ export type PanelApi = {
 };
 export type PanelMount = (element: HTMLElement, api: PanelApi) => void | (() => void);
 
+type Said = { ok: true; note: string } | { ok: false; why: string };
+export type LinePayload = import("./line.ts").Line & {
+  groups: LineGroup[];
+  lineButtons?: LineButtonFace[];
+  lineFilters?: LineFilter[];
+  sender?: LineSender;
+  readAge?: number;
+  readProblem?: string;
+  loading?: boolean;
+};
+export type LinePanelApi = {
+  style(css: string): void;
+  notify(words: string, bad?: boolean): void;
+  copy(text: string): void;
+  focus(address: string): void;
+  onLine(handler: (line: LinePayload) => void): Unsubscribe;
+  onKeys(handler: (keyed: boolean) => void): Unsubscribe;
+  releaseKeys(): void;
+  lineNav?: {
+    keys(state: LineNavigationState): LineNavigationKeys;
+    press(event: LineNavigationKeyEvent, state: LineNavigationState): LineNavigationAction;
+  };
+  menu(sessionId: string): Promise<import("./rowmenu.ts").Item[]>;
+  act(sessionId: string, act: import("./rowmenu.ts").Act): Promise<{ ok: true; note?: string } | { ok: false; why: string } | undefined>;
+  rename(sessionId: string, name: string): Promise<{ ok: true; named?: string } | { ok: false; why: string }>;
+  groupMenuOpened(): void;
+  menuClosed(): void;
+  onMenuClose(handler: () => void): Unsubscribe;
+  models(): import("./models.ts").Catalog | null;
+  openModels(): void;
+  pressLineButton(id: string, group: string): Promise<Said>;
+  endStray(sessionId: string): Promise<Said>;
+  reviveStray(sessionId: string): Promise<Said>;
+  restore(sessionId: string): void;
+  forget(sessionId: string): void;
+  openPr(sessionId: string): void;
+  openTicket(sessionId: string): void;
+  unpark(key: string, choice: import("./models.ts").ModelPick): Promise<Said>;
+  forgetParked(key: string): void;
+  archiveParked(key: string): Promise<Said>;
+  parkScheduled(key: string, agent: string, sessionId: string): Promise<Said>;
+  wakeScheduled(key: string): Promise<Said>;
+  askWake(): void;
+  parkedTask(key: string): Promise<Said>;
+  parkedLog(key: string): Promise<Said>;
+  openParkedPr(key: string): void;
+  openParkedTicket(key: string): void;
+};
+export type LinePanelMount = (element: HTMLElement, api: LinePanelApi) => void | (() => void);
+
 export type PluginPage = {
   send(channel: string, data?: unknown): void;
   on(channel: string, handler: (data: unknown) => unknown): void;

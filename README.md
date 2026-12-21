@@ -1194,7 +1194,10 @@ export const errorAction = {
    `sender(onScreen)`, `navigation()` and `switcher()` supply the Filters row, the sender pin,
    keyboard navigation and **Switch to**; see `PluginLine` in `src/plugin-api.ts`. A plugin that
    still exports `lineFilters`, `lineSender`, `lineNavigation` or `lineSwitcher` is told that they
-   are now settings of the line plugin.
+   are now settings of the line plugin. The line plugin also draws the line: a `line-panel.ts` beside
+   its `index.ts` exports `mount(element, api)`, which passe calls in the line's pane with a
+   `LinePanelApi`. Without that file, passe draws the plugin's groups with the default line's
+   `panel.ts`.
 
 6. **`lineButton`**: `{ group, label, run(rows) }` adds an action to a group's right-click menu.
    `group` names one of the line's groups. Right-click a nonempty group's chip to see its actions
