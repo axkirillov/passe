@@ -5,6 +5,8 @@ description: Wait for external events in Passe (CI, deploys, PR reviews, Slack r
 
 # Waiting
 
+These commands describe the bundled `waiting` plugin. If waiting is disabled, use `passe park` for a manual return. An installed replacement may offer different commands.
+
 Estimate the wait duration before starting:
 
 - **Within your prompt-cache lifetime** (under an hour on 1-hour Claude or Codex; under 5–10 minutes on Pi/Gemini or 5-minute Claude): wait in place with a background command that exits as soon as the event completes.
@@ -19,11 +21,11 @@ Estimate the wait duration before starting:
 passe schedule '<command>' --waiting-on '<plain words>' [--every <span>] --message <file.md>
 ```
 
-Passe closes the session and runs `<command>` via `zsh -c` in this worktree every minute (or every `--every` span; runs over 30s count as not ready). When `<command>` exits 0, Passe shows a wake card with the `--waiting-on` label (write it for the user, for example `CI on the reconcile fix to finish`).
+Passe closes the session and runs `<command>` via `zsh -c` in this worktree. The plugin settings `everySeconds` and `timeoutSeconds` default to 60 and 30. A timeout counts as not ready. When `<command>` exits 0, Passe shows a wake card with the `--waiting-on` label (write it for the user, for example `CI on the reconcile fix to finish`).
 
 ### Check cadence (`--every`)
 
-Omit `--every` for 1-minute checks. Set `--every <N><m|h|d>` (minimum `1m`) for rate-limited services or multi-hour waits. The first check runs immediately.
+Omit `--every` to use the configured interval. Set `--every <N><m|h|d>` (minimum `1m`) for rate-limited services or multi-hour waits. The first check runs immediately.
 
 | Waiting for | Cadence |
 | --- | --- |

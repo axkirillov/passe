@@ -1,6 +1,4 @@
-import type { PendingStart, Result } from "passe/plugin-api";
-
-type WakeChoice = { key: string; wake: boolean; readyAt: number; agent: string; sessionId: string };
+import type { PendingStart, Result, WakeChoice } from "passe/plugin-api";
 
 export function decideWakes(isHarness: (id: unknown) => boolean, input: unknown, until: unknown, available: readonly PendingStart[], wake: (key: string) => Result, snooze: (key: string, at: number) => Result): Result {
   if (!Array.isArray(input) || !input.length || !input.every(one => isChoice(one, isHarness))) return { ok: false, why: "Choose sessions from the wake card." };

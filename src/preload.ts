@@ -1,3 +1,4 @@
+import { errors } from "./errors-preload.ts";
 import { contextBridge, ipcRenderer } from "electron";
 
 import type { Agent, TaskChoice } from "./agent.ts";
@@ -148,37 +149,7 @@ contextBridge.exposeInMainWorld("passe", {
       ipcRenderer.send("palette:close");
     },
   },
-  actions: {
-    onOpen(handler: (card: unknown, step: "snooze" | "schedule" | undefined) => void) {
-      ipcRenderer.on("actions:open", (_event, card: unknown, step: unknown) => handler(card, step === "snooze" || step === "schedule" ? step : undefined));
-    },
-    run(sessionId: string, act: string, offer?: unknown) {
-      return ipcRenderer.invoke("actions:run", sessionId, act, offer);
-    },
-    onReady(handler: (ready: unknown, how: unknown) => void) {
-      ipcRenderer.on("actions:ready", (_event, ready: unknown, how: unknown) => handler(ready, how));
-    },
-    decide(choices: import("./actions.ts").WakeChoice[], until: number) {
-      return ipcRenderer.invoke("actions:decide", choices, until);
-    },
-    wake(key: string) {
-      return ipcRenderer.invoke("actions:wake", key);
-    },
-    snooze(key: string, at: number) {
-      return ipcRenderer.invoke("actions:snooze", key, at);
-    },
-    close() {
-      ipcRenderer.send("actions:close");
-    },
-  },
-  errors: {
-    act(reports: import("./error-report.ts").ErrorReport | import("./error-report.ts").ErrorReport[]) {
-      ipcRenderer.send("errors:act", reports);
-    },
-    action(): Promise<import("./plugins.ts").OfferedAction | undefined> {
-      return ipcRenderer.invoke("errors:action");
-    },
-  },
+  errors,
   pane: {
     show(shown: boolean) {
       ipcRenderer.send("pane:show", shown);

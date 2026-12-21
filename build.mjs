@@ -67,7 +67,7 @@ await build({
   logLevel: "info",
 });
 
-for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "actions", "tracker", "tabs", "log-pages", "workflow", "ask-card", "reader", "card"]) {
+for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "waiting", "tracker", "tabs", "log-pages", "workflow", "ask-card", "reader", "card"]) {
   await build({
     entryPoints: [`ui/src/${name}.ts`],
     bundle: true,
@@ -92,7 +92,7 @@ await build({
   logLevel: "info",
 });
 
-for (const name of ["file-editor", "terminal", "document", "pane", "plugin-page", "reader"]) {
+for (const name of ["file-editor", "terminal", "document", "pane", "plugin-page", "waiting", "reader"]) {
   await build({
     entryPoints: [`src/${name}-preload.ts`], bundle: true, platform: "node", format: "cjs",
     target: "node22", outfile: `dist/${name}-preload.cjs`, external: ["electron"], minify: !dev,
@@ -108,7 +108,6 @@ for (const page of [
   "logs.html",
   "worktrees.html",
   "palette.html",
-  "actions.html",
   "empty.html",
   "tracker.html",
   "log-pages.html",
@@ -119,6 +118,7 @@ for (const page of [
   "design.css",
 ])
   copyFileSync(`ui/${page}`, `dist/${page}`);
+copyFileSync("plugins/waiting/waiting.html", "dist/waiting.html");
 copyFileSync("plugins/compose/compose.html", "dist/compose.html");
 copyFileSync("assets/icon.png", "dist/icon.png");
 

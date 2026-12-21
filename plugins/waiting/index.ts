@@ -6,6 +6,7 @@ import { wakeDetail } from "./detail.ts";
 import { abandoned, askToWait, stopped, wokenBecause } from "./messages.ts";
 import { askToScheduleLongWait, parkOnUnansweredRelay } from "./nudges.ts";
 import { rowWait, stalledCheck, waitLine, wakeGroup } from "./times.ts";
+import { steps } from "./steps.ts";
 import { wakeOf } from "./wake.ts";
 
 function historyLabel(record: PendingStart): string {
@@ -16,6 +17,7 @@ function historyLabel(record: PendingStart): string {
 
 export function waiting(passe: WaitingApi): PluginWaiting {
   return {
+    steps,
     stopped,
     wokenBecause: (record) => wokenBecause(passe, record),
     abandoned: (record, live) => abandoned(passe, record, live),

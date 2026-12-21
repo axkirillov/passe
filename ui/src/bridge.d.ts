@@ -218,8 +218,6 @@ type Act = import("../../src/rowmenu.ts").Act;
 
 type Torn = { ok: true; note?: string } | { ok: false; why: string };
 
-type Card = import("../../src/actions.ts").Card;
-type Ready = import("../../src/actions.ts").Ready;
 type ErrorReport = import("../../src/error-report.ts").ErrorReport;
 type OfferedAction = import("../../src/plugins.ts").OfferedAction;
 
@@ -278,15 +276,7 @@ declare const passe: {
     run(id: string): Promise<Read>;
     close(): void;
   };
-  actions: {
-    onOpen(handler: (card: Card, step?: import("../../src/actions.ts").Step) => void): void;
-    run(sessionId: string, act: import("../../src/actions.ts").Lifecycle, offer?: number | string): Promise<{ ok: true } | { ok: false; why: string }>;
-    onReady(handler: (ready: Ready[], how: { asked: boolean; fresh: boolean }) => void): void;
-    decide(choices: import("../../src/actions.ts").WakeChoice[], until: number): Promise<Woken>;
-    wake(key: string): Promise<Woken>;
-    snooze(key: string, at: number): Promise<Woken>;
-    close(): void;
-  };
+  actions: import("../../src/plugin-api.ts").WaitingCardApi;
   errors: {
     act(reports: ErrorReport | ErrorReport[]): void;
     action(): Promise<OfferedAction | undefined>;
