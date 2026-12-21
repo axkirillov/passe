@@ -45,7 +45,7 @@ export const pluginUsage = [
   "       passe plugin update [<name>] [--force]     refresh one or all installed plugins from their source",
   "                                                  --force replaces files that were edited in place",
   "       passe plugin remove <name>                 remove an installed plugin",
-  "       passe plugin check <folder> [--data <json>] load a plugin against a stand-in passe and report what is wrong",
+  "       passe plugin check <folder|init.ts> [--data <json>] check a plugin or configuration against a stand-in passe",
 ].join("\n");
 
 const metaFileName = ".passe-plugin.json";

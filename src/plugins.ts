@@ -18,7 +18,7 @@ import { paletteOf } from "./palette.ts";
 import { panelFileIn, panelOf, type PluginPanel } from "./panels.ts";
 import { settingsEditorOf } from "./settings-editor-api.ts";
 import { taskHome } from "./paths.ts";
-import { initFileBeside, pluginFolders } from "./init-script.ts";
+import { initFileBeside, pluginFolders, type PluginFolders } from "./init-script.ts";
 import type { WaitingPlugin } from "./waiting-api.ts";
 import { readSchema, replaces, schemaProblems, settingsFileOf, userSettings } from "./plugin-settings.ts";
 import type { PluginPullRequests, PluginWorkflows } from "./plugin-api.ts";
@@ -405,8 +405,11 @@ export function lineNavigationActionOf(value: unknown): LineNavigationAction {
 type ModuleLoad = (url: string) => Promise<Record<string, unknown>>;
 
 export async function loadPlugins(dir = pluginsDir(), load: ModuleLoad = (url) => import(url), init = initFileBeside(dir)): Promise<Plugins> {
+  return loadSelected(pluginFolders(dir, init), load);
+}
+
+export async function loadSelected({ folders, problems }: PluginFolders, load: ModuleLoad = (url) => import(url)): Promise<Plugins> {
   const plugins: Plugin[] = [];
-  const { folders, problems } = pluginFolders(dir, init);
   for (const { name, dir: pluginDir, settings } of folders) {
     const plugin = await loadFolder(name, pluginDir, load, problems, settings);
     if (plugin) plugins.push(plugin);

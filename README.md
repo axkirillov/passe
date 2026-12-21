@@ -1190,6 +1190,10 @@ Install, inspect, update, and remove plugins in `~/.passe/plugins/` with `passe 
   install, and list those files. `--force` replaces them anyway. `.passe-plugin.json` records a hash
   of each installed file for this check; `plugin.json` is not part of it.
 - `passe plugin remove <name>` uninstalls a plugin.
+- `passe plugin check ~/.passe/init.ts` checks the configuration and the folders it loads,
+  including installed plugins. It reports missing paths, conflicting contributions and invalid
+  exports. It leaves missing defaults uninstalled and skips action simulations. Use the folder check
+  for those simulations.
 - `passe plugin check <folder> [--data <json>]` loads a plugin you are writing against a stand-in
   passe and reports what is wrong. See [Writing a plugin](#writing-a-plugin).
 

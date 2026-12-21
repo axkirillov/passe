@@ -1,7 +1,7 @@
 import { checkedLinks } from "./prs.ts";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import type {
   ActivityUpdate, AskCardContext, Completion, ErrorReport, ExpoContext, ExpoTask, InboxContext, Launch,
@@ -68,9 +68,54 @@ function faceProblem(face: unknown): string | undefined {
   return undefined;
 }
 
+async function checkInit(file: string): Promise<CheckReport> {
+  const findings: Finding[] = [];
+  const calls: Call[] = [];
+  const report = () => ({ plugin: file, findings, calls, clean: findings.every(one => one.ok) });
+  if (!existsSync(file)) {
+    findings.push({ ok: false, what: "init.ts", detail: `${file} does not exist.` });
+    return report();
+  }
+  const home = mkdtempSync(join(tmpdir(), "passe-init-check-"));
+  const queue = process.env.RELAY_QUEUE_DIR;
+  process.env.RELAY_QUEUE_DIR = join(home, "queue");
+  try {
+    const { pluginFolders } = await import("./init-script.ts");
+    const { loadSelected } = await import("./plugins.ts");
+    const dir = join(dirname(file), "plugins");
+    const selected = pluginFolders(dir, file);
+    for (const detail of selected.problems) findings.push({ ok: false, what: "init.ts", detail });
+    if (selected.problems.length) return report();
+    findings.push({ ok: true, what: "init.ts", detail: `Selected ${selected.folders.length} folder(s).` });
+    const combined = await loadSelected(selected);
+    for (const detail of combined.problems) findings.push({ ok: false, what: "loader", detail });
+    for (const plugin of combined.plugins) {
+      findings.push({ ok: true, what: plugin.name + "/loader", detail: plugin.dir });
+      if (plugin.settings?.check) {
+        const { settingsProblems } = await import("./plugin-settings.ts");
+        const configured = selected.folders.find(folder => folder.name === plugin.name)?.settings;
+        const path = join(plugin.dir, "plugin.json");
+        if (configured === undefined && !existsSync(path)) continue;
+        const input = configured === undefined ? readFileSync(path, "utf8") : JSON.stringify(configured);
+        const problems = await settingsProblems(input, plugin.settings);
+        for (const detail of problems) findings.push({ ok: false, what: plugin.name + "/settings", detail });
+      }
+    }
+    return report();
+  } catch (error) {
+    findings.push({ ok: false, what: "init.ts", detail: message(error) });
+    return report();
+  } finally {
+    if (queue === undefined) delete process.env.RELAY_QUEUE_DIR;
+    else process.env.RELAY_QUEUE_DIR = queue;
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
 export async function checkPlugin(folder: string, options: CheckOptions = {}): Promise<CheckReport> {
   const source = resolve(folder);
   const name = basename(source);
+  if (name === "init.ts" && !existsSync(join(source, "index.ts"))) return checkInit(source);
   const ms = options.timeoutMs ?? 10_000;
   const findings: Finding[] = [];
   const calls: Call[] = [];
