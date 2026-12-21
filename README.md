@@ -1105,7 +1105,8 @@ export default function (passe: PasseInit) {
 }
 ```
 
-The function must not be async. Passe reads `init.ts` again when it changes. A folder `init.ts`
+The function runs synchronously. `passe.home` gives the absolute path of the folder containing
+`init.ts`. Passe reads the file again when it changes. A folder `init.ts`
 uses wins over a folder of the same name in `~/.task/plugins/`. A missing folder, a repeated
 name or an error in `init.ts` shows as a plugin problem, and the rest still loads. Every entry
 file a plugin can have (`harness.ts`, `expo.ts`, `worktree-hook.ts` and the others below) works
@@ -1130,8 +1131,9 @@ When passe starts, it installs every folder `init.ts` names in `~/.task/plugins/
 and that passe ships in its own `plugins/` folder, such as `./plugins/tmux`. The Mac app
 downloads them from the passe repository at the commit it was built from; a checkout copies them
 from its own `plugins/` folder. After an update, passe brings the folders it installed to the new
-build's commit and keeps their `plugin.json`. A folder you edited in place stays as it is, and
-Activity says so.
+build's commit and keeps their `plugin.json`. Local Markdown documents beside the settings
+before installation also survive updates. If a new build would overwrite one of those documents
+or replace code you edited, Passe leaves the folder alone and reports the conflict in Activity.
 
 Remove a path from `init.ts` to stop loading a folder Passe installed for you. Its files stay
 in place so you can restore the path later. Plugins you install with `passe plugin install`

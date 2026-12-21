@@ -23,6 +23,7 @@ try {
   folder(join(config, "merge"), `export const errorAction = { label: "Merge", run: () => ({ ok: true, note: "" }) };`);
   folder(join(home, "elsewhere", "usage"), `export const usage = { read: async () => ({ text: "", hasValues: false }), watch: () => ({ dispose() {} }) };`);
   writeFileSync(init, `export default function (passe) {
+  if (passe.home !== ${JSON.stringify(join(plugins, ".."))}) throw new Error("Missing home");
   passe.use("./config/merge");
   passe.use(${JSON.stringify(join(home, "elsewhere", "usage"))});
 }

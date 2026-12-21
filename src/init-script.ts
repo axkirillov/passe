@@ -31,6 +31,7 @@ export function readInit(file: string): UsedFolders {
   const problems: string[] = [];
   const name = basename(file);
   const passe: PasseInit = {
+    home: resolve(dirname(file)),
     use(folder) {
       if (typeof folder !== "string" || !folder.trim()) {
         problems.push(`${name}: use() needs a folder path.`);
