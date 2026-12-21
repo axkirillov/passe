@@ -47,6 +47,7 @@ function fixture() {
   let gone: Line["gone"] = [];
   const posted: string[] = [];
   const context = vm.createContext({
+    trackerPluginsStamp: undefined,
     line: null, quitting: false, checkingWorkflows: false, showing: null, lifecycle: { transitions: {} },
     readOldMs: 6000, moving: new Map(), handoffs: new Map(), dark: false, wentDown, guestRestarted,
     waking: false, wakePending: false, tray: { setTitle: () => events.push("tray") },
@@ -192,6 +193,8 @@ const recoveredInventory: RefreshReading["inventory"] = { workflows: [], expos: 
 f.complete(undefined, true, recoveredInventory);
 await pause();
 assert.equal(f.advancedWorkflows.at(-1), recoveredInventory.workflows, "workflow advancement uses the published inventory, not a new enumeration");
+assert.ok(!f.events.includes("pr"), "branch lookup waits for plugin discovery");
+f.context.trackerPluginsStamp = "loaded";
 assert.equal(f.payloads.at(-1)?.sessions.length, 0, "successful empty scans clear vanished sessions");
 assert.equal(f.payloads.at(-1)?.readProblem, undefined);
 assert.equal(f.payloads.at(-1)?.readAge, undefined);
@@ -245,6 +248,7 @@ await pause();
 assert.equal(f.reads.length, 1, "slow workflow handoffs do not stop scheduled line reads");
 f.complete("workflow-still-running");
 await duringWorkflow;
+assert.ok(f.events.includes("pr"), "the PR refresh runs once plugin discovery has completed");
 assert.equal(f.events.filter(event => event === "workflow").length, 1, "one workflow batch remains in flight while line scans continue");
 assert.equal(f.workflowCurrent(), false, "a newer completed line read replaces the old workflow snapshot");
 f.finishWorkflow();
