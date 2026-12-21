@@ -42,8 +42,10 @@ const ending = runInNewContext(js, {
   doneTarget, endTargetOf, sameTarget, readAskData, askCardFor: { url }, showing: url, line: { sessions: [source] },
   sweepLater: async () => { throw new Error("pressing Done must not wait for a line refresh"); },
   taskIdFor: () => "task", refresh() {}, showAskFace() {}, randomUUID: () => "activity",
-  finalSettings: () => ({ keepsHistory: true }),
-  finishFinalPhase: (row: Session) => effects.push(`finish:${row.pid}`),
+  runner: { workflows: { archive(row: Session, finish: boolean) {
+    if (finish) effects.push(`finish:${row.pid}`);
+    return true;
+  } } },
   docView: { webContents: {} },
   answerCard: async (answered: string) => { effects.push("accept"); tickets = tickets.filter((one) => one.source !== answered); return { ok: true }; },
   closeRelays: (...args: unknown[]) => { closed.push(args); tickets = tickets.filter((one) => one.source === args[3]); return true; },

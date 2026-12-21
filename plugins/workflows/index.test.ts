@@ -101,7 +101,10 @@ seedModels(join(home, "task"));
   const failed = blocked("one");
   const exited = blocked("two");
   const target = "rec-a";
-  failed.pending = { target } as Run["pending"];
+  failed.pending = {
+    id: "attempt", index: 0, cwd: home, target, prompt: "working", started: 1,
+    source: { agent: "claude", sessionId: "source", pid: 1, cwd: home, address: "source-pane" },
+  };
   const first = `workflow:${failed.round}`;
   const second = `workflow:${exited.round}`;
   const input = { runs: [failed, exited], launches: [], first: new Map(), resumable: { two: "rec-c" } };
