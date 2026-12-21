@@ -137,8 +137,12 @@ export type PluginWorkflows<Run extends WorkflowRow = WorkflowRow> = {
   settings: WorkflowSettings;
 };
 
-const hooks = ["list", "start", "starting", "firstLaunch", "handoff", "canRetire", "tick", "endPhase", "retry", "bind", "owns", "lock", "migrate", "inventory", "wake", "woken", "recover", "exited", "retire", "choose", "archive", "history", "line", "activity", "act", "dismiss"] as const;
-const settingsHooks = ["path", "read", "blank", "check", "save", "rename", "revisions", "revision"] as const;
+const hooks = [
+  "list", "start", "starting", "firstLaunch", "handoff", "canRetire", "tick", "endPhase", "retry",
+  "bind", "definition", "lock", "migrate", "inventory", "wake", "woken", "recover", "exited",
+  "retire", "choose", "archive", "history", "line", "activity", "act", "dismiss",
+] satisfies (keyof Omit<PluginWorkflows, "settings" | "reset">)[];
+const settingsHooks = ["path", "read", "blank", "check", "save", "rename", "revisions", "revision"] satisfies (keyof Omit<WorkflowSettings, "says">)[];
 
 export function workflowsOf(value: unknown): PluginWorkflows | string | undefined {
   if (value === undefined) return undefined;
