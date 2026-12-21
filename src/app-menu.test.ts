@@ -61,3 +61,11 @@ for (const removed of [
   assert.equal(items.some((item) => item.label === removed), false);
 }
 console.log("ok   the retired line-wide controls are absent from the Task menu");
+
+{
+  const { workflows: _, ...withoutWorkflows } = describedOnly;
+  const labels = taskMenu(registryOf(coreCommands(withoutWorkflows), [], () => { throw new Error("unused"); }).commands, () => {}).map((item) => item.type === "separator" ? "-" : item.label);
+  assert.ok(!labels.includes("Workflows…"));
+  assert.ok(labels.includes("Themes…"));
+  console.log("ok   without a workflows plugin the Task menu has no Workflows… item");
+}

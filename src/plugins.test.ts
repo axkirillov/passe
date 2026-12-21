@@ -28,6 +28,7 @@ const {
   pluginSkillDirs,
   pluginsStamp,
   settingsEditorIn,
+  workflowsIn,
   keyed,
   commandSourcesIn,
   paletteProvider,
@@ -98,6 +99,32 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
     skillsDir: join(dir, "merge", "skills"),
   }]);
   console.log("ok a plugin can export cli, askCard, and skills");
+
+  assert.equal(workflowsIn(withMerge), undefined, "without a plugin nothing provides workflows");
+  const flows = `{ list: () => [], line: (line: unknown) => line, activity: () => [], act: () => false, dismiss: () => false, settings: { says: "s", path: () => "", read: () => ({ why: "x" }), blank: () => "", check: async () => [], save: () => ({ ok: true }), rename: () => ({ ok: false, why: "x" }), revisions: () => [], revision: async () => "" } }`;
+  plugin("flows", `
+export const workflows = ${flows};
+export const cli = [{ name: "phase", summary: "end a phase", run: () => 0 }, { name: "workflow", summary: "retry", run: () => 1 }];
+`);
+  const withFlows = await loadPlugins();
+  assert.deepEqual(withFlows.problems, []);
+  assert.equal(workflowsIn(withFlows)?.plugin.name, "flows");
+  const phase = cliCommandIn(withFlows, "phase");
+  const retry = cliCommandIn(withFlows, "workflow");
+  assert.equal(phase.ok && phase.cli.summary, "end a phase");
+  assert.equal(retry.ok && retry.cli.summary, "retry");
+  plugin("flows-too", `export const workflows = ${flows};\n`);
+  const twice = await loadPlugins();
+  assert.deepEqual(twice.problems, ["more than one plugin provides workflows: flows, flows-too."]);
+  assert.equal(workflowsIn(twice), undefined, "two providers mean none is used");
+  rmSync(join(dir, "flows-too"), { recursive: true });
+  plugin("flows-bad", `export const workflows = { list: () => [] };\nexport const cli = [{ name: "x", summary: "x", run: () => 0 }, { name: "x", summary: "y", run: () => 0 }];\n`);
+  const broken = await loadPlugins();
+  assert.ok(broken.problems.includes("plugin flows-bad: workflows needs a line function."));
+  assert.ok(broken.problems.includes(`plugin flows-bad: cli names "passe x" twice.`));
+  rmSync(join(dir, "flows"), { recursive: true });
+  rmSync(join(dir, "flows-bad"), { recursive: true });
+  console.log("ok a plugin can export workflows and a list of commands; only one may provide workflows");
 
   const bundledDone = askCardIn(withMerge, "done", bundledAskCards());
   assert.equal(bundledDone.ok && bundledDone.plugin.name, "done-card", "passe falls back to its own Done card");

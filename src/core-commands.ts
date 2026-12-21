@@ -19,8 +19,11 @@ const core: { id: CoreId; name: string; says: string; group: CommandGroup }[] = 
   { id: "install-update", name: "Install Update", says: "install the newest passe build from GitHub", group: "upkeep" },
 ];
 
-export function coreCommands(run: Record<CoreId, () => void>, updates: readonly HarnessUpdate[] = [], keys: Partial<Record<CoreId, string[]>> = {}): Command[] {
-  const commands: Command[] = core.map(({ id, name, says, group }) => ({ id, name, says, group, from: "passe", ...(keys[id]?.length && { keys: keys[id] }), run: run[id] }));
+export function coreCommands(run: Partial<Record<CoreId, () => void>>, updates: readonly HarnessUpdate[] = [], keys: Partial<Record<CoreId, string[]>> = {}): Command[] {
+  const commands: Command[] = core.flatMap(({ id, name, says, group }): Command[] => {
+    const runs = run[id];
+    return runs ? [{ id, name, says, group, from: "passe", ...(keys[id]?.length && { keys: keys[id] }), run: runs }] : [];
+  });
   const harness = updates.map(({ id, label, run }): Command => ({ id: `update-${id}`, name: label, says: `update the ${id} harness`, group: "upkeep", from: "passe", run }));
   const upkeep = commands.findIndex((c) => c.group === "upkeep");
   commands.splice(upkeep, 0, ...harness);
