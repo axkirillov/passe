@@ -7,6 +7,8 @@ import { join } from "node:path";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-archive-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
 process.env.GIT_AUTHOR_NAME = "passe Test";
 process.env.GIT_AUTHOR_EMAIL = "test@passe.invalid";
 process.env.GIT_COMMITTER_NAME = "passe Test";

@@ -141,7 +141,6 @@ function fixture() {
     (id: string) => targets.find(target => target.sessionId === id),
     (key: string) => key === parked.key ? parked : key === withPr.key ? withPr : undefined,
     (...args: unknown[]) => notices.push(args),
-    undefined,
     passe,
   ) as {
     open(id: string, point: { x: number; y: number }): Promise<void>;

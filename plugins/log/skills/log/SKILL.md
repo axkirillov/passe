@@ -26,7 +26,7 @@ The log uses mdbook's layout: `SUMMARY.md` is the table of contents, with a top-
 
 ## Keeping it current
 
-- Write the log on the first turn and update it before every relay window and as work progresses. The user can open it via `⌘P` or the row menu and edit pages directly (edits come back as a diff).
+- Write the log on the first turn and update it before every relay window, before handing off, parking or scheduling, and as work progresses. The user can open it via `⌘P` or the row menu and edit pages directly (edits come back as a diff).
 - When moving to a new worktree for the same task, run `passe --log <path>` there once to attach that worktree to the log.
 - When handing off, point to the log directory rather than writing a separate handoff summary.
 - Always launch `relay` from the task's worktree directory, since both task ownership and the log key off the working directory.

@@ -1,22 +1,19 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const home = mkdtempSync(join(tmpdir(), 'passe-handoff-"context"-'));
+const home = realpathSync(mkdtempSync(join(tmpdir(), 'passe-handoff-"context"-')));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-const { doneLine, handoffPrompt, transcriptChain, transcriptList } = await import("./handoff-context.ts");
-const { logDir, roundDir } = await import("./paths.ts");
+const { openingMessage, transcriptChain, transcriptList } = await import("./handoff-context.ts");
+const { installSessionPlugin } = await import("./fixture-session-plugins.ts");
+const { rememberSession } = await import("./task-history.ts");
+const { start } = await import("./log.ts");
+const { artifactsDir, roundDir } = await import("./paths.ts");
+const { pluginsDir } = await import("./plugins.ts");
 const { messagePath, preparedMessage, saveMessage } = await import("./continuation.ts");
-const claude = (role: string, content: unknown) => ({ type: role, message: { role, content } });
-const pi = (role: string, content: unknown) => ({ type: "message", message: { role, content } });
-const save = (path: string, entries: unknown[]) => writeFileSync(path, entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n");
 
 try {
-  const first = join(home, "first.jsonl");
-  const second = join(home, "second with spaces; punctuation.jsonl");
-  const third = join(home, "third.jsonl");
-  const missing = join(home, "missing.jsonl");
   const session = { agent: "pi" as const, sessionId: "session-1" };
   assert.equal(preparedMessage(session), undefined);
   const prepared = "# Next steps\n\nThe tests pass. Next, deploy the change.\n";
@@ -37,71 +34,77 @@ try {
   const unreadable = { ...session, sessionId: "unreadable" };
   mkdirSync(messagePath(unreadable), { recursive: true });
   assert.throws(() => preparedMessage(unreadable), /EISDIR/);
-  const withPrepared = handoffPrompt(home, "/list.json", undefined, preparedMessage(session));
-  assert.ok(withPrepared.endsWith(prepared));
-  assert.match(withPrepared, /Message from the previous session/);
-  assert.doesNotMatch(withPrepared, /Last agent turn|message from the log/);
-  assert.equal(handoffPrompt(undefined, "/list.json").includes("Message from the previous session"), false);
+
+  const id = "20261109-000000-ad-hoc";
+  const log = start(id, "Fix the thing.");
+  const task = join(home, "request.md");
+  writeFileSync(task, "Fix the thing.\n");
+  const first = join(home, "first.jsonl");
+  const second = join(home, "second with spaces; punctuation.jsonl");
+  const third = join(home, "third.jsonl");
+  const member = (sessionId: string, startedAt: number) => ({ agent: "claude" as const, sessionId, cwd: home, startedAt });
+  rememberSession(id, member("b", 2), second);
+  rememberSession(id, member("a", 1), first);
+  rememberSession(id, member("c", 3), first);
+  assert.deepEqual(transcriptChain(id), [first, second]);
+  assert.deepEqual(transcriptChain(id, third), [first, second, third]);
+  assert.deepEqual(transcriptChain(id, first), [second, first]);
+  assert.deepEqual(transcriptChain(undefined, third), [third]);
+  assert.deepEqual(transcriptChain("20261109-000000-unknown"), []);
+  const list = transcriptList(id, third);
+  assert.deepEqual(JSON.parse(readFileSync(list!, "utf8")), [first, second, third]);
+  assert.notEqual(transcriptList(id, third), list);
+  assert.equal(transcriptList("20261109-000000-unknown"), undefined);
+
+  assert.equal(openingMessage({ kind: "start", task, log }), "Fix the thing.");
+  assert.equal(openingMessage({ kind: "wake", task, log, note: "Wake up and check CI." }), "Wake up and check CI.");
+  assert.equal(openingMessage({ kind: "reopen", log, note: "Reopened.", said: "Also this.", unread: "Unread reply." }), "Reopened.\n\nAlso this.\n\nUnread reply.");
+  assert.equal(openingMessage({ kind: "start", task: join(home, "absent.md") }), "");
+
+  installSessionPlugin("log");
+  const withLog = openingMessage({ kind: "start", task, log });
+  assert.ok(withLog.startsWith("Fix the thing.\n\n"));
+  assert.ok(withLog.includes(`Your log is ${log}. Read it and keep it current.`));
+  assert.ok(withLog.includes(artifactsDir(id)));
+  assert.doesNotMatch(openingMessage({ kind: "start", task }), /Your log is/);
+
+  installSessionPlugin("handoff");
+  const started = openingMessage({ kind: "start", task, log, transcript: third });
+  assert.ok(started.startsWith(`Read ${task} first; it is the task.`));
+  assert.match(started, /passe task done --message/);
+  const named = JSON.parse(started.match(/Prior sessions transcript list \(oldest→newest\): ("(?:\\.|[^"\\])*")/)![1]);
+  assert.deepEqual(JSON.parse(readFileSync(named, "utf8")), [first, second, third]);
+  assert.ok(started.indexOf("Prior sessions transcript list") < started.indexOf("Your log is"));
+  assert.doesNotMatch(started, /Message from the previous session|Slack/);
+
+  const handedOff = openingMessage({ kind: "handoff", task, log, note: prepared });
+  assert.ok(handedOff.startsWith(`passe handoff. Read ${task} first; it is the original task.`));
+  assert.ok(handedOff.includes(`Message from the previous session (for context):\n${prepared.trim()}`));
+  assert.ok(handedOff.indexOf(prepared.trim()) < handedOff.indexOf("Your log is"));
+  assert.doesNotMatch(openingMessage({ kind: "handoff", log }), /Read .* first|Message from the previous session/);
+
+  mkdirSync(roundDir(id), { recursive: true });
+  writeFileSync(join(roundDir(id), "workflow-state.json"), "{}");
+  assert.doesNotMatch(openingMessage({ kind: "handoff", task, log }), /passe task done/);
+  rmSync(join(roundDir(id), "workflow-state.json"));
+
   const slackTask = join(home, "slack-request.md");
   writeFileSync(slackTask, "look at https://example.slack.com/archives/C1ABC/p1793784082463159 please");
-  assert.match(handoffPrompt(undefined, "/list.json", slackTask), /read the whole conversation/);
-  const plainTask = join(home, "plain-request.md");
-  writeFileSync(plainTask, "PROJ-1 fix the thing");
-  assert.doesNotMatch(handoffPrompt(undefined, "/list.json", plainTask), /Slack/);
-  assert.doesNotMatch(handoffPrompt(undefined, "/list.json", join(home, "absent.md")), /Slack/);
-  assert.ok(handoffPrompt(undefined, "/list.json").includes(doneLine));
-  const adHoc = logDir("20261109-000000-ad-hoc");
-  mkdirSync(adHoc, { recursive: true });
-  assert.ok(handoffPrompt(adHoc, "/list.json").includes(doneLine));
-  const onWorkflow = logDir("20261109-000000-on-workflow");
-  mkdirSync(onWorkflow, { recursive: true });
-  mkdirSync(roundDir("20261109-000000-on-workflow"), { recursive: true });
-  writeFileSync(join(roundDir("20261109-000000-on-workflow"), "workflow-state.json"), "{}");
-  assert.equal(handoffPrompt(onWorkflow, "/list.json").includes("passe task done"), false);
-  const legacy = "passe handoff. Prior transcripts oldest→newest, read them for what the log omits: /old/first.jsonl; /old/second.jsonl; /old/first.jsonl. The session is rooted in its worktree.";
-  save(first, [claude("user", legacy)]);
-  assert.deepEqual(transcriptChain(first), ["/old/first.jsonl", "/old/second.jsonl", first]);
+  assert.doesNotMatch(openingMessage({ kind: "start", task: slackTask }), /Slack/);
+  const linkedSlack = "Read the whole Slack conversation first.";
+  writeFileSync(join(pluginsDir(), "handoff", "plugin.json"), JSON.stringify({ linkedSlack }));
+  assert.ok(openingMessage({ kind: "start", task: slackTask }).includes(linkedSlack));
+  assert.ok(!openingMessage({ kind: "start", task }).includes(linkedSlack));
+  assert.ok(!openingMessage({ kind: "start", task: join(home, "absent.md") }).includes(linkedSlack));
 
-  const firstList = transcriptList(first);
-  const firstSnapshot = readFileSync(firstList, "utf8");
-  const firstPrompt = handoffPrompt("/log", firstList, "/task/accepted.md", "Inspect /unrelated.jsonl next");
-  assert.ok(firstPrompt.includes(JSON.stringify(firstList)));
-  assert.ok(!firstPrompt.includes("/old/first.jsonl"));
-  assert.match(firstPrompt, /Read \/task\/accepted.md first/);
-  assert.match(firstPrompt, /Your log is \/log/);
-  assert.match(firstPrompt, /Prior sessions transcript list/);
-  assert.doesNotMatch(firstPrompt, /Read that file|read the transcripts|rooted in its worktree|repository-local|Start immediately/);
-  save(second, [pi("user", [{ type: "text", text: firstPrompt }])]);
-  assert.deepEqual(transcriptChain(second), ["/old/first.jsonl", "/old/second.jsonl", first, second]);
-  save(second, [pi("user", firstPrompt.replace("Prior sessions transcript list", "Prior transcript list"))]);
-  assert.deepEqual(transcriptChain(second), ["/old/first.jsonl", "/old/second.jsonl", first, second]);
+  writeFileSync(join(pluginsDir(), "handoff", "plugin.json"), JSON.stringify({ start: ["Begin with {task}."], done: "" }));
+  const custom = openingMessage({ kind: "start", task, log });
+  assert.ok(custom.startsWith(`Begin with ${task}.`));
+  assert.doesNotMatch(custom, /passe task done/);
 
-  const secondList = transcriptList(second);
-  assert.notEqual(secondList, firstList);
-  save(third, [claude("user", handoffPrompt(undefined, secondList))]);
-  assert.deepEqual(transcriptChain(third), ["/old/first.jsonl", "/old/second.jsonl", first, second, third]);
-  assert.equal(readFileSync(firstList, "utf8"), firstSnapshot);
-  assert.equal(existsSync(secondList), true);
-
-  const repeated = join(home, "repeated.json");
-  writeFileSync(repeated, JSON.stringify([first, second, first, third]));
-  save(third, [pi("user", handoffPrompt(undefined, repeated))]);
-  assert.deepEqual(transcriptChain(third), [first, second, third]);
-  writeFileSync(repeated, JSON.stringify(["relative.jsonl"]));
-  assert.throws(() => transcriptChain(third), /absolute transcript paths/);
-  writeFileSync(repeated, "not json");
-  assert.throws(() => transcriptChain(third));
-  rmSync(repeated);
-  assert.throws(() => transcriptChain(third), /ENOENT/);
-
-  assert.deepEqual(transcriptChain(missing), [missing]);
-  save(third, [pi("user", "Continue /legacy.jsonl"), pi("user", "Ignore /later.jsonl")]);
-  assert.deepEqual(transcriptChain(third), ["/legacy.jsonl", third]);
-  save(third, [pi("user", handoffPrompt(undefined, secondList, undefined, "界🙂".repeat(90_000)))]);
-  assert.deepEqual(transcriptChain(third), ["/old/first.jsonl", "/old/second.jsonl", first, second, third]);
-  writeFileSync(third, 'null\nnot json\n' + JSON.stringify(pi("user", firstPrompt)));
-  assert.deepEqual(transcriptChain(third), ["/old/first.jsonl", "/old/second.jsonl", first, third]);
+  writeFileSync(join(pluginsDir(), "handoff", "plugin.json"), JSON.stringify({ unknown: true }));
+  assert.throws(() => openingMessage({ kind: "start", task }), /unknown handoff setting unknown/);
 } finally {
   rmSync(home, { recursive: true, force: true });
 }
-console.log("transcript snapshots, legacy chains, session-specific messages, and large records passed");
+console.log("opening messages with and without plugins, history transcript chains, and session-specific messages passed");

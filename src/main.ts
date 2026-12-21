@@ -1,7 +1,7 @@
 import { validHarnessId } from "./harness-models.ts";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, watch, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, watch, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -31,7 +31,7 @@ import { ComposeIntake } from "./compose-intake.ts";
 import { passEnv } from "./pass-env.ts";
 import { inServer, serverRestarted, stopServer } from "./tmux-restart.ts";
 import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
-import { currentPick, editedCatalog, harnessOwning, modelConfigFile, modelsTrouble, reloadModels, type CatalogEdit } from "./model-config.ts";
+import { currentPick, editedCatalog, harnessOwning, modelsTrouble, namedPicksPlugin, oldModelsFile, reloadModels, useNamedPicks, type CatalogEdit } from "./model-config.ts";
 import { migrateModels } from "./model-migration.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, checkWorkflow, probeWith, run, type Probe } from "./config-check.ts";
@@ -63,6 +63,7 @@ import { recordChecker, wentDown } from "./record-check.ts";
 import { abandonStep, beginStep, restartAnswered, restartRecord, restartedRun, restartsWanted, restartWanted, wantRestart } from "./record-steps.ts";
 import { settleLayout } from "./task-layout.ts";
 import { askToMove, remindToHandOff } from "./handoff-watch.ts";
+import { handoffRequest, noHandoffPlugin } from "./handoff-plugins.ts";
 import { expoSessions, markEnded, markUnrouted, readExpo, stopExpo, verdict, type Ending, type ExpoCandidate, type ObservedExpo } from "./expo.ts";
 import { expoEnder } from "./expo-ender.ts";
 import { roundReader } from "./round-reader.ts";
@@ -73,7 +74,7 @@ import { archive as askToArchive, archiveMessage, archiveParked, askToEndAgain, 
 import type { EndsTask } from "./parked.ts";
 import { read as archivedRecord } from "./archived.ts";
 import { queueReads } from "./queue.ts";
-import { line as queue, readLine as readQueue, type Waiting } from "@axkirillov/relay-contract/queue";
+import { readUserQueue as readQueue, userQueue as queue, type Waiting } from "./user-queue.ts";
 import { heldForHandoff, movesWaiting, wantMove } from "./border.ts";
 import { inboxDir, taskHome, themesDir } from "./paths.ts";
 import { rehearsing, relayHome } from "@axkirillov/relay-contract/paths";
@@ -116,7 +117,7 @@ import { logId as validLogId } from "./log-browser.ts";
 import { taskReader } from "./task-reader.ts";
 import { commands, plainPalette, type CommandId } from "./palette.ts";
 import { taskIdFor, type Conversation, type TaskHistory } from "./task-history.ts";
-import { everyArtifact, markdownFile, opensInChrome, taskOfArtifact, writePreview } from "./artifacts.ts";
+import { artifactPage, everyArtifact, markdownFile, opensInChrome, taskOfArtifact } from "./artifacts.ts";
 import { requireWorktree } from "./worktree.ts";
 import { confirmLanded, moved, plainWorktrees, treeAt, worktrees, type Pruned, type Tree } from "./worktrees.ts";
 import type { Relay } from "./relays.ts";
@@ -124,7 +125,8 @@ import { relayBin, relayPath } from "./relay-bin.ts";
 import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
-import { askCardLayout, hasCommandSubtitle, type Rect, relayChromeHidden, relayChromeShowing, relayTextHeight } from "./ask-card.ts";
+import { askCardLayout, hasCommandSubtitle, type Rect } from "./ask-card.ts";
+import { cardName, cardText, closeCard } from "./cards.ts";
 import { forget, restore } from "./restore.ts";
 import { newestTree, reopenConversation, reopenTask } from "./reopen.ts";
 import { stage, type Screen } from "./stage.ts";
@@ -154,8 +156,10 @@ import {
   activityPluginsIn,
   askCardIn,
   bundledAskCards,
+  diffReviewIn,
   settingsEditorIn,
   idleCheckIn,
+  namedPicksIn,
   doneHistoryIn,
   keyed as withKeys,
   errorActionIn,
@@ -181,7 +185,9 @@ import {
   type Keymap,
   type AskCardFace,
   type AskCardInstance,
-  type AskCardRelayResult,
+  type DiffReviewOptions,
+  type DiffReviewResult,
+  type PluginDiffReview,
   type AskCardResult,
   type AskCardRunResult,
   type PluginActivity,
@@ -230,7 +236,7 @@ settleTasks();
 function moveModelsOnce(): void {
   try {
     const owners = [...loadHarnesses(pluginsDir()).values()].map((plugin) => harnessSettingsOf(plugin));
-    for (const note of migrateModels(modelConfigFile(), pluginsDir(), owners)) process.stderr.write(`passe: ${note}\n`);
+    for (const note of migrateModels(oldModelsFile(), pluginsDir(), owners)) process.stderr.write(`passe: ${note}\n`);
   } catch (e) {
     process.stderr.write(`passe: models.json could not be moved into the harness settings: ${e instanceof Error ? e.message : String(e)}\n`);
   }
@@ -241,7 +247,6 @@ function settleTasks(): void {
 }
 
 const settingsSays: Record<Target["kind"], string> = {
-  models: "A saved change takes effect when passe restarts.",
   passe: "A saved change takes effect at the next check.",
   prices: "Costs use the saved prices the next time they are shown.",
   workflow: "New tasks use the saved workflow.",
@@ -388,7 +393,6 @@ function main() {
   let shownFace: AskCardFace | null = null;
   const liveAskCards = new Map<string, LiveAskCard>();
   let pendingCardJump: { source?: string; ticketName?: string; until: number } | null = null;
-  let relayChrome: { contents: WebContents; key: string } | null = null;
   let askCardText: number | null = null;
   let askHeaderHeight: number | null = null;
   let askCardFitting = false;
@@ -508,7 +512,7 @@ function main() {
   let readView: WebContentsView | null = null;
   let readingRound: Relay | null = null;
   let readingUrl: string | null = null;
-  let readingPage: (PreviewPage & { dir: string }) | null = null;
+  let readingPage: PreviewPage | null = null;
   let readRequest = 0;
   let readRelay: ChildProcess | null = null;
   let tray: Tray | null = null;
@@ -630,8 +634,8 @@ function main() {
   function fileDocument(sender: WebContents): FileDocument | null {
     if (quitting || sender.isDestroyed()) return null;
     if (readView?.webContents === sender && sender.getURL() === readingUrl) {
-      const dir = readingPage?.dir ?? readingRound?.dir;
-      return dir ? { ...roundFileContext(dir), view: readView, url: readingUrl } : null;
+      if (readingPage) return { source: readingPage.source, ...(readingPage.cwd ? { cwd: readingPage.cwd } : {}), view: readView, url: readingUrl };
+      return readingRound ? { ...roundFileContext(readingRound.dir), view: readView, url: readingUrl } : null;
     }
     if (sender !== docView?.webContents || !docReady || showingEmpty || sender.getURL() !== showing) return null;
     const ticket = waitingReads.latest().find(t => t.url === showing);
@@ -672,6 +676,14 @@ function main() {
     setTimeout(() => void startTaskReads().read({ kind: "warm" }).catch(() => {}), 5_000).unref();
 
     ipcMain.on("line:want", () => push());
+    ipcMain.handle("reader:page", (event) => readerPage(event.sender));
+    ipcMain.handle("card:text", (event, name: unknown) => {
+      if (event.sender !== docView?.webContents || typeof name !== "string" || cardName(event.sender.getURL()) !== name) return undefined;
+      return cardText(name);
+    });
+    ipcMain.on("reader:open-url", (event, url: unknown) => {
+      if (event.sender === readView?.webContents && typeof url === "string" && /^https?:\/\//.test(url)) void shell.openExternal(url);
+    });
     ipcMain.on("spend:want", () => pushSpend());
     ipcMain.on("inbox:want", () => sendInbox());
     ipcMain.handle("inbox:refresh", () => dark ? sendInbox() : inboxSync.refresh());
@@ -1374,7 +1386,6 @@ function main() {
     askCardFor = next;
     askCardText = null;
     if (askCardFor) showAskFace();
-    if (!now) void showRelayChrome();
     if (win) layout(win);
     if (leavingPrompt && win) keepKeys();
   }
@@ -1388,7 +1399,9 @@ function main() {
 
   async function mountPluginAskCard(card: LiveAskCard) {
     try {
-      const found = askCardIn(await loadPlugins(), card.kind, bundledAskCards());
+      const loaded = await loadPlugins();
+      const found = askCardIn(loaded, card.kind, bundledAskCards());
+      const reviewer = diffReviewIn(loaded);
       if (!liveAskCards.has(card.url)) return;
       if (!found.ok) {
         card.loading = false;
@@ -1422,7 +1435,7 @@ function main() {
         openUrl: (url) => {
           if (/^https?:\/\//.test(url)) void shell.openExternal(url);
         },
-        openRelay: (options) => openCardRelay(card, options),
+        ...(reviewer && { reviewDiff: (options: DiffReviewOptions) => reviewCardDiff(card, reviewer, options) }),
         replyAndClose: (text) => replyAndCloseAskCard(card, text),
         text: () => askCardDocumentText(card),
         endTarget: () => ending().target(),
@@ -1456,10 +1469,7 @@ function main() {
     if (!askCardFor || shownFace?.prompt || !contents || contents.isDestroyed() || askCardFitting) return;
     askCardFitting = true;
     try {
-      if ((await contents.executeJavaScript(relayChromeShowing)) === true) {
-        relayChrome = { contents, key: await contents.insertCSS(relayChromeHidden) };
-      }
-      const height: unknown = await contents.executeJavaScript(relayTextHeight);
+      const height: unknown = await contents.executeJavaScript("window.cardTextHeight?.()");
       const measured = typeof height === "number" && Number.isFinite(height) ? height : null;
       if (measured !== askCardText) {
         askCardText = measured;
@@ -1471,114 +1481,63 @@ function main() {
     }
   }
 
-  async function showRelayChrome() {
-    const hidden = relayChrome;
-    relayChrome = null;
-    askCardText = null;
-    if (hidden && !hidden.contents.isDestroyed()) await hidden.contents.removeInsertedCSS(hidden.key).catch(() => {});
-  }
-
-  async function sendBackAsk(file: string): Promise<AskCardResult> {
-    if (!docView || docView.webContents.isDestroyed()) return { ok: false, why: "the document is gone." };
+  async function shownCardText(file: string): Promise<string | undefined> {
+    const contents = docView?.webContents;
+    if (!askCardFor || askCardFor.file !== file || !contents || contents.isDestroyed()) return undefined;
     try {
-      markDeclined(file);
-      await docView.webContents.executeJavaScript(`document.getElementById("accept")?.click()`);
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, why: `could not send the document: ${String(e)}` };
-    }
-  }
-
-  async function acceptAskRelay(url: string, file: string): Promise<AskCardResult> {
-    let body = "";
-    try {
-      body = readFileSync(file, "utf8");
-    } catch {}
-    try {
-      const response = await fetch(new URL("/accept", url), {
-        method: "POST",
-        headers: { "content-type": "text/plain; charset=utf-8" },
-        body,
-        signal: AbortSignal.timeout(5_000),
-      });
-      if (response.ok || response.status === 409) return { ok: true };
-      return { ok: false, why: `the document did not accept (${response.status}).` };
-    } catch (e) {
-      return { ok: false, why: `the document could not be closed: ${e instanceof Error ? e.message : String(e)}` };
-    }
-  }
-
-  async function askCardDocumentText(card: LiveAskCard): Promise<string | undefined> {
-    if (askCardFor !== card || !docView || docView.webContents.isDestroyed()) return undefined;
-    try {
-      const text: unknown = await docView.webContents.executeJavaScript(`window.relayText?.()`);
+      const text: unknown = await contents.executeJavaScript("window.cardText?.()");
       return typeof text === "string" ? text : undefined;
     } catch {
       return undefined;
     }
   }
 
-  async function replyAndCloseAskCard(card: LiveAskCard, text: string): Promise<AskCardResult> {
-    writeReply(card.file, text);
-    const accepted = await acceptAskRelay(card.url, card.file);
-    if (!accepted.ok) {
-      takeReply(card.file);
-      return accepted;
+  async function answerCard(file: string, edits = true): Promise<AskCardResult> {
+    try {
+      closeCard(file, edits ? await shownCardText(file) : undefined);
+      waitingReads.request();
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, why: `the card could not be closed: ${e instanceof Error ? e.message : String(e)}` };
     }
-    return { ok: true };
   }
 
-  const relayUnchanged = "no changes — the human accepted the document as written";
+  async function sendBackAsk(file: string): Promise<AskCardResult> {
+    markDeclined(file);
+    return answerCard(file);
+  }
 
-  function openCardRelay(
-    card: LiveAskCard,
-    options: { content: string; name?: string; cwd?: string },
-  ): Promise<AskCardRelayResult> {
-    const bin = relayBin();
-    if ("why" in bin) return Promise.resolve({ error: bin.why });
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "passe-card-relay-")));
-    const safeName = basename(options.name || "document.md").replace(/[^a-zA-Z0-9._-]/g, "-") || "document.md";
-    const file = join(dir, safeName.endsWith(".md") ? safeName : `${safeName}.md`);
-    writeFileSync(file, options.content);
-    const cwd = options.cwd && existsSync(options.cwd) ? options.cwd : dir;
-    const env = withoutSessionMarkers(toolEnv());
-    let child: ChildProcess;
+  async function askCardDocumentText(card: LiveAskCard): Promise<string | undefined> {
+    return askCardFor === card ? shownCardText(card.file) : undefined;
+  }
+
+  async function replyAndCloseAskCard(card: LiveAskCard, text: string): Promise<AskCardResult> {
+    writeReply(card.file, text);
+    const answered = await answerCard(card.file, false);
+    if (!answered.ok) takeReply(card.file);
+    return answered;
+  }
+
+
+
+  async function reviewCardDiff(card: LiveAskCard, reviewer: PluginDiffReview, options: DiffReviewOptions): Promise<DiffReviewResult> {
+    let source: string | undefined;
+    const shown = (file: string) => {
+      source = file;
+      pendingCardJump = { source: file, until: Date.now() + 15_000 };
+    };
+    let result: DiffReviewResult;
     try {
-      child = spawn(bin.path, [file], { cwd, stdio: ["ignore", "pipe", "pipe"], env });
+      result = await reviewer.open(options, { env: withoutSessionMarkers(toolEnv()), shown });
     } catch (e) {
-      rmSync(dir, { recursive: true, force: true });
-      return Promise.resolve({ error: `\`${bin.path} ${file}\` would not start: ${e instanceof Error ? e.message : String(e)}` });
+      result = { error: e instanceof Error ? e.message : String(e) };
     }
-    pendingCardJump = { source: file, until: Date.now() + 15_000 };
-    return new Promise((done) => {
-      let out = "";
-      let err = "";
-      child.stdout?.setEncoding("utf8").on("data", (chunk: string) => { out += chunk; });
-      child.stderr?.setEncoding("utf8").on("data", (chunk: string) => { err += chunk; });
-      child.once("error", (e) => {
-        if (pendingCardJump?.source === file) pendingCardJump = null;
-        rmSync(dir, { recursive: true, force: true });
-        done({ error: `\`${bin.path} ${file}\` failed: ${e.message}` });
-      });
-      child.once("close", (code) => {
-        if (pendingCardJump?.source === file) pendingCardJump = null;
-        rmSync(dir, { recursive: true, force: true });
-        if (code === 0) {
-          const trimmed = out.trim();
-          if (trimmed && trimmed !== relayUnchanged) {
-            return done({ edited: true, diff: out });
-          }
-        }
-        if (code !== 0 && code !== 1) {
-          return done({ error: err.trim() || `relay exited ${code}.` });
-        }
-        if (liveAskCards.has(card.url)) {
-          pendingCardJump = { ticketName: card.ticketName, until: Date.now() + 5_000 };
-          syncAskCard();
-        }
-        done({ edited: false });
-      });
-    });
+    if (source && pendingCardJump?.source === source) pendingCardJump = null;
+    if (!("error" in result) && !result.edited && liveAskCards.has(card.url)) {
+      pendingCardJump = { ticketName: card.ticketName, until: Date.now() + 5_000 };
+      syncAskCard();
+    }
+    return result;
   }
 
   async function completeAskCard(
@@ -1603,8 +1562,8 @@ function main() {
         refresh();
         writeResult(card.file, result);
       });
-    const accepted = await acceptAskRelay(card.url, card.file);
-    if (!accepted.ok) return { ok: false, why: `Running in the background. ${accepted.why}` };
+    const answered = await answerCard(card.file, false);
+    if (!answered.ok) return { ok: false, why: `Running in the background. ${answered.why}` };
     return { ok: true };
   }
 
@@ -1614,8 +1573,7 @@ function main() {
     let reason: string;
     try { reason = markEnded(dir); }
     catch (e) { return { ok: false as const, why: `the task could not be ended: ${e instanceof Error ? e.message : String(e)}` }; }
-    try { if (docView && !docView.webContents.isDestroyed()) await docView.webContents.executeJavaScript(`document.getElementById("accept")?.click()`); }
-    catch {}
+    await answerCard(file, false);
     endExpoLater(found);
     post({ id: `ended:${dir}`, state: "success", title: "The expo ended the task", target: tilde(dir), detail: reason });
     refresh();
@@ -1862,7 +1820,7 @@ function main() {
 
   function menu() {
     const keys = { newTask: accelerator(composeCard.keys, "open-task"), inbox: accelerator(composeCard.keys, "open-inbox") };
-    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => editListing("plugin"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
+    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => editListing("plugin"), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
   }
 
   function composeCancels(input: Electron.Input): boolean {
@@ -3017,16 +2975,26 @@ function main() {
   async function openPage(page: PreviewPage, request = ++readRequest): Promise<Read> {
     if (linkedEditor.active()) return { drawn: false, why: "Return from Neovim before opening another document." };
     if (!win || quitting) return { drawn: false, why: "there is no window to draw it in." };
-    let dir: string | undefined;
+    if (request !== readRequest) return { drawn: false, why: "The document is no longer selected." };
+    if (!existsSync(page.source)) return { drawn: false, why: `${tilde(page.source)} is gone.` };
+    endRead();
+    readingPage = page;
+    readingUrl = pathToFileURL(join(__dirname, "reader.html")).href;
+    readOnTop = true;
+    readView = makeReadView(readingUrl, "reader-preload.cjs");
+    win.contentView.addChildView(readView);
+    layout(win);
+    keepKeys();
+    return { drawn: true };
+  }
+
+  function readerPage(sender: WebContents): { markdown: string; base: string } | { why: string } {
+    const page = readingPage;
+    if (!page || readView?.webContents !== sender) return { why: "This page is no longer open." };
     try {
-      dir = mkdtempSync(join(tmpdir(), "passe-preview-"));
-      writePreview(page.source, join(dir, "sent.md"));
-      writeFileSync(join(dir, "meta.json"), JSON.stringify({ source: page.source, cwd: page.cwd }));
-      return drawServed(await serveRead(dir), request, null, { ...page, dir });
+      return { markdown: markdownFile(page.source) ? readFileSync(page.source, "utf8") : artifactPage(page.source), base: statSync(page.source).isDirectory() ? page.source : dirname(page.source) };
     } catch (e) {
-      return { drawn: false, why: `${tilde(page.source)} could not be opened: ${e instanceof Error ? e.message : String(e)}` };
-    } finally {
-      if (dir && readingPage?.dir !== dir) rmSync(dir, { recursive: true, force: true });
+      return { why: `${tilde(page.source)} could not be read: ${e instanceof Error ? e.message : String(e)}` };
     }
   }
 
@@ -3040,7 +3008,7 @@ function main() {
     });
   }
 
-  function drawServed(served: Served, request: number, one: Relay | null, page: typeof readingPage = null): Read {
+  function drawServed(served: Served, request: number, one: Relay): Read {
     if ("why" in served) return { drawn: false, why: served.why };
     if (request !== readRequest || !win || quitting || linkedEditor.active()) {
       stopRelay(served.child);
@@ -3049,7 +3017,6 @@ function main() {
     endRead();
     readRelay = served.child;
     readingRound = one;
-    readingPage = page;
     readingUrl = served.url;
     readOnTop = true;
     readView = makeReadView(served.url);
@@ -3059,9 +3026,9 @@ function main() {
     return { drawn: true };
   }
 
-  function makeReadView(url: string): WebContentsView {
+  function makeReadView(url: string, preload = "document-preload.cjs"): WebContentsView {
     const view = new WebContentsView({
-      webPreferences: { preload: join(__dirname, "document-preload.cjs"), contextIsolation: true, nodeIntegration: false },
+      webPreferences: { preload: join(__dirname, preload), contextIsolation: true, nodeIntegration: false },
     });
     view.webContents.on("focus", () => { terminal.leave(); leaveLine(); });
     view.webContents.on("destroyed", () => {
@@ -3093,7 +3060,6 @@ function main() {
     readingUrl = null;
     readRelay = null;
     if (child) stopRelay(child);
-    if (readingPage) rmSync(readingPage.dir, { recursive: true, force: true });
     readingPage = null;
     if (view) {
       if (win && !win.isDestroyed()) {
@@ -3291,7 +3257,7 @@ function main() {
       if (target.kind === "theme") return null;
       if (target.kind === "plugin") return JSON.stringify(bundledSettings.find((owner) => owner.name === target.name)?.defaults ?? {}, null, 2) + "\n";
       if (target.kind === "prices") return defaultPricesText();
-      return JSON.stringify(target.kind === "passe" ? defaultConfig : { aliases: {} }, null, 2) + "\n";
+      return JSON.stringify(defaultConfig, null, 2) + "\n";
     }
   }
 
@@ -3442,7 +3408,6 @@ function main() {
     if (target.kind === "theme") return Promise.resolve(themeProblems(body));
     if (target.kind === "prices") return Promise.resolve(pricesProblems(body));
     if (target.kind === "plugin") return pluginProblems(target.name, body, probe);
-    if (target.kind === "models") return catalogProblems({ aliases: body }, probe);
     reloadModels();
     return checkWorkflow(body, saved, probe);
   }
@@ -3451,7 +3416,7 @@ function main() {
     const owner = (await editable()).find((plugin) => plugin.name === name);
     if (!owner) return [{ text: `Plugin ${name} has no settings.schema.json, so passe cannot check its settings.` }];
     const shaped = (await settingsProblems(body, owner)).map((text) => ({ text }));
-    if (shaped.length || !harnessOwning(name)) return shaped;
+    if (shaped.length || !(harnessOwning(name) || namedPicksPlugin() === name)) return shaped;
     return catalogProblems({ plugin: name, settings: body }, probe);
   }
 
@@ -3469,7 +3434,7 @@ function main() {
     try {
       if (target.kind === "plugin") mkdirSync(dirname(configFile(target)), { recursive: true });
       atomic(configFile(target), body.endsWith("\n") ? body : body + "\n");
-      if (target.kind === "models" || (target.kind === "plugin" && harnessOwning(target.name))) {
+      if (target.kind === "plugin" && (harnessOwning(target.name) || namedPicksPlugin() === target.name)) {
         reloadModels();
         limits.modelsChanged();
       }
@@ -3999,6 +3964,13 @@ function main() {
       refresh();
       return { ok: true as const, note: `${session.worktree} stays on ${agentName(session.agent)}.` };
     }
+    let handoff: string | undefined;
+    try { handoff = handoffRequest(); }
+    catch (e) { return { ok: false as const, why: String(e) }; }
+    if (!handoff) {
+      refresh();
+      return { ok: false as const, why: noHandoffPlugin };
+    }
     abandonStep(session, `a move to ${agentName(target)} replaced the restart`, {}, ["restart"]);
     const begun = beginStep(session, "move", { detail: { target }, cause: `move to ${agentName(target)} asked` });
     if (!begun.ok) {
@@ -4163,6 +4135,8 @@ function main() {
         post({ id: "row-actions-plugin", title: "Row actions plugin conflict", state: "attention", detail: problem });
       }
       idleCheck = checkingIdle(idleCheckIn(loaded));
+      useNamedPicks(namedPicksIn(loaded));
+      reloadModels();
       void initWaiting(loaded);
       useDoneHistory(doneHistoryIn(loaded));
       useTabs(loaded);
@@ -4491,7 +4465,8 @@ function main() {
     const beforeEnd = async () => {
       claimed = true;
       if (askCardFor?.url !== ask.url || showing !== ask.url || !docView) throw new Error("That card is no longer on screen.");
-      if (!await docView.webContents.executeJavaScript(`(() => { const accept = document.getElementById("accept"); if (!accept) return false; accept.click(); return true; })()`)) throw new Error("The Done card could not be accepted.");
+      const answered = await answerCard(ask.file, false);
+      if (!answered.ok) throw new Error(`The Done card could not be accepted: ${answered.why}`);
       closeRelays(found.cwd, taskOf(found.cwd), found, ask.file);
       if (!await askLeftQueue(ask.file)) throw new Error("The Done card is still open; the session was left running.");
       finishFinalPhase(found);
@@ -4522,6 +4497,10 @@ function main() {
 
   async function acceptOnScreen(session: Session): Promise<Session> {
     if (readView || linkedEditor.active() || !session.relay?.onScreen || !docView || docView.webContents.isDestroyed()) return session;
+    if (cardName(showing) && askCardFor) {
+      if (!(await answerCard(askCardFor.file)).ok) return session;
+      return relayEnded(session);
+    }
     try {
       await docView.webContents.executeJavaScript(`document.getElementById("accept")?.click()`);
     } catch {
@@ -4835,11 +4814,6 @@ function main() {
       case "plugins":
         void editListing("plugin");
         break;
-      case "models":
-        void openSettings({ kind: "models" }).then((r) => {
-          if (!r.drawn) process.stdout.write(`MODELS ${JSON.stringify(r)}\n`);
-        });
-        break;
       case "plugin":
         void openSettings({ kind: "plugin", name: c.name }).then((r) => {
           if (!r.drawn) process.stdout.write(`PLUGIN ${JSON.stringify(r)}\n`);
@@ -5104,7 +5078,6 @@ function createMenu(
   workflows: () => void,
   themes: () => void,
   plugins: () => void,
-  models: () => void,
   prices: () => void,
   usage: () => void,
   settings: () => void,
@@ -5117,7 +5090,7 @@ function createMenu(
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
-      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, plugins, models, prices, usage, settings, updates, restartTmux, installUpdate }, keys) },
+      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, plugins, prices, usage, settings, updates, restartTmux, installUpdate }, keys) },
       {
         label: "Edit",
         submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],

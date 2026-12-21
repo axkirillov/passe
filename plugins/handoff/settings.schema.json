@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Handoff",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "sentences": { "type": "array", "items": { "type": "string" } }
+  },
+  "properties": {
+    "start": { "description": "Sentences a first session starts with. {task} is the request file.", "$ref": "#/definitions/sentences" },
+    "continue": { "description": "Sentences a handed-off, woken or reopened session starts with. {task} is the request file.", "$ref": "#/definitions/sentences" },
+    "linkedSlack": { "description": "Sent when the request links a Slack message. Empty sends nothing.", "type": "string" },
+    "done": { "description": "How to finish the task; left out in a workflow. Empty sends nothing.", "type": "string" },
+    "transcripts": { "description": "Where the earlier transcripts are listed. {transcripts} is the list file.", "type": "string" },
+    "note": { "description": "How the previous session's message is introduced. {note} is the message.", "type": "string" },
+    "request": { "description": "Sentences asking a session to hand off. {before} is the log plugin's sentence.", "$ref": "#/definitions/sentences" }
+  }
+}

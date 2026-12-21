@@ -1,14 +1,13 @@
 import { join } from "node:path";
 
 import { passConfigFile } from "./passe-config.ts";
-import { modelConfigFile } from "./model-config.ts";
 import { pricesFile } from "./prices.ts";
 import { themesDir, workflowsDir } from "./paths.ts";
 import { settingsFileOf } from "./plugin-settings.ts";
 import { pluginsDir } from "./plugins.ts";
 import { identifier } from "./workflow-pick.ts";
 
-export type Target = { kind: "models" } | { kind: "passe" } | { kind: "prices" } | { kind: "workflow"; name: string } | { kind: "theme"; name: string } | { kind: "plugin"; name: string };
+export type Target = { kind: "passe" } | { kind: "prices" } | { kind: "workflow"; name: string } | { kind: "theme"; name: string } | { kind: "plugin"; name: string };
 export type Problem = { text: string };
 
 export function keyOf(target: Target): string {
@@ -16,7 +15,6 @@ export function keyOf(target: Target): string {
 }
 
 export function targetOf(key: unknown): Target | null {
-  if (key === "models") return { kind: "models" };
   if (key === "passe") return { kind: "passe" };
   if (key === "prices") return { kind: "prices" };
   if (typeof key !== "string") return null;
@@ -29,7 +27,6 @@ export function targetOf(key: unknown): Target | null {
 }
 
 export function configFile(target: Target, file?: string): string {
-  if (target.kind === "models") return modelConfigFile();
   if (target.kind === "passe") return passConfigFile();
   if (target.kind === "prices") return pricesFile();
   if (target.kind === "theme") return join(themesDir(), `${target.name}.yaml`);
@@ -42,7 +39,6 @@ export function langOf(target: Target): "json" | "yaml" {
 }
 
 export function titleOf(target: Target): string {
-  if (target.kind === "models") return "Aliases";
   if (target.kind === "passe") return "Passe";
   if (target.kind === "prices") return "Prices";
   if (target.kind === "plugin") return `Plugin ${target.name}`;

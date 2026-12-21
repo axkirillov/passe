@@ -12,7 +12,6 @@ export function createLineMenu(
   find: (id: string) => Session | undefined,
   findParked: (key: string) => Parked | undefined,
   say: (words: string, bad?: boolean) => void,
-  releaseKeys: (() => void) | undefined,
   api: LinePanelApi,
 ) {
   const scrim = document.createElement("div");
@@ -136,7 +135,7 @@ export function createLineMenu(
   async function runGroupAction({ id, group }: LineButtonFace) {
     if (running.has(id)) return;
     running.add(id);
-    closeAfterAction();
+    close();
     try {
       const result = await api.pressLineButton(id, group);
       say(result.ok ? result.note : result.why, !result.ok);
@@ -160,11 +159,6 @@ export function createLineMenu(
     scrim.setAttribute("data-hidden", "");
     panel.replaceChildren();
     if (tell) api.menuClosed();
-  }
-
-  function closeAfterAction(action?: Act) {
-    close();
-    if (action !== "park" && action !== "parkScheduled") releaseKeys?.();
   }
 
   function begin() {
@@ -264,14 +258,14 @@ export function createLineMenu(
   }
 
   function openUrl(url: string) {
-    closeAfterAction();
+    close();
     api.openUrl(url);
   }
 
   function copyName() {
     if (!target) return;
     const name = titleOf(target);
-    closeAfterAction();
+    close();
     api.copy(name);
     say(`Copied ${name}.`);
   }
@@ -280,7 +274,7 @@ export function createLineMenu(
     if (!target || target.kind !== "session" || !field) return;
     const session = target.value;
     const wanted = field.value;
-    closeAfterAction();
+    close();
     try {
       const result = await api.rename(session.sessionId, wanted);
       if (!result.ok) say(result.why, true);
@@ -293,7 +287,7 @@ export function createLineMenu(
   async function act(action: Act) {
     if (!target || target.kind !== "session") return;
     const session = target.value;
-    closeAfterAction(action);
+    close();
     try {
       const result = await api.act(session.sessionId, action);
       if (!result) return;
@@ -307,7 +301,7 @@ export function createLineMenu(
   async function actParked(action: Act) {
     if (!target || target.kind !== "parked") return;
     const parked = target.value;
-    closeAfterAction(action);
+    close();
     if (action === "forgetParked") {
       api.forgetParked(parked.key);
       return;
