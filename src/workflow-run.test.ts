@@ -16,7 +16,7 @@ import type { Identity } from "../plugins/workflows/workflow-run.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "workflow-run-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux", "session-host");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux", "session-host");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 const W = await import("../plugins/workflows/workflow-run.ts");

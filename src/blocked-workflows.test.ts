@@ -11,7 +11,7 @@ import type { Run } from "../plugins/workflows/workflow-run.ts";
 const home = mkdtempSync(join(tmpdir(), "passe-blocked-"));
 process.on("exit", () => rmSync(home, { recursive: true, force: true }));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "session-host");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "session-host");
 
 const run = (round: string, status: Run["status"], why?: string): Run => ({
   version: 1, id: round, name: "feature", round, log: "", index: 0, completed: [], status,

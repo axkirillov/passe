@@ -11,12 +11,12 @@ import type { InPane, Runtime } from "./lifecycle.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-lifecycle-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 const { agentUnder, flagsCarried, handoffSession, launchCommand, openSession } = await import("./lifecycle.ts");
 const { bornSize, paneField } = await import("./fixture-tmux.ts");
 const { specIn } = await import("./fixture-pane-command.ts");
 const specOf = (call: readonly string[]) => specIn(call.at(-1)!)!;
-const { astraSpec } = await import("../plugins/pi/astra.ts");
+const { astraSpec } = await import("./fixture-pi-astra.ts");
 const astra = astraSpec()!;
 const { piSettingsFile } = await import("../plugins/pi/paths.ts");
 const { roundDir, roundIdOf } = await import("./paths.ts");

@@ -20,7 +20,7 @@ function check(label: string, got: unknown, want: unknown) {
 
 const home = mkdtempSync(join(tmpdir(), "passe-send-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 check("the receipt looks for the first line, JSON-escaped", receiptMark('\n  say "hi"\nsecond line'), 'say \\"hi\\"');
 
 const transcript = join(home, "transcript.jsonl");

@@ -1,4 +1,4 @@
-import { fixtureCatalog } from "../../src/fixture-catalog.ts";
+import { browserCatalog as fixtureCatalog } from "../../src/fixture-catalog.ts";
 import { lineWith, senderOf } from "../../plugins/line/index.ts";
 
 const stockLine = lineWith(() => ({}));

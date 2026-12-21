@@ -682,6 +682,7 @@ function main() {
 
   app.whenReady().then(() => {
     const defaults = prepareDefaults(pluginsDir(), initFileBeside(pluginsDir()), defaultsSource(__dirname, build));
+    reloadModels();
     protocol.handle(uiScheme, (request) => {
       const file = uiFile(request.url, __dirname);
       return file && existsSync(file) ? net.fetch(pathToFileURL(file).href) : new Response(null, { status: 404 });

@@ -11,7 +11,7 @@ import type { Opened, OpenRequest, Runtime } from "./lifecycle.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-parking-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux", "session-host");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux", "session-host");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 

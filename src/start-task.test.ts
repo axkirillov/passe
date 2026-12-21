@@ -11,7 +11,7 @@ import { configureModels } from "./models.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-start-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 const { startTask, taskStartOf } = await import("./start-task.ts");

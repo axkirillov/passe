@@ -1,4 +1,4 @@
-import { fixtureCatalog } from "../../src/fixture-catalog.ts";
+import { browserCatalog as fixtureCatalog } from "../../src/fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

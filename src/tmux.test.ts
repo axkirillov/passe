@@ -10,7 +10,7 @@ const tmux = join(home, "tmux");
 writeFileSync(tmux, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(calls)}\n`, { mode: 0o755 });
 process.env.PASSE_TMUX = tmux;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 
 const { paneDetails } = await import("./panes.ts");
 

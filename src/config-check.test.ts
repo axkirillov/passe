@@ -1,3 +1,4 @@
+import "./fixture-session-home.ts";
 import "./fixture-workflow-host.ts";
 import { checkWorkflow } from "../plugins/workflows/check.ts";
 import { checkModels, listed, type Probe } from "./config-check.ts";

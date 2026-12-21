@@ -9,7 +9,7 @@ import { join } from "node:path";
 const home = mkdtempSync(join(tmpdir(), "passe-line-pane-"));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 process.env.PASSE_TMUX = join(home, "tmux-fixture");
 const originalSync = cp.execFileSync;
 

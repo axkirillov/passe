@@ -1,4 +1,4 @@
-import { inheritedMarkers } from "../plugins/profiles.ts";
+import { markers as inheritedMarkers } from "../plugins/claude/markers.ts";
 
 export const sessionMarkers = [
   ...inheritedMarkers,

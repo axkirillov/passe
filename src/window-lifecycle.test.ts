@@ -14,7 +14,7 @@ import { windowLifecycle, type LifecycleTiming } from "./window-lifecycle.ts";
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-window-launch-")));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "expo");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "expo");
 process.env.PASSE_MULTIPLEXER = "probe";
 installPlacesFixture(join(home, "task"), home);
 const { acceptTask } = await import("./task.ts");

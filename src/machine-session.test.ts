@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-harness-host.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -15,6 +16,7 @@ const jailFiles = join(home, "OrbStack", "jail");
 mkdirSync(join(jailFiles, "etc"), { recursive: true });
 writeFileSync(join(jailFiles, "etc", "machine-id"), "def\n");
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 mkdirSync(process.env.RELAY_QUEUE_DIR);
 const box = join(home, "box");
 writeFileSync(box, `#!/usr/bin/env node
@@ -38,7 +40,7 @@ writeFileSync(installMachineFixture(join(home, "task")), JSON.stringify({
 const { paneCommand } = await import("./agent-launch.ts");
 const { agentUnder } = await import("./lifecycle.ts");
 const { lineOf, withMachineRecords } = await import("./line.ts");
-const { piSessions } = await import("../plugins/pi/sessions.ts");
+const { piSessions } = await import("./fixture-pi-sessions.ts");
 const { cutOff } = await import("./restarts.ts");
 const { transcriptFile } = await import("../plugins/claude/transcript.ts");
 const { trustClaude } = await import("../plugins/claude/harness.ts");

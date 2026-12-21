@@ -118,7 +118,8 @@ Fresh launches get a new path even while the old session is still running.
 New-task routing, GUI moves, context handoffs, and archived-session restores use the same
 lifecycle. There is no external task hook or retired session-manager dependency.
 
-**Harness plugins.** Passe bundles [Claude Code](plugins/claude/harness.ts) and [pi](plugins/pi/harness.ts).
+**Harness plugins.** The starter selects [pi](plugins/pi/harness.ts). To add [Claude Code](plugins/claude/harness.ts),
+put `passe.use("./plugins/claude")` in `init.ts` and restart.
 Install the [Codex plugin](https://github.com/axkirillov/passe-plugins#provider) with
 `passe plugin install axkirillov/passe-plugins provider`. Each plugin supplies its own launch
 commands, supported models and effort levels, process detection and resume behavior.
@@ -133,8 +134,7 @@ By default all installed harnesses are available. To run only Codex, set `"harne
 in `~/.task/passe.json` and use `"agent": "codex"` in your models and in the expo's `plugin.json`. Any subset works.
 With an empty array Passe can still display history, but cannot start sessions. Remove catalog
 references to disabled plugins before switching. Restart Passe after changing plugins.
-An external plugin can replace a bundled harness by using the same ID. Duplicate external IDs
-are rejected. Install the original plugin again to resume a conversation whose harness is missing.
+To replace a harness, change its path. Each harness ID must be unique. Install the original plugin again to resume a conversation whose harness is missing.
 
 **Terminal plugins.** The starter selects [Passe’s session host](plugins/session-host/README.md).
 To add [tmux](plugins/tmux/README.md) or [Zellij](plugins/zellij/README.md), add
@@ -162,7 +162,7 @@ replaces the pane's process with the same command line built again: tmux runs `r
 and zellij opens a new pane in the session with the old pane's window name and tags, then closes
 the old one.
 
-The bundled harness plugins load Relay and the Passe skills when Passe launches a session.
+The Pi and Claude Code harness plugins load Relay and the Passe skills when Passe launches a session.
 
 | Folder | Claude | pi |
 | --- | --- | --- |
@@ -1117,6 +1117,7 @@ When passe starts and `~/.task/init.ts` does not exist, it writes the starter:
 
 ```ts
 export default function (passe) {
+  passe.use("./plugins/pi");
   passe.use("./plugins/session-host");
   passe.use("./plugins/line");
   passe.use("./plugins/expo");

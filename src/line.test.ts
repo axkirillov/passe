@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-workflow-host.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -67,6 +68,7 @@ console.log("ok   the text line separates time, condition and manual return");
 
 const home = mkdtempSync(join(tmpdir(), "passe-line-parked-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 try {
   const { agent, sessionId, pid, worktree } = parked;
   const address = hostAddress(randomUUID(), "box");

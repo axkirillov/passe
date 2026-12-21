@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-harness-host.ts";
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,6 +6,7 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-tokens-"));
 process.env.RELAY_QUEUE_DIR = join(home, "relay", "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 
 const { countClaude, subagentTranscripts } = await import("../plugins/claude/tokens.ts");
 const { countJournal: countPi, taskTokens, tokenCounter, costOf } = await import("./token-count.ts");

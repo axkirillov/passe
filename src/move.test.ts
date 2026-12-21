@@ -13,7 +13,7 @@ import { models, pickFlags } from "./models.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "continuation-move-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 const { movable, moveTo } = await import("./move.ts");
@@ -21,7 +21,7 @@ const { saveMessage } = await import("./continuation.ts");
 const { transcriptFile } = await import("../plugins/claude/transcript.ts");
 const { specIn } = await import("./fixture-pane-command.ts");
 const argvOf = (call: readonly string[]) => specIn(call.at(-1)!)!.argv;
-const { astraSpec } = await import("../plugins/pi/astra.ts");
+const { astraSpec } = await import("./fixture-pi-astra.ts");
 const astra = astraSpec()!;
 const { movesWaiting, wantMove } = await import("./border.ts");
 const session = { agent: "claude", sessionId: "source", context: 199_999, worktree: "task", address: "a-task:@1.%1" } as Session;

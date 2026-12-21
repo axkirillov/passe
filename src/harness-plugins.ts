@@ -6,18 +6,14 @@ import { machineRunning } from "./machine.ts";
 import { agentDir, taskHome } from "./paths.ts";
 import { pluginsDir } from "./plugins.ts";
 import { initFileBeside, pluginFolders } from "./init-script.ts";
-import { settingsFileOf } from "./plugin-settings.ts";
-import { bundledHarnesses, bundledHarnessSettings } from "../plugins/harnesses.ts";
 import { loadPassConfig, passConfigFile } from "./passe-config.ts";
-import { bundledModels, validHarnessId } from "./harness-models.ts";
+import { validHarnessId } from "./harness-models.ts";
 import type { HarnessPlugin, Launch } from "./plugin-api.ts";
 
 const installedIn = new WeakMap<HarnessPlugin, string>();
 
-export function loadHarnesses(dir: string, bundled: HarnessPlugin[] = bundledHarnesses(), enabled?: string[]) {
-  const found = new Map(bundled.map(plugin => [plugin.model.id, plugin]));
-  for (const plugin of bundled) plugin.bind?.(harnessHost());
-  const external = new Set<string>();
+export function loadHarnesses(dir: string, enabled?: string[]) {
+  const found = new Map<string, HarnessPlugin>();
   if (enabled?.length === 0) return new Map<string, HarnessPlugin>();
   for (const { dir: folder } of pluginFolders(dir).folders) {
     const file = join(folder, "harness.ts");
@@ -29,13 +25,11 @@ export function loadHarnesses(dir: string, bundled: HarnessPlugin[] = bundledHar
         typeof model.pattern !== "string" || !/^--[a-z][a-z-]*$/.test(model.effortFlag) || !["id", "transcript"].includes(plugin.resumeBy) ||
         typeof plugin.launch !== "function" || typeof plugin.matches !== "function") throw new Error(`${file}: expected a version 1 harness plugin.`);
     new RegExp(model.pattern);
-    if (external.has(model.id)) throw new Error(`More than one plugin provides the ${model.id} harness.`);
-    external.add(model.id);
+    if (found.has(model.id)) throw new Error(`More than one plugin provides the ${model.id} harness.`);
     plugin.bind?.(harnessHost());
     installedIn.set(plugin, folder);
     found.set(model.id, plugin);
   }
-  if (enabled) for (const id of found.keys()) if (!enabled.includes(id)) found.delete(id);
   for (const plugin of found.values()) {
     for (const alias of plugin.legacyOwners ?? []) {
       if (found.has(alias) || [...found.values()].some(p => p !== plugin && p.legacyOwners?.includes(alias))) throw new Error(`Ambiguous transcript owner: ${alias}.`);
@@ -51,23 +45,22 @@ export function harnesses() {
   if (!cache || dir !== cache.dir || version !== cache.version) {
     let enabled: string[] | undefined;
     try { enabled = loadPassConfig().harnesses; } catch { enabled = cache?.dir === dir ? [...cache.entries.keys()] : undefined; }
-    cache = { dir, version, entries: loadHarnesses(dir, bundledHarnesses(), enabled) };
+    cache = { dir, version, entries: loadHarnesses(dir, enabled) };
   }
   return cache.entries;
 }
 
 export function harnessProfiles() {
-  const profiles = [...harnesses().values()].map(p => p.model);
-  return profiles.length === bundledModels.length && profiles.every((p, i) => p === bundledModels[i]) ? bundledModels : profiles;
+  return [...harnesses().values()].map(p => p.model);
 }
 
 export type HarnessSettings = { id: string; plugin: string; file: string; defaults: unknown };
 
-export function harnessSettingsOf(plugin: HarnessPlugin, dir = pluginsDir()): HarnessSettings {
+export function harnessSettingsOf(plugin: HarnessPlugin): HarnessSettings {
   const own = installedIn.get(plugin);
   const id = plugin.model.id;
-  if (own) return { id, plugin: basename(own), file: join(own, "plugin.json"), defaults: {} };
-  return { id, plugin: id, file: settingsFileOf(dir, id), defaults: bundledHarnessSettings[id] ?? {} };
+  if (!own) throw new Error(`The ${id} harness was not loaded from a plugin folder.`);
+  return { id, plugin: basename(own), file: join(own, "plugin.json"), defaults: {} };
 }
 
 export function harnessSettings(): HarnessSettings[] {

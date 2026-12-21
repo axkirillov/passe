@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-catalog.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -6,6 +7,7 @@ import { join } from "node:path";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-reopen-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 process.env.GIT_AUTHOR_NAME = "passe Test";
 process.env.GIT_AUTHOR_EMAIL = "test@passe.invalid";
 process.env.GIT_COMMITTER_NAME = "passe Test";

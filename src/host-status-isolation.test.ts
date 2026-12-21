@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-host-status-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "session-host");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "session-host");
 const { workerLine } = await import("./line.ts");
 const { adapterFor } = await import("./multiplexer-plugins.ts");
 const { hostAddress, inspectHosts } = await import("./session-host.ts");

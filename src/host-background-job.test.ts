@@ -13,7 +13,7 @@ import { recordDir } from "./session-record.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-host-background-job-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "session-host");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "session-host");
 const host = adapterFor("session-host");
 assert.ok(host.kind === "run");
 const inspect = host.inspect;

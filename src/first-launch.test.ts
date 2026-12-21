@@ -28,7 +28,7 @@ import * as workflow from "../plugins/workflows/workflow-run.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-first-launch-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux", "session-host");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux", "session-host");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 const host = adapterFor("session-host");

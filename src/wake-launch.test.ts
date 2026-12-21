@@ -19,7 +19,7 @@ import { wakeUpdates } from "./wake-launch.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-wake-launch-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "session-host");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "session-host");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 const host = adapterFor("session-host");

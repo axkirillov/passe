@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "expo-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 const { installSessionPlugin } = await import("./fixture-session-plugins.ts");
 installSessionPlugin("expo");
 const O = await import("./expo.ts");

@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +7,7 @@ import ts from "typescript";
 
 const home = mkdtempSync(join(tmpdir(), "passe-plugin-install-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude");
 
 const { discoverPluginsIn, installPlugins, listInstalledPlugins, parsePluginSource, readInstallMeta, removePlugin, updatePlugins } = await import("./plugin-install.ts");
 const { pluginsDir } = await import("./plugins.ts");
@@ -92,6 +94,7 @@ try {
   const listed = await listInstalledPlugins();
   assert.deepEqual(listed.problems, []);
   assert.deepEqual(listed.plugins.map((one) => ({ name: one.name, provides: one.provides })), [
+    { name: "claude", provides: ["harness"] },
     { name: "error-ledger", provides: ["activity"] },
     { name: "fixer", provides: ["errorAction (patch)"] },
     { name: "line-keys", provides: ["lineButton"] },

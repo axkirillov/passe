@@ -1,5 +1,5 @@
 import type { Catalog, ModelPick } from "./plugin-api.ts";
-import { bundledModels, firstHarness, profile, requireProfile, useProfiles, validHarnessId, type HarnessModel } from "./harness-models.ts";
+import { currentProfiles, firstHarness, profile, requireProfile, useProfiles, validHarnessId, type HarnessModel } from "./harness-models.ts";
 
 export const effortLabel = {
   off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max",
@@ -68,15 +68,15 @@ export let models: readonly Model[] = [];
 
 export function configureModels(input: unknown, available?: HarnessModel[]): void {
   const { profiles, ...data } = record(input) ? input : {};
-  const entries = available ?? (Array.isArray(profiles) ? profiles as HarnessModel[] : bundledModels);
+  const entries = available ?? (Array.isArray(profiles) ? profiles as HarnessModel[] : currentProfiles());
   useProfiles(entries);
   try {
     const next = input === null ? null : parseCatalog(available ? input : data);
-    if (next && entries !== bundledModels) next.profiles = entries;
+    if (next) next.profiles = entries;
     configured = next;
     models = next?.models ?? [];
   } catch (error) {
-    useProfiles(configured ? configured.profiles ?? bundledModels : entries);
+    useProfiles(configured ? configured.profiles ?? [] : entries);
     throw error;
   }
 }

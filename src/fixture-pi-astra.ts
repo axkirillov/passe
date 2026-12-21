@@ -1,7 +1,8 @@
-import type { Session } from "../../src/line.ts";
-import { piSettingsFile } from "./paths.ts";
-import { models } from "../../src/models.ts";
-import { pasteLater } from "../../src/send.ts";
+import "./fixture-harness-host.ts";
+import type { Session } from "./line.ts";
+import { piSettingsFile } from "../plugins/pi/paths.ts";
+import { models } from "./models.ts";
+import { pasteLater } from "./send.ts";
 
 export function astraSpec(): string | undefined {
   return models.find((model) => model.id === "astra" && model.agent === "pi")?.spec;
@@ -22,7 +23,7 @@ export function modelLine(spec: string): string {
   return `/model ${spec}`;
 }
 
-import { piDefaults } from "./harness.ts";
+import { piDefaults } from "../plugins/pi/harness.ts";
 export { piDefaults };
 
 export function piDefault(file = piSettingsFile()): string | undefined {

@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-stray-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 const sessions = join(home, "sessions");
 mkdirSync(sessions, { recursive: true });
 mkdirSync(process.env.RELAY_QUEUE_DIR, { recursive: true });

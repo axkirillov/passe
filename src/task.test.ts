@@ -12,7 +12,7 @@ import { roundFlags } from "./session-cli.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-task-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 const { installSessionPlugin } = await import("./fixture-session-plugins.ts");
 installSessionPlugin("log");
 installSessionPlugin("expo");

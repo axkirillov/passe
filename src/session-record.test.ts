@@ -1,9 +1,11 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-session-record-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 
 const { allRecords, changeState, createRecord, handoffSuccessor, newRecordId, note, readJournal, readRecord, readReport, recordDir, recordOfHarness, recordsAt, updateRecord } = await import("./session-record.ts");
 

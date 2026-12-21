@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +7,7 @@ import { baseBranch, createWorktree, expoName, fetchOrigin, git, pickBase, requi
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-worktree-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 const central = join(home, "worktrees");
 const who = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
 function origin(name: string, branch: string): string {

@@ -1,4 +1,6 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import "./fixture-profiles.ts";
+import { fileURLToPath } from "node:url";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const exampleCatalog = {
@@ -15,7 +17,17 @@ export function harnessSettingsFile(taskHome: string, agent: string): string {
   return join(taskHome, "plugins", agent, "plugin.json");
 }
 
+export function installHarnessFixtures(taskHome: string): void {
+  for (const agent of ["claude", "pi"]) {
+    const source = fileURLToPath(new URL(`../plugins/${agent}/`, import.meta.url));
+    const dest = join(taskHome, "plugins", agent);
+    cpSync(source, dest, { recursive: true, force: false });
+    writeFileSync(join(dest, "package.json"), '{"type":"module"}\n');
+  }
+}
+
 export function seedModels(taskHome: string, catalog = exampleCatalog): void {
+  installHarnessFixtures(taskHome);
   for (const agent of ["claude", "pi"]) {
     const file = harnessSettingsFile(taskHome, agent);
     mkdirSync(join(file, ".."), { recursive: true });

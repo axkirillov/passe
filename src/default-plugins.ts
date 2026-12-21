@@ -6,7 +6,7 @@ import { buildRepository } from "./app-update.ts";
 import { readInit } from "./init-script.ts";
 import { installPluginDir, readInstallMeta } from "./plugin-install.ts";
 
-export const starterDefaults: readonly string[] = ["session-host", "line", "expo", "settings-editor", "compose"];
+export const starterDefaults: readonly string[] = ["pi", "session-host", "line", "expo", "settings-editor", "compose"];
 
 export function starterInit(names: readonly string[] = starterDefaults): string {
   return [

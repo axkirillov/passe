@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fixtureCatalog } from "./fixture-catalog.ts";
+import { browserCatalog as fixtureCatalog } from "./fixture-catalog.ts";
 import composeSettings from "../plugins/compose/plugin.json" with { type: "json" };
 
 if (process.platform !== "linux" || !process.env.GITHUB_ACTIONS || !process.env.DISPLAY) {

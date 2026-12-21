@@ -1,3 +1,4 @@
+import "./fixture-session-home.ts";
 import "./fixture-workflow-host.ts";
 import { fixtureCatalog } from "./fixture-catalog.ts";
 import assert from "node:assert/strict";

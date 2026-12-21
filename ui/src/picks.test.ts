@@ -1,4 +1,4 @@
-import { fixtureCatalog } from "../../src/fixture-catalog.ts";
+import { browserCatalog as fixtureCatalog } from "../../src/fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { configureModels, defaultPick } from "../../src/models.ts";
 import { detailOf, keyOf, kindOf, matching, nameOf, opening, picks, same, settle, steppedEffort, type Flow } from "./picks.ts";
