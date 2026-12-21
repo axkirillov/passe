@@ -600,3 +600,7 @@ export type { FirstLaunch } from "./first-launch.ts";
 export type { Ticked, WorkflowTransitions } from "./lifecycle.ts";
 export type { WorkflowHost } from "./workflow-host.ts";
 export type { ExpectedHandoff, FirstLaunchRun, HandoffRun, LaunchAttempt, PluginWorkflows, StartingRun, WorkflowStart, WorkflowsApi } from "./workflows-api.ts";
+
+export type PasseInit = {
+  use(folder: string): void;
+};

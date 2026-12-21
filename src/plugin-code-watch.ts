@@ -1,6 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { ActivityUpdate } from "./activity.ts";
+import { initFileBeside, pluginFolders } from "./init-script.ts";
 
 export const pluginCodeCheckMs = 15_000;
 export const pluginsChangedCardId = "plugins-changed";
@@ -23,7 +24,11 @@ export function pluginCodeStamp(dir: string): string {
     }
   };
   walk(dir);
-  return stamps.sort().join("\n");
+  const init = initFileBeside(dir);
+  const initStat = statSync(init, { throwIfNoEntry: false });
+  if (initStat) stamps.push(`${init} ${initStat.mtimeMs} ${initStat.size}`);
+  for (const folder of pluginFolders(dir, init).folders) if (!folder.dir.startsWith(join(dir, "/"))) walk(folder.dir);
+  return [...new Set(stamps)].sort().join("\n");
 }
 
 export function pluginsChangedCard(): ActivityUpdate {
