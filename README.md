@@ -2753,6 +2753,9 @@ The plugin’s requests.ts exports a synchronous `requests` object matching
 a queue, priority, reply history, session extensions and window presence.
 The plugin reads the queue under ~/.relay and shares the Electron lock with Relay.
 Passe tracks its own window in ~/.passe/window.json even without a plugin.
+With a source, that file also names the source’s presence file. A takeover claims
+both before it stops the old window, so the source does not open its own window
+and take the shared lock while the new Passe starts.
 
 The plugin’s index.ts exports a `lineContribution` for the Relay group and sender
 caption and a `wakeCondition` for parking and waking on reply. Each runs only
