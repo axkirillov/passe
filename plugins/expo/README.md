@@ -2,8 +2,8 @@
 
 The expo reads a task from ⌘N and decides where it runs: a repository and a worktree name for
 `passe start`, or `passe expo done` when no session should take it. Passe cannot route a task
-without an expo, so the expo is a required plugin. Passe ships this one and uses it unless an
-installed plugin replaces it.
+without an expo. The starter loads this one with `passe.use("./plugins/expo")`. Change that
+path to select a different expo.
 
 ## Settings
 

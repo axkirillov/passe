@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "expo-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installSessionPlugin } = await import("./fixture-session-plugins.ts");
+installSessionPlugin("expo");
 const O = await import("./expo.ts");
 const { roundDir, taskHome } = await import("./paths.ts");
 const expoSettingsFile = join(taskHome(), "plugins", "expo", "plugin.json");
