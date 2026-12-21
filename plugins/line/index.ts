@@ -66,9 +66,9 @@ export function groupsOf(settings: LineSettings, waitIds: readonly string[] = []
   if (groups === undefined) return known.flatMap(id => id === waitsAfter ? [id, ...waitIds] : [id]);
   if (!Array.isArray(groups) || new Set(groups).size !== groups.length) throw new Error("groups must be a list of distinct group names.");
   for (const id of groups) {
-    if (typeof id !== "string" || !(id in groupRules || waitIds.includes(id))) throw new Error(`Unknown Line group: ${String(id)}. Choose from ${[...known, ...waitIds].join(", ")}.`);
+    if (typeof id !== "string") throw new Error(`Line groups are names; ${String(id)} is not one. Choose from ${[...known, ...waitIds].join(", ")}.`);
   }
-  return groups;
+  return groups.filter((id: string) => id in groupRules || waitIds.includes(id));
 }
 
 export function filtersOf(settings: LineSettings) {
