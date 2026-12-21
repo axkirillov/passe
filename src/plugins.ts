@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -18,6 +18,7 @@ import { paneSettingsOf, type FramePane } from "./frame.ts";
 import { panelFileIn, panelOf, type PluginPanel } from "./panels.ts";
 import { settingsEditorOf } from "./settings-editor-api.ts";
 import { taskHome } from "./paths.ts";
+import { initFileBeside, pluginFolders } from "./init-script.ts";
 import { waitingOf, type PluginWaiting } from "./waiting-api.ts";
 import { readSchema, replaces, schemaProblems, settingsFileOf, userSettings } from "./plugin-settings.ts";
 import { workflowsOf, type PluginWorkflows } from "./workflows-api.ts";
@@ -34,7 +35,7 @@ export type {
   AskCardResult, AskCardRunResult, AskCardSession, EndTarget, ErrorAction, HandledErrors, IdleCheckApi, IdleNudge, IdleSession,
   Keymap, LineButton, LineButtonFace, LineGroup, LineNavigationAction, LineNavigationGroup, LineNavigationKeyEvent, LineNavigationKeys,
   LineNavigationRow, LineNavigationState, LineRowRef, LineSender, PluginActivity, PluginActivityApi, PluginApi, PluginAskCard, PluginAskOptions,
-  PluginCli, PluginCliApi, PluginComposeCard, DiffReviewContext, DiffReviewOptions, DiffReviewResult, PluginDiffReview, PluginIdleCheck, PluginNamedPicks, NamedPick, PluginLine, PluginLineNavigation, PluginPane, PluginSkillDir,
+  PluginCli, PluginCliApi, PluginComposeCard, DiffReviewContext, DiffReviewOptions, DiffReviewResult, PluginDiffReview, PluginIdleCheck, PluginNamedPicks, NamedPick, PasseInit, PluginLine, PluginLineNavigation, PluginPane, PluginSkillDir,
 } from "./plugin-api.ts";
 
 function lineButtonOf(value: unknown): LineButton | string | undefined {
@@ -294,17 +295,15 @@ export function keyed(face: AskCardFace, keys: Keymap | undefined): AskCardFace 
   return { ...face, buttons, ...(trouble && { trouble }) };
 }
 
-export function pluginsStamp(dir = pluginsDir()): string {
-  if (!existsSync(dir)) return "";
+export function pluginsStamp(dir = pluginsDir(), init = initFileBeside(dir)): string {
   const stamps: string[] = [];
-  for (const name of readdirSync(dir).sort()) {
-    if (name.startsWith(".")) continue;
-    const entry = join(dir, name, "index.ts");
-    if (!existsSync(entry)) continue;
+  const initStat = statSync(init, { throwIfNoEntry: false });
+  if (initStat) stamps.push(`init:${initStat.mtimeMs}`);
+  for (const { name, dir: folder } of pluginFolders(dir, init).folders) {
     try {
-      const panel = panelFileIn(join(dir, name));
-      const settings = statSync(join(dir, name, "plugin.json"), { throwIfNoEntry: false });
-      stamps.push(`${name}:${statSync(entry).mtimeMs}:${settings?.mtimeMs ?? ""}${panel ? `:${statSync(panel).mtimeMs}` : ""}`);
+      const panel = panelFileIn(folder);
+      const settings = statSync(join(folder, "plugin.json"), { throwIfNoEntry: false });
+      stamps.push(`${name}:${statSync(join(folder, "index.ts")).mtimeMs}:${settings?.mtimeMs ?? ""}${panel ? `:${statSync(panel).mtimeMs}` : ""}`);
     } catch {}
   }
   return stamps.join(",");
@@ -371,100 +370,14 @@ export function lineNavigationActionOf(value: unknown): LineNavigationAction {
   return { kind: "none" };
 }
 
-export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Promise<Record<string, unknown>> = (url) => import(url)): Promise<Plugins> {
-  if (!existsSync(dir)) return { plugins: [], problems: [] };
+type ModuleLoad = (url: string) => Promise<Record<string, unknown>>;
+
+export async function loadPlugins(dir = pluginsDir(), load: ModuleLoad = (url) => import(url), init = initFileBeside(dir)): Promise<Plugins> {
   const plugins: Plugin[] = [];
-  const problems: string[] = [];
-  for (const name of readdirSync(dir).sort()) {
-    const pluginDir = join(dir, name);
-    const entry = join(pluginDir, "index.ts");
-    if (name.startsWith(".") || !existsSync(entry)) continue;
-    try {
-      const module = await load(`${pathToFileURL(entry).href}?version=${statSync(entry).mtimeMs}`);
-      const errorAction = errorActionOf(module.errorAction);
-      const cli = cliOf(module.cli);
-      const askCard = askCardOf(module.askCard);
-      const diffReview = diffReviewOf(module.diffReview);
-      if (typeof diffReview === "string") problems.push(`plugin ${name}: ${diffReview}`);
-      const composeCard = composeCardOf(module.composeCard, pluginDir);
-      if (typeof composeCard === "string") problems.push(`plugin ${name}: ${composeCard}`);
-      const composeKeys = composeCard && typeof composeCard !== "string" ? settingsComposeKeys(pluginDir) : undefined;
-      if (typeof composeKeys === "string") problems.push(`plugin ${name}: ${composeKeys}`);
-      const pane = paneOf(module.pane, pluginDir);
-      const paneSettings = pane && typeof pane !== "string" ? settingsPane(pluginDir) : undefined;
-      const paneTrouble = typeof pane === "string" ? pane : typeof paneSettings === "string" ? paneSettings : undefined;
-      if (paneTrouble) problems.push(`plugin ${name}: ${paneTrouble}`);
-      const activity = activityOf(module.activity);
-      const history = doneHistoryOf(module.doneHistory);
-      if (typeof history === "string") problems.push(`plugin ${name}: ${history}`);
-      const inboxSource = inboxSourceOf(module.inboxSource);
-      if (typeof inboxSource === "string") problems.push(`plugin ${name}: ${inboxSource}`);
-      const line = lineOf(module.line);
-      if (typeof line === "string") problems.push(`plugin ${name}: ${line}`);
-      for (const old of retired) {
-        if (module[old] !== undefined) problems.push(`plugin ${name}: ${old} is now a setting of the line plugin; see plugins/line/README.md.`);
-      }
-      const idleCheck = idleCheckOf(module.idleCheck);
-      if (typeof idleCheck === "string") problems.push(`plugin ${name}: ${idleCheck}`);
-      const workflows = workflowsOf(module.workflows);
-      if (typeof workflows === "string") problems.push(`plugin ${name}: ${workflows}`);
-      const namedPicks = namedPicksOf(module.namedPicks);
-      if (typeof namedPicks === "string") problems.push(`plugin ${name}: ${namedPicks}`);
-      const waiting = waitingOf(module.waiting);
-      if (typeof waiting === "string") problems.push(`plugin ${name}: ${waiting}`);
-      const lineButton = lineButtonOf(module.lineButton);
-      if (typeof lineButton === "string") problems.push(`plugin ${name}: ${lineButton}`);
-      const { usage } = module;
-      const validUsage = usage !== null && typeof usage === "object" && "read" in usage && typeof usage.read === "function" && "watch" in usage && typeof usage.watch === "function";
-      if (usage !== undefined && !validUsage) problems.push(`plugin ${name}: usage needs read and watch functions.`);
-      if (typeof errorAction === "string") problems.push(`plugin ${name}: ${errorAction}`);
-      if (typeof cli === "string") problems.push(`plugin ${name}: ${cli}`);
-      if (typeof askCard === "string") problems.push(`plugin ${name}: ${askCard}`);
-      if (typeof activity === "string") problems.push(`plugin ${name}: ${activity}`);
-      let panel = panelOf(module.panel);
-      const panelFile = panelFileIn(pluginDir);
-      if (typeof panel === "string") problems.push(`plugin ${name}: ${panel}`);
-      else if (panel && !panelFile) {
-        problems.push(`plugin ${name}: panel needs a panel.ts or panel.js beside index.ts.`);
-        panel = undefined;
-      }
-      const settings = settingsOf(pluginDir, module.checkSettings);
-      const settingsEditor = settingsEditorOf(module.settingsEditor);
-      if (typeof settingsEditor === "string") problems.push(`plugin ${name}: ${settingsEditor}`);
-      if (typeof settings === "string") problems.push(`plugin ${name}: ${settings}`);
-      const keys = askCard && typeof askCard !== "string" ? settingsKeys(pluginDir) : undefined;
-      if (typeof keys === "string") problems.push(`plugin ${name}: ${keys}`);
-      const skills = join(pluginDir, "skills");
-      const skillsDir = existsSync(skills) ? skills : undefined;
-      plugins.push({
-        name,
-        dir: pluginDir,
-        ...(keys && typeof keys !== "string" && { keys }),
-        ...(history && typeof history !== "string" && { doneHistory: history }),
-        ...(errorAction && typeof errorAction !== "string" && { errorAction }),
-        ...(cli && typeof cli !== "string" && { cli }),
-        ...(askCard && typeof askCard !== "string" && { askCard }),
-        ...(diffReview && typeof diffReview !== "string" && { diffReview }),
-        ...(composeCard && typeof composeCard !== "string" && { composeCard, composeKeys: typeof composeKeys === "object" ? composeKeys : {} }),
-        ...(pane && typeof pane !== "string" && paneSettings && typeof paneSettings !== "string" && { pane, paneSettings }),
-        ...(paneTrouble && { paneTrouble }),
-        ...(activity && typeof activity !== "string" && { activity }),
-        ...(inboxSource && typeof inboxSource !== "string" && { inboxSource }),
-        ...(line && typeof line !== "string" && { line }),
-        ...(lineButton && typeof lineButton !== "string" && { lineButton }),
-        ...(validUsage && { usage: usage as UsageProvider }),
-        ...(panel && typeof panel !== "string" && { panel, panelFile }),
-        ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
-        ...(workflows && typeof workflows !== "string" && { workflows }),
-        ...(namedPicks && typeof namedPicks !== "string" && { namedPicks }),
-        ...(waiting && typeof waiting !== "string" && { waiting }),
-        ...(settings && typeof settings !== "string" && { settings }),
-        ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),
-        ...(skillsDir && { skillsDir }),
-      });
-    } catch (e) {
-      problems.push(`plugin ${name} did not load: ${e instanceof Error ? e.message : String(e)}`);
-    }
+  const { folders, problems } = pluginFolders(dir, init);
+  for (const { name, dir: pluginDir } of folders) {
+    const plugin = await loadFolder(name, pluginDir, load, problems);
+    if (plugin) plugins.push(plugin);
   }
   const lines = plugins.filter(plugin => plugin.line);
   if (lines.length > 1) problems.push(`more than one plugin provides the line: ${lines.map(plugin => plugin.name).join(", ")}. Passe uses its own.`);
@@ -481,6 +394,97 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
   const histories = plugins.filter(plugin => plugin.doneHistory);
   if (histories.length > 1) problems.push(`more than one plugin provides doneHistory: ${histories.map(plugin => plugin.name).join(", ")}.`);
   return { plugins, problems };
+}
+
+async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, problems: string[]): Promise<Plugin | undefined> {
+  const entry = join(pluginDir, "index.ts");
+  try {
+    const module = await load(`${pathToFileURL(entry).href}?version=${statSync(entry).mtimeMs}`);
+    const errorAction = errorActionOf(module.errorAction);
+    const cli = cliOf(module.cli);
+    const askCard = askCardOf(module.askCard);
+    const diffReview = diffReviewOf(module.diffReview);
+    if (typeof diffReview === "string") problems.push(`plugin ${name}: ${diffReview}`);
+    const composeCard = composeCardOf(module.composeCard, pluginDir);
+    if (typeof composeCard === "string") problems.push(`plugin ${name}: ${composeCard}`);
+    const composeKeys = composeCard && typeof composeCard !== "string" ? settingsComposeKeys(pluginDir) : undefined;
+    if (typeof composeKeys === "string") problems.push(`plugin ${name}: ${composeKeys}`);
+    const pane = paneOf(module.pane, pluginDir);
+    const paneSettings = pane && typeof pane !== "string" ? settingsPane(pluginDir) : undefined;
+    const paneTrouble = typeof pane === "string" ? pane : typeof paneSettings === "string" ? paneSettings : undefined;
+    if (paneTrouble) problems.push(`plugin ${name}: ${paneTrouble}`);
+    const activity = activityOf(module.activity);
+    const history = doneHistoryOf(module.doneHistory);
+    if (typeof history === "string") problems.push(`plugin ${name}: ${history}`);
+    const inboxSource = inboxSourceOf(module.inboxSource);
+    if (typeof inboxSource === "string") problems.push(`plugin ${name}: ${inboxSource}`);
+    const line = lineOf(module.line);
+    if (typeof line === "string") problems.push(`plugin ${name}: ${line}`);
+    for (const old of retired) {
+      if (module[old] !== undefined) problems.push(`plugin ${name}: ${old} is now a setting of the line plugin; see plugins/line/README.md.`);
+    }
+    const idleCheck = idleCheckOf(module.idleCheck);
+    if (typeof idleCheck === "string") problems.push(`plugin ${name}: ${idleCheck}`);
+    const workflows = workflowsOf(module.workflows);
+    if (typeof workflows === "string") problems.push(`plugin ${name}: ${workflows}`);
+    const namedPicks = namedPicksOf(module.namedPicks);
+    if (typeof namedPicks === "string") problems.push(`plugin ${name}: ${namedPicks}`);
+    const waiting = waitingOf(module.waiting);
+    if (typeof waiting === "string") problems.push(`plugin ${name}: ${waiting}`);
+    const lineButton = lineButtonOf(module.lineButton);
+    if (typeof lineButton === "string") problems.push(`plugin ${name}: ${lineButton}`);
+    const { usage } = module;
+    const validUsage = usage !== null && typeof usage === "object" && "read" in usage && typeof usage.read === "function" && "watch" in usage && typeof usage.watch === "function";
+    if (usage !== undefined && !validUsage) problems.push(`plugin ${name}: usage needs read and watch functions.`);
+    if (typeof errorAction === "string") problems.push(`plugin ${name}: ${errorAction}`);
+    if (typeof cli === "string") problems.push(`plugin ${name}: ${cli}`);
+    if (typeof askCard === "string") problems.push(`plugin ${name}: ${askCard}`);
+    if (typeof activity === "string") problems.push(`plugin ${name}: ${activity}`);
+    let panel = panelOf(module.panel);
+    const panelFile = panelFileIn(pluginDir);
+    if (typeof panel === "string") problems.push(`plugin ${name}: ${panel}`);
+    else if (panel && !panelFile) {
+      problems.push(`plugin ${name}: panel needs a panel.ts or panel.js beside index.ts.`);
+      panel = undefined;
+    }
+    const settings = settingsOf(pluginDir, module.checkSettings);
+    const settingsEditor = settingsEditorOf(module.settingsEditor);
+    if (typeof settingsEditor === "string") problems.push(`plugin ${name}: ${settingsEditor}`);
+    if (typeof settings === "string") problems.push(`plugin ${name}: ${settings}`);
+    const keys = askCard && typeof askCard !== "string" ? settingsKeys(pluginDir) : undefined;
+    if (typeof keys === "string") problems.push(`plugin ${name}: ${keys}`);
+    const skills = join(pluginDir, "skills");
+    const skillsDir = existsSync(skills) ? skills : undefined;
+    return {
+      name,
+      dir: pluginDir,
+      ...(keys && typeof keys !== "string" && { keys }),
+      ...(history && typeof history !== "string" && { doneHistory: history }),
+      ...(errorAction && typeof errorAction !== "string" && { errorAction }),
+      ...(cli && typeof cli !== "string" && { cli }),
+      ...(askCard && typeof askCard !== "string" && { askCard }),
+      ...(diffReview && typeof diffReview !== "string" && { diffReview }),
+      ...(composeCard && typeof composeCard !== "string" && { composeCard, composeKeys: typeof composeKeys === "object" ? composeKeys : {} }),
+      ...(pane && typeof pane !== "string" && paneSettings && typeof paneSettings !== "string" && { pane, paneSettings }),
+      ...(paneTrouble && { paneTrouble }),
+      ...(activity && typeof activity !== "string" && { activity }),
+      ...(inboxSource && typeof inboxSource !== "string" && { inboxSource }),
+      ...(line && typeof line !== "string" && { line }),
+      ...(lineButton && typeof lineButton !== "string" && { lineButton }),
+      ...(validUsage && { usage: usage as UsageProvider }),
+      ...(panel && typeof panel !== "string" && { panel, panelFile }),
+      ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
+      ...(workflows && typeof workflows !== "string" && { workflows }),
+      ...(namedPicks && typeof namedPicks !== "string" && { namedPicks }),
+      ...(waiting && typeof waiting !== "string" && { waiting }),
+      ...(settings && typeof settings !== "string" && { settings }),
+      ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),
+      ...(skillsDir && { skillsDir }),
+    };
+  } catch (e) {
+    problems.push(`plugin ${name} did not load: ${e instanceof Error ? e.message : String(e)}`);
+    return undefined;
+  }
 }
 
 export function diffReviewIn(loaded: Plugins): PluginDiffReview | undefined {
@@ -701,20 +705,9 @@ export function lineGroupsOf(value: unknown): LineGroup[] {
 }
 
 export function pluginSkillDirs(dir = pluginsDir()): PluginSkillDir[] {
-  if (!existsSync(dir)) return [];
-  const found: PluginSkillDir[] = [];
-  for (const name of readdirSync(dir).sort()) {
-    if (name.startsWith(".")) continue;
-    const pluginDir = join(dir, name);
-    const skillsDir = join(pluginDir, "skills");
-    if (!existsSync(join(pluginDir, "index.ts")) || !existsSync(skillsDir)) continue;
-    found.push({
-      name,
-      pluginDir,
-      skillsDir,
-    });
-  }
-  return found;
+  return pluginFolders(dir).folders
+    .filter(folder => existsSync(join(folder.dir, "skills")))
+    .map(folder => ({ name: folder.name, pluginDir: folder.dir, skillsDir: join(folder.dir, "skills") }));
 }
 
 export function offeredOf(action: ErrorAction): OfferedAction {

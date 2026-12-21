@@ -1,18 +1,19 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import type { HandoffPlugin, LogPlugin, SessionPluginContext } from "./plugin-api.ts";
 import { pluginsDir } from "./plugins.ts";
+import { pluginFolders } from "./init-script.ts";
 import { taskHome } from "./paths.ts";
 
 const idPattern = /^[a-z][a-z0-9-]*$/;
 
 function loadOne<T extends { version: 1; id: string }>(file: string, name: string, functions: readonly string[], dir: string): T | undefined {
   let found: { folder: string; plugin: T } | undefined;
-  for (const folder of existsSync(dir) ? readdirSync(dir).sort() : []) {
-    const path = join(dir, folder, file);
-    if (folder.startsWith(".") || !existsSync(path) || !existsSync(join(dir, folder, "index.ts"))) continue;
+  for (const { name: folder, dir: pluginDir } of pluginFolders(dir).folders) {
+    const path = join(pluginDir, file);
+    if (!existsSync(path)) continue;
     const plugin = createRequire(path)(path)[name] as T | undefined;
     const valid = plugin?.version === 1 && typeof plugin.id === "string" && idPattern.test(plugin.id)
       && functions.every((f) => typeof (plugin as Record<string, unknown>)[f] === "function");
