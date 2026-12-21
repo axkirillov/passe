@@ -1,6 +1,7 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, join } from "node:path";
+import { harnessHost } from "./harness-host.ts";
 import { machineRunning } from "./machine.ts";
 import { agentDir, taskHome } from "./paths.ts";
 import { pluginsDir } from "./plugins.ts";
@@ -15,6 +16,7 @@ const installedIn = new WeakMap<HarnessPlugin, string>();
 
 export function loadHarnesses(dir: string, bundled: HarnessPlugin[] = bundledHarnesses(), enabled?: string[]) {
   const found = new Map(bundled.map(plugin => [plugin.model.id, plugin]));
+  for (const plugin of bundled) plugin.bind?.(harnessHost());
   const external = new Set<string>();
   if (enabled?.length === 0) return new Map<string, HarnessPlugin>();
   for (const { dir: folder } of pluginFolders(dir).folders) {
@@ -29,6 +31,7 @@ export function loadHarnesses(dir: string, bundled: HarnessPlugin[] = bundledHar
     new RegExp(model.pattern);
     if (external.has(model.id)) throw new Error(`More than one plugin provides the ${model.id} harness.`);
     external.add(model.id);
+    plugin.bind?.(harnessHost());
     installedIn.set(plugin, folder);
     found.set(model.id, plugin);
   }

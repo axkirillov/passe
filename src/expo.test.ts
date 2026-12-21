@@ -1,3 +1,4 @@
+import "./fixture-harness-host.ts";
 import { useMultiplexers } from "./fixture-multiplexers.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";

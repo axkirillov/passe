@@ -1,3 +1,4 @@
+import { bind, host } from "./host.ts";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -9,16 +10,11 @@ import { claudeConfigFile } from "./paths.ts";
 import { prepareSkills } from "./skills.ts";
 import { model } from "./model.ts";
 import type { HarnessPlugin } from "passe/plugin-api";
-import { agentDir } from "../../src/paths.ts";
-import { mainCheckout } from "../../src/worktree.ts";
-import { insidePath, machineExtension, onMachine } from "../../src/machine.ts";
-import { recordDir } from "../../src/session-record.ts";
-import { withoutSessionMarkers } from "../../src/session-markers.ts";
 
 export function trustClaude(cwd: string, config?: string): string | undefined {
-  const at = onMachine(cwd);
-  if (!at) return trustClaudeFolder(mainCheckout(cwd), config ?? claudeConfigFile());
-  return trustClaudeFolder(insidePath(mainCheckout(cwd)), config ?? machineExtension("machineClaudeConfig")(at.machine));
+  const at = host.onMachine(cwd);
+  if (!at) return trustClaudeFolder(host.mainCheckout(cwd), config ?? claudeConfigFile());
+  return trustClaudeFolder(host.insidePath(host.mainCheckout(cwd)), config ?? host.machinePath("machineClaudeConfig", at.machine));
 }
 
 export function trustClaudeFolder(checkout: string, config = claudeConfigFile()): string | undefined {
@@ -32,7 +28,7 @@ export function trustClaudeFolder(checkout: string, config = claudeConfigFile())
 }
 
 export function sessionSettings(): string {
-  return join(agentDir(), "session-settings.json");
+  return join(host.agentDir(), "session-settings.json");
 }
 
 export function reportingSettings(id: string): string {
@@ -40,8 +36,8 @@ export function reportingSettings(id: string): string {
     let base: Record<string, unknown> = {};
     try { base = JSON.parse(readFileSync(sessionSettings(), "utf8")); } catch {}
     const baseEnv = base.env && typeof base.env === "object" && !Array.isArray(base.env) ? base.env as Record<string, unknown> : {};
-    const report = [{ hooks: [{ type: "command", command: `node ${JSON.stringify(join(agentDir(), "hooks", "session-report.mjs"))}` }] }];
-    const file = join(recordDir(id), "expo-settings.json");
+    const report = [{ hooks: [{ type: "command", command: `node ${JSON.stringify(join(host.agentDir(), "hooks", "session-report.mjs"))}` }] }];
+    const file = join(host.recordDir(id), "expo-settings.json");
     writeFileSync(file, JSON.stringify({
       ...base,
       disableBundledSkills: true,
@@ -55,12 +51,12 @@ export function reportingSettings(id: string): string {
 }
 
 export const harnessPlugin: HarnessPlugin = {
-  version: 1, model, resumeBy: "id", legacyDefault: true, prepareSkills,
+  bind, version: 1, model, resumeBy: "id", legacyDefault: true, prepareSkills,
   records, forget, dropProjectLink, transcriptFile, tail, turns,
   count: countClaude, additionalTranscripts: subagentTranscripts,
   matches: args => /^(?:\S*\/)?claude(?:\s|$)/.test(args.trimStart()),
   trust: (cwd, expo) => expo ? trustClaudeFolder(cwd) : trustClaude(cwd),
-  env: withoutSessionMarkers,
+  env: env => host.withoutSessionMarkers(env),
   probe: { label: "Claude Code", args: spec => ["claude", "-p", "--model", spec, "--no-session-persistence", "--setting-sources", "", "--tools", "", "--strict-mcp-config", "Reply with the single word ok."] },
   apiError(text) {
     let last: string | undefined;

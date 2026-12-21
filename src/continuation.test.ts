@@ -1,3 +1,4 @@
+import "./fixture-harness-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";

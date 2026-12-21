@@ -826,7 +826,25 @@ export type HarnessUpdates = {
   check(env: NodeJS.ProcessEnv): Promise<ActivityUpdate | undefined>;
   run(env: NodeJS.ProcessEnv): Promise<{ ok: true; detail: string } | { ok: false; why: string }>;
 };
+export type HarnessHost = {
+  agentDir(): string;
+  recordDir(id: string): string;
+  mainCheckout(repo: string): string;
+  onMachine(path: string): OnMachine | undefined;
+  insidePath(path: string): string;
+  machinePath(key: string, machine: string): string;
+  withoutSessionMarkers(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
+  condense(text: string): string;
+  labelOf(name: string, input: Record<string, unknown>, cwd: string): string;
+  when(stamp: string | undefined): number | undefined;
+  addTo(into: Tokens, more: Tokens): Tokens;
+  lines(text: string): string[];
+  noTokens(): Tokens;
+  number(value: unknown): number;
+};
+
 export type HarnessPlugin = {
+  bind?(api: HarnessHost): void;
   version: 1;
   model: HarnessModel;
   resumeBy: "id" | "transcript";

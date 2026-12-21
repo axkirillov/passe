@@ -1,8 +1,8 @@
+import { host } from "./host.ts";
 import { readFileSync, readdirSync, statSync, rmSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { sessionsDir, projectsDir } from "./paths.ts";
-import { insidePath } from "../../src/machine.ts";
-import type { Record_, Session } from "../../src/line.ts";
+import type { SessionRecord as Record_ } from "passe/plugin-api";
 
 type Parsed = { size: number; mtimeMs: number; record: Record_ };
 let parsedRecords = new Map<string, Parsed>();
@@ -54,13 +54,13 @@ export function records(): Record_[] {
 }
 
 export function dropProjectLink(worktree: string): void {
-  const link = join(projectsDir(), insidePath(worktree).replace(/[^A-Za-z0-9-]/g, "-"));
+  const link = join(projectsDir(), host.insidePath(worktree).replace(/[^A-Za-z0-9-]/g, "-"));
   try {
     if (lstatSync(link).isSymbolicLink()) rmSync(link);
   } catch {}
 }
 
-export function forget(session: Pick<Session, "pid" | "record" | "machine">) {
+export function forget(session: { pid: number; record?: string; machine?: string }) {
   try {
     rmSync(session.machine ? session.record ?? "" : join(sessionsDir(), String(session.pid) + ".json"), { force: true });
   } catch {}
