@@ -283,9 +283,10 @@ f.named("Archive it").click();
 await settle();
 assert.deepEqual(f.archived, ["parked-a"]);
 assert.deepEqual(f.notices, [["done"]]);
-for (const wake of [{ command: "false" }, { at: 99 }]) {
+for (const [wake, waitGroup] of [[{ command: "false" }, "waiting"], [{ at: 99 }, "scheduled"]] as const) {
   f = fixture();
   f.parked.wake = wake;
+  f.parked.waitGroup = waitGroup;
   await f.menu.openParked("parked-a", { x: 120, y: 120 });
   f.press("p");
   await settle();
@@ -293,6 +294,11 @@ for (const wake of [{ command: "false" }, { at: 99 }]) {
   assert.deepEqual(f.unparks, []);
   assert.deepEqual(f.notices, [["done"]]);
 }
+f = fixture();
+f.parked.wake = { at: 99 };
+await f.menu.openParked("parked-a", { x: 120, y: 120 });
+assert.equal(f.buttons().map(button => f.plain(button.children[1]))[0], "Wake now", "with waiting off, a row with a wake has no group and opens the plain parked menu");
+assert.match(f.panel.textContent, /· parked/);
 for (const [label, kind] of [["Task", "task"], ["Log", "log"]]) {
   f = fixture();
   await f.menu.openParked("parked-a", { x: 120, y: 120 });

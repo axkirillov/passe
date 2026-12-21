@@ -32,9 +32,9 @@ app.whenReady().then(async () => {
   await run(\`
     const list = document.getElementById('list');
     const now = Date.now();
-    const waiting = key => ({ key, worktree: key, cwd: '/fixture', agent: 'pi', parkedAt: now, wake: { command: 'check' } });
+    const waiting = key => ({ key, worktree: key, cwd: '/fixture', agent: 'pi', parkedAt: now, wake: { command: 'check' }, waitGroup: 'waiting', waitText: 'check' });
     const rows = Array.from({ length: 40 }, (_, i) => waiting('row-' + i));
-    const refresh = (scheduled, elapsed) => scan({ sessions: [], parked: [], gone: [], scheduled, scannedAt: now + elapsed });
+    const refresh = (scheduled, elapsed) => scan({ sessions: [], parked: [], gone: [], scheduled, waitGroups: [{ id: 'waiting', title: 'waiting' }], scannedAt: now + elapsed });
     const offset = key => list.querySelector('[data-parked="' + key + '"]').getBoundingClientRect().top - list.getBoundingClientRect().top;
     refresh(rows, 0);
     list.scrollTop = offset('row-20') + 8;
@@ -44,7 +44,7 @@ app.whenReady().then(async () => {
   const stays = async (key, before) => assert.ok(Math.abs(await run('offset(' + JSON.stringify(key) + ')') - before) <= 1, key + ' moved during refresh');
   await run('refresh(rows, 1000)');
   await stays('row-20', at);
-  await run(\`rows[3].checkedAt = now - 180000; refresh([waiting('new'), ...rows], 2000)\`);
+  await run(\`rows[3].waitStalled = 'no check for 3m'; refresh([waiting('new'), ...rows], 2000)\`);
   assert.equal(await run("list.querySelector('[data-parked=row-3] .stalled') !== null"), true);
   await stays('row-20', at);
   const nextAt = await run("offset('row-21')");

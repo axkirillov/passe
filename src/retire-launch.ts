@@ -3,7 +3,7 @@ import { basename, dirname, join } from "node:path";
 
 import { slug } from "./about.ts";
 import { retainCheckout } from "./archive-checkout.ts";
-import { checkFirstLaunch, exitedBeforeReady, taskRound, type FirstLaunch } from "./first-launch.ts";
+import { checkFirstLaunch, exitedBeforeReady, taskRound, waitingForFirstLaunch, type FirstLaunch } from "./first-launch.ts";
 import type { Runtime } from "./lifecycle.ts";
 import { claimed } from "./log.ts";
 import { logAtDir } from "./paths.ts";
@@ -29,7 +29,7 @@ export function retireLaunch(first: FirstLaunch, replacement: string, io: Runtim
     if (!run || !completed || !replaces(run, completed) || run.completed.length || run.retiring || phaseDone(run)) {
       throw new Error("Cannot confirm a later completed workflow with the same request.");
     }
-    const { cwd, latest, pane } = checkFirstLaunch(first.task, first.record, run, io);
+    const { cwd, latest, pane } = checkFirstLaunch(first.task, first.record, attempt => waitingForFirstLaunch(run, attempt), io);
     if (first.round !== round || pane !== first.pane || cwd !== first.cwd || latest.state !== "ended" || !exitedBeforeReady(latest.run.hostExit) ||
         !exitedBeforeReady(inspectHost(pane))) {
       throw new Error("The original host and record must confirm an exit before readiness.");

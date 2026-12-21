@@ -24,14 +24,12 @@ type Rule = { title: string; empty: string; leaveWhenEmpty?: boolean; rows(line:
 
 const sessions = (line: LineView, keep: (session: LineSessionView) => boolean): LineRowRef[] =>
   (line.sessions ?? []).filter(keep).map(session => ({ kind: "session", id: session.sessionId }));
-const wakes = (line: LineView, timed: boolean): LineRowRef[] =>
-  (line.scheduled ?? []).filter((one: LineEntryView) => one.wake && ("at" in one.wake) === timed).map(one => ({ kind: "scheduled", id: one.key }));
+const waits = (line: LineView, group: string): LineRowRef[] =>
+  (line.scheduled ?? []).filter((one: LineEntryView) => one.waitGroup === group).map(one => ({ kind: "scheduled", id: one.key }));
 
 export const groupRules: Record<string, Rule> = {
   relay: { title: "relay", empty: "nothing on a relay", leaveWhenEmpty: true, rows: line => sessions(line, s => s.bucket === "needsYou" && s.relay !== undefined) },
   working: { title: "working", empty: "nothing working", rows: line => sessions(line, s => s.bucket === "working") },
-  scheduled: { title: "scheduled", empty: "nothing scheduled", rows: line => wakes(line, true) },
-  waiting: { title: "waiting", empty: "nothing waiting", rows: line => wakes(line, false) },
   parked: { title: "parked", empty: "nothing parked", rows: line => (line.parked ?? []).map(one => ({ kind: "parked", id: one.key })) },
   promptUp: { title: "prompt up", empty: "nothing with its prompt up", rows: line => sessions(line, s => s.bucket === "needsYou" && s.relay === undefined) },
   idle: { title: "idle", empty: "nothing idle", rows: line => sessions(line, s => s.bucket === "idle") },
@@ -57,14 +55,17 @@ function object(value: unknown, what: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-export function groupsOf(settings: LineSettings): string[] {
+const waitsAfter = "working";
+
+export function groupsOf(settings: LineSettings, waitIds: readonly string[] = []): string[] {
   const { groups } = settings;
-  if (groups === undefined) return Object.keys(groupRules);
+  const known = Object.keys(groupRules);
+  if (groups === undefined) return known.flatMap(id => id === waitsAfter ? [id, ...waitIds] : [id]);
   if (!Array.isArray(groups) || new Set(groups).size !== groups.length) throw new Error("groups must be a list of distinct group names.");
   for (const id of groups) {
-    if (typeof id !== "string" || !(id in groupRules)) throw new Error(`Unknown Line group: ${String(id)}. Choose from ${Object.keys(groupRules).join(", ")}.`);
+    if (typeof id !== "string") throw new Error(`Line groups are names; ${String(id)} is not one. Choose from ${[...known, ...waitIds].join(", ")}.`);
   }
-  return groups;
+  return groups.filter((id: string) => id in groupRules || waitIds.includes(id));
 }
 
 export function filtersOf(settings: LineSettings) {
@@ -127,7 +128,10 @@ export function navigationOf(settings: LineSettings): PluginLineNavigation | und
 export function lineWith(read: () => LineSettings): PluginLine {
   return {
     groups(line: LineView): LineGroup[] {
-      return groupsOf(read()).map(id => {
+      const waitGroups = line.waitGroups ?? [];
+      return groupsOf(read(), waitGroups.map(group => group.id)).map(id => {
+        const wait = waitGroups.find(group => group.id === id);
+        if (wait) return { id, title: wait.title, empty: `nothing ${wait.title}`, rows: waits(line, id) };
         const { rows, ...rule } = groupRules[id];
         return { id, ...rule, rows: rows(line) };
       });

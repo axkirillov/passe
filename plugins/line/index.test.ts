@@ -7,7 +7,8 @@ const session = (sessionId: string, bucket: Session["bucket"], relay?: object) =
 const line = {
   sessions: [session("w", "working"), session("r", "needsYou", { document: "a.md" }), session("p", "needsYou"), session("i", "idle"), session("n", "noWindow")],
   expos: [session("e", "working")],
-  scheduled: [{ key: "s1", wake: { at: 1 } }, { key: "s2", wake: { command: "true", waitingOn: "x", everyMs: 1 } }, { key: "s3" }],
+  scheduled: [{ key: "s1", wake: { at: 1 }, waitGroup: "scheduled" }, { key: "s2", wake: { command: "true", waitingOn: "x", everyMs: 1 }, waitGroup: "waiting" }, { key: "s3" }],
+  waitGroups: [{ id: "scheduled", title: "scheduled" }, { id: "waiting", title: "waiting" }],
   parked: [{ key: "k1" }],
   gone: [{ sessionId: "g1" }],
   scannedAt: 0,
@@ -21,7 +22,13 @@ assert.deepEqual(Object.fromEntries(groups.map(group => [group.id, group.rows.ma
 });
 assert.equal(groups[0].leaveWhenEmpty, true);
 assert.deepEqual(lineWith(() => ({ groups: ["idle", "working"] })).groups(line).map(group => group.title), ["idle", "working"]);
-assert.throws(() => groupsOf({ groups: ["busy"] }), /Unknown Line group: busy/);
+assert.deepEqual(groupsOf({ groups: ["busy", "idle"] }), ["idle"], "a name no group has is left out");
+assert.throws(() => groupsOf({ groups: [3] }), /not one/);
+assert.deepEqual(groupsOf({ groups: ["waiting", "idle"] }, ["waiting"]), ["waiting", "idle"]);
+assert.deepEqual(groupsOf({ groups: ["waiting", "idle"] }), ["idle"], "a wait group shows only while a waiting plugin offers it");
+assert.deepEqual(lineWith(() => ({ groups: ["relay", "scheduled", "idle"] })).groups({ ...line, waitGroups: undefined, scheduled: [] } as unknown as Line).map(group => group.id), ["relay", "idle"], "the shipped list still draws with waiting off");
+assert.deepEqual(lineWith(() => ({})).groups({ ...line, waitGroups: undefined, scheduled: [] } as unknown as Line).map(group => group.id), ["relay", "working", "parked", "promptUp", "idle", "expos", "noWindow", "lost"]);
+assert.equal(groups.find(group => group.id === "waiting")?.empty, "nothing waiting");
 assert.throws(() => groupsOf({ groups: ["idle", "idle"] }), /distinct/);
 
 assert.deepEqual(filtersOf({}), []);

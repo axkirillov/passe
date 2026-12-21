@@ -5,14 +5,13 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { type Agent, choiceOf, harnessOf, modelOf, pickOf } from "./agent.ts";
-import { fit } from "./condition.ts";
 import { bodyOf } from "./front-matter.ts";
 import { start as startLog } from "./log.ts";
 import { expoIdentity, startExpo, type ListSessions, type MakeTree, type Spawn } from "./expo.ts";
 import { artifactsDir, requestFile, roundDir, roundIdOf, tasksHome } from "./paths.ts";
 import { pictureExtension, pictureLimit, unsupportedPicture } from "./task-pictures.ts";
-import { harness, snapshot, type Snapshot } from "./workflow.ts";
-import { create, routed, block, read as readRun, type Run } from "./workflow-run.ts";
+import { startingWorkflow, startWorkflow } from "./workflow-engine.ts";
+import type { StartingRun, WorkflowStart } from "./workflows-api.ts";
 
 export type Started = { ok: true; dir: string } | { ok: false; why: string; dir?: string };
 export type Running = { dir: string; agent: Agent; model?: string; effort?: string };
@@ -28,9 +27,8 @@ export async function acceptComposition(
   let staged: Pictures | undefined;
   try {
     const workflow = selectedWorkflow(selected);
-    if (workflow?.settings.requires && !(await fit(workflow.settings.requires, text))) {
-      return { ok: false, why: `the ${workflow.name} workflow requires a task that fits its requires setting.` };
-    }
+    const refused = await workflow?.admits(text);
+    if (refused) return { ok: false, why: refused };
     if (pictures.length) {
       if (!pictures.every(data => data instanceof ArrayBuffer)) return { ok: false, why: unsupportedPicture };
       const why = pictureLimit(pictures.map(data => data.byteLength));
@@ -56,19 +54,21 @@ export async function acceptComposition(
   }
 }
 
-function selectedWorkflow(selected: unknown): Snapshot | undefined {
-  return selected && typeof selected === "object" && "workflow" in selected ? snapshot(selected.workflow) : undefined;
+function selectedWorkflow(selected: unknown): WorkflowStart | undefined {
+  if (!selected || typeof selected !== "object" || !("workflow" in selected)) return undefined;
+  if (typeof selected.workflow !== "string") throw new Error("a workflow is named by its file.");
+  return startWorkflow(selected.workflow);
 }
 
 export function acceptTask(text: string, selected?: unknown, intake?: Intake): Accepted {
   try {
     const workflow = selectedWorkflow(selected);
-    if (!text.trim() && workflow?.settings.requires) return { ok: false, why: `the ${workflow.name} workflow requires task input.` };
+    if (!text.trim() && workflow?.requiresText) return { ok: false, why: `the ${workflow.name} workflow requires task input.` };
     return saveTask(text, selected === undefined ? defaultHarness() : selected, workflow, intake);
   } catch (e) { return { ok: false, why: message(e) }; }
 }
 
-function saveTask(text: string, selected: unknown, workflow?: Snapshot, intake?: Intake, pictures?: Pictures): Accepted {
+function saveTask(text: string, selected: unknown, workflow?: WorkflowStart, intake?: Intake, pictures?: Pictures): Accepted {
   const workflowOnly = !text.trim() && !pictures;
   if (workflowOnly) {
     if (!workflow) return { ok: false, why: "the task is empty." };
@@ -76,12 +76,12 @@ function saveTask(text: string, selected: unknown, workflow?: Snapshot, intake?:
   } else if (!text.trim() && pictures) {
     text = pictures.names.length === 1 ? "Pasted picture" : "Pasted pictures";
   }
-  const named = workflow ? workflow.phases[0].agent : choiceOf(selected);
-  const chosen = !workflow && typeof named === "string" && profile(named)?.explicitDefault ? pickOf(named) : named;
-  if (!chosen) return { ok: false, why: "choose a supported model and effort, or a task agent." };
-  const agent = workflow ? harness(workflow.phases[0]) : harnessOf(chosen);
-  const model = workflow ? workflow.phases[0].model : modelOf(chosen);
-  const effort = workflow ? workflow.phases[0].effort : typeof chosen === "object" ? chosen.effort : undefined;
+  const named = workflow ? undefined : choiceOf(selected);
+  const chosen = typeof named === "string" && profile(named)?.explicitDefault ? pickOf(named) : named;
+  if (!workflow && !chosen) return { ok: false, why: "choose a supported model and effort, or a task agent." };
+  const agent = workflow ? workflow.first.agent : harnessOf(chosen!);
+  const model = workflow ? workflow.first.model : modelOf(chosen!);
+  const effort = workflow ? workflow.first.effort : chosen && typeof chosen === "object" ? chosen.effort : undefined;
   let dir: string | undefined;
   try {
     dir = claim(`${stamp()}-${slug(text)}`);
@@ -95,7 +95,7 @@ function saveTask(text: string, selected: unknown, workflow?: Snapshot, intake?:
     writeFileSync(requestFile(id), body);
     symlinkSync("../request.md", join(dir, "accepted.md"));
     const log = startLog(id, body);
-    if (workflow) create(dir, log, workflow);
+    workflow?.create(dir, log);
     writeFileSync(join(dir, "meta.json"), JSON.stringify({
       id, source: "passe", intake, agent, model, effort, workflow: workflow?.name, workflowOnly: workflowOnly || undefined,
       accepted: new Date().toISOString(),
@@ -106,15 +106,15 @@ function saveTask(text: string, selected: unknown, workflow?: Snapshot, intake?:
 
 export function runTask(accepted: Running, launch?: Spawn, makeTree?: MakeTree, listSessions?: ListSessions): Started {
   const { dir } = accepted;
-  let run: Run | undefined;
+  let run: StartingRun | undefined;
   try {
-    run = readRun(dir);
+    run = startingWorkflow(dir);
     const started = startExpo(dir, launch, undefined, makeTree, listSessions);
-    if (run) routed(dir, expoIdentity(started));
+    run?.routed(expoIdentity(started));
     return { ok: true, dir };
   } catch (e) {
     const why = message(e);
-    if (run) block(run, why);
+    run?.failed(why);
     writeFileSync(join(dir, "failed.md"), `# The task did not start\n\n${why}\n\nWhat you wrote is kept, in full, at:\n\n\`${join(dir, "accepted.md")}\`\n`);
     return { ok: false, why, dir };
   }

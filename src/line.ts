@@ -9,7 +9,7 @@ import { askOf } from "./ask.ts";
 import { idleDetail, relayDetail } from "./line-detail.ts";
 import { settledParks, type Parked, type Stalled } from "./parked.ts";
 import { ago, when } from "./when.ts";
-import { waiting as waitingPlugin } from "./waiting.ts";
+import { waiting as waitingPlugin, type PluginWaiting } from "./waiting.ts";
 import type { WaitStep } from "./parking.ts";
 import { defaultConfig, loadPassConfig } from "./passe-config.ts";
 
@@ -67,7 +67,8 @@ function passConfig() {
   catch { return defaultConfig; }
 }
 
-export type ParkedRow = Parked & { address?: string; pr?: Pr; ticket?: Ticket; workflowPhase?: string; workflow?: Session["workflow"] };
+export type ParkedRow = Parked & { address?: string; pr?: Pr; ticket?: Ticket; workflowPhase?: string; workflow?: Session["workflow"]; waitGroup?: string; waitText?: string; waitStalled?: string };
+export type LineWaitGroup = { id: string; title: string };
 
 
 export type Line = {
@@ -81,7 +82,7 @@ export type Line = {
   failedWakes?: FailedWake[];
   parked: ParkedRow[];
   scheduled: ParkedRow[];
-  checkEveryMs?: number;
+  waitGroups?: LineWaitGroup[];
   scannedAt: number;
   readAge?: number;
   loading?: boolean;
@@ -366,7 +367,7 @@ function readRows(
     : buckets.indexOf(a.bucket) - buckets.indexOf(b.bucket));
   const mine = new Set(sessions.map((session) => slug(taskFor(session.cwd))));
   const parkedAddresses = new Map(sessionRecords.filter(record => record.state === "parked").map(({ id, run }) => [id, run.pane]));
-  const waits = waitingPlugin() !== undefined;
+  const now = Date.now();
   const parkedRows = settledParks().filter(row => !mine.has(row.key)).map(row => {
     const address = row.recordId && parkedAddresses.get(row.recordId);
     return address ? { ...row, address } : row;
@@ -380,11 +381,24 @@ function readRows(
     gone,
     ...(failedWakes.length ? { failedWakes } : {}),
     ...(firstLaunches.length ? { firstLaunches } : {}),
-    parked: parkedRows.filter(row => row.wake === undefined || !waits),
-    scheduled: parkedRows.filter(row => row.wake !== undefined && waits),
-    checkEveryMs: config.schedule.everySeconds * 1000,
-    scannedAt: Date.now(),
+    ...placeWaits(parkedRows, waitingPlugin(), now),
+    scannedAt: now,
     readAge: readAge(),
+  };
+}
+
+export function placeWaits(rows: readonly ParkedRow[], wait: PluginWaiting | undefined, now: number): Pick<Line, "parked" | "scheduled" | "waitGroups"> {
+  const placed = rows.map((row): ParkedRow => {
+    const { waitGroup: _group, waitText: _text, waitStalled: _stalled, ...plain } = row;
+    const waitGroup = wait && plain.wake ? wait.groupOf(plain) : undefined;
+    if (!wait || !waitGroup) return plain;
+    const waitStalled = wait.stalledText(plain, now);
+    return { ...plain, waitGroup, waitText: wait.rowText(plain), ...(waitStalled ? { waitStalled } : {}) };
+  });
+  return {
+    parked: placed.filter(row => row.waitGroup === undefined),
+    scheduled: placed.filter(row => row.waitGroup !== undefined),
+    ...(wait ? { waitGroups: wait.groups.map(({ id, title }) => ({ id, title })) } : {}),
   };
 }
 
@@ -872,7 +886,7 @@ export function plainText(line: Line): string {
 
   const wait = waitingPlugin();
   for (const group of wait?.groups ?? []) {
-    const rows = line.scheduled.filter((one) => wait?.groupOf(one) === group.id);
+    const rows = line.scheduled.filter((one) => one.waitGroup === group.id);
     if (rows.length === 0) continue;
     lines.push("", `${group.id.toUpperCase()} — ${rows.length} ${group.print}`);
     for (const one of rows) {

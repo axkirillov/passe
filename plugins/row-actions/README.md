@@ -19,8 +19,9 @@ change, or edit it in the plugin settings editor. The folder needs no `index.ts`
 
 ## Replacing it
 
-A plugin that exports `rowActions` replaces this one. It provides `session(row)` and `parked(row)`
-and may provide `expo(row)`. Each returns a list of items: `{ kind: "act", label, act }`,
+A plugin that exports `rowActions` replaces this one. It provides `session(row, context)` and `parked(row)`
+and may provide `expo(row)`. The default menu offers Snooze and Schedule when `context.waiting`
+is true. A parked row uses the waiting menu when it has a `waitGroup`. Each hook returns a list of items: `{ kind: "act", label, act }`,
 `{ kind: "submenu", label, items }`, `{ kind: "note", label }` or `{ kind: "separator" }`. An `act`
 item may carry `key` (the letter that chooses it) and `checked`. See `PluginRowActions` and
 `RowMenuItem` in `src/plugin-api.ts`.

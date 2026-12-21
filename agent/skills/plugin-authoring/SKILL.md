@@ -82,9 +82,10 @@ lists them all:
 | `activity` | `PluginActivity` | watches and posts Activity items | any number |
 | `idleCheck` | `PluginIdleCheck` | what an idle session is asked, and after how long | one, replaces the default |
 | `namedPicks` | `PluginNamedPicks` | names for a model and an effort (aliases), from the plugin's settings | one |
+| `waiting` | `WaitingPlugin` | `waiting(passe)` returns how sessions wait: snooze, schedule, wake checks, wake card text and an optional `cli`; it gets `WaitingApi` and keeps its wake data opaque to passe | one, replaces the bundled `waiting` plugin |
 | `prices` | `PluginPrices` | dollars per million tokens for each model, from the plugin's settings; the usage view's costs | one |
 | `line` | `PluginLine` | The line plugin defines groups and rows and can supply `filters`, `sender` and `navigation`. A `line-panel.ts` beside `index.ts` exporting `mount(element, api)` (`LinePanelMount`) draws the line itself. Most changes need only settings of the default `line` plugin, in `~/.task/plugins/line/plugin.json` | one, replaces the default |
-| `rowActions` | `PluginRowActions` | `session(row)`, `parked(row)` and optional `expo(row)` build row menus. Each item's `act` names an operation passe carries out, such as `park` or `url:<address>`. **Switch to** is the `switchTo` setting of the default `row-actions` plugin, in `~/.task/plugins/row-actions/plugin.json` | one, replaces the default |
+| `rowActions` | `PluginRowActions` | `session(row, context)`, `parked(row)` and optional `expo(row)` build row menus. Each item's `act` names an operation passe carries out, such as `park` or `url:<address>`. **Switch to** is the `switchTo` setting of the default `row-actions` plugin, in `~/.task/plugins/row-actions/plugin.json` | one, replaces the default |
 | `lineButton` | `LineButton` | an action on a group's right-click menu | any number |
 | `usage` | `UsageProvider` | the Limits section and `passe --usage` | one |
 | `inboxSource` | `InboxSource` | fills and orders the ⌘I inbox | any number |

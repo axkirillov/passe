@@ -1,5 +1,4 @@
 import type { LineBucket as Bucket, LineButtonFace, LinePanelApi, LineParked as Parked, LineSession as Session, ModelPick, RowMenuItem as Item } from "passe/plugin-api";
-import { wakeGroup } from "../../plugins/waiting/times.ts";
 import { moveOf } from "../../ui/src/keys.ts";
 import { spot } from "../../ui/src/spot.ts";
 
@@ -98,7 +97,7 @@ export function createLineMenu(
       const items = await api.parkedMenu(key);
       if (mine !== generation) return;
       if (items.length === 0) return close();
-      pages = [{ label: parked.wake ? "session actions" : "choose how to bring it back", items, selected: 0 }];
+      pages = [{ label: parked.waitGroup !== undefined ? "session actions" : "choose how to bring it back", items, selected: 0 }];
       draw();
     } catch {
       if (mine !== generation) return;
@@ -168,7 +167,7 @@ export function createLineMenu(
     const states: Record<Bucket, string> = { needsYou: "needs you", idle: "idle", working: "working", noWindow: "no window" };
     const current = target!;
     const meta = current.kind === "group" ? "" : [current.value.repo, current.value.agent,
-      current.kind === "session" ? states[current.value.bucket] : wakeGroup(current.value.wake) ?? "parked"].filter(Boolean).join(" · ");
+      current.kind === "session" ? states[current.value.bucket] : current.value.waitGroup ?? "parked"].filter(Boolean).join(" · ");
     const purpose = renaming ? "rename" : pages.at(-1)?.label ?? "session actions";
     panel.setAttribute("role", renaming ? "dialog" : "menu");
     panel.setAttribute("aria-label", current.kind === "group" ? `${current.title} actions` : `${current.value.worktree} · ${meta}: ${purpose}`);

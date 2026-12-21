@@ -90,7 +90,7 @@ export function parkedItems(links: readonly Link[] = [], was?: ParkedOn): Item[]
 }
 
 
-export function rowItems(session: Session, pending?: Restart, switcher?: LineSwitcher | string): Item[] {
+export function rowItems(session: Session, pending?: Restart, switcher?: LineSwitcher | string, waits = true): Item[] {
   const items: Item[] = [
     opens(linksOf(session), { task: "task", log: "log" }),
   ];
@@ -102,7 +102,11 @@ export function rowItems(session: Session, pending?: Restart, switcher?: LineSwi
   else {
     const waiting = waitingFor(session);
     if (waiting) items.push({ kind: "note", label: waiting }, ...(session.stalled ? [{ kind: "act", label: "Ask again", act: "askEndAgain" } satisfies Item] : []));
-    else items.push({ kind: "act", label: "Park it", act: "park" }, { kind: "act", label: "Snooze it…", act: "snooze" }, { kind: "act", label: "Schedule it…", act: "schedule" }, { kind: "act", label: "Archive it", act: "archive" });
+    else {
+      items.push({ kind: "act", label: "Park it", act: "park" });
+      if (waits) items.push({ kind: "act", label: "Snooze it…", act: "snooze" }, { kind: "act", label: "Schedule it…", act: "schedule" });
+      items.push({ kind: "act", label: "Archive it", act: "archive" });
+    }
     if (!waiting && session.workflow) items.push({ kind: "act", label: "Done", act: "done" });
     if (!waiting) items.push({ kind: "act", label: "Close", act: "close" });
   }

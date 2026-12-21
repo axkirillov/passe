@@ -45,8 +45,8 @@ function switcherOf(read: () => RowActionsSettings) {
 
 export function rowActionsWith(read: () => RowActionsSettings): PluginRowActions {
   return {
-    session: (row): RowMenuItem[] => rowItems(row, row.pendingRestart, switcherOf(read)),
-    parked: (row): RowMenuItem[] => row.wake ? scheduledItems(linksOf(row)) : parkedItems(linksOf(row), row),
+    session: (row, context): RowMenuItem[] => rowItems(row, row.pendingRestart, switcherOf(read), context.waiting),
+    parked: (row): RowMenuItem[] => row.waitGroup !== undefined ? scheduledItems(linksOf(row)) : parkedItems(linksOf(row), row),
     expo: (): RowMenuItem[] => expoItems(),
   };
 }

@@ -3,7 +3,6 @@ import { createLineMenu } from "./menu.ts";
 import { profile } from "../../src/harness-models.ts";
 import { makerMark, makerOf, harnessMark } from "./maker.ts";
 import { idleDetail, relayDetail } from "../../src/line-detail.ts";
-import { rowWait, stalledCheck } from "../../plugins/waiting/times.ts";
 import { createChips, selectChip } from "./chips.ts";
 import { createFilterBar } from "./filter-bar.ts";
 import type { LineBucket as Bucket, LineGone as Gone, LineGroup as Group, LineNavigationState, LinePanelMount, LineParked as Parked, LinePayload as Line, LineRowRef as RowRef, LineSession as Session } from "passe/plugin-api";
@@ -247,7 +246,7 @@ export const mount: LinePanelMount = (element, api) => {
 
   function drawRow({ kind, item }: PlannedRow, line: Line): HTMLElement {
     if (kind === "parked") return parkedRow(item as Parked, line.scannedAt);
-    if (kind === "scheduled") return wakeRow(item as Parked, line.scannedAt, line.checkEveryMs);
+    if (kind === "scheduled") return wakeRow(item as Parked, line.scannedAt);
     if (kind === "lost") return lostRow(item as Gone, line.scannedAt);
     if (kind === "expo") return expoRow(item as Session, line.scannedAt);
     return row(item as Session, line.scannedAt);
@@ -574,7 +573,7 @@ export const mount: LinePanelMount = (element, api) => {
   }
 
 
-  function wakeRow(one: Parked, now: number, checkEveryMs = 60_000): HTMLElement {
+  function wakeRow(one: Parked, now: number): HTMLElement {
     const el = document.createElement("div");
     el.className = "row wake";
     el.title = one.cwd;
@@ -585,9 +584,8 @@ export const mount: LinePanelMount = (element, api) => {
     }
 
     const body = parkedBody(one, now);
-    body.append(span(rowWait(one), "detail"));
-    const stalled = stalledCheck(one, now, checkEveryMs);
-    if (stalled) body.append(span(stalled, "stalled"));
+    body.append(span(one.waitText ?? "", "detail"));
+    if (one.waitStalled) body.append(span(one.waitStalled, "stalled"));
 
     el.append(body);
     el.addEventListener("contextmenu", (event) => {

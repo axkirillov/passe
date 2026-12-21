@@ -1,12 +1,13 @@
-import type { Parked } from "../../src/parked.ts";
-import { ago, when } from "../../src/when.ts";
+import { wakeOf, type Waits } from "./wake.ts";
+import { ago, when } from "./when.ts";
 
 export { ago, when };
 
 export const wakeGroups = ["scheduled", "waiting"] as const;
 export type WakeGroup = typeof wakeGroups[number];
 
-export function wakeGroup(wake: Parked["wake"]): WakeGroup | undefined {
+export function wakeGroup(value: unknown): WakeGroup | undefined {
+  const wake = wakeOf(value);
   if (!wake) return undefined;
   return "at" in wake ? "scheduled" : "waiting";
 }
@@ -85,29 +86,32 @@ function checksAt(wake: { everyMs?: number }): string {
   return wake.everyMs === undefined ? "" : `, checks ${cadence(wake.everyMs)}`;
 }
 
-export function waitLine(one: Pick<Parked, "wake" | "checkedAt" | "readyAt">, now: number): string {
-  if (!one.wake) return "";
-  if (one.readyAt !== undefined || !("command" in one.wake)) return rowWait(one);
+export function waitLine(one: Waits, now: number): string {
+  const wake = wakeOf(one.wake);
+  if (!wake) return "";
+  if (one.readyAt !== undefined || !("command" in wake)) return rowWait(one);
   const last = one.checkedAt === undefined ? "not checked yet" : `checked ${ago(now - one.checkedAt)} ago, not yet`;
-  return `waits for: ${waitingFor(one.wake)} — ${last}${checksAt(one.wake)}`;
+  return `waits for: ${waitingFor(wake)} — ${last}${checksAt(wake)}`;
 }
 
-export function rowWait(one: Pick<Parked, "wake" | "readyAt">): string {
-  if (!one.wake) return "";
-  if ("at" in one.wake) {
-    const at = when(one.wake.at);
+export function rowWait(one: Waits): string {
+  const wake = wakeOf(one.wake);
+  if (!wake) return "";
+  if ("at" in wake) {
+    const at = when(wake.at);
     return one.readyAt === undefined ? `wake at ${at}` : `ready to wake: scheduled for ${at}`;
   }
-  if ("relay" in one.wake) return one.readyAt === undefined ? `waits for ${answerAwaited(one.wake)}` : `ready to wake: you answered the relay window ${one.wake.document ?? one.wake.relay}`;
-  if (one.readyAt !== undefined) return `ready to wake: ${one.wake.waitingOn || `${one.wake.command} exited 0`}`;
-  return waitingFor(one.wake) + checksAt(one.wake);
+  if ("relay" in wake) return one.readyAt === undefined ? `waits for ${answerAwaited(wake)}` : `ready to wake: you answered the relay window ${wake.document ?? wake.relay}`;
+  if (one.readyAt !== undefined) return `ready to wake: ${wake.waitingOn || `${wake.command} exited 0`}`;
+  return waitingFor(wake) + checksAt(wake);
 }
 
 const missedChecksBeforeStalled = 3;
 
-export function stalledCheck(one: Pick<Parked, "wake" | "checkedAt" | "readyAt" | "parkedAt">, now: number, everyMs: number): string | undefined {
-  if (!one.wake || !("command" in one.wake) || one.readyAt !== undefined) return undefined;
+export function stalledCheck(one: Waits, now: number, everyMs: number): string | undefined {
+  const wake = wakeOf(one.wake);
+  if (!wake || !("command" in wake) || one.readyAt !== undefined) return undefined;
   const since = one.checkedAt ?? one.parkedAt;
-  if (since === undefined || now - since <= missedChecksBeforeStalled * (one.wake.everyMs ?? everyMs)) return undefined;
+  if (since === undefined || now - since <= missedChecksBeforeStalled * (wake.everyMs ?? everyMs)) return undefined;
   return one.checkedAt === undefined ? "not checked yet" : `last checked ${ago(now - one.checkedAt)} ago`;
 }

@@ -226,6 +226,18 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       });
     }
 
+    if (plugin?.waiting) {
+      const factory = plugin.waiting;
+      await run("waiting", async () => {
+        const { waitingOf } = await import("./waiting-api.ts");
+        const { waitingApi } = await import("./waiting-host.ts");
+        const made = waitingOf(factory(waitingApi({ taskHome: home_ })));
+        if (typeof made === "string") throw new Error(made);
+        if (!made) throw new Error("waiting must return an object.");
+        return `offers ${made.groups.length} wait group(s)${made.cli ? ` and passe ${made.cli.name}` : ""}.`;
+      });
+    }
+
     if (plugin?.namedPicks) {
       const picker = plugin.namedPicks;
       await run("namedPicks.picks", () => {
@@ -292,7 +304,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       const actions = plugin.rowActions;
       const live: LineSession = { agent: "claude", pid: 1, sessionId: sampleSession.sessionId, cwd: home_, name: "check", worktree: "check", status: "idle", first: false, steps: [], tooFull: false, bucket: "idle", detail: "check" };
       const parked: LineParked = { key: "check", cwd: home_, mode: "park", agent: "claude", worktree: "check", sessionId: "check", pid: 1, askedAt: 0 };
-      await run("rowActions.session", () => `offers ${rowMenuOf(actions.session(live)).length} item(s).`);
+      await run("rowActions.session", () => `offers ${rowMenuOf(actions.session(live, { waiting: true })).length} item(s).`);
       await run("rowActions.parked", () => `offers ${rowMenuOf(actions.parked(parked)).length} item(s).`);
       if (actions.expo) await run("rowActions.expo", () => `offers ${rowMenuOf(actions.expo!(live)).length} item(s).`);
     }

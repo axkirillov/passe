@@ -5,11 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Line, ParkedRow, Session } from "../../src/line.ts";
+import type { WaitingSession } from "../../src/waiting-api.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-schedule-others-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
-const { scheduleOthers } = await import("./cli.ts");
+const cli = await import("./cli.ts");
+const { findIn, waitingApi } = await import("../../src/waiting-host.ts");
+const texts = waitingApi();
 const { ask, keyOf, read, scheduleOn, settled } = await import("../../src/parked.ts");
 const { untilMessageFor, snoozeMessage, scheduleMessageFor } = await import("./messages.ts");
 const { when } = await import("./times.ts");
@@ -35,7 +38,10 @@ function parkedAt(cwd: string, wake?: { at: number }): ParkedRow {
 const line = (sessions: Session[], parked: ParkedRow[] = [], scheduled: ParkedRow[] = []): Line => ({ sessions, gone: [], parked, scheduled }) as unknown as Line;
 
 let sent: [string, string][] = [];
-const send = async (one: Session, text: string) => { sent.push([one.worktree, text]); return { ok: true as const }; };
+const send = async (one: WaitingSession, text: string) => { sent.push([one.worktree, text]); return { ok: true as const }; };
+
+const scheduleOthers = (targets: string[], asked: Parameters<typeof cli.scheduleOthers>[2], seen: Line, later: typeof send) =>
+  cli.scheduleOthers(waitingApi({ find: findIn(() => seen) }), targets, asked, later);
 
 const thursday = Date.now() + 3 * 86_400_000;
 const feed = tree("feed"), pace = tree("pace"), lull = tree("lull"), nap = tree("nap");
@@ -46,7 +52,7 @@ assert.deepEqual(timed, [
   { ok: true, note: `feed is writing its handoff, then it sleeps until ${when(thursday)}.` },
   { ok: true, note: `pace is writing its handoff, then it sleeps until ${when(thursday)}.` },
 ]);
-assert.deepEqual(sent, [["feed", snoozeMessage()], ["pace", snoozeMessage()]]);
+assert.deepEqual(sent, [["feed", snoozeMessage(texts)], ["pace", snoozeMessage(texts)]]);
 assert.deepEqual(read(keyOf(feed))?.wake, { at: thursday });
 assert.deepEqual(read(keyOf(pace))?.wake, { at: thursday });
 assert.notEqual(read(keyOf(feed))?.recordId, read(keyOf(pace))?.recordId, "the same pid in two worktrees does not identify a shared stop step");
@@ -55,7 +61,7 @@ console.log("ok   a time given from outside is stored first, and each running se
 sent = [];
 const until = await scheduleOthers(["lull"], { command: "gh pr checks 1", waitingOn: "CI on #1" }, line([session(lull)]), send);
 assert.deepEqual(until, [{ ok: true, note: "lull is writing its handoff, then it waits for: CI on #1." }]);
-assert.deepEqual(sent, [["lull", untilMessageFor("CI on #1")]]);
+assert.deepEqual(sent, [["lull", untilMessageFor(texts, "CI on #1")]]);
 assert.deepEqual(read(keyOf(lull))?.wake, { command: "gh pr checks 1", waitingOn: "CI on #1" });
 console.log("ok   a command given from outside is stored, and the session only writes its handoff");
 
@@ -63,7 +69,7 @@ console.log("ok   a command given from outside is stored, and the session only w
 sent = [];
 const words = await scheduleOthers(["nap"], { words: "the deploy is done" }, line([session(nap)]), send);
 assert.equal(words[0]!.ok, true);
-assert.deepEqual(sent, [["nap", scheduleMessageFor("the deploy is done")]]);
+assert.deepEqual(sent, [["nap", scheduleMessageFor(texts, "the deploy is done")]]);
 console.log("ok   plain words go to the running session, which writes its own command");
 
 const old = tree("old"), later = tree("later");
@@ -89,7 +95,7 @@ assert.deepEqual(refused, [{ ok: false, why: "later is not running, so nothing c
 console.log("ok   plain words are refused for a session that is not running");
 
 sent = [];
-assert.throws(() => scheduleOthers(["feed", "nowhere"], { at: thursday }, line([session(feed)]), send), /no running, parked or scheduled session is nowhere; passe sessions lists them\./);
+await assert.rejects(() => scheduleOthers(["feed", "nowhere"], { at: thursday }, line([session(feed)]), send), /no running, parked or scheduled session is nowhere; passe sessions lists them\./);
 assert.deepEqual(sent, []);
 console.log("ok   an unknown name stops the whole command before any session is asked");
 

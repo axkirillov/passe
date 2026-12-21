@@ -131,6 +131,29 @@ function hostedExpo(expo: Identity) {
   return () => readRecord(id)!;
 }
 
+{
+  const detached = fixture();
+  const { useWorkflows } = await import("./workflows-use.ts");
+  const { useWorkflowsPlugin } = await import("./fixture-workflows.ts");
+  try {
+    assert.ok((await detached.start()).ok);
+    const source = detached.current();
+    saveMessage(source, "Continue with the plain task.");
+    const before = detached.state();
+    useWorkflows(undefined);
+    assert.deepEqual(await detached.tick(), []);
+    assert.equal((await endPhase(source, "done", undefined, detached.io)).ok, false);
+    assert.equal(retryWorkflow(detached.round, detached.io).ok, false);
+    const handed = await handoffSession(source, {}, detached.io);
+    assert.ok(handed.ok, JSON.stringify(handed));
+    assert.deepEqual(detached.state(), before);
+    assert.doesNotMatch([...detached.messages.values()].at(-1)!, /passe phase done/);
+  } finally {
+    useWorkflowsPlugin();
+    detached.dispose();
+  }
+}
+
 try {
   const f = fixture();
   const routedExpo = hostedExpo(f.expo);
