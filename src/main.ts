@@ -3531,8 +3531,9 @@ function main() {
     });
     view.webContents.on("before-input-event", (event, input) => {
       if (input.type === "keyDown" && (input.meta || input.control)) movedByHandAt = Date.now();
-      if (input.type !== "keyDown" || input.alt) return;
+      if (input.type !== "keyDown") return;
       if (linkedEditor.owns(view)) {
+        if (input.alt) return;
         if ((input.meta || (process.platform !== "darwin" && input.control)) && input.key.toLowerCase() === "w") {
           event.preventDefault();
           void linkedEditor.back();
@@ -3556,13 +3557,8 @@ function main() {
         event.preventDefault();
         return void pressAskCard(askButton);
       }
-      if (input.key === "Escape") {
-        if (!rowMenuUp || composing || view === lineView) return;
-        event.preventDefault();
-        return closeRowMenu();
-      }
-      if (closesLog(input)) {
-        if (!logOnScreen()) return;
+      const logShortcut = closesLog(input);
+      if (logShortcut && logOnScreen()) {
         event.preventDefault();
         return endRead();
       }
@@ -3571,6 +3567,12 @@ function main() {
         event.preventDefault();
         void runRegistered(command);
         return;
+      }
+      if (input.alt || logShortcut) return;
+      if (input.key === "Escape") {
+        if (!rowMenuUp || composing || view === lineView) return;
+        event.preventDefault();
+        return closeRowMenu();
       }
       if (!overlayUp() && matchesLineNavChord(input)) {
         event.preventDefault();

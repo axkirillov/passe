@@ -29,6 +29,7 @@ const core = coreCommands(describedOnly, [{ id: "pi", label: "Update Pi", run: (
   assert.deepEqual(commands.filter(c => c.group === "plugins").map(c => [c.id, c.from, c.keys]), [["palette", "palette", ["Cmd+P"]], ["standup", "notes", ["Cmd+J", "Ctrl+Alt+J"]]]);
   assert.equal(commands.findIndex(c => c.id === "palette"), commands.findIndex(c => c.id === "update-pi") - 2, "plugin commands sit between passe's and the upkeep ones");
   const standup = commands.find(c => c.id === "standup")!;
+  assert.equal(commandOfChord(commands, { type: "keyDown", key: "j", control: true, alt: true }, false), standup);
   assert.equal(standup.says, "today's notes");
   assert.deepEqual(standup.run(), { ok: true, note: "opened" });
   commands.find(c => c.id === "palette")!.run();
