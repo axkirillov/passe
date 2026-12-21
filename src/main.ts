@@ -106,6 +106,8 @@ import { flip } from "@axkirillov/relay-contract/priority";
 import { prOf, repr } from "./prs.ts";
 import { prLinkReporter } from "./pr-link-report.ts";
 import { harnessSettingsOf, harnesses, loadHarnesses } from "./harness-plugins.ts";
+import { defaultsSource, prepareDefaults } from "./default-plugins.ts";
+import { initFileBeside } from "./init-script.ts";
 import { builtCommit, ghRunner, newerBuild, startInstall, startRestart, updateCheckMs, updateOffer, type Newer } from "./app-update.ts";
 import { fseventsdCheckMs, fseventsdFootprint, watchFseventsd } from "./fseventsd-watch.ts";
 import { pluginCodeCheckMs, pluginCodeStamp, pluginsChangedCardId, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
@@ -647,6 +649,7 @@ function main() {
   }
 
   app.whenReady().then(() => {
+    const defaults = prepareDefaults(pluginsDir(), initFileBeside(pluginsDir()), defaultsSource(__dirname, build));
     protocol.handle(uiScheme, (request) => {
       const file = uiFile(request.url, __dirname);
       return file && existsSync(file) ? net.fetch(pathToFileURL(file).href) : new Response(null, { status: 404 });
@@ -673,6 +676,7 @@ function main() {
     });
     ipcMain.on("models:open", () => void editListing("plugin"));
     create();
+    if (defaults.problems.length) post({ id: "default-plugins", title: "Default plugins need attention", state: "attention", detail: defaults.problems.join("\n") });
     reportTheme();
     createTray();
     setTimeout(() => void startTaskReads().read({ kind: "warm" }).catch(() => {}), 5_000).unref();

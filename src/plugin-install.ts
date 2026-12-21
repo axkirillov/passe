@@ -15,6 +15,7 @@ export type PluginInstallMeta = {
   source: string;
   kind: "local" | "git";
   subpath?: string;
+  commit?: string;
   installedAt: string;
   files?: Record<string, string>;
 };
@@ -235,6 +236,7 @@ export function readInstallMeta(pluginDir: string): PluginInstallMeta | undefine
       source: raw.source,
       kind: raw.kind,
       ...(typeof raw.subpath === "string" && raw.subpath ? { subpath: raw.subpath } : {}),
+      ...(typeof raw.commit === "string" && raw.commit ? { commit: raw.commit } : {}),
       installedAt: raw.installedAt,
       ...(files && { files }),
     };

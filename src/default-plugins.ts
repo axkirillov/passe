@@ -1,0 +1,99 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { buildRepository } from "./app-update.ts";
+import { readInit } from "./init-script.ts";
+import { installPluginDir, readInstallMeta } from "./plugin-install.ts";
+
+export const starterDefaults: readonly string[] = ["session-host", "line", "expo"];
+
+export function starterInit(names: readonly string[] = starterDefaults): string {
+  return [
+    "export default function (passe) {",
+    ...names.map(name => `  passe.use("./plugins/${name}");`),
+    "}",
+    "",
+  ].join("\n");
+}
+
+export type DefaultsSource = { kind: "local"; dir: string } | { kind: "git"; url: string; commit?: string };
+
+export function defaultsSource(dist: string, commit: string | undefined): DefaultsSource {
+  const local = resolve(dist, "..", "plugins");
+  if (existsSync(local)) return { kind: "local", dir: local };
+  return { kind: "git", url: `https://github.com/${buildRepository}.git`, ...(commit && { commit }) };
+}
+
+export type FetchRepository = (url: string, commit: string | undefined, target: string) => string;
+
+const git = (args: string[]) => execFileSync("git", args, { encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] }).trim();
+
+export const fetchRepository: FetchRepository = (url, commit, target) => {
+  if (commit) {
+    git(["init", "--quiet", target]);
+    git(["-C", target, "fetch", "--quiet", "--depth", "1", url, commit]);
+    git(["-C", target, "checkout", "--quiet", "FETCH_HEAD"]);
+  } else {
+    git(["clone", "--quiet", "--depth", "1", url, target]);
+  }
+  return git(["-C", target, "rev-parse", "HEAD"]);
+};
+
+export type PreparedDefaults = { wroteStarter: boolean; installed: string[]; updated: string[]; problems: string[] };
+
+export function prepareDefaults(pluginsDir: string, init: string, source: DefaultsSource, fetch: FetchRepository = fetchRepository): PreparedDefaults {
+  const done: PreparedDefaults = { wroteStarter: false, installed: [], updated: [], problems: [] };
+  if (!existsSync(init)) {
+    mkdirSync(dirname(init), { recursive: true });
+    writeFileSync(init, starterInit());
+    done.wroteStarter = true;
+  }
+  const home = resolve(pluginsDir);
+  const requested = readInit(init).requested.filter(dir => dirname(dir) === home);
+  const missing = requested.filter(dir => !existsSync(join(dir, "index.ts")));
+  const stale = source.kind === "git" && source.commit
+    ? requested.filter(dir => {
+      const meta = existsSync(join(dir, "index.ts")) ? readInstallMeta(dir) : undefined;
+      return meta?.kind === "git" && meta.source === source.url && meta.subpath === `plugins/${basename(dir)}` && meta.commit !== source.commit;
+    })
+    : [];
+  if (!missing.length && !stale.length) return done;
+
+  let stage: string | undefined;
+  try {
+    let root: string;
+    let commit: string | undefined;
+    if (source.kind === "local") root = source.dir;
+    else {
+      stage = mkdtempSync(join(tmpdir(), "passe-defaults-"));
+      try {
+        commit = fetch(source.url, source.commit, join(stage, "repo"));
+      } catch (e) {
+        done.problems.push(`Passe could not download ${[...missing, ...stale].map(dir => basename(dir)).join(", ")} from ${source.url}: ${e instanceof Error ? e.message : String(e)}`);
+        return done;
+      }
+      root = join(stage, "repo", "plugins");
+    }
+    for (const dir of [...missing, ...stale]) {
+      const name = basename(dir);
+      const from = join(root, name);
+      if (!existsSync(join(from, "index.ts"))) {
+        if (missing.includes(dir)) done.problems.push(`init.ts uses ${dir}, which does not exist, and passe ships no plugin named ${name}.`);
+        continue;
+      }
+      const meta = source.kind === "local"
+        ? { kind: "local" as const, source: from }
+        : { kind: "git" as const, source: source.url, subpath: `plugins/${name}`, ...(commit && { commit }) };
+      try {
+        installPluginDir(from, dir, meta);
+        (missing.includes(dir) ? done.installed : done.updated).push(name);
+      } catch (e) {
+        done.problems.push(`Passe could not ${missing.includes(dir) ? "install" : "update"} ${name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+  } finally {
+    if (stage) rmSync(stage, { recursive: true, force: true });
+  }
+  return done;
+}

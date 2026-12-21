@@ -1071,7 +1071,8 @@ Passe loads two kinds of folder: the ones `~/.task/init.ts` names, and the ones 
 
 `~/.task/init.ts` is your passe config, the way `init.lua` is for neovim. Passe runs it when it
 loads plugins. Its default export receives `passe`, and `passe.use(folder)` loads a folder as a
-plugin, named after the folder. A relative path is relative to `init.ts`:
+plugin, named after the folder. A relative path is relative to `init.ts`, and `~/` is your home
+folder:
 
 ```ts
 import type { PasseInit } from "passe/plugin-api";
@@ -1087,6 +1088,25 @@ uses wins over a folder of the same name in `~/.task/plugins/`. A missing folder
 name or an error in `init.ts` shows as a plugin problem, and the rest still loads. Every entry
 file a plugin can have (`harness.ts`, `expo.ts`, `worktree-hook.ts` and the others below) works
 the same in a folder from `init.ts`.
+
+#### The starter `init.ts` and passe's defaults
+
+When passe starts and `~/.task/init.ts` does not exist, it writes the starter:
+
+```ts
+export default function (passe) {
+  passe.use("./plugins/session-host");
+  passe.use("./plugins/line");
+  passe.use("./plugins/expo");
+}
+```
+
+When passe starts, it installs every folder `init.ts` names in `~/.task/plugins/` that is missing
+and that passe ships in its own `plugins/` folder, such as `./plugins/tmux`. The Mac app
+downloads them from the passe repository at the commit it was built from; a checkout copies them
+from its own `plugins/` folder. After an update, passe brings the folders it installed to the new
+build's commit and keeps their `plugin.json`. A folder you edited in place stays as it is, and
+Activity says so.
 
 #### Installed plugins
 
