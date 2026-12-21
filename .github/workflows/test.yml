@@ -67,6 +67,7 @@ jobs:
           mkdir -p "$HOME/.local/bin"
           npm ci --prefix "$host"
           ln -s "$host/bin/session-host.js" "$HOME/.local/bin/passe-session-host"
+      - run: xvfb-run -a node src/expo-done-card-ui.test.ts
       - run: xvfb-run -a pnpm test
       - name: Reopen a guest run through its saved machine runner
         if: ${{ !cancelled() && steps.host-install.outcome == 'success' }}

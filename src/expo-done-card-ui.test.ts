@@ -93,8 +93,13 @@ try {
   }
   assert.equal(await mode(), "NORMAL");
   await wait(async () => await doc('document.activeElement?.classList.contains("cm-content")') === true, "editor focus after card navigation");
-  child.stdin.write("press o\n");
-  await wait(async () => await mode() === "INSERT", "o to open a line without clicking the editor");
+  await doc(`(()=>{window.keys=[]; window.addEventListener("keydown",ev=>{window.keys.push([ev.key,ev.code,ev.target.className]);setTimeout(()=>window.keys.push(ev.defaultPrevented),50)},true); window.addEventListener("error",e=>window.keys.push(e.message));const old=console.error;console.error=(...args)=>{window.keys.push(args.map(String));old(...args)};return true})()`);
+  for (const key of ["o", "i", "Escape", "o"]) {
+    child.stdin.write("press " + key + "\n");
+    await pause(450);
+    console.log("CARD",await doc(`JSON.stringify({keys:window.keys,content:document.activeElement?.outerHTML.slice(0,200),title:document.querySelector("#mode").title,mode:document.querySelector("#mode").innerText,text:window.relayText().slice(0,35)})`));
+  }
+  assert.equal(await mode(), "INSERT");
   assert.equal(await doc(`document.execCommand("insertText", false, ${JSON.stringify(question)})`), true);
   await wait(async () => String(await doc("window.relayText()")).includes(question), "the edit in the card's text");
   child.stdin.write("esc\n");
