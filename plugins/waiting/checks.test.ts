@@ -12,12 +12,21 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-scheduling-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
 const { parkCaller, settleParking, wakeAsParked: wake, wakeMessage } = await import("../../src/parking.ts");
-const { askToWait: askToStop, relayParkMessage, scheduleMessageFor, snoozeMessage } = await import("./messages.ts");
-const { scheduleCaller } = await import("./cli.ts");
-const { parkOnUnansweredRelay, relayParkDelay } = await import("./nudges.ts");
+const { askToWait, relayParkMessage, scheduleMessageFor, snoozeMessage } = await import("./messages.ts");
+const cli = await import("./cli.ts");
+const nudges = await import("./nudges.ts");
+const { relayParkDelay } = nudges;
 const { rowWait } = await import("./times.ts");
-const { checkSchedules, conditionArgv, ready, runCondition, snooze } = await import("./checks.ts");
+const checks = await import("./checks.ts");
+const { conditionArgv, runCondition, waitingApi, waitingSend } = await import("../../src/waiting-host.ts");
 const { keyOf, notePath, parked, read, scheduleOn, scheduled, unschedule } = await import("../../src/parked.ts");
+const passe = waitingApi();
+const askToStop = (one: Session, ask: Parameters<typeof askToWait>[2], later: typeof sendLater) => askToWait(passe, one, ask, waitingSend(later));
+const scheduleCaller = (one: Session, command: string, waitingOn: string, note: string, everyMs?: number) => cli.scheduleCaller(passe, one, command, waitingOn, note, everyMs, passe.pending.askedOf(one));
+const parkOnUnansweredRelay = (one: Session, asked: Set<string>, later: typeof sendLater) => nudges.parkOnUnansweredRelay(passe, one, asked, waitingSend(later));
+const checkSchedules = (run: checks.Checking) => checks.checkSchedules(passe, run);
+const snooze = (key: string, at: number) => checks.snooze(passe, key, at);
+const ready = () => checks.ready(scheduled());
 const { parkedPick } = await import("../../src/rowmenu.ts");
 const { pickFlags } = await import("../../src/models.ts");
 
@@ -78,7 +87,7 @@ try {
   assert.equal((await askToStop(live, { how: "schedule", condition: "CI on the fix to go green" }, sendLater)).ok, true);
   assert.equal(sent.length, 1);
   assert.equal(sent[0], scheduleMessageFor("CI on the fix to go green"));
-  assert.equal(read(key)?.condition, "CI on the fix to go green");
+  assert.deepEqual(read(key)?.waitRequest, { condition: "CI on the fix to go green" });
   assert.equal(read(key)?.scheduling, true);
   assert.equal(read(key)?.wake, undefined);
 
@@ -282,7 +291,7 @@ try {
   } });
   assert.deepEqual(await checking, [], "a check finishing after Park cannot make the session ready");
   assert.equal(read(wordedKey)?.checkedAt, undefined);
-  assert.equal(read(wordedKey)?.condition, undefined);
+  assert.equal(read(wordedKey)?.waitRequest, undefined);
   assert.equal(only(wordedKey).length, 0);
   assert.ok(parked().some(one => one.key === wordedKey));
   assert.equal(readFileSync(notePath(wordedKey), "utf8"), "Wait for the merge.\n");

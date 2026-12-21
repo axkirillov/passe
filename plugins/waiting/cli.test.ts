@@ -5,11 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Line, ParkedRow, Session } from "../../src/line.ts";
+import type { WaitingSession } from "../../src/waiting-api.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-schedule-others-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
-const { scheduleOthers } = await import("./cli.ts");
+const cli = await import("./cli.ts");
+const { findIn, waitingApi } = await import("../../src/waiting-host.ts");
 const { ask, keyOf, read, scheduleOn, settled } = await import("../../src/parked.ts");
 const { untilMessageFor, snoozeMessage, scheduleMessageFor } = await import("./messages.ts");
 const { when } = await import("./times.ts");
@@ -35,7 +37,10 @@ function parkedAt(cwd: string, wake?: { at: number }): ParkedRow {
 const line = (sessions: Session[], parked: ParkedRow[] = [], scheduled: ParkedRow[] = []): Line => ({ sessions, gone: [], parked, scheduled }) as unknown as Line;
 
 let sent: [string, string][] = [];
-const send = async (one: Session, text: string) => { sent.push([one.worktree, text]); return { ok: true as const }; };
+const send = async (one: WaitingSession, text: string) => { sent.push([one.worktree, text]); return { ok: true as const }; };
+
+const scheduleOthers = (targets: string[], asked: Parameters<typeof cli.scheduleOthers>[2], seen: Line, later: typeof send) =>
+  cli.scheduleOthers(waitingApi({ find: findIn(() => seen) }), targets, asked, later);
 
 const thursday = Date.now() + 3 * 86_400_000;
 const feed = tree("feed"), pace = tree("pace"), lull = tree("lull"), nap = tree("nap");
@@ -89,7 +94,7 @@ assert.deepEqual(refused, [{ ok: false, why: "later is not running, so nothing c
 console.log("ok   plain words are refused for a session that is not running");
 
 sent = [];
-assert.throws(() => scheduleOthers(["feed", "nowhere"], { at: thursday }, line([session(feed)]), send), /no running, parked or scheduled session is nowhere; passe sessions lists them\./);
+await assert.rejects(() => scheduleOthers(["feed", "nowhere"], { at: thursday }, line([session(feed)]), send), /no running, parked or scheduled session is nowhere; passe sessions lists them\./);
 assert.deepEqual(sent, []);
 console.log("ok   an unknown name stops the whole command before any session is asked");
 

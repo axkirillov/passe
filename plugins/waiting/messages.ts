@@ -1,12 +1,7 @@
-import type { Result } from "../../src/lifecycle.ts";
-import type { Session } from "../../src/line.ts";
-import type { Parked, Wake } from "../../src/parked.ts";
-import { askThisToStop, askToStop, type WaitStop } from "../../src/parking.ts";
-import type { ParkingLookup } from "../../src/parking-target.ts";
-import { outcomeOf } from "../../src/relays.ts";
-import type { SendLater } from "../../src/send.ts";
-import type { WaitAsk } from "../../src/waiting-api.ts";
-import { waitingFor, when } from "./times.ts";
+import type { PendingStart, Result, SendLater, WaitAsk, WaitingApi, WaitingSession, WaitStop } from "passe/plugin-api";
+import { waitingFor } from "./times.ts";
+import { wakeOf, type Wake } from "./wake.ts";
+import { when } from "./when.ts";
 
 const wakeNote = 'Start the note with “Why wake: ” and one sentence on what happens if the work waits and what needs checking when it resumes.';
 
@@ -65,7 +60,7 @@ export function stopFor(ask: WaitAsk): WaitStop | { ok: false; why: string } {
     const condition = ask.condition.trim();
     if (!condition) return { ok: false, why: "write what the session should wait for." };
     return {
-      how: "wait", verb: "schedule", message: scheduleMessageFor(condition), condition,
+      how: "wait", verb: "schedule", message: scheduleMessageFor(condition), waitRequest: { condition },
       asked: "is writing its handoff and wake condition, then it stops.",
       step: { label: "Scheduling", doing: "writing its handoff and wake condition, then it stops", menu: "Scheduling — waiting for its note and condition." },
     };
@@ -80,14 +75,14 @@ export function stopFor(ask: WaitAsk): WaitStop | { ok: false; why: string } {
   };
 }
 
-export async function askToWait(session: Session, ask: WaitAsk, send: SendLater, lookup?: Parameters<typeof askToStop>[3]): Promise<Result> {
+export async function askToWait(passe: WaitingApi, session: WaitingSession, ask: WaitAsk, send: SendLater, lookup?: unknown): Promise<Result> {
   const stop = stopFor(ask);
   if (!("how" in stop)) return stop;
-  return askToStop(session, stop, send, lookup as ParkingLookup | undefined);
+  return passe.askToStop(session, stop, send, lookup);
 }
 
-export function askToParkOnRelay(session: Session, round: string, send: SendLater): Promise<Result> {
-  return askThisToStop(session, {
+export function askToParkOnRelay(passe: WaitingApi, session: WaitingSession, round: string, send: SendLater): Promise<Result> {
+  return passe.askThisToStop(session, {
     how: "wait", verb: "park", relay: round, message: relayParkMessage,
     wake: { relay: round, ...(session.relay?.document ? { document: session.relay.document } : {}) },
     asked: "is writing its handoff, then it stops; its relay window stays open.",
@@ -95,8 +90,8 @@ export function askToParkOnRelay(session: Session, round: string, send: SendLate
   }, send);
 }
 
-export function stopped(record: Parked): string {
-  const wake = record.wake;
+export function stopped(record: PendingStart): string {
+  const wake = wakeOf(record.wake);
   if (!wake) return "is parked";
   if ("relay" in wake) return "is parked; the relay window stays open, and answering it starts the next session";
   if ("at" in wake) return `is snoozed until ${when(wake.at)}`;
@@ -107,26 +102,28 @@ export function rewoken(worktree: string, wake: Wake): string {
   return "at" in wake ? `${worktree} is snoozed until ${when(wake.at)}.` : "command" in wake ? `${worktree} is scheduled; it waits for: ${waitingFor(wake)}.` : `${worktree} waits for its relay answer.`;
 }
 
-export function wokenBecause(record: Parked): string {
-  if (!record.wake) return "";
+export function wokenBecause(passe: WaitingApi, record: PendingStart): string {
+  const wake = wakeOf(record.wake);
+  if (!wake) return "";
   const early = record.readyAt === undefined;
-  if ("relay" in record.wake) return answerFor(record.wake.relay, record.wake.document ?? record.wake.relay);
-  if ("command" in record.wake) {
-    return ` It was scheduled to wake once \`${record.wake.command}\` exited 0${early ? "; you woke it before that happened" : ", and it did"}.`;
+  if ("relay" in wake) return answerFor(passe, wake.relay, wake.document ?? wake.relay);
+  if ("command" in wake) {
+    return ` It was scheduled to wake once \`${wake.command}\` exited 0${early ? "; you woke it before that happened" : ", and it did"}.`;
   }
-  return ` It was snoozed until ${when(record.wake.at)}${early ? "; you woke it early" : ""}.`;
+  return ` It was snoozed until ${when(wake.at)}${early ? "; you woke it early" : ""}.`;
 }
 
-function answerFor(round: string, document: string): string {
-  const outcome = outcomeOf(round);
+function answerFor(passe: WaitingApi, round: string, document: string): string {
+  const outcome = passe.relayOutcome(round);
   const parkedOn = ` It was parked while it waited for the user's answer in the relay window ${document}.`;
   if (outcome.kind !== "answered") return `${parkedOn} The user woke it before answering; the window may still be open.`;
   if (outcome.patch === undefined) return `${parkedOn} The user accepted the document unchanged.`;
   return `${parkedOn} The user answered; their edits, also in ${outcome.dir}/diff.patch:\n\n${outcome.patch}`;
 }
 
-export function abandoned(one: Parked, live: Session): boolean {
-  if (!one.wake || !("relay" in one.wake)) return false;
-  if (live.relay?.round !== undefined) return live.relay.round !== one.wake.relay;
-  return !live.relay && live.status === "idle" && outcomeOf(one.wake.relay).kind !== "open";
+export function abandoned(passe: WaitingApi, one: PendingStart, live: WaitingSession): boolean {
+  const wake = wakeOf(one.wake);
+  if (!wake || !("relay" in wake)) return false;
+  if (live.relay?.round !== undefined) return live.relay.round !== wake.relay;
+  return !live.relay && live.status === "idle" && passe.relayOutcome(wake.relay).kind !== "open";
 }

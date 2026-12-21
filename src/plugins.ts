@@ -18,7 +18,7 @@ import { paneSettingsOf, type FramePane } from "./frame.ts";
 import { panelFileIn, panelOf, type PluginPanel } from "./panels.ts";
 import { settingsEditorOf } from "./settings-editor-api.ts";
 import { taskHome } from "./paths.ts";
-import { waitingOf, type PluginWaiting } from "./waiting-api.ts";
+import type { WaitingPlugin } from "./waiting-api.ts";
 import { readSchema, replaces, schemaProblems, settingsFileOf, userSettings } from "./plugin-settings.ts";
 import { actionKeysOf, type ActionKeys } from "./keymap.ts";
 import {
@@ -71,7 +71,7 @@ export type Plugin = {
   panelFile?: string;
   idleCheck?: PluginIdleCheck;
   namedPicks?: PluginNamedPicks;
-  waiting?: PluginWaiting;
+  waiting?: WaitingPlugin;
   settings?: { schema: object; check?: SettingsCheck };
   settingsEditor?: SettingsEditor;
   skillsDir?: string;
@@ -384,8 +384,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       if (typeof idleCheck === "string") problems.push(`plugin ${name}: ${idleCheck}`);
       const namedPicks = namedPicksOf(module.namedPicks);
       if (typeof namedPicks === "string") problems.push(`plugin ${name}: ${namedPicks}`);
-      const waiting = waitingOf(module.waiting);
-      if (typeof waiting === "string") problems.push(`plugin ${name}: ${waiting}`);
+      const waiting = module.waiting;
+      if (waiting !== undefined && typeof waiting !== "function") problems.push(`plugin ${name}: waiting must be a function that takes passe's waiting api.`);
       const lineButton = lineButtonOf(module.lineButton);
       if (typeof lineButton === "string") problems.push(`plugin ${name}: ${lineButton}`);
       const { usage } = module;
@@ -429,7 +429,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(panel && typeof panel !== "string" && { panel, panelFile }),
         ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
         ...(namedPicks && typeof namedPicks !== "string" && { namedPicks }),
-        ...(waiting && typeof waiting !== "string" && { waiting }),
+        ...(typeof waiting === "function" && { waiting: waiting as WaitingPlugin }),
         ...(settings && typeof settings !== "string" && { settings }),
         ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),
         ...(skillsDir && { skillsDir }),
@@ -486,7 +486,7 @@ function bundledKeys(dir: string, name: string, defaults: Keymap): Keymap {
   }
 }
 
-export function installedWaitingIn(loaded: Plugins): PluginWaiting | undefined {
+export function installedWaitingIn(loaded: Plugins): WaitingPlugin | undefined {
   const offering = loaded.plugins.filter(plugin => plugin.waiting);
   return offering.length === 1 ? offering[0].waiting : undefined;
 }

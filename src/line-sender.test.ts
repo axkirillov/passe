@@ -26,7 +26,9 @@ try {
       : command === process.env.PASSE_TMUX ? "expo:@1.%1\t100\t/\t100\nworker:@2.%2\t200\t/\t100\nnewer:@3.%3\t300\t/\t100\n" : "" });
   syncBuiltinESMExports();
   const { scan } = await import("./line.ts");
-  const { parkOnUnansweredRelay } = await import("../plugins/waiting/nudges.ts");
+  const nudges = await import("../plugins/waiting/nudges.ts");
+  const { waitingApi } = await import("./waiting-host.ts");
+  const parkOnUnansweredRelay = (one: Parameters<typeof nudges.parkOnUnansweredRelay>[1], asked: Set<string>, later: Parameters<typeof nudges.parkOnUnansweredRelay>[3]) => nudges.parkOnUnansweredRelay(waitingApi(), one, asked, later);
   const { launchedInPane } = await import("./fixture-records.ts");
   const repos = join(home, "development", "repos");
   launchedInPane("worker:@2.%2", repos);

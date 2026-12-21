@@ -322,7 +322,94 @@ export type MachineProvider = {
   launchPrefix?(machine: string): string[];
 };
 
+export type PendingStart = {
+  key: string;
+  worktree: string;
+  cwd: string;
+  repo?: string;
+  agent: string;
+  sessionId: string;
+  task?: string;
+  note?: string;
+  parkedAt?: number;
+  wake?: unknown;
+  waitRequest?: unknown;
+  checkedAt?: number;
+  readyAt?: number;
+};
+export type WaitingSession = PluginSession & {
+  address?: string;
+  recordId?: string;
+  statusUpdatedAt?: number;
+  cacheLifeMs?: number;
+  backgroundJob?: boolean;
+  relay?: { round?: string; document?: string; hasDoneAsk?: true };
+  restarting?: string;
+  moving?: unknown;
+  handingOff?: string;
+  parking?: boolean;
+  scheduling?: boolean;
+  archiving?: boolean;
+  closing?: boolean;
+};
+export type SendLater = (session: WaitingSession, text: string) => Promise<Sent>;
+export type WaitStep = { label: string; doing: string; menu: string };
+export type WaitStop = { how: "wait"; verb: string; message: string; asked: string; step: WaitStep; wake?: unknown; waitRequest?: unknown; relay?: string };
+export type WaitAsk = { how: "snooze"; at: number } | { how: "schedule"; condition: string } | { how: "until"; command: string; waitingOn: string; everyMs?: number };
+export type WaitCheck = { now: number; busy?: Set<string>; records?: PendingStart[] };
+export type WaitGroup = { id: string; title: string; print: string };
+export type WakeDetail = { taskTitle?: string; handoff?: string; impact?: string; why?: string };
+export type RelayOutcome = { kind: "open" } | { kind: "closed" } | { kind: "answered"; dir: string; patch?: string };
+export type WaitTarget = { kind: "running"; session: WaitingSession } | { kind: "pending"; start: PendingStart };
+export type WaitingSettings = { everySeconds: number; timeoutSeconds: number };
+export type WaitingApi = {
+  taskHome: string;
+  settings(): WaitingSettings;
+  pending: {
+    read(key: string): PendingStart | undefined;
+    askedOf(session: WaitingSession): PendingStart | undefined;
+    waiting(): PendingStart[];
+    setWake(key: string, wake: unknown): PendingStart | undefined;
+    clearWake(key: string): PendingStart | undefined;
+    checked(key: string, at: number, ready: boolean): PendingStart | undefined;
+    note(key: string): string | undefined;
+  };
+  taskTitle(path: string): string | undefined;
+  isHarness(id: unknown): boolean;
+  relayOutcome(round: string): RelayOutcome;
+  run(command: string, cwd: string, timeoutMs: number): Promise<boolean>;
+  askToStop(session: WaitingSession, stop: WaitStop, send: SendLater, lookup?: unknown): Promise<Result>;
+  askThisToStop(session: WaitingSession, stop: WaitStop, send: SendLater): Promise<Result>;
+  endCaller(session: WaitingSession, note: string, wake?: unknown): Result;
+  caller(): WaitingSession;
+  find(names: readonly string[]): Promise<WaitTarget[]>;
+  send: SendLater;
+  readMessage(file: string): string;
+};
+export type PluginWaiting = {
+  groups: readonly WaitGroup[];
+  groupOf(record: PendingStart): string | undefined;
+  printLine(record: PendingStart, now: number): string;
+  rowText(record: PendingStart): string;
+  stalledText(record: PendingStart, now: number): string | undefined;
+  historyLabel(record: PendingStart): string;
+  stopped(record: PendingStart): string;
+  wokenBecause(record: PendingStart): string;
+  abandoned(record: PendingStart, live: WaitingSession): boolean;
+  startsAtOnce(record: PendingStart): boolean;
+  askToWait(session: WaitingSession, ask: WaitAsk, send: SendLater, lookup?: unknown): Promise<Result>;
+  check(run: WaitCheck): Promise<PendingStart[]>;
+  snooze(key: string, at: number): Result;
+  decideWakes(choices: unknown, until: unknown, available: readonly PendingStart[], wake: (key: string) => Result, snooze: (key: string, at: number) => Result): Result;
+  wakeDetail(record: PendingStart): WakeDetail;
+  askToScheduleLongWait(session: WaitingSession, asked: Map<string, number>, lastSeenOnRelay: Map<string, number>, send: SendLater): Promise<boolean>;
+  parkOnUnansweredRelay(session: WaitingSession, asked: Set<string>, send: SendLater): Promise<boolean>;
+  cli?: PluginCli;
+};
+export type WaitingPlugin = (passe: WaitingApi) => PluginWaiting;
+
 export type PluginModule = {
+  waiting?: WaitingPlugin;
   errorAction?: ErrorAction;
   cli?: PluginCli;
   askCard?: PluginAskCard;

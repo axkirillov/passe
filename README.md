@@ -1208,6 +1208,15 @@ the plugin's parsed `plugin.json` and gets back `{ [name]: { model, effort } }`,
 against the models. One plugin may provide it, such as [aliases](plugins/aliases/README.md).
 Without one, passe knows no alias.
 
+**`waiting`**: `waiting(passe)` is called once when the plugin loads and returns how sessions
+wait: its line groups and row text, the snooze and schedule steps, the wake checks, the wake
+card's reason and an optional `cli` such as `passe schedule`. `passe` is a `WaitingApi`: pending
+starts, `run(command, cwd, timeoutMs)`, `find(names)`, `askToStop`, `endCaller` and `send`. A
+pending start's `wake` is the plugin's own data; passe only asks whether there is one. One plugin
+may provide it, and it replaces the bundled [waiting](plugins/waiting/) plugin. With no
+replacement and `enabled: false` in `~/.task/plugins/waiting/plugin.json`, sessions can still be
+parked and woken by hand.
+
 9. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 
 10. **`worktree-hook.ts`**: a file beside `index.ts` exporting `worktreeReady(event)`. Passe loads

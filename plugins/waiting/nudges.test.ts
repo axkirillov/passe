@@ -3,9 +3,14 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Session } from "../../src/line.ts";
+import type { WaitingSession } from "../../src/waiting-api.ts";
 
 process.env.RELAY_QUEUE_DIR = join(mkdtempSync(join(tmpdir(), "long-wait-")), "queue");
-const { askToScheduleLongWait, assumedCacheLifeMs, parkOnUnansweredRelay, relayParkDelay, scheduleRequest } = await import("./nudges.ts");
+const nudges = await import("./nudges.ts");
+const { askToScheduleLongWait, assumedCacheLifeMs, relayParkDelay, scheduleRequest } = nudges;
+const { waitingApi } = await import("../../src/waiting-host.ts");
+const passe = waitingApi();
+const parkOnUnansweredRelay = (one: Session, asked: Set<string>, later: typeof send, now?: number) => nudges.parkOnUnansweredRelay(passe, one, asked, later, now);
 
 const half = assumedCacheLifeMs / 2;
 const now = 10 * assumedCacheLifeMs;
@@ -16,7 +21,7 @@ const session = (sessionId: string, extra: Partial<Session> = {}) => ({
   steps: [], ...extra,
 }) as Session;
 const sent: [string, string][] = [];
-const send = async (row: Session, text: string) => { sent.push([row.sessionId, text]); return { ok: true as const }; };
+const send = async (row: WaitingSession, text: string) => { sent.push([row.sessionId, text]); return { ok: true as const }; };
 
 for (const agent of ["claude", "pi"] as const) {
   const asked = new Map<string, number>();

@@ -1,7 +1,5 @@
-import { heldByRelay } from "../../src/border.ts";
-import type { Session } from "../../src/line.ts";
+import type { SendLater, WaitingApi, WaitingSession as Session } from "passe/plugin-api";
 import { askToParkOnRelay } from "./messages.ts";
-import type { SendLater } from "../../src/send.ts";
 
 export const assumedCacheLifeMs = 60 * 60_000;
 export const longCacheRelayParkRatio = 0.8;
@@ -17,7 +15,7 @@ export function relayParkDelay(session: Session): number {
 }
 
 export async function askToScheduleLongWait(session: Session, asked: Map<string, number>, lastSeenOnRelay: Map<string, number>, send: SendLater, now = Date.now()): Promise<boolean> {
-  if (heldByRelay(session)) {
+  if (session.relay !== undefined) {
     lastSeenOnRelay.set(session.sessionId, now);
     return false;
   }
@@ -32,14 +30,14 @@ export async function askToScheduleLongWait(session: Session, asked: Map<string,
   return true;
 }
 
-export async function parkOnUnansweredRelay(session: Session, asked: Set<string>, send: SendLater, now = Date.now()): Promise<boolean> {
+export async function parkOnUnansweredRelay(passe: WaitingApi, session: Session, asked: Set<string>, send: SendLater, now = Date.now()): Promise<boolean> {
   if (session.relay?.hasDoneAsk) return false;
   const round = session.relay?.round;
   const idleSince = session.statusUpdatedAt;
   if (!session.address || !round || session.status !== "idle" || idleSince === undefined || now - idleSince < relayParkDelay(session)) return false;
   if (session.handingOff || session.moving || session.restarting || session.parking || session.scheduling || session.archiving || session.closing) return false;
   if (asked.has(round)) return false;
-  const done = await askToParkOnRelay(session, round, send);
+  const done = await askToParkOnRelay(passe, session, round, send);
   if (!done.ok) throw new Error(done.why);
   asked.add(round);
   return true;

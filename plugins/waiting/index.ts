@@ -1,42 +1,38 @@
+import type { PendingStart, PluginWaiting, WaitingApi } from "passe/plugin-api";
 import { decideWakes } from "./choices.ts";
 import { checkSchedules, snooze } from "./checks.ts";
+import { scheduleCli } from "./cli.ts";
 import { wakeDetail } from "./detail.ts";
 import { abandoned, askToWait, stopped, wokenBecause } from "./messages.ts";
 import { askToScheduleLongWait, parkOnUnansweredRelay } from "./nudges.ts";
-import { scheduleCommand } from "./cli.ts";
 import { rowWait, stalledCheck, waitLine, wakeGroup } from "./times.ts";
-import type { Parked } from "../../src/parked.ts";
-import type { PluginCli } from "../../src/plugins.ts";
-import type { PluginWaiting } from "../../src/waiting-api.ts";
-import { waitingSettings } from "../../src/waiting-settings.ts";
+import { wakeOf } from "./wake.ts";
 
-function historyLabel(record: Parked): string {
+function historyLabel(record: PendingStart): string {
   const summary = rowWait(record);
-  return record.wake && "command" in record.wake && record.readyAt === undefined ? `Waiting for ${summary}` : summary;
+  const wake = wakeOf(record.wake);
+  return wake && "command" in wake && record.readyAt === undefined ? `Waiting for ${summary}` : summary;
 }
 
-export const waiting: PluginWaiting = {
-  stopped,
-  wokenBecause,
-  abandoned,
-  groups: [{ id: "scheduled", title: "scheduled", print: "with a wake time" }, { id: "waiting", title: "waiting", print: "with a wake condition" }],
-  groupOf: (record: Pick<Parked, "wake">): string | undefined => wakeGroup(record.wake),
-  printLine: waitLine,
-  rowText: rowWait,
-  stalledText: (record, now) => stalledCheck(record, now, waitingSettings().everySeconds * 1000),
-  historyLabel,
-  startsAtOnce: (record: Parked): boolean => !!record.wake && "relay" in record.wake,
-  askToWait,
-  check: checkSchedules,
-  snooze,
-  decideWakes,
-  wakeDetail,
-  askToScheduleLongWait,
-  parkOnUnansweredRelay,
-};
-
-export const cli: PluginCli = {
-  name: "schedule",
-  summary: "end a session and start the next one when a time comes or a command exits 0",
-  run: (args) => scheduleCommand(args),
-};
+export function waiting(passe: WaitingApi): PluginWaiting {
+  return {
+    stopped,
+    wokenBecause: (record) => wokenBecause(passe, record),
+    abandoned: (record, live) => abandoned(passe, record, live),
+    groups: [{ id: "scheduled", title: "scheduled", print: "with a wake time" }, { id: "waiting", title: "waiting", print: "with a wake condition" }],
+    groupOf: (record) => wakeGroup(record.wake),
+    printLine: waitLine,
+    rowText: rowWait,
+    stalledText: (record, now) => stalledCheck(record, now, passe.settings().everySeconds * 1000),
+    historyLabel,
+    startsAtOnce: (record) => { const wake = wakeOf(record.wake); return !!wake && "relay" in wake; },
+    askToWait: (session, ask, send, lookup) => askToWait(passe, session, ask, send, lookup),
+    check: (run) => checkSchedules(passe, run),
+    snooze: (key, at) => snooze(passe, key, at),
+    decideWakes: (choices, until, available, wake, snoozeOne) => decideWakes(passe.isHarness, choices, until, available, wake, snoozeOne),
+    wakeDetail: (record) => wakeDetail(passe, record),
+    askToScheduleLongWait,
+    parkOnUnansweredRelay: (session, asked, send) => parkOnUnansweredRelay(passe, session, asked, send),
+    cli: scheduleCli(passe),
+  };
+}

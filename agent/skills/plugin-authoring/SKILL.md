@@ -80,6 +80,7 @@ lists them all:
 | `activity` | `PluginActivity` | watches and posts Activity items | any number |
 | `idleCheck` | `PluginIdleCheck` | what an idle session is asked, and after how long | one, replaces the default |
 | `namedPicks` | `PluginNamedPicks` | names for a model and an effort (aliases), from the plugin's settings | one |
+| `waiting` | `WaitingPlugin` | `waiting(passe)` returns how sessions wait: snooze, schedule, wake checks, wake card text and an optional `cli`; it gets `WaitingApi` and keeps its wake data opaque to passe | one, replaces the bundled `waiting` plugin |
 | `line` | `PluginLine` | the session line's groups and rows; optional `filters`, `sender`, `navigation` and `switcher`. Most changes need only settings of the default `line` plugin, in `~/.task/plugins/line/plugin.json` | one, replaces the default |
 | `lineButton` | `LineButton` | an action on a group's right-click menu | any number |
 | `usage` | `UsageProvider` | the Limits section and `passe --usage` | one |

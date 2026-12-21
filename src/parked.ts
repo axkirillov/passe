@@ -13,7 +13,7 @@ export type Mode = "park" | "archive";
 
 export type EndsTask = { activity?: string; task?: string; session: Session };
 
-export type Wake = { command: string; waitingOn?: string; everyMs?: number } | { at: number } | { relay: string; document?: string };
+export type Wake = { readonly [field: string]: unknown };
 
 export type Parked = {
   key: string;
@@ -36,7 +36,7 @@ export type Parked = {
   provider?: string;
   effort?: string;
   scheduling?: boolean;
-  condition?: string;
+  waitRequest?: unknown;
   binned?: true;
   endsTask?: EndsTask;
   wake?: Wake;
@@ -113,7 +113,7 @@ export function scheduleOn(key: string, wake: Wake): Parked | undefined {
 export function unschedule(key: string): Parked | undefined {
   const record = read(key);
   if (!record?.wake) return undefined;
-  const { wake: _wake, checkedAt: _checked, readyAt: _ready, scheduling: _scheduling, condition: _condition, ...rest } = record;
+  const { wake: _wake, checkedAt: _checked, readyAt: _ready, scheduling: _scheduling, waitRequest: _request, ...rest } = record;
   write(rest);
   return rest;
 }
@@ -227,7 +227,7 @@ function write(record: Parked): void {
 
 function sound(value: unknown): Parked | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const one = value as Partial<Parked>;
+  const one = value as Partial<Parked> & { condition?: unknown };
   if (typeof one.key !== "string" || !one.key) return undefined;
   if (typeof one.cwd !== "string" || !one.cwd) return undefined;
   if (typeof one.worktree !== "string" || !one.worktree) return undefined;
@@ -254,7 +254,7 @@ function sound(value: unknown): Parked | undefined {
     ...(typeof one.provider === "string" ? { provider: one.provider } : {}),
     ...(typeof one.effort === "string" ? { effort: one.effort } : {}),
     ...(one.scheduling === true ? { scheduling: true } : {}),
-    ...(typeof one.condition === "string" && one.condition.trim() ? { condition: one.condition.trim() } : {}),
+    ...(one.waitRequest !== undefined ? { waitRequest: one.waitRequest } : typeof one.condition === "string" && one.condition.trim() ? { waitRequest: { condition: one.condition.trim() } } : {}),
     ...(one.binned === true ? { binned: true as const } : {}),
     ...(endsTaskOf(one.endsTask) ? { endsTask: endsTaskOf(one.endsTask) } : {}),
     ...(wakeOf(one.wake) ? { wake: wakeOf(one.wake) } : {}),
@@ -274,16 +274,5 @@ function endsTaskOf(value: unknown): EndsTask | undefined {
 }
 
 function wakeOf(value: unknown): Wake | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const one = value as { command?: unknown; waitingOn?: unknown; everyMs?: unknown; at?: unknown; relay?: unknown; document?: unknown };
-  if (typeof one.command === "string" && one.command.trim()) {
-    return {
-      command: one.command,
-      ...(typeof one.waitingOn === "string" && one.waitingOn.trim() ? { waitingOn: one.waitingOn } : {}),
-      ...(typeof one.everyMs === "number" && Number.isFinite(one.everyMs) && one.everyMs >= 60_000 ? { everyMs: one.everyMs } : {}),
-    };
-  }
-  if (typeof one.at === "number" && Number.isFinite(one.at)) return { at: one.at };
-  if (typeof one.relay === "string" && one.relay) return { relay: one.relay, ...(typeof one.document === "string" && one.document ? { document: one.document } : {}) };
-  return undefined;
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Wake : undefined;
 }

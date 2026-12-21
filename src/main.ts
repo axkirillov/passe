@@ -52,6 +52,7 @@ import { refreshQueue } from "./refresh-queue.ts";
 import { front } from "./front.ts";
 import { waiting, type StopAsk } from "./waiting.ts";
 import { initWaiting } from "./waiting-load.ts";
+import { waitingSend } from "./waiting-host.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
 import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type LineSwitcher, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
@@ -3905,8 +3906,8 @@ function main() {
     if (!wait) return;
     for (const session of seen.sessions) {
       sendFromRedraw(session, longWaitErrors, (why) => `asking ${session.worktree} to schedule its wait: ${why}`, async (send) => {
-        await wait.askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, send);
-        await wait.parkOnUnansweredRelay(session, askedToParkOnRelay, send);
+        await wait.askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, waitingSend(send));
+        await wait.parkOnUnansweredRelay(session, askedToParkOnRelay, waitingSend(send));
       });
     }
   }
@@ -4359,7 +4360,7 @@ function main() {
     if (!source) return { ok: false as const, why: "that session is not there any more." };
     const lookup = { sessions, missing: !found, acceptOriginal: acceptOnScreen };
     const wait = waiting();
-    const done = stop.how === "park" ? await askToStop(source, stop, sendFromClick, lookup) : wait ? await wait.askToWait(source, stop, sendFromClick, lookup) : { ok: false as const, why: "waiting is turned off." };
+    const done = stop.how === "park" ? await askToStop(source, stop, sendFromClick, lookup) : wait ? await wait.askToWait(source, stop, waitingSend(sendFromClick), lookup) : { ok: false as const, why: "waiting is turned off." };
     if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
     refresh();
     return done;
