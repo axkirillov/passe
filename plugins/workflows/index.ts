@@ -132,6 +132,7 @@ const phase: PluginCli = {
   name: "phase",
   summary: "passe phase done --message <file.md> — end this workflow phase; passe starts the next one",
   async run(args, passe) {
+    if (args.length === 1 && args[0] === "--help") { console.log(phaseUsage); return 0; }
     const { file, next } = phaseArgs(args);
     const message = messageIn(file);
     const ended = await commandsOf(passe).endPhase(message, next);
@@ -146,6 +147,7 @@ const workflow: PluginCli = {
   name: "workflow",
   summary: "passe workflow retry <task id> — retry a blocked phase handoff that did not start or become ready",
   async run(args, passe) {
+    if (args.length === 1 && args[0] === "--help") { console.log(retryUsage); return 0; }
     if (args[0] !== "retry" || args.length !== 2 || args[1]!.startsWith("-")) throw new Error(retryUsage);
     const retried = await commandsOf(passe).retryTask(args[1]!);
     if (!retried.ok) throw new Error(retried.why);
