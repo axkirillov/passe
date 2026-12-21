@@ -261,6 +261,12 @@ assert.deepEqual(tablist.children.map(tab => tab.id), ["activity-tab", "inbox-ta
 for (const panel of element("top").children.filter(child => child.dataset.panel)) elements.set(panel.dataset.panel, panel);
 for (const tab of tablist.children) elements.set(tab.id, tab);
 const countOf = (tab: string) => element(tab).querySelector(".count")!.textContent;
+const activityHost = element("activity");
+const control = (key: string) => {
+  const found = activityHost.querySelectorAll("button").find(button => button.dataset.activityControl === key);
+  assert.ok(found, `activity control ${key}`);
+  return found;
+};
 
 const now = Date.now();
 function session(overrides: Partial<Session> = {}): Session {
@@ -455,6 +461,12 @@ row.find("acts")!.children[0].click();
 [row] = element("list").children.filter(child => child.className === "row");
 row.find("acts")!.children[1].click();
 assert.deepEqual(actions.splice(0), ["revive:fixture"]);
+await new Promise(resolve => setImmediate(resolve));
+assert.match(activityHost.textContent, /brought it back/);
+control("history").click();
+control("clear").click();
+control("history").click();
+assert.equal(countOf("activity-tab"), "");
 pick("lost");
 render({ sessions: [], gone: [{ sessionId: "gone", agent: "claude", cwd: "/fixture", name: "fixture", worktree: "a-long-restorable-task", repo: "passe", status: "busy", seenAt: now - 60_000 }], scheduled: [], parked: [], scannedAt: now });
 row = element("list").children.find(child => child.className === "row lost")!;
@@ -621,12 +633,6 @@ for (const text of ["title", "fg"] as const) {
   }
 }
 
-const activityHost = element("activity");
-const control = (key: string) => {
-  const found = activityHost.querySelectorAll("button").find(button => button.dataset.activityControl === key);
-  assert.ok(found, `activity control ${key}`);
-  return found;
-};
 active = element("list");
 activity({ id: "one", title: "Cleaning up worktree", state: "running", target: "passe / one", detail: "Reading" });
 assert.equal(active, element("list"));
@@ -976,6 +982,7 @@ assert.equal(picked(), "relay");
 press("s");
 assert.equal(picked(), "scheduled");
 press("1");
+await new Promise(resolve => setImmediate(resolve));
 press("p");
 assert.deepEqual(actions.splice(0), ["menuClosed", `parkScheduled:${byTime.key}`], "parking a scheduled session also keeps the line");
 press("w");
