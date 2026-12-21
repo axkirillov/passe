@@ -1069,8 +1069,34 @@ pages panel has its own action button, for that line alone, with the plugin's ke
 
 ### Plugins
 
-A plugin is a folder in `~/.task/plugins/<name>/` with an `index.ts`, plus whatever settings or
-`skills/` it keeps beside it. Install, inspect, update, and remove plugins with `passe plugin`:
+A plugin is a folder with an `index.ts`, plus whatever settings or `skills/` it keeps beside it.
+Passe loads two kinds of folder: the ones `~/.task/init.ts` names, and the ones in
+`~/.task/plugins/<name>/`.
+
+#### `init.ts`
+
+`~/.task/init.ts` is your passe config, the way `init.lua` is for neovim. Passe runs it when it
+loads plugins. Its default export receives `passe`, and `passe.use(folder)` loads a folder as a
+plugin, named after the folder. A relative path is relative to `init.ts`:
+
+```ts
+import type { PasseInit } from "passe/plugin-api";
+
+export default function (passe: PasseInit) {
+  passe.use("./config/merge");
+  passe.use("/Users/me/src/my-passe-scripts/usage");
+}
+```
+
+The function must not be async. Passe reads `init.ts` again when it changes. A folder `init.ts`
+uses wins over a folder of the same name in `~/.task/plugins/`. A missing folder, a repeated
+name or an error in `init.ts` shows as a plugin problem, and the rest still loads. Every entry
+file a plugin can have (`harness.ts`, `expo.ts`, `worktree-hook.ts` and the others below) works
+the same in a folder from `init.ts`.
+
+#### Installed plugins
+
+Install, inspect, update, and remove plugins in `~/.task/plugins/` with `passe plugin`:
 
 - `passe plugin install <source> [<name>...]` copies one or more plugins from a local folder, git
   URL, or GitHub `owner/repo[/subpath]` into `~/.task/plugins/<name>/`, records the source in
