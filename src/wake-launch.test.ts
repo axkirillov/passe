@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -18,6 +19,7 @@ import { wakeUpdates } from "./wake-launch.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-wake-launch-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "session-host");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 const host = adapterFor("session-host");

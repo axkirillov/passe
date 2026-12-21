@@ -1,4 +1,4 @@
-import { useMultiplexers } from "./fixture-multiplexers.ts";
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,7 +8,7 @@ import { backendOf, chosen, multiplexer, sessionNameFor, sessionOf } from "./mul
 
 const home = mkdtempSync(join(tmpdir(), "passe-multiplexer-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useMultiplexers(process.env.RELAY_QUEUE_DIR, "tmux", "zellij", "session-host");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux", "zellij", "session-host");
 const config = join(home, "config.json");
 
 assert.equal(chosen(config, {}), "tmux", "without a config file, passe stays on tmux");

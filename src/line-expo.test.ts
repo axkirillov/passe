@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import cp from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -10,6 +11,7 @@ import type { Session } from "./line.ts";
 const home = mkdtempSync(join(tmpdir(), "passe-line-expo-"));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
 process.env.PASSE_TMUX = join(home, "tmux-fixture");
 const originalSync = cp.execFileSync;
 

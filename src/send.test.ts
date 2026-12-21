@@ -1,4 +1,4 @@
-import { useMultiplexers } from "./fixture-multiplexers.ts";
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +20,7 @@ function check(label: string, got: unknown, want: unknown) {
 
 const home = mkdtempSync(join(tmpdir(), "passe-send-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useMultiplexers(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
 check("the receipt looks for the first line, JSON-escaped", receiptMark('\n  say "hi"\nsecond line'), 'say \\"hi\\"');
 
 const transcript = join(home, "transcript.jsonl");

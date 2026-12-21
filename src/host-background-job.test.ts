@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +13,7 @@ import { recordDir } from "./session-record.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-host-background-job-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "session-host");
 const host = adapterFor("session-host");
 assert.ok(host.kind === "run");
 const inspect = host.inspect;

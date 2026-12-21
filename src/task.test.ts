@@ -1,4 +1,4 @@
-import { useMultiplexers } from "./fixture-multiplexers.ts";
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-workflow-host.ts";
 import { fixtureCatalog } from "./fixture-catalog.ts";
 import assert from "node:assert/strict";
@@ -12,7 +12,7 @@ import { roundFlags } from "./session-cli.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-task-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useMultiplexers(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
 const { installSessionPlugin } = await import("./fixture-session-plugins.ts");
 installSessionPlugin("log");
 installSessionPlugin("expo");

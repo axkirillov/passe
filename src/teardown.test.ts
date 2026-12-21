@@ -1,4 +1,4 @@
-import { useMultiplexers } from "./fixture-multiplexers.ts";
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-teardown-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useMultiplexers(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
 const sessions = join(home, "sessions");
 const projects = join(home, "projects");
 mkdirSync(sessions, { recursive: true });

@@ -1,4 +1,4 @@
-import { useMultiplexers } from "./fixture-multiplexers.ts";
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -11,7 +11,7 @@ import type { Opened, OpenRequest, Runtime } from "./lifecycle.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-parking-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useMultiplexers(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux", "session-host");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 

@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-harness-host.ts";
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -11,6 +12,7 @@ for (const dir of [queue, sessions, join(home, "task"), join(home, "relay", "dis
   mkdirSync(dir, { recursive: true });
 }
 process.env.RELAY_QUEUE_DIR = queue;
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 

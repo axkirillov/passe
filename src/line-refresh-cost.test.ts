@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import fs, { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -15,6 +16,7 @@ import { changeState, createRecord } from "./session-record.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-line-cost-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "session-host");
 const host = adapterFor("session-host");
 assert.ok(host.kind === "run");
 const { inspect, inspectAsync } = host;

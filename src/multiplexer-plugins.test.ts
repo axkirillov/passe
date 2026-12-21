@@ -37,9 +37,9 @@ try {
   const listing = await listInstalledPlugins(dir);
   assert.deepEqual(listing.problems, []);
   assert.ok(listing.plugins.every(p => p.provides.includes("multiplexer")));
+  assert.equal(chosen(undefined, {}), "session-host");
   fixture("extra", "sample");
   assert.equal(chosen(undefined, { PASSE_MULTIPLEXER: "sample" }), "sample");
-  assert.equal(chosen(undefined, {}), "session-host");
   assert.equal(sessionOf(address), "project");
   assert.ok(killSession(address));
   for (const reading of [paneSnapshot(), (await readPaneSnapshot()).reading]) {

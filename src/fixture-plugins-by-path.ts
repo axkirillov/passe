@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export function useMultiplexers(queue: string, ...names: string[]) {
+export function useFixturePlugins(queue: string, ...names: string[]) {
   const home = join(dirname(queue), "task");
   mkdirSync(home, { recursive: true });
   const paths = names.map(name => fileURLToPath(new URL(`../plugins/${name}`, import.meta.url)));
