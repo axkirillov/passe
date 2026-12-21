@@ -228,7 +228,7 @@ which brings its pane forward; the card goes when the prompt is answered.
 
 For keyboard navigation, set `"navigation": {"focus": "f"}` in the line plugin's settings.
 Press `⌘F` (`Ctrl+Shift+F` off macOS) and type a chip's letter to switch groups. Type a row's key
-to open its menu. **Park it** closes the row menu but leaves the line ready for the next key.
+to open its menu. Choosing an action closes the row menu but leaves the line ready for the next key.
 `Escape` backs out of an open menu first, then releases the line. Without `navigation`,
 passe does not bind `⌘F`. While navigation is active, the rows hold still: a session that changes state keeps its place, one that ends stays dimmed so the keys below
 it keep their letters, and a new one joins at the foot. Letting go of the keys sorts and filters

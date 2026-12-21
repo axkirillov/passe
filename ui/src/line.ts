@@ -44,7 +44,6 @@ const menu = createLineMenu(
   (id) => last?.sessions.find(session => session.sessionId === id) ?? last?.expos?.find(expo => expo.sessionId === id),
   (key) => last?.scheduled.find(one => one.key === key) ?? last?.parked.find(parked => parked.key === key),
   say,
-  () => { if (keyed) passe.releaseKeys(); },
 );
 
 let keyed = false;
