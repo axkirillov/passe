@@ -19,7 +19,7 @@ try {
     "package.json": `{"type":"module"}\n`,
     "plugin.json": JSON.stringify({ keys: { merge: "m" } }),
     "index.ts": `
-import type { PluginAskCard, PluginCli, PluginIdleCheck, PluginLineFilters, DoneHistory, DoneItem } from "passe/plugin-api";
+import type { PluginAskCard, PluginCli, PluginIdleCheck, PluginLine, DoneHistory, DoneItem } from "passe/plugin-api";
 export const cli: PluginCli = { name: "merge", summary: "ask to merge", run: async (args, passe) => args[0] === "--help" ? 0 : passe.ask({ kind: "merge", message: "Merge?" }) };
 export const askCard: PluginAskCard = {
   kind: "merge",
@@ -29,7 +29,7 @@ export const askCard: PluginAskCard = {
   }),
 };
 export const idleCheck: PluginIdleCheck = { nudge: () => ({ after: 60_000, message: "Done?" }) };
-export const lineFilters: PluginLineFilters = () => [{ field: "group", label: "Group", foldable: false }];
+export const line: PluginLine = { groups: view => [{ id: "all", title: "all", empty: "nothing", rows: view.sessions.map(one => ({ kind: "session", id: one.sessionId })) }], filters: () => [{ field: "group", label: "Group", foldable: false }] };
 const rows: DoneItem[] = [];
 export const doneHistory: DoneHistory = { list: () => rows, record: event => { rows.push({ id: String(rows.length), name: event.session.name, doneAt: event.doneAt }); } };
 `,
@@ -47,7 +47,7 @@ export const doneHistory: DoneHistory = { list: () => rows, record: event => { r
     "plugin.json": JSON.stringify({ keys: { a: "x", b: "x" } }),
     "index.ts": `
 export const askCard = { kind: "broken", open: () => ({ face: () => ({ heading: "", buttons: [] }), press: () => ({ ok: true }) }) };
-export const lineFilters = () => [{ field: "colour", label: "Colour", foldable: false }];
+export const line = { groups: () => [], filters: () => [{ field: "colour", label: "Colour", foldable: false }] };
 export const idleCheck = { nudge: () => ({ after: "soon" }) };
 export const cli = { name: "Bad Name", summary: "x", run: () => 0 };
 export const usage = { read: () => new Promise(() => {}), watch: () => ({ dispose() {} }) };
@@ -57,7 +57,7 @@ export const usage = { read: () => new Promise(() => {}), watch: () => ({ dispos
   assert.equal(bad.clean, false);
   const failed = bad.findings.filter(one => !one.ok).map(one => one.what);
   assert.ok(failed.includes("askCard (broken) face"), formatReport(bad));
-  assert.ok(failed.includes("lineFilters"));
+  assert.ok(failed.includes("line.filters"));
   assert.ok(failed.includes("idleCheck.nudge"));
   assert.ok(failed.includes("loader"), "a malformed cli is a loader problem");
   assert.ok(bad.findings.some(one => one.what === "usage.read" && !one.ok && /did not settle/.test(one.detail)), "a hook that hangs times out");

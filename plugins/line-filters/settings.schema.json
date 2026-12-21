@@ -1,8 +1,0 @@
-{
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Line filters",
-  "description": "Filter fields in display order. always starts a field on, foldable starts it off, inactive hides it.",
-  "type": "object",
-  "propertyNames": { "enum": ["group", "phase", "workflow", "status", "harness", "model"] },
-  "additionalProperties": { "enum": ["always", "foldable", "inactive"] }
-}

@@ -33,7 +33,7 @@ try {
   writeFileSync(join(repo, "error-ledger", "index.ts"), `export const activity = { onReady: () => {} };\n`);
 
   mkdirSync(join(repo, "line-keys"), { recursive: true });
-  writeFileSync(join(repo, "line-keys", "index.ts"), `export const lineNavigation = { chord: () => false, keys: () => ({}), onKey: () => ({ kind: "none" }) };\n`);
+  writeFileSync(join(repo, "line-keys", "index.ts"), `export const lineButton = { group: "working", label: "Keys", run: () => ({ ok: true, note: "" }) };\n`);
 
   assert.deepEqual(discoverPluginsIn(repo).map((one) => one.name), ["error-ledger", "fixer", "line-keys", "merge"]);
   assert.deepEqual(discoverPluginsIn(join(repo, "merge")).map((one) => one.name), ["merge"]);
@@ -92,13 +92,13 @@ try {
   assert.deepEqual(listed.plugins.map((one) => ({ name: one.name, provides: one.provides })), [
     { name: "error-ledger", provides: ["activity"] },
     { name: "fixer", provides: ["errorAction (patch)"] },
-    { name: "line-keys", provides: ["lineNavigation"] },
+    { name: "line-keys", provides: ["lineButton"] },
     { name: "merge", provides: ["cli (passe merge)", "skills"] },
   ]);
 
-  installPlugins("./plugins/line-relay");
-  assert.deepEqual((await listInstalledPlugins()).plugins.find(plugin => plugin.name === "line-relay")?.provides, ["lineSender"]);
-  removePlugin("line-relay");
+  installPlugins("./plugins/line");
+  assert.deepEqual((await listInstalledPlugins()).plugins.find(plugin => plugin.name === "line")?.provides, ["pane (right, 380px)", "line (replaces the default)"]);
+  removePlugin("line");
 
   let clones = 0;
   const fakeClone = (_url: string, targetDir: string) => {

@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { harnessProfiles, harnessSettings, type HarnessSettings } from "./harness-plugins.ts";
 import { tilde } from "./about.ts";
 import { catalog, configureModels, modelPick, type ModelPick } from "./models.ts";
+import type { PluginNamedPicks } from "./plugin-api.ts";
 import { taskHome } from "./paths.ts";
 
-export function modelConfigFile(): string {
+export function oldModelsFile(): string {
   return join(taskHome(), "models.json");
 }
 
@@ -42,7 +43,26 @@ export function harnessCatalogPart(owner: HarnessSettings, value: unknown): { mo
 
 const ownSettings = (owner: HarnessSettings) => readJson(owner.file, owner.defaults);
 
-export function catalogInput(owners: readonly HarnessSettings[], file = modelConfigFile(), own: (owner: HarnessSettings) => unknown = ownSettings, saved: unknown = readJson(file, {})): Record<string, unknown> {
+export type NamedPicksSource = { plugin: string; dir: string; namedPicks: PluginNamedPicks };
+
+let picker: NamedPicksSource | undefined;
+
+export function useNamedPicks(source: NamedPicksSource | undefined): void {
+  picker = source;
+}
+
+export function namedPicksPlugin(): string | undefined {
+  return picker?.plugin;
+}
+
+function picksOf(source: NamedPicksSource, settings: unknown): unknown {
+  try { return source.namedPicks.picks(settings); }
+  catch (e) { throw new Error(`The ${source.plugin} plugin gave no names: ${e instanceof Error ? e.message : String(e)}`); }
+}
+
+const ownPicks = (source: NamedPicksSource) => picksOf(source, readJson(join(source.dir, "plugin.json"), {}));
+
+export function catalogInput(owners: readonly HarnessSettings[], own: (owner: HarnessSettings) => unknown = ownSettings, source = picker, picks: (source: NamedPicksSource) => unknown = ownPicks): Record<string, unknown> {
   const models: unknown[] = [];
   const defaults: Record<string, unknown> = {};
   for (const owner of owners) {
@@ -50,22 +70,21 @@ export function catalogInput(owners: readonly HarnessSettings[], file = modelCon
     models.push(...part.models);
     if (part.default !== undefined) defaults[owner.id] = part.default;
   }
-  const aliases = record(saved) ? saved.aliases : undefined;
-  return { models, defaults, ...(aliases !== undefined && { aliases }) };
+  return { models, defaults, ...(source && { aliases: picks(source) }) };
 }
 
-export type CatalogEdit = { aliases: string } | { plugin: string; settings: string };
+export type CatalogEdit = { plugin: string; settings: string };
 
-export function editedCatalog(edit: CatalogEdit, owners: readonly HarnessSettings[] = harnessSettings(), file = modelConfigFile()): { text: string; saved: string | null } | { why: string } {
+export function editedCatalog(edit: CatalogEdit, owners: readonly HarnessSettings[] = harnessSettings(), source = picker): { text: string; saved: string | null } | { why: string } {
   let saved: string | null;
-  try { saved = JSON.stringify(catalogInput(owners, file)); } catch { saved = null; }
+  try { saved = JSON.stringify(catalogInput(owners, ownSettings, source)); } catch { saved = null; }
   let body: unknown;
-  try { body = JSON.parse("aliases" in edit ? edit.aliases : edit.settings); }
+  try { body = JSON.parse(edit.settings); }
   catch (e) { return { why: `The file is not JSON: ${e instanceof Error ? e.message : String(e)}` }; }
   try {
-    const input = "aliases" in edit
-      ? catalogInput(owners, file, ownSettings, body)
-      : catalogInput(owners, file, (owner) => owner.plugin === edit.plugin ? body : ownSettings(owner));
+    const input = source?.plugin === edit.plugin
+      ? catalogInput(owners, ownSettings, source, (one) => picksOf(one, body))
+      : catalogInput(owners, (owner) => owner.plugin === edit.plugin ? body : ownSettings(owner), source);
     return { text: JSON.stringify(input), saved };
   } catch (e) {
     return { why: e instanceof Error ? e.message : String(e) };
@@ -76,10 +95,10 @@ export function harnessOwning(plugin: string, owners: readonly HarnessSettings[]
   return owners.find((owner) => owner.plugin === plugin);
 }
 
-export function loadModels(file = modelConfigFile(), owners: () => readonly HarnessSettings[] = harnessSettings): string | null {
+export function loadModels(owners: () => readonly HarnessSettings[] = harnessSettings): string | null {
   let input: Record<string, unknown>;
   try {
-    input = catalogInput(owners(), file);
+    input = catalogInput(owners());
   } catch (e) {
     if (!catalog()) configureModels(null, harnessProfiles());
     trouble = e instanceof Error ? e.message : String(e);
@@ -100,12 +119,12 @@ export function loadModels(file = modelConfigFile(), owners: () => readonly Harn
   }
 }
 
-export function reloadModels(file = modelConfigFile()): void {
-  const trouble = loadModels(file);
+export function reloadModels(): void {
+  const trouble = loadModels();
   if (trouble) process.stderr.write(`passe: ${trouble}${catalog() ? " Keeping the models already loaded." : ""}\n`);
 }
 
-export function currentPick(choice: unknown, file = modelConfigFile()): ModelPick | null {
-  reloadModels(file);
+export function currentPick(choice: unknown): ModelPick | null {
+  reloadModels();
   return modelPick(choice);
 }

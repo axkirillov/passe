@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { bundledSettings, editablePlugins, schemaProblem, schemaProblems, settingsProblems, settingsText, userSettings } from "./plugin-settings.ts";
 
-const shipped = ["claude", "compose", "done-card", "expo", "handoff", "jira-inbox", "line-filters", "log", "login", "pi", "waiting"];
+const shipped = ["claude", "compose", "done-card", "expo", "handoff", "jira-inbox", "line", "log", "login", "pi", "waiting"];
 const json = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
 
 test("every schema that ships with passe is valid and accepts the plugin's own settings", () => {
@@ -36,10 +36,11 @@ test("the schemas accept the examples in the READMEs and refuse what the plugins
   const log = json("../plugins/log/settings.schema.json");
   assert.deepEqual(schemaProblems(log, json("../plugins/log/defaults.json")), []);
   assert.deepEqual(schemaProblems(log, { pages: [{ title: "A", file: "../a.md" }] }), ['pages.0.file must match pattern "^[^/\\\\]+\\.md$".']);
-  const filters = json("../plugins/line-filters/settings.schema.json");
+  const line = json("../plugins/line/settings.schema.json");
+  assert.deepEqual(schemaProblems(line, { filters: { group: "always", phase: "foldable" }, sender: { group: "relay" }, navigation: { focus: "f" }, switchTo: { families: { Claude: ["opus"] } } }), []);
+  assert.deepEqual(schemaProblems(line, { filters: { group: "always", colour: "always" } }), ['filters has an unknown name "colour". Use one of group, phase, workflow, status, harness, model.']);
   const waiting = json("../plugins/waiting/settings.schema.json");
   assert.deepEqual(schemaProblems(waiting, { enabled: "no" }), ["enabled must be boolean."]);
-  assert.deepEqual(schemaProblems(filters, { group: "always", colour: "always" }), ['The settings has an unknown name "colour". Use one of group, phase, workflow, status, harness, model.']);
   const claude = json("../plugins/claude/settings.schema.json");
   assert.deepEqual(schemaProblems(claude, { models: [{ id: "opus", label: "Opus 5.5", spec: "claude-opus-5-5", efforts: ["medium", "high"] }], default: "opus" }), []);
   assert.deepEqual(schemaProblems(claude, { models: [{ id: "opus", label: "Opus", agent: "claude", spec: "claude-opus-5-5", efforts: ["medium"] }] }), ["models.0 must NOT have additional properties (agent)."]);
@@ -71,13 +72,14 @@ test("the editor lists installed plugins and the defaults they do not replace", 
       ["compose", false, join(dir, "compose", "plugin.json")],
       ["done-card", false, join(dir, "done-card", "plugin.json")],
       ["expo", false, join(dir, "expo", "plugin.json")],
+      ["line", false, join(dir, "line", "plugin.json")],
       ["login", true, join(dir, "login", "plugin.json")],
       ["pi", false, join(dir, "pi", "plugin.json")],
       ["waiting", false, join(dir, "waiting", "plugin.json")],
     ]);
     mkdirSync(join(dir, "expo"));
     writeFileSync(join(dir, "expo", "index.ts"), "");
-    assert.deepEqual(editablePlugins(dir, installed).map(p => p.name), ["claude", "compose", "done-card", "login", "pi", "waiting"], "an installed expo replaces the default one");
+    assert.deepEqual(editablePlugins(dir, installed).map(p => p.name), ["claude", "compose", "done-card", "line", "login", "pi", "waiting"], "an installed expo replaces the default one");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
