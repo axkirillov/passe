@@ -7,7 +7,6 @@ export type TaskMenuActions = {
   workflows: () => void;
   themes: () => void;
   plugins: () => void;
-  prices: () => void;
   usage: () => void;
   settings: () => void;
   updates: { label: string; click: () => void }[];
@@ -23,7 +22,6 @@ export function taskMenu(actions: TaskMenuActions, keys: { newTask?: string; inb
     { label: "Workflows…", click: actions.workflows },
     { label: "Themes…", click: actions.themes },
     { label: "Plugin Settings…", click: actions.plugins },
-    { label: "Prices…", click: actions.prices },
     { label: "Settings…", click: actions.settings },
     { label: "Token Usage…", click: actions.usage },
     { type: "separator" },
