@@ -4,7 +4,8 @@ import { setImmediate as pause } from "node:timers/promises";
 import vm from "node:vm";
 import ts from "typescript";
 import type { Line } from "./line.ts";
-import { lineSender } from "../plugins/line-relay/index.ts";
+import { lineWith } from "../plugins/line/index.ts";
+import { senderOf, type LineSender } from "./plugins.ts";
 import type { RefreshReading } from "./refresh-reading.ts";
 import { refreshQueue } from "./refresh-queue.ts";
 import { scanKey } from "./line.ts";
@@ -36,7 +37,7 @@ function fixture() {
   let workflowCurrent: (() => boolean) | undefined;
   let workflowDone: ((results?: unknown[]) => void) | undefined;
   const reads: { resolve(value: RefreshReading): void; reject(error: Error): void; signal: AbortSignal; epoch: number; started: number }[] = [];
-  const payloads: (Line & { sender?: ReturnType<typeof lineSender> })[] = [];
+  const payloads: (Line & { sender?: LineSender })[] = [];
   const events: string[] = [];
   const displayedWorkflows: RefreshReading["inventory"]["workflows"][] = [];
   const settledExpos: RefreshReading["inventory"]["expos"][] = [];
@@ -50,7 +51,7 @@ function fixture() {
     waking: false, wakePending: false, tray: { setTitle: () => events.push("tray") },
     Date: { now: () => now }, queueMicrotask,
     process: { stderr: { write: () => {} } },
-    lineButtons: [], lineFilters: [], lineSender, reportPrLinks() {}, refreshTrackerPlugins() {}, refreshQueue, timed: (_job: string, fn: unknown) => fn, phase: () => {},
+    lineButtons: [], lineFilters: [], activeLine: lineWith(() => ({ sender: { group: "relay" } })), senderOf, lineGroups: () => [], reportPrLinks() {}, refreshTrackerPlugins() {}, refreshQueue, timed: (_job: string, fn: unknown) => fn, phase: () => {},
     __dirname: "/fixture", join: (...parts: string[]) => parts.join("/"),
     roundReader: () => ({ read: () => { throw new Error("use the paired fixture reader"); } }),
     scanKey, slowHostChanges, recordSlow: async () => {},
@@ -140,9 +141,9 @@ const relaying = fixture();
 relaying.context.line = { sessions: [], scannedAt: 100, onScreen: { sessionId: "s", document: "pick" } };
 relaying.api.push();
 assert.deepEqual(relaying.payloads.at(-1)?.sender, { label: "showing pick", inlineGroup: "relay" });
-relaying.context.lineSender = undefined;
+relaying.context.activeLine = lineWith(() => ({}));
 relaying.api.push();
-assert.equal(relaying.payloads.at(-1)?.sender, undefined, "removing the plugin clears the sender on the same scan");
+assert.equal(relaying.payloads.at(-1)?.sender, undefined, "turning the sender setting off clears the sender on the same scan");
 
 const f = fixture();
 f.api.push();
