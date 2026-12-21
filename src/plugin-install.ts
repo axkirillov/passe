@@ -17,6 +17,7 @@ export type PluginInstallMeta = {
   subpath?: string;
   commit?: string;
   managedByInit?: boolean;
+  documents?: string[];
   installedAt: string;
   files?: Record<string, string>;
 };
@@ -161,9 +162,11 @@ function fileHashes(dir: string, base = ""): Record<string, string> {
 }
 
 export function editedInPlace(pluginDir: string): string[] {
-  const recorded = readInstallMeta(pluginDir)?.files;
+  const meta = readInstallMeta(pluginDir);
+  const recorded = meta?.files;
   if (!recorded) return [];
   const current = fileHashes(pluginDir);
+  for (const file of meta?.documents ?? []) delete current[file];
   return [...new Set([...Object.keys(recorded), ...Object.keys(current)])].sort().filter((path) => recorded[path] !== current[path]);
 }
 
@@ -183,10 +186,20 @@ export function installPluginDir(
   if (edited.length) {
     throw new Error(`plugin "${name}" was edited in place (${edited.join(", ")}). Move those edits to its source, or pass --force to replace them.`);
   }
+  const previous = readInstallMeta(destDir);
+  let documents = previous?.documents ?? [];
+  if (meta.managedByInit && existed && !existsSync(join(destDir, "index.ts"))) {
+    const contents = readdirSync(destDir, { withFileTypes: true });
+    const settings = contents.some(file => file.isFile() && file.name === "plugin.json");
+    if (lstatSync(destDir).isSymbolicLink() || contents.some(file => !file.isFile() || !settings || (file.name !== "plugin.json" && !userDocument(file.name)))) {
+      throw new Error(`${destDir} contains files other than settings and Markdown documents. Move them before installing.`);
+    }
+    documents = contents.map(file => file.name).filter(userDocument);
+  }
   const existingSettingsPath = join(destDir, "plugin.json");
   let preservedSettings: Buffer | undefined;
   if (existsSync(existingSettingsPath)) {
-    try { preservedSettings = readFileSync(existingSettingsPath); } catch {}
+    preservedSettings = readFileSync(existingSettingsPath);
   }
 
   const staging = join(parent, `.installing-${name}-${process.pid}-${Date.now()}`);
@@ -211,14 +224,32 @@ export function installPluginDir(
       throw new Error(`the kept plugin.json of "${name}" does not fit the new build: ${misfits.join(" ")} The installed build is unchanged.`);
     }
     const record: PluginInstallMeta = { ...meta, installedAt: now.toISOString(), files: fileHashes(staging) };
+    for (const file of documents) {
+      if (!existsSync(join(destDir, file))) continue;
+      if (existsSync(join(staging, file))) throw new Error(`The new build includes ${file}, which would overwrite a local document.`);
+      if (!lstatSync(join(destDir, file)).isFile()) throw new Error(`${file} must be a regular file.`);
+      cpSync(join(destDir, file), join(staging, file));
+    }
+    if (documents.length) record.documents = documents;
     writeFileSync(join(staging, metaFileName), `${JSON.stringify(record, null, 2)}\n`);
-    rmSync(destDir, { recursive: true, force: true });
-    renameSync(staging, destDir);
+    const backup = staging + ".previous";
+    if (existed) renameSync(destDir, backup);
+    try {
+      renameSync(staging, destDir);
+    } catch (error) {
+      if (existed) renameSync(backup, destDir);
+      throw error;
+    }
+    if (existed) rmSync(backup, { recursive: true, force: true });
   } catch (e) {
     rmSync(staging, { recursive: true, force: true });
     throw e;
   }
   return { name, dir: destDir, updated: existed };
+}
+
+function userDocument(name: unknown): name is string {
+  return typeof name === "string" && /^[a-zA-Z0-9][a-zA-Z0-9 _.-]*\.md$/.test(name);
 }
 
 export function readInstallMeta(pluginDir: string): PluginInstallMeta | undefined {
@@ -237,6 +268,7 @@ export function readInstallMeta(pluginDir: string): PluginInstallMeta | undefine
       source: raw.source,
       kind: raw.kind,
       ...(typeof raw.subpath === "string" && raw.subpath ? { subpath: raw.subpath } : {}),
+      ...(Array.isArray(raw.documents) && { documents: raw.documents.filter(userDocument) }),
       ...(raw.managedByInit === true && { managedByInit: true }),
       ...(typeof raw.commit === "string" && raw.commit ? { commit: raw.commit } : {}),
       installedAt: raw.installedAt,

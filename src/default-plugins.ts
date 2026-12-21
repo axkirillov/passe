@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { buildRepository } from "./app-update.ts";
@@ -86,9 +86,6 @@ export function prepareDefaults(pluginsDir: string, init: string, source: Defaul
         ? { kind: "local" as const, source: from }
         : { kind: "git" as const, source: source.url, subpath: `plugins/${name}`, ...(commit && { commit }) };
       try {
-        if (missing.includes(dir) && existsSync(dir) && readdirSync(dir).some(file => file !== "plugin.json")) {
-          throw new Error(`${dir} contains files other than plugin.json. Move them before installing.`);
-        }
         installPluginDir(from, dir, { ...meta, managedByInit: true });
         (missing.includes(dir) ? done.installed : done.updated).push(name);
       } catch (e) {

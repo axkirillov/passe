@@ -64,6 +64,10 @@ try {
     return commit ?? "head";
   };
   const url = "https://github.com/axkirillov/passe.git";
+  const prompt = join(plugins, "line", "prompt.md");
+  mkdirSync(join(plugins, "line"), { recursive: true });
+  writeFileSync(join(plugins, "line", "plugin.json"), '{"prompt":"prompt.md"}');
+  writeFileSync(prompt, "Before installation");
   const downloaded = prepareDefaults(plugins, init, { kind: "git", url, commit: "one" }, fetch);
   assert.deepEqual(downloaded.installed.sort(), [...starterDefaults].sort());
   assert.deepEqual(fetched, [`${url}@one`], "one download serves every default");
@@ -71,6 +75,8 @@ try {
   assert.deepEqual([meta?.kind, meta?.source, meta?.subpath, meta?.commit], ["git", url, "plugins/line", "one"]);
   assert.deepEqual(prepareDefaults(plugins, init, { kind: "git", url, commit: "one" }, fetch).updated, [], "the same build does not download again");
   assert.equal(fetched.length, 1);
+  assert.equal(readFileSync(prompt, "utf8"), "Before installation");
+  writeFileSync(prompt, "After installation");
   console.log("ok an app downloads its defaults once, at its own commit");
 
   writeFileSync(join(plugins, "line", "plugin.json"), `{"pane":{"side":"right"}}\n`);
@@ -79,6 +85,7 @@ try {
   assert.deepEqual(updated.updated.sort(), starterDefaults.filter(name => name !== "expo").sort(), "a new build updates its defaults");
   assert.match(readFileSync(join(plugins, "line", "index.ts"), "utf8"), /"two"/);
   assert.equal(readFileSync(join(plugins, "line", "plugin.json"), "utf8"), `{"pane":{"side":"right"}}\n`, "settings survive an update");
+  assert.equal(readFileSync(prompt, "utf8"), "After installation");
   assert.match(updated.problems.join("\n"), /could not update expo: .*edited in place/);
   assert.match(readFileSync(join(plugins, "expo", "index.ts"), "utf8"), /edited/, "an edited default is left alone");
   console.log("ok a new build updates its defaults, keeps settings, and leaves edited ones alone");
