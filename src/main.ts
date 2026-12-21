@@ -97,7 +97,7 @@ import {
 import { forget as forgetParked, keyOf as parkKeyOf, read as parkedRecord, sameOwner, scheduled as scheduledRecords, unschedule, type Parked } from "./parked.ts";
 import { askToStop, parkCurrentSession, settleParking, unpark as unparkSession, wakeAsParked as wakeScheduled } from "./parking.ts";
 import { sameParkingSession } from "./parking-target.ts";
-import { defaultPricesText, pricesProblems, sowPrices } from "./prices.ts";
+import { pricesPlugin, pricesProblems, usePrices } from "./prices.ts";
 import { passConfigFile, passConfigProblems, defaultConfig, loadPassConfig, type PassConfig } from "./passe-config.ts";
 import { chooseTabs, compilePanel, type PanelServer, type Tab } from "./panels.ts";
 import { flip } from "@axkirillov/relay-contract/priority";
@@ -163,6 +163,7 @@ import {
   idleCheckIn,
   workflowsIn,
   namedPicksIn,
+  pricesIn,
   doneHistoryIn,
   keyed as withKeys,
   errorActionIn,
@@ -248,7 +249,6 @@ function settleTasks(): void {
 
 const settingsSays: Record<Exclude<Target["kind"], "workflow">, string> = {
   passe: "A saved change takes effect at the next check.",
-  prices: "Costs use the saved prices the next time they are shown.",
   plugin: "The plugin uses the saved settings the next time it reads them.",
   theme: "Saving the theme in use recolours passe at once.",
 };
@@ -661,7 +661,6 @@ function main() {
       const file = uiFile(request.url, __dirname);
       return file && existsSync(file) ? net.fetch(pathToFileURL(file).href) : new Response(null, { status: 404 });
     });
-    try { sowPrices(); } catch (e) { process.stderr.write(`passe: the prices file could not be written: ${String(e)}\n`); }
     if (dark) {
       app.dock?.hide();
       process.stderr.write("passe: a headless round — no window, no tray, no dock icon, no card. Reports on stdout, commands on stdin.\n");
@@ -2666,7 +2665,6 @@ function main() {
       workflows: runner ? () => void editListing("workflow") : undefined,
       themes: () => editListing("theme"),
       "plugin-settings": () => editListing("plugin"),
-      prices: () => showSettings({ kind: "prices" }),
       settings: () => showSettings({ kind: "passe" }),
       usage: () => browse(null, "usage"),
       "restart-tmux": () => void restartTmux(),
@@ -3289,7 +3287,6 @@ function main() {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
       if (target.kind === "theme") return null;
       if (target.kind === "plugin") return JSON.stringify(bundledSettings.find((owner) => owner.name === target.name)?.defaults ?? {}, null, 2) + "\n";
-      if (target.kind === "prices") return defaultPricesText();
       return JSON.stringify(defaultConfig, null, 2) + "\n";
     }
   }
@@ -3446,7 +3443,6 @@ function main() {
     const probe = probeWith(toolEnv());
     if (target.kind === "passe") return Promise.resolve(passConfigProblems(body));
     if (target.kind === "theme") return Promise.resolve(themeProblems(body));
-    if (target.kind === "prices") return Promise.resolve(pricesProblems(body));
     if (target.kind === "plugin") return pluginProblems(target.name, body, probe);
     return workflowFiles().check(body, saved, flows);
   }
@@ -3455,6 +3451,7 @@ function main() {
     const owner = (await editable()).find((plugin) => plugin.name === name);
     if (!owner) return [{ text: `Plugin ${name} has no settings.schema.json, so passe cannot check its settings.` }];
     const shaped = (await settingsProblems(body, owner)).map((text) => ({ text }));
+    if (!shaped.length && pricesPlugin() === name) shaped.push(...pricesProblems(body));
     if (shaped.length || !(harnessOwning(name) || namedPicksPlugin() === name)) return shaped;
     return catalogProblems({ plugin: name, settings: body }, probe);
   }
@@ -4178,6 +4175,7 @@ function main() {
       useLine(lineIn(loaded).line, loaded.problems.filter(problem => problem.startsWith("more than one plugin provides the line")));
       idleCheck = checkingIdle(idleCheckIn(loaded));
       useNamedPicks(namedPicksIn(loaded));
+      usePrices(pricesIn(loaded));
       reloadModels();
       void initWaiting(loaded);
       useDoneHistory(doneHistoryIn(loaded));

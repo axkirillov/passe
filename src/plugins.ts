@@ -30,7 +30,7 @@ import {
   type AskCardFace, type DoneHistory, type ErrorAction, type InboxSource, type Keymap, type LineButton, type LineGroup, type LineRowRef, type LineSender,
   type LineNavigationAction, type LineNavigationGroup, type LineNavigationKeyEvent, type LineNavigationKeys,
   type LineNavigationRow, type LineNavigationState, type OnScreen, type PaneSettings, type PluginActivity, type PluginAskCard,
-  type PluginCli, type PluginCommand, type PluginComposeCard, type PluginDiffReview, type PluginIdleCheck, type PluginNamedPicks, type PluginLine, type PluginPalette, type PluginPane, type PluginSkillDir,
+  type PluginCli, type PluginCommand, type PluginComposeCard, type PluginDiffReview, type PluginIdleCheck, type PluginNamedPicks, type PluginPrices, type PluginLine, type PluginPalette, type PluginPane, type PluginSkillDir,
   type SettingsCheck, type SettingsEditor, type UsageProvider,
 } from "./plugin-api.ts";
 export type {
@@ -38,7 +38,7 @@ export type {
   AskCardResult, AskCardRunResult, AskCardSession, EndTarget, ErrorAction, HandledErrors, IdleCheckApi, IdleNudge, IdleSession,
   Keymap, LineButton, LineButtonFace, LineGroup, LineNavigationAction, LineNavigationGroup, LineNavigationKeyEvent, LineNavigationKeys,
   LineNavigationRow, LineNavigationState, LineRowRef, LineSender, PluginActivity, PluginActivityApi, PluginApi, PluginAskCard, PluginAskOptions,
-  PluginCli, PluginCliApi, PluginComposeCard, DiffReviewContext, DiffReviewOptions, DiffReviewResult, PluginDiffReview, PluginIdleCheck, PluginNamedPicks, NamedPick, PluginLine, PluginLineNavigation, PluginPane, PluginSkillDir,
+  PluginCli, PluginCliApi, PluginComposeCard, DiffReviewContext, DiffReviewOptions, DiffReviewResult, PluginDiffReview, PluginIdleCheck, PluginNamedPicks, NamedPick, PluginPrices, ModelPrice, PluginLine, PluginLineNavigation, PluginPane, PluginSkillDir,
 } from "./plugin-api.ts";
 
 function lineButtonOf(value: unknown): LineButton | string | undefined {
@@ -82,6 +82,7 @@ export type Plugin = {
   idleCheck?: PluginIdleCheck;
   workflows?: PluginWorkflows;
   namedPicks?: PluginNamedPicks;
+  prices?: PluginPrices;
   waiting?: PluginWaiting;
   settings?: { schema: object; check?: SettingsCheck };
   settingsEditor?: SettingsEditor;
@@ -211,6 +212,13 @@ function namedPicksOf(value: unknown): PluginNamedPicks | string | undefined {
   if (!value || typeof value !== "object") return "namedPicks must be an object.";
   if (typeof (value as Record<string, unknown>).picks !== "function") return "namedPicks needs a picks function.";
   return value as PluginNamedPicks;
+}
+
+function pricesOf(value: unknown): PluginPrices | string | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object") return "prices must be an object.";
+  if (typeof (value as Record<string, unknown>).prices !== "function") return "prices needs a prices function.";
+  return value as PluginPrices;
 }
 
 const lineHooks = ["filters", "sender", "navigation", "switcher"] as const;
@@ -416,6 +424,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       if (typeof workflows === "string") problems.push(`plugin ${name}: ${workflows}`);
       const namedPicks = namedPicksOf(module.namedPicks);
       if (typeof namedPicks === "string") problems.push(`plugin ${name}: ${namedPicks}`);
+      const prices = pricesOf(module.prices);
+      if (typeof prices === "string") problems.push(`plugin ${name}: ${prices}`);
       const waiting = waitingOf(module.waiting);
       if (typeof waiting === "string") problems.push(`plugin ${name}: ${waiting}`);
       const lineButton = lineButtonOf(module.lineButton);
@@ -476,6 +486,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(idleCheck && typeof idleCheck !== "string" && { idleCheck }),
         ...(workflows && typeof workflows !== "string" && { workflows }),
         ...(namedPicks && typeof namedPicks !== "string" && { namedPicks }),
+        ...(prices && typeof prices !== "string" && { prices }),
         ...(waiting && typeof waiting !== "string" && { waiting }),
         ...(settings && typeof settings !== "string" && { settings }),
         ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),
@@ -495,6 +506,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
   if (reviewers.length > 1) problems.push(`more than one plugin provides diffReview: ${reviewers.map(plugin => plugin.name).join(", ")}.`);
   const pickers = plugins.filter(plugin => plugin.namedPicks);
   if (pickers.length > 1) problems.push(`more than one plugin provides namedPicks: ${pickers.map(plugin => plugin.name).join(", ")}.`);
+  const pricers = plugins.filter(plugin => plugin.prices);
+  if (pricers.length > 1) problems.push(`more than one plugin provides prices: ${pricers.map(plugin => plugin.name).join(", ")}. Costs are not shown.`);
   const waitings = plugins.filter(plugin => plugin.waiting);
   if (waitings.length > 1) problems.push(`more than one plugin provides waiting: ${waitings.map(plugin => plugin.name).join(", ")}; passe uses its own.`);
   const histories = plugins.filter(plugin => plugin.doneHistory);
@@ -590,6 +603,12 @@ export function namedPicksIn(loaded: Plugins): { plugin: string; dir: string; na
   const offering = loaded.plugins.filter(plugin => plugin.namedPicks);
   if (offering.length !== 1) return undefined;
   return { plugin: offering[0].name, dir: offering[0].dir, namedPicks: offering[0].namedPicks! };
+}
+
+export function pricesIn(loaded: Plugins): { plugin: string; dir: string; prices: PluginPrices } | undefined {
+  const offering = loaded.plugins.filter(plugin => plugin.prices);
+  if (offering.length !== 1) return undefined;
+  return { plugin: offering[0].name, dir: offering[0].dir, prices: offering[0].prices! };
 }
 
 export function settingsEditorIn(loaded: Plugins, bundled?: Plugin): { ok: true; plugin: Plugin; editor: SettingsEditor } | { ok: false; why: string } {

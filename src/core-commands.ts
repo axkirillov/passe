@@ -1,6 +1,6 @@
 import type { Command, CommandGroup } from "./commands.ts";
 
-export type CoreId = "new-task" | "inbox" | "tasks" | "artifacts" | "worktrees" | "workflows" | "themes" | "plugin-settings" | "prices" | "settings" | "usage" | "restart-tmux" | "install-update";
+export type CoreId = "new-task" | "inbox" | "tasks" | "artifacts" | "worktrees" | "workflows" | "themes" | "plugin-settings" | "settings" | "usage" | "restart-tmux" | "install-update";
 export type HarnessUpdate = { id: string; label: string; run(): void };
 
 const core: { id: CoreId; name: string; says: string; group: CommandGroup }[] = [
@@ -12,7 +12,6 @@ const core: { id: CoreId; name: string; says: string; group: CommandGroup }[] = 
   { id: "workflows", name: "Workflows…", says: "edit the workflows a task can follow", group: "passe" },
   { id: "themes", name: "Themes…", says: "pick or edit the window's colours", group: "passe" },
   { id: "plugin-settings", name: "Plugin Settings…", says: "edit the settings plugins describe", group: "passe" },
-  { id: "prices", name: "Prices…", says: "what each model costs per token", group: "passe" },
   { id: "settings", name: "Settings…", says: "passe's own settings", group: "passe" },
   { id: "usage", name: "Token Usage…", says: "tokens and cost by task and model", group: "passe" },
   { id: "restart-tmux", name: "Restart tmux Server…", says: "move every agent onto a new tmux server and keep each conversation", group: "upkeep" },
