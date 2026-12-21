@@ -2,12 +2,13 @@ import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { standInRelay } from "./fixture-relay.ts";
+import { seedModels } from "./fixture-models.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
   console.log("SKIP Done card dropped reply: Electron needs a display");
@@ -37,7 +38,7 @@ const { snapshot } = await import("./workflow.ts");
 const { inspectHost, stopHost } = await import("./session-host.ts");
 const { roundDir, taskHome } = await import("./paths.ts");
 mkdirSync(taskHome(), { recursive: true });
-copyFileSync("models.example.json", join(taskHome(), "models.json"));
+seedModels(taskHome());
 
 const kept = "archive-kept";
 const bin = join(home, ".local/bin");
