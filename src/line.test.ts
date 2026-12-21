@@ -1,3 +1,4 @@
+import "./fixture-workflow-host.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -5,13 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { launchedProcess } from "./fixture-records.ts";
-import { withWorkflows } from "./line-workflows.ts";
+import { withWorkflows } from "../plugins/workflows/line-workflows.ts";
 import { ceiling, fullCeiling, lineOf as scanLine, menuBarTitle, placeWaits, plainText, tooFull, type Line, type ParkedRow, type Session } from "./line.ts";
 import { bundledWaiting } from "./waiting.ts";
 import { ask, scheduleOn, settled } from "./parked.ts";
 import { hostAddress } from "./session-host.ts";
 import { beginLeaving, changeState } from "./session-record.ts";
-import type { Run } from "./workflow-run.ts";
+import type { Run } from "../plugins/workflows/workflow-run.ts";
 
 assert.equal(ceiling, 180_000);
 assert.equal(tooFull(undefined), false);

@@ -106,6 +106,13 @@ export const checkSettings: SettingsCheck = value => (value as { limit: number }
   }
   console.log("ok the handoff and log plugins pass their checks");
 
+  const workflows = await checkPlugin(new URL("../plugins/workflows", import.meta.url).pathname);
+  assert.equal(workflows.clean, true, formatReport(workflows));
+  assert.deepEqual(workflows.calls, []);
+  for (const command of ["phase", "workflow"]) {
+    assert.ok(workflows.findings.some(one => one.what === `cli (passe ${command} --help)` && one.ok), formatReport(workflows));
+  }
+
   const tabbed = write("tickets", {
     "package.json": `{"type":"module"}\n`,
     "index.ts": `

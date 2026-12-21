@@ -85,6 +85,9 @@ try {
 
   mkdirSync(roundDir(id), { recursive: true });
   writeFileSync(join(roundDir(id), "workflow-state.json"), "{}");
+  assert.match(openingMessage({ kind: "handoff", task, log }), /passe task done/);
+  const { useWorkflowsPlugin } = await import("./fixture-workflows.ts");
+  useWorkflowsPlugin();
   assert.doesNotMatch(openingMessage({ kind: "handoff", task, log }), /passe task done/);
   rmSync(join(roundDir(id), "workflow-state.json"));
 

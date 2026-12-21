@@ -1,7 +1,8 @@
+import "./fixture-workflow-host.ts";
 import assert from "node:assert/strict";
-import { blockedWorkflowUpdates, type Block } from "./blocked-workflows.ts";
+import { blockedWorkflowUpdates, type Block } from "../plugins/workflows/blocked-workflows.ts";
 import { hostAddress } from "./session-host.ts";
-import type { Run } from "./workflow-run.ts";
+import type { Run } from "../plugins/workflows/workflow-run.ts";
 
 const run = (round: string, status: Run["status"], why?: string): Run => ({
   version: 1, id: round, name: "feature", round, log: "", index: 0, completed: [], status,

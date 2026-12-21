@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { Entry, Phase } from "./workflow.ts";
+import type { Entry, Phase } from "./plugin-api.ts";
 import { freshName, listedWorkflows, picks as pickFrom, type Kind } from "./workflow-pick.ts";
 
 const phase = (name: string): Phase => ({ name, agent: "claude", model: "opus", effort: "high", instruction: "" });
@@ -32,7 +32,7 @@ test("a workflow that does not parse says why, and carries it", () => {
 test("typing filters by name, ignoring case, and offers the typed name as new", () => {
   const found = picks(entries, "  RE ");
   assert.deepEqual(found.map((p) => [p.name, p.fresh]), [["review", false], ["RE", true]]);
-  assert.equal(found[1].says, "starts from the feature phases");
+  assert.equal(found[1].says, "starts from the workflow template");
   assert.equal(found[1].why, undefined);
 });
 

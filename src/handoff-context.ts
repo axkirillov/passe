@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { workflowsInUse } from "./workflows-use.ts";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bodyOf } from "./front-matter.ts";
 import type { NewSession, NewSessionKind } from "./plugin-api.ts";
@@ -67,5 +68,5 @@ function requestText(task: string | undefined): string | undefined {
 }
 
 function inWorkflow(id: string | undefined): boolean {
-  return !!id && existsSync(join(roundDir(id), "workflow-state.json"));
+  return !!id && !!workflowsInUse()?.workflows.definition(roundDir(id));
 }

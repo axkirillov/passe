@@ -44,8 +44,11 @@ let race = false;
 const ending = runInNewContext(js, {
   doneTarget, endTargetOf, sameTarget, readAskData, askCardFor: { url }, showing: url, line: rows,
   sweepLater: async () => rows, taskIdFor: () => "task", refresh() {}, showAskFace() {}, randomUUID: () => "activity",
-  finalSettings: () => { if (race) move(); return { keepsHistory: true }; },
-  finishFinalPhase: (row: Session) => effects.push(`finish:${row.pid}`),
+  runner: { workflows: { archive(row: Session, finish: boolean) {
+    if (finish) effects.push(`finish:${row.pid}`);
+    else if (race) move();
+    return true;
+  } } },
   docView: { webContents: {} },
   answerCard: async () => { effects.push("accept"); return { ok: true }; },
   askToArchive: archive, sendFromClickWatching: () => async (row: Session) => { effects.push(`send:${row.pid}`); return { ok: true }; },

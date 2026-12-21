@@ -1,3 +1,4 @@
+import "./fixture-workflow-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -87,8 +88,8 @@ const { beginLeaving, readRecord } = await import("./session-record.ts");
 const { writeAsk } = await import("./ask.ts");
 const { doneTarget } = await import("./done-target.ts");
 const { open: logFor, start: startLog } = await import("./log.ts");
-const W = await import("./workflow-run.ts");
-const { snapshot } = await import("./workflow.ts");
+const W = await import("../plugins/workflows/workflow-run.ts");
+const { snapshot } = await import("../plugins/workflows/workflow.ts");
 const { piTrustFile } = await import("../plugins/pi/paths.ts");
 const { roundDir, workflowsDir } = await import("./paths.ts");
 const { plantWorkflows } = await import("./fixture-workflows.ts");

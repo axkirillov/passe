@@ -1,3 +1,4 @@
+import "./fixture-workflow-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -11,8 +12,8 @@ const { roundDir, workflowsDir } = await import("./paths.ts");
 const { plantWorkflows } = await import("./fixture-workflows.ts");
 fs.mkdirSync(workflowsDir(), { recursive: true });
 plantWorkflows(workflowsDir());
-const W = await import("./workflow-run.ts");
-const { snapshot } = await import("./workflow.ts");
+const W = await import("../plugins/workflows/workflow-run.ts");
+const { snapshot } = await import("../plugins/workflows/workflow.ts");
 const round = roundDir("fixture");
 fs.mkdirSync(round, { recursive: true });
 const created = W.create(round, join(home, "log"), snapshot("feature"));

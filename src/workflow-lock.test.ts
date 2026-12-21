@@ -23,7 +23,13 @@ const asyncOriginals = new Map(["mkdir", "readFile", "writeFile", "stat", "link"
 const originals = new Map(syncNames.map(name => [name, fs[name]]));
 let next = 0;
 let ownLookups = 0;
-const fresh = (): Promise<typeof import("./workflow-lock.ts")> => import(`./workflow-lock.ts?instance=${next++}`);
+function transitionLocks(module: typeof import("./folder-lock.ts")) {
+  return {
+    lockWorkflow: (round: string) => module.lockFolder(round, "workflow.lock", "a workflow transition"),
+    lockWorkflowAsync: (round: string) => module.lockFolderAsync(round, "workflow.lock", "a workflow transition"),
+  };
+}
+const fresh = async () => transitionLocks(await import(`./folder-lock.ts?instance=${next++}`));
 function fixture() {
   const round = join(home, `round-${next++}`);
   fs.mkdirSync(round);
@@ -48,7 +54,7 @@ try {
     return Reflect.apply(originals.get(name)!, fs, args);
   } });
   syncBuiltinESMExports();
-  const { lockWorkflow, lockWorkflowAsync } = await import("./workflow-lock.ts");
+  const { lockWorkflow, lockWorkflowAsync } = transitionLocks(await import("./folder-lock.ts"));
 
   for (const acquire of [async (round: string) => lockWorkflow(round), lockWorkflowAsync]) {
     const f = fixture();

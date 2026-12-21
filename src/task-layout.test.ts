@@ -34,6 +34,10 @@ try {
   writeFileSync(join(logsDir(), "at", "tree"), `${id}\n`);
 
   assert.deepEqual(settleLayout(), []);
+  const { useWorkflowsPlugin } = await import("./fixture-workflows.ts");
+  useWorkflowsPlugin();
+  const { workflowsInUse } = await import("./workflows-use.ts");
+  workflowsInUse()!.workflows.migrate();
 
   assert.equal(lstatSync(roundDir(id)).isDirectory(), true, "the round moves into the task");
   assert.equal(readFileSync(requestFile(id), "utf8"), "the user's words\n", "and its request sits at the top of it");
