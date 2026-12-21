@@ -4,7 +4,7 @@ Draws the **Task done?** card that `passe task done` opens. Passe ships this plu
 when no installed plugin handles `done` cards.
 
 To change its keys, open **Task ▸ Plugin Settings… ▸ done-card**. It edits
-`~/.task/plugins/done-card/plugin.json`, which gives settings to this plugin without replacing it.
+`~/.passe/plugins/done-card/plugin.json`, which gives settings to this plugin without replacing it.
 `settings.schema.json` describes the file, and saving checks it.
 
 | Button | ID | Shown when |

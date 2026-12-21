@@ -3,7 +3,7 @@
 Draws the ⌘N card and the ⌘I inbox card. The starter loads it with
 `passe.use("./plugins/compose")`. Change this path to use a different card.
 
-Edit `~/.task/plugins/compose/plugin.json` under **Task ▸ Plugin Settings ▸ compose**.
+Edit `~/.passe/plugins/compose/plugin.json` under **Task ▸ Plugin Settings ▸ compose**.
 
 `task` names the alias or model ID the ⌘N card opens with. Without it, or when it names
 nothing passe knows, the card opens with the default model.

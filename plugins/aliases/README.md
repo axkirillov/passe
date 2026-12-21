@@ -11,7 +11,7 @@ passe plugin install axkirillov/passe/plugins/aliases
 
 ## Settings
 
-Open **Task ▸ Plugin Settings… ▸ aliases**, which edits `~/.task/plugins/aliases/plugin.json`:
+Open **Task ▸ Plugin Settings… ▸ aliases**, which edits `~/.passe/plugins/aliases/plugin.json`:
 
 ```json
 {

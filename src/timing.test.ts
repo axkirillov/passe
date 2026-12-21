@@ -188,7 +188,7 @@ function documents(text: string): string[] {
   const now = ms(6, 26, 12, 0);
   const got = timing(() => now, task, birth);
 
-  check("with no ledger and no ~/.task/rounds at all, a task has no documents to place", got.rounds, []);
+  check("with no ledger and no ~/.passe/rounds at all, a task has no documents to place", got.rounds, []);
   check("and no head, rather than one dated to nothing", got.head, undefined);
   check("the clock it was asked with is the only time it has", [got.from, got.to, got.span], [now, now, 0]);
   const text = plainTiming(got, now);
@@ -430,7 +430,7 @@ function documents(text: string): string[] {
   check(
     "and the head block says so rather than dating the task to 1970",
     row(text, "accepted (⌘N)"),
-    "accepted (⌘N)  unknown — no ~/.task round names this worktree, so the span starts at its first document",
+    "accepted (⌘N)  unknown — no ~/.passe round names this worktree, so the span starts at its first document",
   );
   check("with nothing to report as ready", row(text, "ready"), "ready          unknown");
 }

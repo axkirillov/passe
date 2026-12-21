@@ -6,7 +6,7 @@ each, the Filters row, the sender pin and keyboard navigation. The starter loads
 
 ## Settings
 
-To change a setting, write `~/.task/plugins/line/plugin.json` with only the settings you change,
+To change a setting, write `~/.passe/plugins/line/plugin.json` with only the settings you change,
 or edit it in the plugin settings editor. Every setting except
 `pane` and `groups` is off when it is left out.
 

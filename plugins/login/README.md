@@ -6,7 +6,7 @@ Install the plugin on the machine running Passe.
 passe plugin install axkirillov/passe/plugins/login
 ```
 
-Add named entries to `~/.task/plugins/login/plugin.json`. The shipped file is empty. Plugin updates preserve it. For example, replace `work` with a configured AWS SSO profile.
+Add named entries to `~/.passe/plugins/login/plugin.json`. The shipped file is empty. Plugin updates preserve it. For example, replace `work` with a configured AWS SSO profile.
 
 ```json
 {

@@ -48,7 +48,7 @@ usage: passe                        the window
        passe task done --message <file.md>
                                       ask the user to end this session's task; <file.md> says why it is done
        passe plugin install <source> [<name>...] [--dev] [--force] | list | update [<name>] [--force] | remove <name>
-                                      manage plugins in ~/.task/plugins
+                                      manage plugins in ~/.passe/plugins
        passe start --repo <path> --create-work-tree <name>
                                       for a task's expo: start the working session there
          options: --repo <path> --create-work-tree <name> --agent <harness-or-model>

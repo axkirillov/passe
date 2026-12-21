@@ -7,11 +7,11 @@ path to select a different expo.
 
 ## Settings
 
-Put them in `~/.task/plugins/expo/plugin.json`. Every key is optional.
+Put them in `~/.passe/plugins/expo/plugin.json`. Every key is optional.
 
 ```json
 {
-  "agent": "claude", "spec": "claude-opus-5-5", "effort": "medium", "interactive": true, "folder": "~/.task/expo",
+  "agent": "claude", "spec": "claude-opus-5-5", "effort": "medium", "interactive": true, "folder": "~/.passe/expo",
   "commands": ["twg"], "prompt": "prompt.md"
 }
 ```
@@ -19,7 +19,7 @@ Put them in `~/.task/plugins/expo/plugin.json`. Every key is optional.
 - `agent`, `spec` and `effort` pick the harness and model, checked against that harness's spec
   pattern and efforts. When they are missing, passe uses the default model.
 - `interactive` (default `true`) runs the expo in a pane. `false` runs a detached `claude -p`.
-- `folder` (default `~/.task/expo`) is where every expo runs, an absolute path or one starting
+- `folder` (default `~/.passe/expo`) is where every expo runs, an absolute path or one starting
   with `~/`. Passe makes it and never removes it. All expos share it because Claude Code writes its
   folder into the system prompt: one folder per expo wrote about 5,000 tokens of system prompt to
   the prompt cache again for every task, while a shared folder reads them from the cache an
@@ -34,7 +34,7 @@ Put them in `~/.task/plugins/expo/plugin.json`. Every key is optional.
 Without a `prompt`, the expo picks the repository from the routing rules and the session list. When
 none fits, it ends the task with `passe expo done` and says why.
 
-The routing rules in `~/.task/routing.md` go into the prompt when the file exists.
+The routing rules in `~/.passe/routing.md` go into the prompt when the file exists.
 
 ## Replacing the expo
 

@@ -27,7 +27,7 @@ When a log plugin is installed, its lines come after this plugin's.
 
 ## Settings
 
-Put them in `~/.task/plugins/handoff/plugin.json`. Every key is optional; a missing key keeps the
+Put them in `~/.passe/plugins/handoff/plugin.json`. Every key is optional; a missing key keeps the
 default in [defaults.json](defaults.json).
 
 ```json

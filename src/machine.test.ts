@@ -60,7 +60,7 @@ try {
   assert.equal(onMachine(join(home, "elsewhere")), undefined);
   assert.equal(onMachine("--porcelain"), undefined);
   assert.equal(onMac("box", "/home/me/x"), join(view, "box", "home", "me", "x"));
-  assert.equal(onMac("box", "/Users/me/.task"), "/Users/me/.task", "shared folders keep their path on the machine");
+  assert.equal(onMac("box", "/Users/me/.passe"), "/Users/me/.passe", "shared folders keep their path on the machine");
   assert.throws(() => onMac("box", "development/worktrees"), /expected an absolute path inside the machine box/);
   assert.throws(() => onMac("box", ""), /expected an absolute path inside the machine box/);
   assert.deepEqual(gitArgv("/tmp/repo", ["status"]), ["git", ["-C", "/tmp/repo", "status"]]);

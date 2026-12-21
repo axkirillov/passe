@@ -33,7 +33,7 @@ test("a compounded or look-alike handoff is left to the permission check", () =>
 
 test("a plain archive, park or task done runs without asking", () => {
   for (const command of [
-    "passe archive --message /Users/me/.task/tasks/20261127-095728-task/artifacts/archive.md",
+    "passe archive --message /Users/me/.passe/tasks/20261127-095728-task/artifacts/archive.md",
     "passe archive --message=note.md",
     "~/.local/bin/passe park --message ~/notes/park.md",
     "passe task done --message /tmp/done.md",

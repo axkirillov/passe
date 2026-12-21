@@ -1,6 +1,6 @@
 ---
 name: plugin-authoring
-description: Write, change or debug a passe plugin (a folder in ~/.task/plugins with an index.ts) using passe's typed plugin API and check it with passe plugin check. Use when the user wants passe to behave differently, such as a card, a pane, plugin settings, a passe subcommand, an Activity hook, line keys or buttons, a usage provider, an inbox source, done history, a worktree hook, a harness, a terminal or an expo.
+description: Write, change or debug a passe plugin (a folder in ~/.passe/plugins with an index.ts) using passe's typed plugin API and check it with passe plugin check. Use when the user wants passe to behave differently, such as a card, a pane, plugin settings, a passe subcommand, an Activity hook, line keys or buttons, a usage provider, an inbox source, done history, a worktree hook, a harness, a terminal or an expo.
 ---
 
 # Writing a passe plugin
@@ -11,7 +11,7 @@ instead of changing passe.
 
 ## The loop
 
-1. Write the plugin in a folder of its own, outside `~/.task/plugins/`, for example in the user's
+1. Write the plugin in a folder of its own, outside `~/.passe/plugins/`, for example in the user's
    plugin repository or the task's `artifacts/` folder. The folder name is the plugin's name:
    lowercase letters, digits, dots, dashes or underscores.
 2. Run `passe plugin check <folder>`. Fix every `FAIL` line and run it again until it ends with
@@ -78,14 +78,14 @@ lists them all:
 | --- | --- | --- | --- |
 | `errorAction` | `ErrorAction` | a button on failures; `run(reports, passe)` usually calls `passe.startTask` | one plugin |
 | `cli` | `PluginCli` | `passe <name>`; `run(args, passe)` returns an exit code; `passe.ask` opens an ask document | one per name |
-| `askCard` | `PluginAskCard` | draws and handles the card for `~/.task/<kind>-asks/` documents | one per kind |
+| `askCard` | `PluginAskCard` | draws and handles the card for `~/.passe/<kind>-asks/` documents | one per kind |
 | `activity` | `PluginActivity` | watches and posts Activity items | any number |
 | `idleCheck` | `PluginIdleCheck` | what an idle session is asked, and after how long | one, replaces the default |
 | `namedPicks` | `PluginNamedPicks` | names for a model and an effort (aliases), from the plugin's settings | one |
 | `waiting` | `WaitingPlugin` | `waiting(passe)` takes `WaitingApi` and returns wake checks, groups, optional `steps`, an optional card `page` using `WaitingCardApi` and an optional `cli` | one, replaces the bundled `waiting` plugin |
 | `prices` | `PluginPrices` | dollars per million tokens for each model, from the plugin's settings; the usage view's costs | one |
-| `line` | `PluginLine` | The line plugin defines groups and rows and can supply `filters`, `sender` and `navigation`. A `line-panel.ts` beside `index.ts` exporting `mount(element, api)` (`LinePanelMount`) draws the line itself. Most changes need only settings of the default `line` plugin, in `~/.task/plugins/line/plugin.json` | one, replaces the default |
-| `rowActions` | `PluginRowActions` | `session(row, context)`, `parked(row)` and optional `expo(row)` build row menus. Each item's `act` names an operation passe carries out, such as `park` or `url:<address>`. **Switch to** is the `switchTo` setting of the default `row-actions` plugin, in `~/.task/plugins/row-actions/plugin.json` | one, replaces the default |
+| `line` | `PluginLine` | The line plugin defines groups and rows and can supply `filters`, `sender` and `navigation`. A `line-panel.ts` beside `index.ts` exporting `mount(element, api)` (`LinePanelMount`) draws the line itself. Most changes need only settings of the default `line` plugin, in `~/.passe/plugins/line/plugin.json` | one, replaces the default |
+| `rowActions` | `PluginRowActions` | `session(row, context)`, `parked(row)` and optional `expo(row)` build row menus. Each item's `act` names an operation passe carries out, such as `park` or `url:<address>`. **Switch to** is the `switchTo` setting of the default `row-actions` plugin, in `~/.passe/plugins/row-actions/plugin.json` | one, replaces the default |
 | `lineButton` | `LineButton` | an action on a group's right-click menu | any number |
 | `usage` | `UsageProvider` | the Limits section and `passe --usage` | one |
 | `inboxSource` | `InboxSource` | fills and orders the ⌘I inbox | any number |
@@ -117,7 +117,7 @@ Where the table says one, two installed plugins offering it is an error that nam
 - **A tab's `panel.ts` is one file.** Passe strips its types and loads it in the window as it is,
   so its only imports may be `import type`. `mount(element, api)` gets the empty tab and the
   `PanelApi`; `api.send` reaches `serve`'s `receive`. Which tabs show, and in what order, is
-  `"tabs": [...]` in `~/.task/passe.json`, not the plugin's choice.
+  `"tabs": [...]` in `~/.passe/passe.json`, not the plugin's choice.
 - **`checkSettings` needs a schema.** Without `settings.schema.json` beside `index.ts`, the loader
   refuses it.
 - **Synchronous hooks stay synchronous.** `line` and its hooks,

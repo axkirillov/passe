@@ -51,13 +51,13 @@ not any more.
 
 ## Themes
 
-A theme is `~/.task/themes/<name>.yaml`: the 26 Catppuccin colours by Catppuccin's names, as quoted
+A theme is `~/.passe/themes/<name>.yaml`: the 26 Catppuccin colours by Catppuccin's names, as quoted
 hex strings, and an optional `name`. The palette layer of `ui/design.css` is Macchiato's; passe
 writes the theme over it as `:root:root{--crust:…}`, so a theme changes hex values and never which
 colour means what. The roles below stay fixed in the stylesheet. A colour a theme leaves out is
 Macchiato's, so a theme can be three lines.
 
-`"theme": "<name>"` in `~/.task/passe.json` picks one. Passe writes `macchiato.yaml` on first
+`"theme": "<name>"` in `~/.passe/passe.json` picks one. Passe writes `macchiato.yaml` on first
 start when it is missing. A change to the picked file or to `passe.json` applies when it is
 saved: the sheet is inserted into every pane and replaced on the next change, and the panes that
 draw their own colours, the terminal and the file editor, read the variables again. The window's own

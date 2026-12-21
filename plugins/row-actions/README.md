@@ -6,7 +6,7 @@ asks it for a row's items, and passe carries out the item that is chosen.
 
 ## Settings
 
-To change a setting, write `~/.task/plugins/row-actions/plugin.json` with only the settings you
+To change a setting, write `~/.passe/plugins/row-actions/plugin.json` with only the settings you
 change, or edit it in the plugin settings editor. The folder needs no `index.ts`.
 
 ```json

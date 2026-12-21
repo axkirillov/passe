@@ -21,8 +21,8 @@ assert.equal(reportsOf([]), undefined);
 assert.equal(reportsOf([report, { title: "" }]), undefined);
 assert.equal(reportsOf(Array.from({ length: 51 }, () => report)), undefined);
 assert.equal(
-  stableError("unexpected", "ENOENT: no such file, open '/Users/me/.task/rounds/20261126-140504-ab12cd34/meta.json' at 12:03"),
-  stableError("unexpected", "ENOENT: no such file, open '/Users/me/.task/rounds/20261127-090000-ffee0011/meta.json' at 09:41"),
+  stableError("unexpected", "ENOENT: no such file, open '/Users/me/.passe/rounds/20261126-140504-ab12cd34/meta.json' at 12:03"),
+  stableError("unexpected", "ENOENT: no such file, open '/Users/me/.passe/rounds/20261127-090000-ffee0011/meta.json' at 09:41"),
 );
 assert.notEqual(stableError("notice", "worktree is gone"), stableError("notice", "relay would not close"));
 assert.equal(stableError("notice", "first line\nsecond line"), "notice:first line");

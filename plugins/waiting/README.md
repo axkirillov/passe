@@ -8,7 +8,7 @@ and starts a new session there with the note. For a manual return, use **Park it
 ## Settings
 
 Edit **Task ▸ Plugin Settings… ▸ Waiting** or set these values in
-`~/.task/plugins/waiting/plugin.json`. These are the defaults.
+`~/.passe/plugins/waiting/plugin.json`. These are the defaults.
 
 ```json
 { "enabled": true, "everySeconds": 60, "timeoutSeconds": 30 }
@@ -20,7 +20,7 @@ command, automatic checks, the wake card and the two reminders. Existing waits a
 outstanding waits. An installed replacement takes precedence over this setting.
 
 The two intervals are in seconds and must each be at least 1. For either value you omit,
-Passe still reads the corresponding `schedule` field in `~/.task/passe.json` before using
+Passe still reads the corresponding `schedule` field in `~/.passe/passe.json` before using
 the default.
 
 ## Scheduling a session

@@ -11,5 +11,5 @@ unless an installed plugin named `activity` exports its own `pane`.
 { "pane": { "side": "left", "order": 10, "width": 340 } }
 ```
 
-To change it, write `~/.task/plugins/activity/plugin.json` with a `pane` entry. The folder needs
+To change it, write `~/.passe/plugins/activity/plugin.json` with a `pane` entry. The folder needs
 no `index.ts`. See [Panes](../../README.md#panes) for what each key does.

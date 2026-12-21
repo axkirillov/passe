@@ -14,4 +14,4 @@ is.
 { "pane": { "side": "left", "order": 20, "width": 230, "shown": false } }
 ```
 
-To change it, write `~/.task/plugins/log-shelf/plugin.json` with a `pane` entry. See [Panes](../../README.md#panes) for what each key does.
+To change it, write `~/.passe/plugins/log-shelf/plugin.json` with a `pane` entry. See [Panes](../../README.md#panes) for what each key does.

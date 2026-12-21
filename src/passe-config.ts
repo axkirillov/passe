@@ -60,7 +60,7 @@ export function passConfigProblems(text: string): { text: string }[] {
 
 function themeOf(value: unknown): string {
   if (value === undefined) return defaultConfig.theme;
-  if (typeof value !== "string" || !themeName.test(value)) throw new Error("theme must be the name of a file in ~/.task/themes, without .yaml.");
+  if (typeof value !== "string" || !themeName.test(value)) throw new Error("theme must be the name of a file in ~/.passe/themes, without .yaml.");
   return value;
 }
 

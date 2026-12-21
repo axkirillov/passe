@@ -1,6 +1,6 @@
 # log
 
-A task's log is the folder `~/.task/tasks/<id>/log/`. Passe makes the folder, claims it for the
+A task's log is the folder `~/.passe/tasks/<id>/log/`. Passe makes the folder, claims it for the
 worktree and shows its pages. What the first pages say, and what a session is told about the log,
 is this plugin's job. Without a log plugin, a new log is an empty folder, sessions are not told
 about it, and the Tasks list shows the task's request instead. The plugin is optional and works
@@ -16,7 +16,7 @@ It also brings the `log` skill, which tells a session how to keep the pages.
 
 ## Settings
 
-Put them in `~/.task/plugins/log/plugin.json`. Every key is optional; a missing key keeps the
+Put them in `~/.passe/plugins/log/plugin.json`. Every key is optional; a missing key keeps the
 default in [defaults.json](defaults.json).
 
 ```json

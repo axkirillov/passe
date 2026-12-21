@@ -34,7 +34,7 @@ const help = [
   "",
   "  <state>  <repository>/<worktree>  <how long ago it started, was last seen, parked or ended>",
   "    cwd   <worktree path; gone for archived and closed sessions>",
-  "    task  <task id under ~/.task/tasks>  <first line of its request.md>",
+  "    task  <task id under ~/.passe/tasks>  <first line of its request.md>",
   "    note  <the note it left, when it left one>",
   "",
   journalUsage,

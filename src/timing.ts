@@ -296,7 +296,7 @@ export function plainTiming(time: Timing, at: number): string {
 
   if (time.head === undefined) {
     lines.push(
-      `  ${"accepted (⌘N)".padEnd(15)}unknown — no ~/.task round names this worktree, so the span starts at its first document`,
+      `  ${"accepted (⌘N)".padEnd(15)}unknown — no ~/.passe round names this worktree, so the span starts at its first document`,
       `  ${"ready".padEnd(15)}unknown`,
     );
   } else {

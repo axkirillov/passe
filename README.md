@@ -40,7 +40,7 @@ passe start --repo /absolute/repository --create-work-tree semantic-name
 
 A working session moving to a new worktree makes the same call with `passe handoff --message <file.md>`.
 
-Passe creates `<worktrees>/<repo>/<name>` on `feat/<name>`, where `<worktrees>` is `local.worktrees` in `~/.task/plugins/machines/plugin.json` (see Other machines). Passe has no default folder: without that setting it refuses to create a worktree and names the setting. It runs `git fetch origin`
+Passe creates `<worktrees>/<repo>/<name>` on `feat/<name>`, where `<worktrees>` is `local.worktrees` in `~/.passe/plugins/machines/plugin.json` (see Other machines). Passe has no default folder: without that setting it refuses to create a worktree and names the setting. It runs `git fetch origin`
 first, then branches from `origin/HEAD`, or from an unambiguous `origin/main` or `origin/master`.
 If the fetch fails, it stops with an error and creates nothing. A repository with no `origin`
 remote has nothing to fetch, so it branches from an unambiguous local main/master. It refuses name collisions and
@@ -131,7 +131,7 @@ reports the reason. The Codex provider uses this check for PreToolUse approval. 
 `codex-hook-review` plugin for the **Review hook** action in Activity.
 
 By default all installed harnesses are available. To run only Codex, set `"harnesses": ["codex"]`
-in `~/.task/passe.json` and use `"agent": "codex"` in your models and in the expo's `plugin.json`. Any subset works.
+in `~/.passe/passe.json` and use `"agent": "codex"` in your models and in the expo's `plugin.json`. Any subset works.
 With an empty array Passe can still display history, but cannot start sessions. Remove catalog
 references to disabled plugins before switching. Restart Passe after changing plugins.
 To replace a harness, change its path. Each harness ID must be unique. Install the original plugin again to resume a conversation whose harness is missing.
@@ -140,15 +140,15 @@ To replace a harness, change its path. Each harness ID must be unique. Install t
 To add [tmux](plugins/tmux/README.md) or [Zellij](plugins/zellij/README.md), add
 `passe.use("./plugins/tmux")` or `passe.use("./plugins/zellij")` to `init.ts` and restart.
 Install each terminal executable separately. The first loaded adapter handles new sessions
-unless you select one in `~/.task/config.json` or with `PASSE_MULTIPLEXER`.
+unless you select one in `~/.passe/config.json` or with `PASSE_MULTIPLEXER`.
 When plugin code changes while Passe runs, Activity offers a **Restart**, because Passe keeps
 the plugin code it loaded at start. When a new build is offered at the same time, the build card
 takes the restart in with **Install and restart**, since installing replaces the window anyway.
 Keep the adapter for an existing terminal loaded until that session ends.
 
-Set `"multiplexer": "session-host"` in `~/.task/config.json`, or set `PASSE_MULTIPLEXER=session-host` for one launcher. The pinned host keeps the screen in libghostty-vt even when no viewer is attached. Existing workers keep their original engine until their runs end. The same setting selects new runs on the Mac and on configured machines. An existing row uses its saved address even after the setting changes. A guest needs its own host executable and a machine runner that forwards stdin and stdout without allocating a terminal. The agent's Passe record and plugins must be visible to the guest, as for other machine launches.
+Set `"multiplexer": "session-host"` in `~/.passe/config.json`, or set `PASSE_MULTIPLEXER=session-host` for one launcher. The pinned host keeps the screen in libghostty-vt even when no viewer is attached. Existing workers keep their original engine until their runs end. The same setting selects new runs on the Mac and on configured machines. An existing row uses its saved address even after the setting changes. A guest needs its own host executable and a machine runner that forwards stdin and stdout without allocating a terminal. The agent's Passe record and plugins must be visible to the guest, as for other machine launches.
 
-Passe saves `session-host/local/<UUID>` or `session-host/machine/<encoded-machine-name>/<UUID>` before sending the executable, arguments and environment directly to that host. Keep the installed host and its state while any run may be live: `~/.task/host-runs` on the Mac, `~/.local/state/passe-session-host` in the guest. Keep the configured machine name bound to the same guest. Click a row to attach to that exact terminal. Passe's session-host viewer draws its screen with a packaged libghostty-vt WebAssembly engine, including screens from older host workers. It does not open the Ghostty app. Closing the terminal window detaches; it does not stop or replace the child. `started` means the PTY child exists, not that the agent is ready. `ready` comes from the session-start report. `stopping` is not exit: the host reports the exit code and signal separately. A disconnected host has an unknown outcome. Line actions such as Close send their instruction to that run alone. Passe uses its open viewer or temporarily attaches if the viewer is closed. If another client controls the terminal, the action is refused. A host write is not an agent receipt: Close still waits for the agent’s handoff note before binning a worktree. In-place respawn is not supported on this backend.
+Passe saves `session-host/local/<UUID>` or `session-host/machine/<encoded-machine-name>/<UUID>` before sending the executable, arguments and environment directly to that host. Keep the installed host and its state while any run may be live: `~/.passe/host-runs` on the Mac, `~/.local/state/passe-session-host` in the guest. Keep the configured machine name bound to the same guest. Click a row to attach to that exact terminal. Passe's session-host viewer draws its screen with a packaged libghostty-vt WebAssembly engine, including screens from older host workers. It does not open the Ghostty app. Closing the terminal window detaches; it does not stop or replace the child. `started` means the PTY child exists, not that the agent is ready. `ready` comes from the session-start report. `stopping` is not exit: the host reports the exit code and signal separately. A disconnected host has an unknown outcome. Line actions such as Close send their instruction to that run alone. Passe uses its open viewer or temporarily attaches if the viewer is closed. If another client controls the terminal, the action is refused. A host write is not an agent receipt: Close still waits for the agent’s handoff note before binning a worktree. In-place respawn is not supported on this backend.
 
 **After a Linux guest restarts**, Passe reopens previously active session-host conversations one at a time. It must have seen the original run ready, then read the same Linux machine ID and a different boot ID while checking that run. A disconnect, missing PID or missing boot information is not enough. This works with existing guest host executables; if you installed the session-host adapter separately, update that adapter too.
 
@@ -168,7 +168,7 @@ The Pi and Claude Code harness plugins load Relay and the Passe skills when Pass
 | --- | --- | --- |
 | relay's agent plugin, from `relay --plugin-dir` | `--plugin-dir <dir>`, and `--settings <dir>/session-settings.json` if it exists | `-e <dir>/pi/index.ts` |
 | passe's own, the [agent](agent) folder | the same | the same |
-| installed plugins under `~/.task/plugins/` with a `skills/` folder | `--plugin-dir <dir>` | `PASSE_PLUGIN_SKILLS` loaded by passe's pi extension |
+| installed plugins under `~/.passe/plugins/` with a `skills/` folder | `--plugin-dir <dir>` | `PASSE_PLUGIN_SKILLS` loaded by passe's pi extension |
 
 `PASSE_PI_STATE_DIR` says where pi writes its state records.
 
@@ -220,7 +220,7 @@ usage and line columns around it.
 
 The Line is a default plugin, [line](plugins/line/README.md). It decides the groups, their order,
 which sessions go in each, the Filters row, the sender pin and keyboard navigation.
-Edit `~/.task/plugins/line/plugin.json` to change those settings. To replace the line,
+Edit `~/.passe/plugins/line/plugin.json` to change those settings. To replace the line,
 change its path in `init.ts`. What a row's right-click menu
 offers comes from another default plugin, [row-actions](plugins/row-actions/README.md). Passe itself
 keeps the sessions the line reads and carries out the operations a menu item names.
@@ -268,7 +268,7 @@ letter is taken it takes `1`–`9`, then `0`; after that it has none. So
 a key can change when an item above it comes or goes, and the same effort can have a different
 letter under two models.
 
-Set `switchTo` in the row-actions plugin's settings to add **Switch to**. Choose a family, a version and an effort, for example **GPT ▸ Astra ▸ High**. The path is the same whichever harness the row runs on. **Aliases** lets you choose a saved model and effort in one step. Set the family names and model IDs as `"switchTo": {"families": {"GPT": ["astra", "sol"]}}` in `~/.task/plugins/row-actions/plugin.json`; models not assigned to a family appear under **Other models**. This changes neither the parked-row menu nor the new-task picker.
+Set `switchTo` in the row-actions plugin's settings to add **Switch to**. Choose a family, a version and an effort, for example **GPT ▸ Astra ▸ High**. The path is the same whichever harness the row runs on. **Aliases** lets you choose a saved model and effort in one step. Set the family names and model IDs as `"switchTo": {"families": {"GPT": ["astra", "sol"]}}` in `~/.passe/plugins/row-actions/plugin.json`; models not assigned to a family appear under **Other models**. This changes neither the parked-row menu nor the new-task picker.
 Changing the model hands off; changing the effort on the model you are already on restarts the
 session at once, or just after you answer its open relay. Every other pick waits for an
 unanswered relay and the handoff message before starting the configured successor. Picking the
@@ -389,8 +389,8 @@ read from the session's task folder, not from the branch: first a `*.atlassian.n
 `request.md`, then a bare key on the request's first line ("PROJ-200"), then the first browse
 link in the log's pages, in table-of-contents order. Only the first line is searched for a
 bare key, because further down a request carries pasted code and URLs that look like keys. A bare
-key opens on the configured `site` (from `~/.task/plugins/jira-inbox/plugin.json` or
-`~/.task/passe.json`). Any project key
+key opens on the configured `site` (from `~/.passe/plugins/jira-inbox/plugin.json` or
+`~/.passe/passe.json`). Any project key
 works, not only `PROJ`. Across 379 tasks, 50 get a ticket and the whole sweep takes 145 ms.
 
 It is blue, and the only blue in the pane. Every other accent there is a session state, so a colour
@@ -433,7 +433,7 @@ without a cached PR need another GitHub call. `src/prs.test.ts` is about that st
 `bin/passe --print` waits for one sweep before it prints, because a one-shot has no second tick to
 show the number on.
 
-To check the running window without another GitHub call, read `~/.task/pr-links.json`.
+To check the running window without another GitHub call, read `~/.passe/pr-links.json`.
 Passe replaces this local snapshot when the PR state of its live, parked or scheduled rows changes.
 For plugin links, `lookup` is `plugin`, `displayed` is the first number and `resolved` lists all numbers.
 For branch lookup, each row has its group, working directory, branch (if known), `displayed` (the PR number sent to the window),
@@ -510,7 +510,7 @@ PROJ-120 sync:…
 `⌃J` is there so that one key hands text over whichever half of the window is in front — relay's own
 document accepts on `⌘X` and `ZZ`.
 **Where a task runs.** ⌘N does not ask. The expo picks the repository, and `passe start` looks
-it up under `route` in `~/.task/plugins/machines/plugin.json` (see Other machines): a repository a pattern names runs on
+it up under `route` in `~/.passe/plugins/machines/plugin.json` (see Other machines): a repository a pattern names runs on
 that machine, any other on the Mac. A task on a machine uses the repository's clone at the same
 path under the machine's `repos` folder as under `local.repos` on the Mac; if the clone is
 not there yet, `passe start` clones it first (a blobless clone of the Mac repository's `origin`
@@ -518,7 +518,7 @@ remote, which keeps the full history and fetches file contents when they are nee
 clone of the Mac repository itself when it has no `origin`).
 A relay arriving while you are typing still brings the window forward, but no longer takes the caret
 out of the field. Nothing is queued and no relay is involved:
-accepting writes `~/.task/tasks/<stamp>-<your first words>/request.md`, opens the task's log
+accepting writes `~/.passe/tasks/<stamp>-<your first words>/request.md`, opens the task's log
 with those same words already in it, and starts the expo. The expo runs through the harness selected by
 the expo plugin's `agent` in its shared `folder` (see [the expo plugin](plugins/expo/README.md)), with `PASSE_TASK_ROUND` naming the round. It
 chooses only the repository and semantic worktree name, then calls `passe start`. Passe creates
@@ -566,15 +566,15 @@ tried again for two minutes, leaves the round unrouted: passe writes `failed.md`
 and the expo's last words, closes the expo, and shows it under Activity, rather
 than leaving it silent. An expo that only waits for an answer has no time limit.
 
-`"interactive": false` in `~/.task/plugins/expo/plugin.json` brings back the old expo: a detached
+`"interactive": false` in `~/.passe/plugins/expo/plugin.json` brings back the old expo: a detached
 `claude -p` with no pane, its output in `round/expo.log`. That expo is stopped after five minutes
 without `passe start`, and its `failed.md` quotes the end of the log. The selected harness, model and effort are stored in the
 round's `meta.json` and carried through handoff to the working session. Launch failures preserve the task, write `failed.md` and show the same Activity item; an empty field is a cancel.
 
 Each harness plugin owns its models: there is no catalog in the core. The claude and pi plugins
 ship with no models, so add yours in **Task ▸ Plugin Settings ▸ claude** (or **pi**), which saves
-`~/.task/plugins/claude/plugin.json`. An installed harness plugin keeps them in its own
-`plugin.json`, for example `~/.task/plugins/provider/plugin.json` for codex:
+`~/.passe/plugins/claude/plugin.json`. An installed harness plugin keeps them in its own
+`plugin.json`, for example `~/.passe/plugins/provider/plugin.json` for codex:
 
 ```json
 {
@@ -605,10 +605,10 @@ To save a model and effort under one name, install the optional
 and add the names in **Task ▸ Plugin Settings… ▸ aliases**. Without it, or another plugin that
 exports `namedPicks`, passe knows no alias, and a workflow phase with `alias:` is refused.
 
-An older passe kept models, defaults, aliases and the expo's pick in `~/.task/models.json`. The
+An older passe kept models, defaults, aliases and the expo's pick in `~/.passe/models.json`. The
 first start of this passe moves the models and defaults into the harness plugins', the compose
 plugin's and the expo plugin's `plugin.json` and keeps the old file as
-`~/.task/models.json.migrated`. It does not move aliases: to keep them, install the aliases plugin
+`~/.passe/models.json.migrated`. It does not move aliases: to keep them, install the aliases plugin
 and copy `aliases` from that file into its settings.
 
 **Writing a harness plugin.** Install a folder containing `index.ts` and a `harness.ts` that
@@ -619,7 +619,7 @@ enforces the role’s tool restrictions, including the expo command list.
 ID-based plugins supply session records and transcript readers. Journal plugins use
 `resumeBy: "transcript"` and the [journal format](src/journal.ts). Preserve the requested path,
 write a session header and report the conversation ID, transcript, activity and background jobs.
-By default Passe stores journals and state under `~/.task/harnesses/<id>/`.
+By default Passe stores journals and state under `~/.passe/harnesses/<id>/`.
 
 Every task is routed by the same expo,
 whatever model the task picked; its model is the expo plugin's setting. The working session
@@ -680,14 +680,14 @@ revisions to compare them. `Esc` goes back without changing anything. **Restore 
 replaces the text with the **To** revision. Press `u` to undo it or `:w` to check and save it as
 a new revision. Restoring never rewrites older revisions or changes a running task.
 
-Passe keeps the YAML of each changed save in `~/.task/workflows/.history/<name>/`. Before
+Passe keeps the YAML of each changed save in `~/.passe/workflows/.history/<name>/`. Before
 replacing an existing workflow, Passe also keeps the version on disk if it isn’t in the latest
 revision. This includes the original file on the first edit and changes made outside Passe.
 Renaming a workflow in the editor moves its history with it. Unchanged and rejected saves add
 nothing. This history is independent of `keepsHistory`, which controls task archival.
 
-**The settings editor** is a full-window editor for `~/.task/workflows/*.yaml`,
-`~/.task/passe.json`, themes, and the settings of any plugin with a schema (see
+**The settings editor** is a full-window editor for `~/.passe/workflows/*.yaml`,
+`~/.passe/passe.json`, themes, and the settings of any plugin with a schema (see
 [Settings and their schema](#settings-and-their-schema)). It is CodeMirror with vim keys and relay's colours, and it opens over
 whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup says
 "Checking…", then "Saved" and the file closes, or it lists the problems and `↵` or Esc goes
@@ -702,7 +702,7 @@ in `init.ts` to use another plugin that exports `settingsEditor` (see `settingsE
 them; the plugin only draws the editing screen. With no editor, the menu items that open a file
 say so under Activity.
 
-Workflows live in `~/.task/workflows/*.yaml` (also `.yml`). Passe ships none: an empty library
+Workflows live in `~/.passe/workflows/*.yaml` (also `.yml`). Passe ships none: an empty library
 stays empty until you add one. A new workflow made in the settings editor starts as one `work`
 phase on the default model of the first harness in the catalog.
 
@@ -983,7 +983,7 @@ Clicking the key opens the ticket in the browser. Titles wrap onto more lines in
 an ellipsis.
 
 
-Each item is one file, `~/.task/inbox/<id>.json`, holding `{ id, text, addedAt, editedAt? }`. The
+Each item is one file, `~/.passe/inbox/<id>.json`, holding `{ id, text, addedAt, editedAt? }`. The
 first line of the text is its title. Passe watches the folder, so anything that writes there shows
 up at once. From a shell:
 
@@ -1023,7 +1023,7 @@ https://example.atlassian.net/browse/PROJ-120
 
 - **Items from before the type get it** on the next round, as long as their text is still
   exactly what the sync wrote.
-- **Nothing is added twice.** `~/.task/jira-inbox.json` records, per ticket key, the item passe
+- **Nothing is added twice.** `~/.passe/jira-inbox.json` records, per ticket key, the item passe
   made for it. An item you removed or started does not come back while the ticket stays on the list.
 - **A ticket that leaves the list takes its item away**: moved to In Progress or In Review, Done, or
   assigned to someone else. It drops out of the record, so assigned to you again later, it comes back.
@@ -1035,11 +1035,11 @@ https://example.atlassian.net/browse/PROJ-120
   in the sprint's own order. Then the tickets someone else created and the tickets in an epic,
   newest first. The backlog, your own tickets with no epic and no sprint, follows the line, newest
   first. Any item that names such a ticket moves up, typed or mirrored. The same round asks Jira
-  for both lists and keeps the keys in `~/.task/jira-sprint.json` and `~/.task/jira-first.json`.
+  for both lists and keeps the keys in `~/.passe/jira-sprint.json` and `~/.passe/jira-first.json`.
 - **When Jira cannot be reached**, or `twg` is missing, passe writes one line to stderr and tries
   again next round. A headless round does not sync.
 
-Configure the source in `~/.task/plugins/jira-inbox/plugin.json`. These are the default queries:
+Configure the source in `~/.passe/plugins/jira-inbox/plugin.json`. These are the default queries:
 
 ```json
 {
@@ -1052,7 +1052,7 @@ Configure the source in `~/.task/plugins/jira-inbox/plugin.json`. These are the 
 
 `site` is the fallback hostname for a ticket returned without a URL. Set `PASSE_TWG` to use a specific `twg` executable. To pause the plugin, set `plugin.json` to `false`. To uninstall it, run `passe plugin remove jira-inbox`; existing items, the ledger and priority files remain on disk.
 
-Upgrading from built-in sync: install the plugin to resume. It reuses the three existing state files and honors the old `jira` settings in `~/.task/passe.json`, including `false`. Move that value into `plugin.json` (without a wrapping `jira` key) and remove the old key when ready. Otherwise plugin settings override individual legacy fields; legacy `false` keeps the source off.
+Upgrading from built-in sync: install the plugin to resume. It reuses the three existing state files and honors the old `jira` settings in `~/.passe/passe.json`, including `false`. Move that value into `plugin.json` (without a wrapping `jira` key) and remove the old key when ready. Otherwise plugin settings override individual legacy fields; legacy `false` keeps the source off.
 
 ## Done — what you finished
 
@@ -1064,12 +1064,12 @@ The dropdown picks how far back: **today** (since midnight, the default), **yest
 **last 30 days** or **all**. The count on the tab is the rows in that range. Passe does not
 remember the choice; it starts on today. Rows cannot be removed: it is a record.
 
-Each row is one file, `~/.task/done/<id>.json`, holding `{ name, ticket: { key, url }, task?, doneAt }`.
+Each row is one file, `~/.passe/done/<id>.json`, holding `{ name, ticket: { key, url }, task?, doneAt }`.
 The plugin uses existing records in place. Changes to the folder update the tab. Removing the plugin does not delete the records; reinstalling it shows them again.
 
 ## Login requests
 
-Install the [login plugin](plugins/login/README.md) with `passe plugin install axkirillov/passe/plugins/login` and configure checks and login commands in `~/.task/plugins/login/plugin.json`. Sessions use `passe login --list` and `passe login <name>`. If access has expired, one **Log in** button serves all sessions waiting for the same login. Passe checks access again before reporting success.
+Install the [login plugin](plugins/login/README.md) with `passe plugin install axkirillov/passe/plugins/login` and configure checks and login commands in `~/.passe/plugins/login/plugin.json`. Sessions use `passe login --list` and `passe login <name>`. If access has expired, one **Log in** button serves all sessions waiting for the same login. Passe checks access again before reporting success.
 
 ## Failures — under Activity, and plugin actions
 
@@ -1093,12 +1093,12 @@ pages panel has its own action button, for that line alone, with the plugin's ke
 ### Plugins
 
 A plugin is a folder with an `index.ts`, plus whatever settings or `skills/` it keeps beside it.
-Passe loads two kinds of folder: the ones `~/.task/init.ts` names, and the ones in
-`~/.task/plugins/<name>/`.
+Passe loads two kinds of folder: the ones `~/.passe/init.ts` names, and the ones in
+`~/.passe/plugins/<name>/`.
 
 #### `init.ts`
 
-`~/.task/init.ts` is your passe config, the way `init.lua` is for neovim. Passe runs it when it
+`~/.passe/init.ts` is your passe config, the way `init.lua` is for neovim. Passe runs it when it
 loads plugins. Its default export receives `passe`, and `passe.use(folder)` loads a folder as a
 plugin, named after the folder. A relative path is relative to `init.ts`, and `~/` is your home
 folder:
@@ -1114,15 +1114,22 @@ export default function (passe: PasseInit) {
 
 The function runs synchronously. `passe.home` gives the absolute path of the folder containing
 `init.ts`. Passe reads the file again when it changes. A folder `init.ts`
-uses wins over a folder of the same name in `~/.task/plugins/`. A missing folder, a repeated
+uses wins over a folder of the same name in `~/.passe/plugins/`. A missing folder, a repeated
 name or an error in `init.ts` appears in Activity. If the script fails to run, Passe loads the
 starter defaults and leaves the script in place for repair. Every entry
 file a plugin can have (`harness.ts`, `expo.ts`, `worktree-hook.ts` and the others below) works
 the same in a folder from `init.ts`.
 
+#### Moving from `~/.task`
+
+Passe keeps configuration, plugins and task data under `~/.passe`. When it finds an existing
+Passe setup in `~/.task` and no `~/.passe`, it makes `~/.passe` a link to that setup. Both paths
+reach the same files, including from old sessions. If both directories already exist, Passe
+uses `~/.passe` and leaves the other directory alone.
+
 #### The starter `init.ts` and passe's defaults
 
-When passe starts and `~/.task/init.ts` does not exist, it writes the starter:
+When passe starts and `~/.passe/init.ts` does not exist, it writes the starter:
 
 ```ts
 export default function (passe) {
@@ -1135,7 +1142,7 @@ export default function (passe) {
 }
 ```
 
-When passe starts, it installs every folder `init.ts` names in `~/.task/plugins/` that is missing
+When passe starts, it installs every folder `init.ts` names in `~/.passe/plugins/` that is missing
 and that passe ships in its own `plugins/` folder, such as `./plugins/tmux`. The Mac app
 downloads them from the passe repository at the commit it was built from; a checkout copies them
 from its own `plugins/` folder. After an update, passe brings the folders it installed to the new
@@ -1149,10 +1156,10 @@ load independently and follow `passe plugin update`.
 
 #### Installed plugins
 
-Install, inspect, update, and remove plugins in `~/.task/plugins/` with `passe plugin`:
+Install, inspect, update, and remove plugins in `~/.passe/plugins/` with `passe plugin`:
 
 - `passe plugin install <source> [<name>...] [--dev] [--force]` copies one or more plugins from a local folder, git
-  URL, or GitHub `owner/repo[/subpath]` into `~/.task/plugins/<name>/`, records the source in
+  URL, or GitHub `owner/repo[/subpath]` into `~/.passe/plugins/<name>/`, records the source in
   `.passe-plugin.json`, and generates `package.json` (`{"type":"module"}`),
   `.claude-plugin/plugin.json` (when `skills/` exists) and `tsconfig.json` (see
   [Writing a plugin](#writing-a-plugin)) when they are missing.
@@ -1201,7 +1208,7 @@ settings editor. Saving checks the file against the schema and `checkSettings`, 
 blocks the save. A file that does not exist yet opens with the plugin's defaults.
 
 A plugin that ships with passe, such as the expo or the Done card, keeps its settings in
-`~/.task/plugins/<name>/plugin.json` too. A folder that holds only `plugin.json` gives settings to
+`~/.passe/plugins/<name>/plugin.json` too. A folder that holds only `plugin.json` gives settings to
 the default plugin of that name and does not replace it. A folder with an `index.ts` replaces the
 default plugin.
 
@@ -1228,7 +1235,7 @@ export const errorAction = {
 - `label` names the button. `key`, one lowercase letter and optional, is the key that presses it on a
   red line.
 - `run` gets the failures as `{ title, detail, where, target?, error?, item? }` and an object with
-  `taskHome` (the `~/.task` directory) and `startTask`. It returns what `startTask` returned.
+  `taskHome` (the `~/.passe` directory) and `startTask`. It returns what `startTask` returned.
 - `startTask` makes a worktree named `worktree` in `repo`, which it needs,
   writes `request` as the new task, claims its log and opens a session there with `model`, an alias
   or a model ID from the catalog (the default Claude model when left out). There is no expo and no
@@ -1239,11 +1246,11 @@ export const errorAction = {
    subcommands. One plugin may not name a command twice. `passe`
    passes `{ taskHome, caller, ask, workflows? }` where `workflows` gives `endPhase(message, next?)`
    and `retryTask(id)` to the workflows plugin, and `ask({ kind, message, data?, declinedText? })` writes
-   an ask document to `~/.task/<kind>-asks/`, puts a card ticket in `~/.task/cards/`, and waits
+   an ask document to `~/.passe/<kind>-asks/`, puts a card ticket in `~/.passe/cards/`, and waits
    for a result, reply, or inline edits. Passe embeds the Relay document editor and keeps the
    ticket out of Relay’s queue.
 
-3. **`askCard`**: `{ kind, open(ctx) }` renders and handles the card above `~/.task/<kind>-asks/`
+3. **`askCard`**: `{ kind, open(ctx) }` renders and handles the card above `~/.passe/<kind>-asks/`
    documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
    where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble? }`. For a decision that
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
@@ -1264,7 +1271,7 @@ export const errorAction = {
 
    **The Done card is a plugin too.** Passe ships [done-card](plugins/done-card/README.md) and uses
    it for `done` cards unless an installed plugin handles them. To change its letters, open
-   **Task ▸ Plugin Settings… ▸ done-card**, which edits `~/.task/plugins/done-card/plugin.json`. Two
+   **Task ▸ Plugin Settings… ▸ done-card**, which edits `~/.passe/plugins/done-card/plugin.json`. Two
    installed plugins for `done` cards are an error that names both.
 
 4. **`commands`**: an array of `{ id, name, says?, run(passe) }` that joins the command registry,
@@ -1398,7 +1405,7 @@ back `{ [model]: { input, output, cacheRead, cacheWrite5m, cacheWrite1h } }`. A 
 price of its own name or of the longest name it starts with. Passe checks the numbers, and checks
 them again before it saves the plugin's settings. One plugin may provide it. Passe ships none and
 keeps no prices of its own: without one, the usage view counts tokens and shows no costs. An older
-passe kept prices in `~/.task/prices.json` and does not move them; copy them into the providing
+passe kept prices in `~/.passe/prices.json` and does not move them; copy them into the providing
 plugin's settings.
 
 10. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
@@ -1426,7 +1433,7 @@ plugin's settings.
    **Its keys are settings too.** `keys` in the plugin's `plugin.json` maps each action to a list
    of keys, such as `"start": ["Enter", "Ctrl+J"]`. This includes `open-task` (⌘N) and
    `open-inbox` (⌘I), which open the card from anywhere in passe. An action with no entry has no
-   key. Edit `~/.task/plugins/compose/plugin.json` to change the starter card's keys.
+   key. Edit `~/.passe/plugins/compose/plugin.json` to change the starter card's keys.
 
 14. **`pane`**: `{ page }` puts a page in the window beside the document. See [Panes](#panes).
 
@@ -1477,7 +1484,7 @@ plugin's settings.
 
    An installed tab with ID `activity` replaces the built-in Activity tab. New IDs appear
    after Activity in plugin load order. Two installed plugins with one ID are an error under Activity that names both; the default, if
-   there is one, stays. To choose and order the tabs, list their IDs in `~/.task/passe.json`:
+   there is one, stays. To choose and order the tabs, list their IDs in `~/.passe/passe.json`:
 
    ```json
    { "tabs": ["inbox", "activity"] }
@@ -1538,9 +1545,9 @@ The starter places [activity](plugins/activity/README.md) on the left and
 [line](plugins/line/README.md) on the right. To list log pages beside Activity while a log
 is open, add `passe.use("./plugins/log-shelf")` to `init.ts`.
 
-- **Move or resize a default pane:** write `~/.task/plugins/<name>/plugin.json` with a `pane` entry.
+- **Move or resize a default pane:** write `~/.passe/plugins/<name>/plugin.json` with a `pane` entry.
   For example, `{"pane": {"side": "left", "order": 30, "width": 300}}`
-  in `~/.task/plugins/line/plugin.json` puts the line on the left, after the shelf.
+  in `~/.passe/plugins/line/plugin.json` puts the line on the left, after the shelf.
 - **Remove one:** set its `width` to `0`.
 - **Replace one:** install a plugin with the same name that exports its own `pane`.
 - **Add a panel:** install a plugin with any other name that exports `pane`.
@@ -1632,7 +1639,7 @@ first: the five newest, then a row that shows the rest.
 Escape returns from the task page to the task list, then to the palette.
 
 Passe records membership on launches, handoffs, parking, archiving and restores in
-`~/.task/tasks/<id>/conversations/<agent>/<encoded-session-id>.json`. Records are versioned
+`~/.passe/tasks/<id>/conversations/<agent>/<encoded-session-id>.json`. Records are versioned
 and replaced atomically. Conversation identity is harness plus session ID, so a resumed
 conversation keeps one record while a fresh handoff adds a predecessor-linked record.
 Later handoffs and parking carry the original `request.md` when it is available.
@@ -1707,12 +1714,12 @@ document of the work, kept current while the work happens, and it is the only th
 over.
 
 **Passe keeps the folder; the [log plugin](plugins/log/README.md) keeps the convention.** Passe makes
-`~/.task/tasks/<id>/log/`, claims it for the worktree and shows its pages. What a new log starts
+`~/.passe/tasks/<id>/log/`, claims it for the worktree and shows its pages. What a new log starts
 with, and what a session is told about it, are the log plugin's settings. Without one, a new log is
 an empty folder and the Tasks list shows the task's `request.md` until a page appears. What follows
 is the plugin's default.
 
-**`SUMMARY.md` is the table of contents, and it is mdbook's.** `~/.task/tasks/<id>/log/` holds it
+**`SUMMARY.md` is the table of contents, and it is mdbook's.** `~/.passe/tasks/<id>/log/` holds it
 and one file per page:
 
 ```
@@ -1781,7 +1788,7 @@ turn reads a document about itself rather than composing one.
 
 ### One folder per task
 
-Everything a task has lives in `~/.task/tasks/<id>/`:
+Everything a task has lives in `~/.passe/tasks/<id>/`:
 
 | Path | What it holds |
 | --- | --- |
@@ -1799,22 +1806,22 @@ rest; **Show fewer artifacts** collapses them again. Click the control or select
 press `↵`. Selection stays on the control, so `↓` reaches the first older artifact after expanding
 and `Tab` switches to the next section. Hidden files are skipped by keyboard navigation.
 
-The first start of a build with this layout moves `~/.task/rounds/<id>/` and
-`~/.task/logs/<id>/` into it, once, and leaves a link at each old path, so a session that
+The first start of a build with this layout moves `~/.passe/rounds/<id>/` and
+`~/.passe/logs/<id>/` into it, once, and leaves a link at each old path, so a session that
 was told an old path keeps working. `.sessions` and `.workflow` inside a moved log become
 links to `conversations/` and `workflow/`. The move skips anything already in place.
 
 ### Where the file is, and how it survives a move
 
-- **`~/.task/tasks/<id>/log/`.** `<id>` is the ⌘N round id when the task came from the compose
+- **`~/.passe/tasks/<id>/log/`.** `<id>` is the ⌘N round id when the task came from the compose
   box, and `about.slug(task)` when it did not — a session that was started some other way still gets
   one, keyed on its worktree. `passe --log` prints the directory; `logId()` answers for
   the directory and for any page inside it.
-- **`~/.task/at/<slug(worktree)>` holds the id that worktree is on.** That pointer is the
+- **`~/.passe/at/<slug(worktree)>` holds the id that worktree is on.** That pointer is the
   whole of how a log survives a session moving trees: the log does not move, the new tree
   claims it. It is a file per worktree holding one id, so two trees can point at the same log
   and neither has to know about the other.
-- **`roundFor(task)` matches on `realpath`.** It scans `~/.task/tasks/*/round/worktree` — the task hook
+- **`roundFor(task)` matches on `realpath`.** It scans `~/.passe/tasks/*/round/worktree` — the task hook
   already writes that file — newest first, and compares physically, because a
   tree reached through a symlink is spelled two ways in files written at different times. A round
   whose log was never written is not a match. `about.ts`'s `physical()` solves the same problem.
@@ -1822,7 +1829,7 @@ links to `conversations/` and `workflow/`. The move skips anything already in pl
   runs — every time, rather than remembering the answer. **`passe --log <path>`** claims that
   log for the tree the command was run in and prints it: one command, run once, is how a
   session that landed in a fresh worktree gets back on its own log. A path that is not
-  `~/.task/tasks/<id>/log/` is refused with exit 2 rather than claimed.
+  `~/.passe/tasks/<id>/log/` is refused with exit 2 rather than claimed.
 
 `pnpm test` covers all of that with no window: `src/log.test.ts` is 22 checks in a private tree
 — `open()` twice is the same path, a hand-saved log survives being opened again, a claim
@@ -1832,8 +1839,8 @@ first line, and `roundFor` matches through the symlink and refuses a round with 
 ### What was there before
 
 `⌘P` opened a card — a floating window in the middle of passe's, carrying one paragraph an agent
-had written about what its session was about, out of `~/.task/about/<task>.md`. The card is gone
-and so is the file: `--about`, the ⌘P card, `~/.task/about/`, and relay's own `--about` flag and the
+had written about what its session was about, out of `~/.passe/about/<task>.md`. The card is gone
+and so is the file: `--about`, the ⌘P card, `~/.passe/about/`, and relay's own `--about` flag and the
 line it printed about it. The card answered
 one question about a session, the log answers all of them, and two documents to keep current is
 one too many.
@@ -1850,7 +1857,7 @@ pane.
 
 Install `passe plugin install axkirillov/passe-plugins usage` to show Claude, Codex and Gemini in Limits and in `passe --usage`. Removing the plugin stops its polling, including Gemini transcript reads, and hides Limits. The Activity, Inbox and Done tabs and the per-task token reports do not depend on it.
 
-Choose the sources in `~/.task/plugins/usage/plugin.json`. For example, `{"providers":["claude","gemini"]}` turns off Codex, including cached results and credential lookups. The default enables all three; `[]` enables none.
+Choose the sources in `~/.passe/plugins/usage/plugin.json`. For example, `{"providers":["claude","gemini"]}` turns off Codex, including cached results and credential lookups. The default enables all three; `[]` enables none.
 
 Passe has no manual pause/resume controls and does not stop sessions when a provider reaches its
 usage limit. Usage remains visible; each agent handles its provider's limit. Parking, scheduling,
@@ -1885,7 +1892,7 @@ after its settled 30-minute threshold and drops its local full-time projection t
 age after 15 minutes, matching the official client, and drops each stale quota window once that
 window's provider-reported reset has passed.
 
-The plugin stores `{ claude, codex, gemini }` in `~/.relay/usage.json`, with an independent timestamp on each provider. Gemini totals direct Google costs in local pi transcripts and caches parsed totals in `~/.task/gemini-usage-cache.json`.
+The plugin stores `{ claude, codex, gemini }` in `~/.relay/usage.json`, with an independent timestamp on each provider. Gemini totals direct Google costs in local pi transcripts and caches parsed totals in `~/.passe/gemini-usage-cache.json`.
 Readers still accept the earlier Claude-only shape. `bin/passe --usage` reuses each value for ten
 minutes and calls only for a provider whose shared value is missing or old, so one cached provider
 does not hide a missing one and a line of agents does not duplicate both calls.
@@ -1964,7 +1971,7 @@ takes the worktree: the branch, the commit and the uncommitted work are written 
 goes, and `⏎` on its row on the task's page builds all of it back.
 
 **An archived session is a conversation on its task's page.** `⌘P → tasks`, pick the task, and the
-archived conversation is listed with the others, marked as archived. `~/.task/archived/<key>.json`
+archived conversation is listed with the others, marked as archived. `~/.passe/archived/<key>.json`
 is one archived session and `<key>.md` is the note it left; `src/archived.ts` reads them. There is
 no scan behind this and nothing on the two-second tick.
 
@@ -2246,7 +2253,7 @@ and that row keeps reading `· moving to Astra medium once you answer` (or the s
 
 A move's first prompt tells the new agent where the task log is, and to read it and keep it
 current. The prompt also points to a JSON list of
-transcript paths, oldest to newest, under `~/.task/handoff-context/`; it does not inline the paths
+transcript paths, oldest to newest, under `~/.passe/handoff-context/`; it does not inline the paths
 or instruct the agent to read them. The agent decides whether it needs that history. The prompt
 adds no worktree/setup instructions or instruction to start immediately. Each handoff writes
 its own snapshot.
@@ -2256,7 +2263,7 @@ list stops the handoff rather than discarding history. The transcripts remain wh
 harnesses wrote them; nothing is imported or converted.
 
 `passe handoff --message <file.md>` copies the file's text to
-`~/.task/continuations/<agent>/<sessionId>/message.md`, outside the log, and passe appends it to
+`~/.passe/continuations/<agent>/<sessionId>/message.md`, outside the log, and passe appends it to
 the successor's prompt. The path belongs to that harness and session ID; a later session cannot
 inherit an older session's message. Resuming the same conversation retains ownership. No YAML
 front matter is needed. A missing or blank file is refused; the message is required.
@@ -2290,7 +2297,7 @@ been **Idle** for 20 seconds, passe pastes this in, once for the life of the ses
 A row in the middle of a workflow phase gets a nudge of its own: finish the phase and run
 `passe phase done --message <file.md>`, or carry on, or ask through relay. A row whose workflow has
 completed gets the nudge above. The wait and both messages are settings in
-`~/.task/plugins/idle-check/plugin.json`. `passe plugin remove idle-check` turns the check off.
+`~/.passe/plugins/idle-check/plugin.json`. `passe plugin remove idle-check` turns the check off.
 Without the plugin, an expo whose Done card closed without confirmation is still reminded after
 20 seconds, because that reminder belongs to the expo.
 
@@ -2299,7 +2306,7 @@ does not earn it another nudge. Sessions passe did not start (origin `found`, or
 rows whose workflow is routing, advancing, blocked or parked, and rows being parked, scheduled,
 archived, restarted, moved or handed off, are not nudged.
 
-`passe task done --message <file.md>` writes the file's text to `~/.task/done-asks/` and opens
+`passe task done --message <file.md>` writes the file's text to `~/.passe/done-asks/` and opens
 a Passe card. The command waits for the user's answer. **Done** accepts the card and closes
 the session's other Relay documents without a reply, because they end with the session.
 
@@ -2316,7 +2323,7 @@ confirm that the task is finished.
 Editable cards, including **Merge** and **Done**, open in Vim normal mode with the editor
 focused. Press `i` to type, `esc` to return to normal mode or `v` to select text. The mode
 appears below the text. To type directly, set `"cardKeymap": "standard"` in
-`~/.task/passe.json` under **Task ▸ Settings…**. The next card uses that setting.
+`~/.passe/passe.json` under **Task ▸ Settings…**. The next card uses that setting.
 Card buttons and their shortcuts work in either mode.
 
 Whether the document is a done ask is read from the shown document itself, so a second done ask
@@ -2456,7 +2463,7 @@ If the session will not close, nothing is removed, the refs the save pinned are 
 request stands so it can settle later — as with Archive.
 
 **The bin is the archive store with a flag.** A closed worktree is a record in
-`~/.task/archived/<key>.json` with `binned: true`, and its note beside it. On its task's page it
+`~/.passe/archived/<key>.json` with `binned: true`, and its note beside it. On its task's page it
 reads `in the bin · N days left`. `↵` restores it like an archived session, and the new agent
 starts on the standard `passe handoff.` message — the task, the log and the transcript list — and
 is pointed at the note. A record binned before Close asked for notes has none to point at. `⌃D`
@@ -2484,9 +2491,9 @@ Choose **Park it** or run `passe park <worktree>` to ask a running session to le
 handoff note and stop. Manual parking and waking are core capabilities. They work with
 the [waiting plugin](plugins/waiting/README.md) disabled.
 
-Passe records the request in `~/.task/parked/<key>.json` and shows **Parking — waiting for
+Passe records the request in `~/.passe/parked/<key>.json` and shows **Parking — waiting for
 its note.** The session runs `passe park --message <file.md>` as its last action.
-Passe saves the nonempty note in `~/.task/parked/<key>.md` and closes the pane. If the
+Passe saves the nonempty note in `~/.passe/parked/<key>.md` and closes the pane. If the
 session exits first, Passe confirms the process is gone and shows *parked without a note*.
 The branch, worktree and conversation stay on disk.
 
@@ -2515,13 +2522,13 @@ The plugin supplies the **Scheduled** and **Waiting** groups, `passe schedule` a
 [wake card](plugins/waiting/README.md#wake-card).
 
 To keep only manual parking and waking, set `"enabled": false` in
-`~/.task/plugins/waiting/plugin.json` with no replacement installed. Existing waits appear
+`~/.passe/plugins/waiting/plugin.json` with no replacement installed. Existing waits appear
 in **Parked** and keep their notes. See [the plugin settings](plugins/waiting/README.md#settings)
 for check intervals, timeouts and compatibility with the older `schedule` setting.
 
 ## Settings
 
-Set the context handoff limit and the card keymap in `~/.task/passe.json`.
+Set the context handoff limit and the card keymap in `~/.passe/passe.json`.
 
 ```json
 {
@@ -2537,7 +2544,7 @@ the settings editor and refuses unknown keys and values below 1. The same file h
 key for the inbox's Jira sync, described under ⌘I. Its `tabs` key chooses and orders the left column's tabs (see
 **`panel`** under Plugins).
 
-**Other machines.** Install `passe plugin install axkirillov/passe-plugins machines` to run tasks on another machine. The same plugin tells passe where repositories and worktrees live on the Mac, so passe needs it to create any worktree. Move any existing `machines` and `route` settings from `~/.task/passe.json` to `~/.task/plugins/machines/plugin.json`. For example:
+**Other machines.** Install `passe plugin install axkirillov/passe-plugins machines` to run tasks on another machine. The same plugin tells passe where repositories and worktrees live on the Mac, so passe needs it to create any worktree. Move any existing `machines` and `route` settings from `~/.passe/passe.json` to `~/.passe/plugins/machines/plugin.json`. For example:
 
 ```json
 "local": { "repos": "~/code", "worktrees": "~/code/worktrees" },
@@ -2580,7 +2587,7 @@ key for the inbox's Jira sync, described under ⌘I. Its `tabs` key chooses and 
 The old `vm` key is refused with a message saying what to write instead. Session records that
 say `vm` are read as `machine`, so a machine keeps the name it had as `vm.machine`.
 
-**Theme.** `"theme": "<name>"` in `~/.task/passe.json` picks `~/.task/themes/<name>.yaml`; the
+**Theme.** `"theme": "<name>"` in `~/.passe/passe.json` picks `~/.passe/themes/<name>.yaml`; the
 default is `macchiato`. A theme file gives Catppuccin's 26 colours by Catppuccin's names as quoted
 hex strings, and an optional `name`:
 
@@ -2945,7 +2952,7 @@ per task.
 
 | Source | Gives |
 | --- | --- |
-| `~/.task/sessions/<id>/` | passe's session record: one per conversation it launched or found, with its state (`live`, `leaving`, `parked`, `lost`, …), the step a session is in the middle of (a move, a restart, a park) and the history of how it got there. The *was open* group, a waiting move and a waiting restart are read from here alone, and a relay window's queue entry names the record it came from |
+| `~/.passe/sessions/<id>/` | passe's session record: one per conversation it launched or found, with its state (`live`, `leaving`, `parked`, `lost`, …), the step a session is in the middle of (a move, a restart, a park) and the history of how it got there. The *was open* group, a waiting move and a waiting restart are read from here alone, and a relay window's queue entry names the record it came from |
 | `~/.claude/sessions/<pid>.json` | a live Claude session's id, cwd, tmux pane, name and status. Files whose process is gone, or whose pid now belongs to another program, are skipped: a session carries `--session-id <uuid>` on its own command line, anything else `claude` is taken at its word, and anything else is a stranger. Non-`interactive` kinds are skipped. Only sessions passe started are kept (see "Only the sessions passe started"). It no longer feeds the *was open* group |
 | `tmux list-panes -a` | whether the pane a record names is still there, plus each pane's pid and cwd for pi. A tmux session keeps its name when its window is rebuilt, so a Claude record can name a pane that is gone while the name in front of the colon still resolves — that pane is the live session's. Pi is joined the other way round: its process ancestry leads to the exact pane. A tmux that cannot be asked answers *everything is fine* for recorded Claude sessions, because the alternative is stranding the whole line at once |
 | `ps -Ao pid=,ppid=,stat=,etime=,args=` | relay windows, process ancestry and process age. relay runs as `claude` or `pi` → `zsh -c` → `node`, so a window is a descendant of its session and is attributed by walking parents. A `pi` descendant identifies a live pi pane, and its age keeps an older conversation in the same cwd from being mistaken for a fresh launch |
@@ -2953,16 +2960,16 @@ per task.
 | `pi auth print-bearer-token` → `https://chatgpt.com/backend-api/wham/usage` | Codex's provider-reported ordinary and additional windows, exact resets, purchased credits, banked resets, and workspace spend control. Pi refreshes and persists its credential; the usage plugin keeps it only in memory for the request |
 | `~/.relay/usage.json` | the usage plugin's latest Claude, Codex and Gemini values, timestamped independently. The earlier Claude-only shape remains readable |
 | `~/.relay/queue/*.json` | the queue: which document is first, and which session each waiting one belongs to. The entry's `session`, the record id, is tried first; then an ask's `source` path, which carries the session id; then the process tree; then the task of a session on another machine. The last two are for sessions without a record |
-| `~/.task/cards/*.json` | the cards waiting for the user: one ticket per `passe <command>` that asks, naming its ask document, a loopback URL, the waiting process, the task and the session record. Passe drops tickets whose process is gone. Plugin buttons return edits through `<ask>.answer` and the page can send edits directly. The waiting command prints the diff. Passe displays cards alongside queued Relay documents without registering cards in Relay |
+| `~/.passe/cards/*.json` | the cards waiting for the user: one ticket per `passe <command>` that asks, naming its ask document, a loopback URL, the waiting process, the task and the session record. Passe drops tickets whose process is gone. Plugin buttons return edits through `<ask>.answer` and the page can send edits directly. The waiting command prints the diff. Passe displays cards alongside queued Relay documents without registering cards in Relay |
 | `<worktree>/.git` | whether a conversation can be opened where it ran: a file means a dedicated worktree, which is the only place passe roots a working session |
 | `<worktree>/.git` → `<gitdir>/HEAD` | which branch a tree is standing on, which is how its PR is found — a worktree's name is not its branch's name in six trees out of ten. `<gitdir>/../../config` says whether the repo has a remote at all, and a repo with none is never asked about |
 | `gh pr list --head <branch> --state all` | Without a PR provider, the pull request that branch has up, newest first. The one source that is not local, so it is the one source with a cache in front of it: a found number is never asked for twice, a repo with no remote is never asked once, and a branch still waiting for its first PR is asked once a minute. Parked trees are asked the same way. Twelve live trees cost nine calls to fill and two a minute to keep |
-| `~/.task/tasks/<id>/request.md` and its log's pages | the row's Jira ticket: a browse link in the request, a bare key on its first line, or the first browse link in the pages. Read per worktree and again once a minute, so a link the session writes into its log appears without a restart |
-| `~/.task/tasks/*/round/meta.json` | who accepted the task, when, and whether its hook was handed `claude` or `pi` |
-| `~/.task/tasks/<id>/log/` | the log a session keeps. Nothing in the pane is drawn from it — it is read to open it, and its mtime is read on the way out to find out whether the session wrote to it while it was on screen |
-| `~/.task/at/<slug(worktree)>` | which log a worktree is on, which is the whole of how one survives a session moving trees |
-| `~/.task/archived/<key>.json` and `<key>.md` | an archived session: the worktree it was, the branch, the commit and stash it was pinned at, and the note it left. One small file apiece, read whole, only when a task's page is opened |
-| `~/.task/tasks/*/round/worktree`, newest first | which ⌘N round a worktree came from, for a tree that has claimed no log yet. Matched on `realpath`, because a tree reached through a symlink is spelled two ways in files written at different times |
+| `~/.passe/tasks/<id>/request.md` and its log's pages | the row's Jira ticket: a browse link in the request, a bare key on its first line, or the first browse link in the pages. Read per worktree and again once a minute, so a link the session writes into its log appears without a restart |
+| `~/.passe/tasks/*/round/meta.json` | who accepted the task, when, and whether its hook was handed `claude` or `pi` |
+| `~/.passe/tasks/<id>/log/` | the log a session keeps. Nothing in the pane is drawn from it — it is read to open it, and its mtime is read on the way out to find out whether the session wrote to it while it was on screen |
+| `~/.passe/at/<slug(worktree)>` | which log a worktree is on, which is the whole of how one survives a session moving trees |
+| `~/.passe/archived/<key>.json` and `<key>.md` | an archived session: the worktree it was, the branch, the commit and stash it was pinned at, and the note it left. One small file apiece, read whole, only when a task's page is opened |
+| `~/.passe/tasks/*/round/worktree`, newest first | which ⌘N round a worktree came from, for a tree that has claimed no log yet. Matched on `realpath`, because a tree reached through a symlink is spelled two ways in files written at different times |
 | `~/.relay/<round>/meta.json` | which task the document on screen belongs to: the directory relay was run from, which is the same answer relay itself worked from |
 | `~/.relay/tasks/<task>/`, the listing alone | which rounds a task has had, which is what the waiting times are counted over — the entries are named for the time they went up, so a task a hundred rounds deep costs no file reads |
 | `~/.relay/`, the listing alone | every relay round that ever went up. The stamp in a round's own name is when it went up, so no file is opened to date a row, and the names sort chronologically because they are fixed width |
@@ -2982,7 +2989,7 @@ rule passe uses.
 ### The session record
 
 Passe also keeps its own record of each session it launches, expos included, in
-`~/.task/sessions/<id>/`. The steps that end a session's run read and write it, and the line reads
+`~/.passe/sessions/<id>/`. The steps that end a session's run read and write it, and the line reads
 it as described in "What the line takes from the records" below.
 
 | File | Written by | Holds |

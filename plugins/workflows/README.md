@@ -1,6 +1,6 @@
 # Workflows
 
-This plugin runs the phases in `~/.task/workflows/*.yaml` and provides
+This plugin runs the phases in `~/.passe/workflows/*.yaml` and provides
 `passe phase done` and `passe workflow retry`. The plugin is optional. Passe shows no
 workflow until a plugin that exports `workflows` is installed.
 

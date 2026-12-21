@@ -1,3 +1,4 @@
+import { passeHome } from "./passe-home.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -39,7 +40,7 @@ export function searchPath(path = process.env.PATH): string {
 
 export function taskHome(): string {
   const q = process.env.RELAY_QUEUE_DIR;
-  return q ? join(dirname(q), "task") : join(homedir(), ".task");
+  return q ? join(dirname(q), "task") : passeHome(homedir());
 }
 
 export function taskRounds(): string {

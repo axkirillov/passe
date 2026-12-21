@@ -21,7 +21,7 @@ test("every schema that ships with passe is valid and accepts the plugin's own s
 
 test("the schemas accept the examples in the READMEs and refuse what the plugins refuse", () => {
   const expo = json("../plugins/expo/settings.schema.json");
-  assert.deepEqual(schemaProblems(expo, { agent: "claude", spec: "claude-opus-5-5", effort: "medium", interactive: true, folder: "~/.task/expo", commands: ["twg"], prompt: "prompt.md" }), []);
+  assert.deepEqual(schemaProblems(expo, { agent: "claude", spec: "claude-opus-5-5", effort: "medium", interactive: true, folder: "~/.passe/expo", commands: ["twg"], prompt: "prompt.md" }), []);
   assert.deepEqual(schemaProblems(expo, { folder: "relative" }), ['folder must match pattern "^(/|~/)".']);
   const login = json("../plugins/login/settings.schema.json");
   assert.deepEqual(schemaProblems(login, { keys: { login: "l" }, work: { check: ["aws", "sts"], login: ["aws", "sso", "login"] } }), []);

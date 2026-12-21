@@ -11,7 +11,7 @@ To turn the check off again, run `passe plugin remove idle-check`.
 
 ## Settings
 
-Put them in the installed plugin's `~/.task/plugins/idle-check/plugin.json`. Every key is
+Put them in the installed plugin's `~/.passe/plugins/idle-check/plugin.json`. Every key is
 optional; a missing one keeps its default, which `defaults` in [index.ts](index.ts) holds.
 `passe plugin update` keeps this file.
 

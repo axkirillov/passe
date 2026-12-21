@@ -87,8 +87,8 @@ assert.equal("vm" in (opened as object), false, "the compose view no longer lear
 handlers.get("compose:open")!(null, { choice: { model: "fable", effort: "low" }, workflows: "not a list", catalog: catalog() });
 assert.deepEqual(opened, { choice: defaultPick("opus"), workflows: [], catalog: JSON.parse(JSON.stringify(catalog())), trouble: null, inbox: null, keys: {}, mac: false });
 const loaded = catalog();
-handlers.get("compose:open")!(null, { choice: null, workflows, catalog: null, trouble: "There is no ~/.task/models.json." });
-assert.deepEqual(opened, { choice: null, workflows, catalog: null, trouble: "There is no ~/.task/models.json.", inbox: null, keys: {}, mac: false });
+handlers.get("compose:open")!(null, { choice: null, workflows, catalog: null, trouble: "There is no ~/.passe/models.json." });
+assert.deepEqual(opened, { choice: null, workflows, catalog: null, trouble: "There is no ~/.passe/models.json.", inbox: null, keys: {}, mac: false });
 handlers.get("compose:open")!(null, { choice: null, workflows, catalog: loaded, trouble: null });
 await bridge!.unpark("parked-one", { model: "sol", effort: "max" });
 assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ["parked:unpark", "parked-one", { model: "sol", effort: "max" }]);
