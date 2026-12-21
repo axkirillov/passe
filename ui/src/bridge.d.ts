@@ -90,6 +90,9 @@ type Parked = {
   workflow?: Session["workflow"];
   pr?: Pr;
   ticket?: Ticket;
+  waitGroup?: string;
+  waitText?: string;
+  waitStalled?: string;
 };
 
 type Line = {
@@ -103,7 +106,7 @@ type Line = {
   gone: Gone[];
   parked: Parked[];
   scheduled: Parked[];
-  checkEveryMs?: number;
+  waitGroups?: import("../../src/line.ts").LineWaitGroup[];
   scannedAt: number;
   readAge?: number;
   loading?: boolean;

@@ -9,6 +9,7 @@ import type { ActivityUpdate } from "./activity.ts";
 import type { Session } from "./line.ts";
 import { askToStop } from "./parking.ts";
 import { waiting } from "./waiting.ts";
+import { waitingSend } from "./waiting-host.ts";
 import { sameParkingSession } from "./parking-target.ts";
 import { pasteLater } from "./send.ts";
 
@@ -36,7 +37,7 @@ export async function openSnoozeCard(source: Session, sessions: () => Session[])
     actingOn: new Map(), cardOf, underway, notDone, randomUUID, process,
     showActions: (show: (v: typeof view) => void) => show(view),
     post(update: ActivityUpdate) { updates.push(update); if (update.state !== "running") complete(); },
-    sweepLater: async () => ({ sessions: sessions() }), askToStop, waiting, sameParkingSession,
+    sweepLater: async () => ({ sessions: sessions() }), askToStop, waiting, waitingSend, sameParkingSession,
     acceptOnScreen: async (s: Session) => s,
     sendFromClick: (s: Session, text: string) => pasteLater(s.address!, text),
   });

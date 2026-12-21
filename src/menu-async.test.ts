@@ -26,9 +26,10 @@ const context = vm.createContext({
   reloadModels() {},
   rowItems: (...args: unknown[]) => args,
   expoItems: () => expo,
+  waiting: () => ({}),
 });
 const open = vm.runInContext(`${js}\nmenuItems`, context);
-assert.deepEqual(open("live"), [session, pendingRestart, switcher], "the drawn row supplies its actions without a scan or plugin discovery");
+assert.deepEqual(open("live"), [session, pendingRestart, switcher, true], "the drawn row supplies its actions without a scan or plugin discovery");
 assert.equal(context.rowMenuUp, true);
 assert.equal(keys, 1);
 assert.equal(context.menuSource, session, "parking keeps the identity of the row whose menu opened");

@@ -1279,6 +1279,15 @@ the plugin's parsed `plugin.json` and gets back `{ [name]: { model, effort } }`,
 against the models. One plugin may provide it, such as [aliases](plugins/aliases/README.md).
 Without one, passe knows no alias.
 
+**`waiting`**: `waiting(passe)` is called once when the plugin loads and returns how sessions
+wait: its line groups and row text, the snooze and schedule steps, the wake checks, the wake
+card's reason and an optional `cli` such as `passe schedule`. `passe` is a `WaitingApi`: pending
+starts, `run(command, cwd, timeoutMs)`, `find(names)`, `askToStop`, `endCaller` and `send`. A
+pending start's `wake` is the plugin's own data; passe only asks whether there is one. One plugin
+may provide it, and it replaces the bundled [waiting](plugins/waiting/) plugin. With no
+replacement and `enabled: false` in `~/.task/plugins/waiting/plugin.json`, sessions can still be
+parked and woken by hand.
+
 **`prices`**: `{ prices(settings) }` gives dollars per million tokens for each model, which the
 token usage view uses for costs. Passe hands `prices` the plugin's parsed `plugin.json` and gets
 back `{ [model]: { input, output, cacheRead, cacheWrite5m, cacheWrite1h } }`. A model takes the
@@ -2509,7 +2518,7 @@ asked. A session already being parked or archived is left alone and reported, an
 then exits 1.
 
 **Checking.** Every 60 seconds passe runs each command with `zsh -c` in the session's worktree.
-`schedule.everySeconds` in passe's settings changes that default. A schedule can give its own
+`everySeconds` in the waiting plugin's settings changes that default (see *Settings*). A schedule can give its own
 cadence with `--every`: a whole number and one unit, `30m`, `2h` or `1d`, and nothing shorter than a minute.
 Use it when the check calls a rate-limited service or the thing waited for is slow, such as a comment on a
 Jira ticket checked once a day. The first check runs at once either way, then once per interval.
@@ -2573,16 +2582,24 @@ the condition is not checked again. A schedule has no expiry.
 
 Scheduled and Waiting come before Parked. `passe --print` uses the same groups.
 
-**Settings.** `~/.task/passe.json` holds passe's settings, including the context handoff limit,
-the card keymap, how often to check scheduled sessions and how long one check may run.
+**Settings.** Set the context handoff limit and the card keymap in `~/.task/passe.json`.
 
 ```json
 {
-  "schedule": { "everySeconds": 60, "timeoutSeconds": 30 },
   "handoffLimit": 200000,
   "cardKeymap": "vim"
 }
 ```
+
+How often scheduled sessions are checked, and how long one check may run, are the waiting plugin's
+settings, in `~/.task/plugins/waiting/plugin.json`:
+
+```json
+{ "enabled": true, "everySeconds": 60, "timeoutSeconds": 30 }
+```
+
+When that file does not set `everySeconds` or `timeoutSeconds`, passe still reads them from an older
+`"schedule": { "everySeconds": …, "timeoutSeconds": … }` key in `passe.json`.
 
 A missing file or key means these values. `handoffLimit` is the context size in tokens at which
 passe sends its first handoff reminder (repeating every 10k tokens after a turn ends); a row

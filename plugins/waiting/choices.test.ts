@@ -8,11 +8,13 @@ const choices = available.slice(0, 2).map(({ key, sessionId, agent, readyAt }, i
 const actions: string[] = [];
 const ok = { ok: true as const, note: "done" };
 const until = Date.now() + 60_000;
-const decide = (input: unknown, at = until) => decideWakes(input, at, available, key => { actions.push(`wake:${key}`); return ok; }, (key, time) => { actions.push(`snooze:${key}:${time}`); return ok; });
+const isHarness = (id: unknown) => id === "pi" || id === "claude";
+const decide = (input: unknown, at = until) => decideWakes(isHarness, input, at, available, key => { actions.push(`wake:${key}`); return ok; }, (key, time) => { actions.push(`snooze:${key}:${time}`); return ok; });
 assert.equal(decide(choices, 0).ok, false);
 assert.equal(decide([choices[0], { ...choices[1], sessionId: "replacement" }]).ok, false);
 assert.equal(decide([choices[0], { ...choices[1], readyAt: 13 }]).ok, false);
 assert.equal(decide([choices[0], choices[0]]).ok, false);
+assert.equal(decide([choices[0], { ...choices[1], agent: "unknown" }]).ok, false, "a choice names a harness passe knows");
 assert.deepEqual(actions, []);
 assert.equal(decide(choices).ok, true);
 assert.deepEqual(actions, ["wake:a", `snooze:b:${until}`]);

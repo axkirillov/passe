@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { cardOf, notDone, readyOf } from "./actions.ts";
 import type { Session } from "./line.ts";
 import type { Parked } from "./parked.ts";
+import { readyBecause } from "../plugins/waiting/detail.ts";
 
 function session(over: Partial<Session> = {}): Session {
   return {
@@ -56,7 +57,7 @@ const ready = readyOf([
   record({ key: "unscheduled", wake: undefined, readyAt: 50 }),
   record({ key: "said", readyAt: 200, wake: { command: "gh run view 2 --exit-status", waitingOn: "the deploy to finish" } }),
   record({ key: "answered", readyAt: 400, wake: { relay: "20261124-120000-which-way" } }),
-]);
+], one => ({ why: readyBecause(one.wake) }));
 assert.deepEqual(ready, [
   { key: "first", readyAt: 100, agent: "claude", sessionId: "s", title: "tree-a", meta: "passe · claude", why: "gh run view 1 --exit-status exited 0", note: "Waiting for CI." },
   { key: "said", readyAt: 200, agent: "claude", sessionId: "s", title: "tree-a", meta: "passe · claude", why: "the deploy to finish", note: "Waiting for CI." },

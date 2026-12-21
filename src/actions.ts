@@ -1,5 +1,6 @@
 import type { Bucket, ParkedRow, Session } from "./line.ts";
 import type { Parked } from "./parked.ts";
+import type { WakeDetail } from "./plugin-api.ts";
 import { waitingFor } from "./rowmenu.ts";
 
 export type Lifecycle = "park" | "snooze" | "schedule" | "archive" | "done" | "close";
@@ -53,22 +54,23 @@ export function cardOf(session: Session): Card | undefined {
 
 export type WakeTarget = Pick<Parked, "key" | "agent" | "sessionId"> & { readyAt: number };
 export type WakeChoice = WakeTarget & { wake: boolean };
-export type WakeDetail = { taskTitle?: string; handoff?: string; impact?: string };
+export type { WakeDetail } from "./plugin-api.ts";
 export type Ready = WakeTarget & WakeDetail & { title: string; meta: string; why: string; note?: string };
 
 export function readyOf(scheduled: readonly ParkedRow[], detail?: (one: ParkedRow) => WakeDetail): Ready[] {
   return scheduled
     .filter((one) => one.readyAt !== undefined && one.wake)
     .sort((a, b) => a.readyAt! - b.readyAt!)
-    .map((one) => ({
-      ...detail?.(one),
+    .map((one) => ({ one, detail: detail?.(one) }))
+    .map(({ one, detail }) => ({
+      ...detail,
       key: one.key,
       readyAt: one.readyAt!,
       agent: one.agent,
       sessionId: one.sessionId,
       title: one.worktree,
       meta: [one.repo, one.ticket?.key, one.pr && `PR #${one.pr.number}`, one.workflowPhase, one.model ?? one.agent, one.effort].filter(Boolean).join(" · "),
-      why: one.wake && "command" in one.wake ? (one.wake.waitingOn ?? `${one.wake.command} exited 0`) : one.wake && "relay" in one.wake ? "you answered its relay window" : "its snooze ended",
+      why: detail?.why ?? "",
       note: one.note,
     }));
 }

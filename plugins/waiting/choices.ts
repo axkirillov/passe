@@ -1,10 +1,9 @@
-import { validHarnessId } from "../../src/harness-models.ts";
-import type { WakeChoice } from "../../src/actions.ts";
-import type { Result } from "../../src/lifecycle.ts";
-import type { Parked } from "../../src/parked.ts";
+import type { PendingStart, Result } from "passe/plugin-api";
 
-export function decideWakes(input: unknown, until: unknown, available: readonly Parked[], wake: (key: string) => Result, snooze: (key: string, at: number) => Result): Result {
-  if (!Array.isArray(input) || !input.length || !input.every(isChoice)) return { ok: false, why: "Choose sessions from the wake card." };
+type WakeChoice = { key: string; wake: boolean; readyAt: number; agent: string; sessionId: string };
+
+export function decideWakes(isHarness: (id: unknown) => boolean, input: unknown, until: unknown, available: readonly PendingStart[], wake: (key: string) => Result, snooze: (key: string, at: number) => Result): Result {
+  if (!Array.isArray(input) || !input.length || !input.every(one => isChoice(one, isHarness))) return { ok: false, why: "Choose sessions from the wake card." };
   if (typeof until !== "number" || !Number.isFinite(until) || (input.some(one => !one.wake) && until <= Date.now())) return { ok: false, why: "Choose a snooze time in the future." };
   const records = new Map(available.map(one => [one.key, one]));
   for (const choice of input) {
@@ -22,6 +21,6 @@ export function decideWakes(input: unknown, until: unknown, available: readonly 
   return failures.length ? { ok: false, why: failures.join("\n") } : { ok: true, note: "Wake choices applied." };
 }
 
-function isChoice(one: unknown): one is WakeChoice {
-  return typeof one === "object" && one !== null && "key" in one && typeof one.key === "string" && "wake" in one && typeof one.wake === "boolean" && "readyAt" in one && typeof one.readyAt === "number" && "agent" in one && validHarnessId(one.agent) && "sessionId" in one && typeof one.sessionId === "string";
+function isChoice(one: unknown, isHarness: (id: unknown) => boolean): one is WakeChoice {
+  return typeof one === "object" && one !== null && "key" in one && typeof one.key === "string" && "wake" in one && typeof one.wake === "boolean" && "readyAt" in one && typeof one.readyAt === "number" && "agent" in one && isHarness(one.agent) && "sessionId" in one && typeof one.sessionId === "string";
 }

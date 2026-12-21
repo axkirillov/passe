@@ -7,6 +7,16 @@
     "enabled": {
       "description": "false turns waiting off: no Snooze or Schedule, no wake checks, no wake card and no nudges. Sessions that have a wake show as Parked.",
       "type": "boolean"
+    },
+    "everySeconds": {
+      "description": "How often a wake condition is checked, in seconds, unless the schedule gives its own cadence. Default 60.",
+      "type": "number",
+      "minimum": 1
+    },
+    "timeoutSeconds": {
+      "description": "How long one check of a wake condition may run, in seconds, before it counts as not yet. Default 30.",
+      "type": "number",
+      "minimum": 1
     }
   }
 }
