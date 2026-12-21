@@ -10,6 +10,16 @@ export const noWorkflows = "no plugin provides workflows. Install one with passe
 
 const failed = new Map<string, string>();
 
+let using: Runner | undefined;
+
+export function useWorkflows(next: Runner | undefined): void {
+  using = next;
+}
+
+export function workflowsInUse(): Runner | undefined {
+  return using;
+}
+
 export function guarded<T>(runner: Runner | undefined, hook: string, fallback: T, call: (workflows: PluginWorkflows) => T): T {
   if (!runner) return fallback;
   try {

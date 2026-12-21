@@ -33,6 +33,8 @@ import { lockWorkflow } from "./workflow-lock.ts";
 import { atomic } from "./workflow.ts";
 import { retireLaunch } from "./retire-launch.ts";
 import { sealFirstLaunch, taskRound, type FirstLaunch } from "./first-launch.ts";
+import { firstLaunchWorkflow } from "./workflow-engine.ts";
+import type { FirstLaunchRun } from "./workflows-api.ts";
 import { agentSpec, paneCommand, recordEnv, type Plugins } from "./agent-launch.ts";
 import { initialTaskPrompt, onMachine } from "./machine.ts";
 import { recordFailed, recordFound, recordLaunch, recordPane } from "./launch-record.ts";
@@ -517,11 +519,9 @@ export function startSession(
   io: Runtime = runtime,
 ): Promise<Result> {
   return launchFirst(round, io, async run => {
-    if (run) {
-      if (run.status !== "routing") throw new Error(run.why ?? `workflow is ${run.status}.`);
-      run.owner = expo;
-    }
-    const agent = run ? workflows.configuration(run, 0).agent : options.agent;
+    const refused = run?.admit(expo);
+    if (refused) throw new Error(refused);
+    const agent = run ? run.agent() : options.agent;
     return { agent, flags: options.flags, cwd: io.validate(await options.cwd(agent)), expo };
   });
 }
@@ -532,7 +532,7 @@ export function retireFirstLaunch(first: FirstLaunch, replacement: string, io: R
 
 export function retryFirstLaunch(task: string, expected?: string, io: Runtime = runtime): Promise<Result> {
   return launchFirst(taskRound(task), io, run => {
-    const { cwd, expo, latest } = sealFirstLaunch(task, expected, run, io);
+    const { cwd, expo, latest } = sealFirstLaunch(task, expected, run && (attempt => run.waitingFor(attempt)), io);
     return { cwd, expo, agent: latest.agent, flags: flagsCarried(latest, latest.agent) };
   });
 }
@@ -542,28 +542,28 @@ export function endFirstLaunch(task: string, expected: string, io: Runtime = run
   try {
     const round = taskRound(task);
     release = lockWorkflow(round);
-    const run = workflows.read(round);
-    const { latest, state, cwd } = sealFirstLaunch(task, expected, run, io);
+    const run = firstLaunchWorkflow(round);
+    const { latest, state, cwd } = sealFirstLaunch(task, expected, run && (attempt => run.waitingFor(attempt)), io);
     const ended = endUnstartedLaunch(latest, state);
     if (!ended.ok) throw new Error(ended.why);
     const note = "The host confirmed the first session never started. The task ended without retry.";
     atomic(join(round, "ended.md"), `# Task ended without retry\n\n${note}\n\nThe worktree is kept at \`${cwd}\`.\n`, true);
-    if (run) workflows.skipAllPhases(run);
+    run?.ended();
     rmSync(join(round, "failed.md"), { force: true });
     return { ok: true, note };
   } catch (e) { return { ok: false, why: error(e) }; }
   finally { release?.(); }
 }
 
-async function launchFirst(round: string, io: Runtime, prepare: (run?: workflows.Run) => FirstSession | Promise<FirstSession>): Promise<Result> {
-  let run: workflows.Run | undefined;
+async function launchFirst(round: string, io: Runtime, prepare: (run?: FirstLaunchRun) => FirstSession | Promise<FirstSession>): Promise<Result> {
+  let run: FirstLaunchRun | undefined;
   let release: (() => void) | undefined;
   let first: FirstSession;
   try {
     release = lockWorkflow(round);
     if (existsSync(join(round, "ended.md"))) throw new Error("This task has ended. Nothing was started.");
     if (existsSync(join(round, "worktree"))) throw new Error("this task already has a session; nothing was started.");
-    run = workflows.read(round);
+    run = firstLaunchWorkflow(round);
     first = await prepare(run);
   } catch (e) { release?.(); return { ok: false, why: error(e) }; }
   try {
@@ -580,24 +580,21 @@ async function launchFirst(round: string, io: Runtime, prepare: (run?: workflows
     const request = existsSync(requestOf(id)) ? requestOf(id) : undefined;
     let message = initialTaskPrompt(cwd, openingMessage({ kind: "start", log, task: request, transcript }));
     let { agent, flags } = first;
-    if (run) {
-      const pending = run.pending ?? workflows.prepare(run, expo, cwd, false, message);
-      ({ agent, flags } = workflows.successor(run, pending));
-      message = pending.prompt;
-    }
+    let launchId: string | undefined;
+    if (run) ({ agent, flags, prompt: message, launchId } = run.launch(expo, cwd, message));
     const result = await openSession({ cwd, agent, log, message, flags, previous: expo, requireNew: true,
-      launchId: run?.pending?.id, targeted: run ? (pane) => workflows.targeted(run!, pane) : undefined }, io);
+      launchId, targeted: run && (pane => run!.targeted(pane)) }, io);
     if (!result.ok) {
-      if (run) workflows.block(run, result.why);
+      run?.failed(result.why);
       return result;
     }
-    if (run) workflows.ready(run, result.session);
+    run?.ready(result.session);
     publishExpoRoute(round, expo, cwd, result.session);
     endSession(taskId, expo);
-    if (run) workflows.settled(run);
+    run?.settled();
     return { ok: true, note: `${result.session.worktree} started on ${result.session.agent}.` };
   } catch (e) {
-    if (run) workflows.block(run, error(e));
+    run?.failed(error(e));
     return { ok: false, why: error(e) };
   }
   finally { release?.(); }

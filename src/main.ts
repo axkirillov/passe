@@ -138,7 +138,7 @@ import { promptUpUpdates } from "./prompt-up.ts";
 import { firstLaunchActivity, firstLaunchUpdates, type FirstLaunch } from "./first-launch.ts";
 import { wakeUpdates } from "./wake-launch.ts";
 import { workflowsApi } from "./workflow-engine.ts";
-import { guarded, noWorkflows, withRunner, workflowChoices, type Runner } from "./workflows-use.ts";
+import { guarded, noWorkflows, useWorkflows, withRunner, workflowChoices, type Runner } from "./workflows-use.ts";
 import { choose as chooseWorkflowSettings, finishFinal as finishFinalPhase, finalSettings } from "./workflow-run.ts";
 import { atomic, settingsOf as workflowSettings } from "./workflow.ts";
 import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
@@ -1824,6 +1824,7 @@ function main() {
   function useRunner(next: Runner | undefined) {
     const changed = (runner?.plugin.dir) !== (next?.plugin.dir);
     runner = next;
+    useWorkflows(next);
     if (changed) menu();
   }
 

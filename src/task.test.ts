@@ -266,6 +266,16 @@ phases:
   assert.match(readFileSync(join(workflowFailed.dir, "failed.md"), "utf8"), /claude refused/);
   assert.equal(acceptTask("", "claude").ok, false);
   assert.equal(acceptTask("named wrong", "other").ok, false);
+  const { useWorkflows } = await import("./workflows-use.ts");
+  const { useWorkflowsPlugin } = await import("./fixture-workflows.ts");
+  useWorkflows(undefined);
+  const unplugged = acceptTask("PROJ-80", { workflow: "feature" });
+  assert.ok(!unplugged.ok && unplugged.why.includes("no plugin provides workflows"), "without the plugin a workflow task is refused");
+  const plain = acceptTask("PROJ-81", "claude");
+  if (!plain.ok) throw new Error(plain.why);
+  assert.equal(runTask(plain, launch, undefined, noSessions).ok, true);
+  assert.equal(readRun(plain.dir), undefined, "without the plugin a task starts with no workflow run");
+  useWorkflowsPlugin();
   writeFileSync(expoSettingsFile, JSON.stringify({ agent: "pi", spec: "openai-codex/gpt-6.2-sol", effort: "xhigh", interactive: false }));
   const repeat = await startTask("", inventory, launch);
   assert.ok(repeat.ok);

@@ -99,7 +99,7 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
   console.log("ok a plugin can export cli, askCard, and skills");
 
   assert.equal(workflowsIn(withMerge), undefined, "without a plugin nothing provides workflows");
-  const flows = `{ list: () => [], line: (line: unknown) => line, activity: () => [], act: () => false, dismiss: () => false, settings: { says: "s", path: () => "", read: () => ({ why: "x" }), blank: () => "", check: async () => [], save: () => ({ ok: true }), rename: () => ({ ok: false, why: "x" }), revisions: () => [], revision: async () => "" } }`;
+  const flows = `{ list: () => [], start: () => { throw new Error("x"); }, starting: () => undefined, firstLaunch: () => undefined, line: (line: unknown) => line, activity: () => [], act: () => false, dismiss: () => false, settings: { says: "s", path: () => "", read: () => ({ why: "x" }), blank: () => "", check: async () => [], save: () => ({ ok: true }), rename: () => ({ ok: false, why: "x" }), revisions: () => [], revision: async () => "" } }`;
   plugin("flows", `
 export const workflows = ${flows};
 export const cli = [{ name: "phase", summary: "end a phase", run: () => 0 }, { name: "workflow", summary: "retry", run: () => 1 }];
@@ -118,7 +118,7 @@ export const cli = [{ name: "phase", summary: "end a phase", run: () => 0 }, { n
   rmSync(join(dir, "flows-too"), { recursive: true });
   plugin("flows-bad", `export const workflows = { list: () => [] };\nexport const cli = [{ name: "x", summary: "x", run: () => 0 }, { name: "x", summary: "y", run: () => 0 }];\n`);
   const broken = await loadPlugins();
-  assert.ok(broken.problems.includes("plugin flows-bad: workflows needs a line function."));
+  assert.ok(broken.problems.includes("plugin flows-bad: workflows needs a start function."));
   assert.ok(broken.problems.includes(`plugin flows-bad: cli names "passe x" twice.`));
   rmSync(join(dir, "flows"), { recursive: true });
   rmSync(join(dir, "flows-bad"), { recursive: true });

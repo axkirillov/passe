@@ -7,10 +7,15 @@ import { relayPath } from "./relay-bin.ts";
 import { blank, entries, fileOf, rename, revision, revisions, save, text } from "./workflow.ts";
 import { runs } from "./workflow-run.ts";
 import { taskHome } from "./paths.ts";
-import type { WorkflowEngine, WorkflowsApi } from "./workflows-api.ts";
+import { firstLaunchRun, startingRun, workflowStart } from "./workflow-launch.ts";
+import { noWorkflows, workflowsInUse } from "./workflows-use.ts";
+import type { FirstLaunchRun, StartingRun, WorkflowEngine, WorkflowStart, WorkflowsApi } from "./workflows-api.ts";
 
 export function workflowEngine(env: () => NodeJS.ProcessEnv = () => ({ ...process.env, PATH: relayPath() })): WorkflowEngine {
   return {
+    start: (name) => workflowStart(name),
+    starting: (round) => startingRun(round),
+    firstLaunch: (round) => firstLaunchRun(round),
     entries: () => {
       reloadModels();
       return entries();
@@ -49,4 +54,18 @@ export function workflowsApi(parts: Partial<Omit<WorkflowsApi, "taskHome" | "eng
     resume: async () => ({ ok: false, why: "only the passe window can resume a workflow." }),
     ...rest,
   };
+}
+
+export function startWorkflow(name: string): WorkflowStart {
+  const runner = workflowsInUse();
+  if (!runner) throw new Error(noWorkflows);
+  return runner.workflows.start(name, workflowsApi());
+}
+
+export function startingWorkflow(round: string): StartingRun | undefined {
+  return workflowsInUse()?.workflows.starting(round, workflowsApi());
+}
+
+export function firstLaunchWorkflow(round: string): FirstLaunchRun | undefined {
+  return workflowsInUse()?.workflows.firstLaunch(round, workflowsApi());
 }

@@ -1235,7 +1235,11 @@ One plugin may provide it, such as [idle-check](plugins/idle-check/README.md). W
 is asked. Passe still decides which rows can be asked and asks each session once.
 
 **`workflows`**: one plugin may provide workflow tasks, such as [workflows](plugins/workflows/README.md).
-It gives `list` (the ⌘N choices and **Task ▸ Workflows…**), `line` (the workflow label on Line rows),
+It gives `list` (the ⌘N choices and **Task ▸ Workflows…**), `start` (a chosen workflow's first
+harness, model and effort, whether it fits the task, and the run it creates), `starting` and
+`firstLaunch` (the run's part in routing a task and launching its first session: its log, whether
+the first launch may go ahead, the first phase's prompt and flags, and what the launch did),
+`line` (the workflow label on Line rows),
 `activity`, `act` and `dismiss` (the Activity items of blocked runs and their Retry and Resume),
 an optional `reset`, and `settings` (the workflow file in the settings editor, with Rename and
 History). Every hook gets a `passe` object that holds `taskHome`, `post`, `refresh`, `resume` and,

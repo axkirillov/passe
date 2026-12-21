@@ -13,6 +13,9 @@ const resuming = new Set<string>();
 
 export const workflows: PluginWorkflows = {
   list: (passe) => passe.engine.entries(),
+  start: (name, passe) => passe.engine.start(name),
+  starting: (round, passe) => passe.engine.starting(round),
+  firstLaunch: (round, passe) => passe.engine.firstLaunch(round),
   line: (line, runs, passe) => passe.engine.withWorkflows(line, runs),
   activity: (input, passe) => passe.engine.activityUpdates(input, reported, passe.shown),
   act(id, secondary, record, passe) {

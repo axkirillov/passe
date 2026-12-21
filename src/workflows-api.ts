@@ -1,9 +1,9 @@
 import type { ActivityUpdate } from "./activity.ts";
 import type { Block } from "./blocked-workflows.ts";
 import type { FirstLaunch } from "./first-launch.ts";
-import type { Line } from "./line.ts";
+import type { Line, Session } from "./line.ts";
 import type { Entry } from "./workflow.ts";
-import type { Run } from "./workflow-run.ts";
+import type { Identity, Run } from "./workflow-run.ts";
 import type { PhaseEnd, SettingsProblem as Problem, WorkflowCommands, WorkflowOutcome as Outcome } from "./plugin-api.ts";
 
 export type { Outcome, PhaseEnd, WorkflowCommands };
@@ -19,7 +19,40 @@ export type WorkflowActivity = {
   resumable?: Record<string, string>;
 };
 
+export type Harness = Session["agent"];
+
+export type WorkflowStart = {
+  name: string;
+  first: { agent: Harness; model?: string; effort?: string };
+  requiresText: boolean;
+  admits(text: string): Promise<string | undefined>;
+  create(round: string, log: string): void;
+};
+
+export type StartingRun = {
+  routed(expo: Identity): void;
+  failed(why: string): void;
+};
+
+export type LaunchAttempt = { round: string; cwd: string; pane: string; expo: Identity };
+
+export type FirstLaunchRun = {
+  log: string;
+  admit(expo: Identity): string | undefined;
+  agent(): Harness;
+  waitingFor(attempt: LaunchAttempt): boolean;
+  launch(expo: Identity, cwd: string, message: string): { agent: Harness; flags: string[]; prompt: string; launchId?: string };
+  targeted(pane: string): void;
+  failed(why: string): void;
+  ready(session: Session): void;
+  settled(): void;
+  ended(): void;
+};
+
 export type WorkflowEngine = {
+  start(name: string): WorkflowStart;
+  starting(round: string): StartingRun | undefined;
+  firstLaunch(round: string): FirstLaunchRun | undefined;
   entries(): Entry[];
   runs(): Run[];
   withWorkflows(line: Line, runs?: readonly Run[]): Line;
@@ -59,6 +92,9 @@ export type WorkflowSettings = {
 
 export type PluginWorkflows = {
   list(passe: WorkflowsApi): Entry[];
+  start(name: string, passe: WorkflowsApi): WorkflowStart;
+  starting(round: string, passe: WorkflowsApi): StartingRun | undefined;
+  firstLaunch(round: string, passe: WorkflowsApi): FirstLaunchRun | undefined;
   line(line: Line, runs: readonly Run[] | undefined, passe: WorkflowsApi): Line;
   activity(input: WorkflowActivity, passe: WorkflowsApi): ActivityUpdate[];
   act(id: string, secondary: boolean, record: unknown, passe: WorkflowsApi): boolean;
@@ -67,7 +103,7 @@ export type PluginWorkflows = {
   settings: WorkflowSettings;
 };
 
-const hooks = ["list", "line", "activity", "act", "dismiss"] as const;
+const hooks = ["list", "start", "starting", "firstLaunch", "line", "activity", "act", "dismiss"] as const;
 const settingsHooks = ["path", "read", "blank", "check", "save", "rename", "revisions", "revision"] as const;
 
 export function workflowsOf(value: unknown): PluginWorkflows | string | undefined {
