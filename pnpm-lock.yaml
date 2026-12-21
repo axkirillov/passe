@@ -12,8 +12,8 @@ importers:
         specifier: ^0.1.0
         version: 0.1.0
       '@axkirillov/relay-document':
-        specifier: https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.0/axkirillov-relay-document-0.1.0.tgz
-        version: https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.0/axkirillov-relay-document-0.1.0.tgz(node-pty@1.1.0)
+        specifier: https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.1/axkirillov-relay-document-0.1.1.tgz
+        version: https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.1/axkirillov-relay-document-0.1.1.tgz(node-pty@1.1.0)
       '@codemirror/commands':
         specifier: ^6.10.4
         version: 6.10.4
@@ -85,9 +85,9 @@ packages:
     resolution: {integrity: sha512-xRe0p8Y+8anaus+yCkp++sAWbKSxiOdwRAhSzF0ISwG13WpxOMmbO992RmV72mRqEvuOQHIguEHsVdF8PJe3+g==}
     engines: {node: '>=22'}
 
-  '@axkirillov/relay-document@https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.0/axkirillov-relay-document-0.1.0.tgz':
-    resolution: {integrity: sha512-5DZuZFP3Fpl8RwR5k2rodCXm1PpP+0SGpf6Pslj9gmUDPzZxcEmAx4X3FF/vcLUEm9KkpZythsHRkhQ+nHhV7w==, tarball: https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.0/axkirillov-relay-document-0.1.0.tgz}
-    version: 0.1.0
+  '@axkirillov/relay-document@https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.1/axkirillov-relay-document-0.1.1.tgz':
+    resolution: {integrity: sha512-AaCQjm5peSxubN2gf1ABWzY/mOISWD6vR324YRYs9JSbJv28RNRIJpwsutsshYbO2pryZ+bmd+yhmJmeoAsYJQ==, tarball: https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.1/axkirillov-relay-document-0.1.1.tgz}
+    version: 0.1.1
     engines: {node: '>=22.12'}
     peerDependencies:
       node-pty: ^1.1.0
@@ -557,7 +557,7 @@ snapshots:
 
   '@axkirillov/relay-contract@0.1.0': {}
 
-  '@axkirillov/relay-document@https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.0/axkirillov-relay-document-0.1.0.tgz(node-pty@1.1.0)':
+  '@axkirillov/relay-document@https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.1/axkirillov-relay-document-0.1.1.tgz(node-pty@1.1.0)':
     optionalDependencies:
       node-pty: 1.1.0
 
