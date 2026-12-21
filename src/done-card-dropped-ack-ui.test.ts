@@ -38,6 +38,8 @@ const { inspectHost, stopHost } = await import("./session-host.ts");
 const { roundDir, taskHome } = await import("./paths.ts");
 mkdirSync(taskHome(), { recursive: true });
 seedModels(taskHome());
+const { installPlugins } = await import("./plugin-install.ts");
+installPlugins("./plugins", ["session-host"]);
 
 const kept = "archive-kept";
 const bin = join(home, ".local/bin");
