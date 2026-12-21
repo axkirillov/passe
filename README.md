@@ -686,7 +686,7 @@ Renaming a workflow in the editor moves its history with it. Unchanged and rejec
 nothing. This history is independent of `keepsHistory`, which controls task archival.
 
 **The settings editor** is a full-window editor for `~/.task/workflows/*.yaml`,
-`~/.task/passe.json`, prices, themes, and the settings of any plugin with a schema (see
+`~/.task/passe.json`, themes, and the settings of any plugin with a schema (see
 [Settings and their schema](#settings-and-their-schema)). It is CodeMirror with vim keys and relay's colours, and it opens over
 whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup says
 "Checking…", then "Saved" and the file closes, or it lists the problems and `↵` or Esc goes
@@ -1272,6 +1272,15 @@ names both, and then none is used. Without one, passe has no workflows. See `src
 the plugin's parsed `plugin.json` and gets back `{ [name]: { model, effort } }`, which it checks
 against the models. One plugin may provide it, such as [aliases](plugins/aliases/README.md).
 Without one, passe knows no alias.
+
+**`prices`**: `{ prices(settings) }` gives dollars per million tokens for each model, which the
+token usage view uses for costs. Passe hands `prices` the plugin's parsed `plugin.json` and gets
+back `{ [model]: { input, output, cacheRead, cacheWrite5m, cacheWrite1h } }`. A model takes the
+price of its own name or of the longest name it starts with. Passe checks the numbers, and checks
+them again before it saves the plugin's settings. One plugin may provide it. Passe ships none and
+keeps no prices of its own: without one, the usage view counts tokens and shows no costs. An older
+passe kept prices in `~/.task/prices.json` and does not move them; copy them into the providing
+plugin's settings.
 
 9. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 
@@ -2203,6 +2212,12 @@ behind the popup can be clicked. Inside the card, the text is passe's own small 
 so a card works without relay. The session's row in the sidebar is highlighted, as for any
 document on screen.
 
+Editable cards, including **Merge** and **Done**, open in Vim normal mode with the editor
+focused. Press `i` to type, `esc` to return to normal mode or `v` to select text. The mode
+appears below the text. To type directly, set `"cardKeymap": "standard"` in
+`~/.task/passe.json` under **Task ▸ Settings…**. The next card uses that setting.
+Card buttons and their shortcuts work in either mode.
+
 Whether the document is a done ask is read from the shown document itself, so a second done ask
 queued behind the first keeps its card.
 
@@ -2212,8 +2227,7 @@ the card, as it does everywhere else, and the card is back when New Task closes.
 
 - **Done** ends the workflow and archives or closes the session according to the workflow’s history setting. It acts on the line already on screen and does not wait for a fresh status read, so the card goes at once.
 - During a session move, the card keeps its text and shows **Move in progress**. `⌘D` does nothing until Passe confirms the replacement session. The card then offers **End task** on that session; the move itself does not end the task.
-- **Not yet**: edit the text (vim keys: `i` to type, `esc` to stop) and press `⌘Y`; the
-  session gets the diff, as when you send any relay. Pressed without edits, the session gets
+- **Not yet** (`⌘Y`) sends the session the diff of your edits. Without edits, the session gets
   `the user replied with "not yet"`.
 
 Other ask cards (such as pull-request merge cards) are provided by plugins exporting `cli` and
@@ -2554,12 +2568,13 @@ the condition is not checked again. A schedule has no expiry.
 Scheduled and Waiting come before Parked. `passe --print` uses the same groups.
 
 **Settings.** `~/.task/passe.json` holds passe's settings, including the context handoff limit,
-how often to check scheduled sessions, and how long one check may run:
+the card keymap, how often to check scheduled sessions and how long one check may run.
 
 ```json
 {
   "schedule": { "everySeconds": 60, "timeoutSeconds": 30 },
-  "handoffLimit": 200000
+  "handoffLimit": 200000,
+  "cardKeymap": "vim"
 }
 ```
 

@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld("passeCard", {
-  text: (name: unknown) => ipcRenderer.invoke("card:text", name),
+  open: (name: unknown) => ipcRenderer.invoke("card:open", name),
 });
 
 contextBridge.exposeInMainWorld("relayBridge", {
