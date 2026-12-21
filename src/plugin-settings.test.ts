@@ -37,7 +37,10 @@ test("the schemas accept the examples in the READMEs and refuse what the plugins
   assert.deepEqual(schemaProblems(log, json("../plugins/log/defaults.json")), []);
   assert.deepEqual(schemaProblems(log, { pages: [{ title: "A", file: "../a.md" }] }), ['pages.0.file must match pattern "^[^/\\\\]+\\.md$".']);
   const line = json("../plugins/line/settings.schema.json");
-  assert.deepEqual(schemaProblems(line, { filters: { group: "always", phase: "foldable" }, sender: { group: "relay" }, navigation: { focus: "f" }, switchTo: { families: { Claude: ["opus"] } } }), []);
+  assert.deepEqual(schemaProblems(line, { filters: { group: "always", phase: "foldable" }, sender: { group: "relay" }, navigation: { focus: "f" } }), []);
+  assert.deepEqual(schemaProblems(line, { switchTo: { families: { Claude: ["opus"] } } }), ["The settings must NOT have additional properties (switchTo)."]);
+  const rowActions = json("../plugins/row-actions/settings.schema.json");
+  assert.deepEqual(schemaProblems(rowActions, { switchTo: { families: { Claude: ["opus"] } } }), []);
   assert.deepEqual(schemaProblems(line, { filters: { group: "always", colour: "always" } }), ['filters has an unknown name "colour". Use one of group, phase, workflow, status, harness, model.']);
   const waiting = json("../plugins/waiting/settings.schema.json");
   assert.deepEqual(schemaProblems(waiting, { enabled: "no" }), ["enabled must be boolean."]);
