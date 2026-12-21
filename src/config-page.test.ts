@@ -38,10 +38,7 @@ check("a key with a path in it is no target", targetOf("workflow:../x"), null);
 check("an empty workflow name is no target", targetOf("workflow:"), null);
 check("anything else is no target", [targetOf("model"), targetOf(3)], [null, null]);
 
-const prices = { kind: "prices" } as const;
-check("prices file is prices.json, json, titled Prices, and reads back from its key",
-  [configFile(prices), langOf(prices), titleOf(prices), keyOf(prices), targetOf("prices")],
-  [join(home, "relay", "task", "prices.json"), "json", "Prices", "prices", prices]);
+check("prices is no target now that a plugin provides them", targetOf("prices"), null);
 
 const plugin = { kind: "plugin", name: "done-card" } as const;
 check("a plugin's settings are its plugin.json, json, titled by name, and read back from its key",
