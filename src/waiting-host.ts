@@ -5,7 +5,7 @@ import { validHarnessId } from "./harness-models.ts";
 import { scan, type Line, type Session } from "./line.ts";
 import { onMachine, runWords } from "./machine.ts";
 import { parkingSources, pasteInto, pick } from "./park-cli.ts";
-import { checked, keyOf, noteText, read, sameOwner, scheduleOn, scheduled, unschedule, type Parked } from "./parked.ts";
+import { checked, keyOf, noteText, read, sameOwner, scheduleOn, scheduled, unschedule, wakeOf, type Parked } from "./parked.ts";
 import { askThisToStop, askToStop, parkCaller } from "./parking.ts";
 import type { ParkingLookup } from "./parking-target.ts";
 import { taskHome } from "./paths.ts";
@@ -77,7 +77,7 @@ export function waitingApi(overrides: Partial<WaitingApi> = {}): WaitingApi {
       read,
       askedOf,
       waiting: scheduled,
-      setWake: (key, wake) => wake && typeof wake === "object" && !Array.isArray(wake) ? scheduleOn(key, wake as Record<string, unknown>) : undefined,
+      setWake: (key, wake) => { const valid = wakeOf(wake); return valid ? scheduleOn(key, valid) : undefined; },
       clearWake: unschedule,
       checked,
       note: noteText,
@@ -88,7 +88,7 @@ export function waitingApi(overrides: Partial<WaitingApi> = {}): WaitingApi {
     run: runCondition,
     askToStop: (session, stop, send, lookup) => askToStop(core(session), stop, coreSend(send), lookup as ParkingLookup | undefined),
     askThisToStop: (session, stop, send) => askThisToStop(core(session), stop, coreSend(send)),
-    endCaller: (session, note, wake) => parkCaller(core(session), note, wake && typeof wake === "object" && !Array.isArray(wake) ? wake as Record<string, unknown> : undefined),
+    endCaller: (session, note, wake) => parkCaller(core(session), note, wakeOf(wake)),
     caller,
     find: findIn(() => scan()),
     send: pasteInto as SendLater,

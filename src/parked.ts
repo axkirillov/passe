@@ -273,6 +273,6 @@ function endsTaskOf(value: unknown): EndsTask | undefined {
   return { ...(typeof one.activity === "string" && one.activity ? { activity: one.activity } : {}), ...(typeof one.task === "string" ? { task: one.task } : {}), session: one.session as Session };
 }
 
-function wakeOf(value: unknown): Wake | undefined {
+export function wakeOf(value: unknown): Wake | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Wake : undefined;
 }

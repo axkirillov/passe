@@ -24,7 +24,7 @@ const passe = waitingApi();
 const askToStop = (one: Session, ask: Parameters<typeof askToWait>[2], later: typeof sendLater) => askToWait(passe, one, ask, waitingSend(later));
 const scheduleCaller = (one: Session, command: string, waitingOn: string, note: string, everyMs?: number) => cli.scheduleCaller(passe, one, command, waitingOn, note, everyMs, passe.pending.askedOf(one));
 const parkOnUnansweredRelay = (one: Session, asked: Set<string>, later: typeof sendLater) => nudges.parkOnUnansweredRelay(passe, one, asked, waitingSend(later));
-const checkSchedules = (run: checks.Checking) => checks.checkSchedules(passe, run);
+const checkSchedules = (run: Parameters<typeof checks.checkSchedules>[1]) => checks.checkSchedules(passe, run);
 const snooze = (key: string, at: number) => checks.snooze(passe, key, at);
 const ready = () => checks.ready(scheduled());
 const { parkedPick } = await import("../../src/rowmenu.ts");

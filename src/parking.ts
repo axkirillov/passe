@@ -10,7 +10,7 @@ import { modelFor, modelPick, pickFlags, type ModelPick } from "./models.ts";
 import { claimed, dir as logDir, idOf, open as logFor, roundFor } from "./log.ts";
 import { adopt, handOver, matches, read as readWorkflow, type Owner, type Run } from "./workflow-run.ts";
 import { endSession, rememberSession, taskIdFor } from "./task-history.ts";
-import { forget, keyOf, noted, notePath, parked, pendingIntent, read, sameOwner, scheduleOn, settled, waiting as waitingStops, type Asking, type Parked, type Wake } from "./parked.ts";
+import { forget, keyOf, noted, notePath, parked, pendingIntent, read, sameOwner, scheduleOn, settled, waiting as waitingStops, wakeOf, type Asking, type Parked, type Wake } from "./parked.ts";
 import { backendOf } from "./multiplexer.ts";
 import { onMachine } from "./machine.ts";
 import { endUnstartedLaunch, readRecord, recordsAt } from "./session-record.ts";
@@ -76,7 +76,7 @@ async function askSelectedToStop(session: Session, stop: Stop, send: SendLater, 
   if (!begun.ok) return { ok: false, why: `${session.worktree} was not asked to ${verb}: ${begun.why}`, ...(begun.refusedId ? { refusedId: begun.refusedId } : {}) };
   const request = requestStop({
     ...asking.record,
-    ...(stop.how === "wait" && stop.wake ? { wake: stop.wake } : {}),
+    ...(stop.how === "wait" && wakeOf(stop.wake) ? { wake: wakeOf(stop.wake) } : {}),
     ...(scheduling ? { scheduling: true } : {}),
     ...(stop.how === "wait" && stop.waitRequest !== undefined ? { waitRequest: stop.waitRequest } : {}),
   }, begun);
