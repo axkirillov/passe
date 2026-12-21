@@ -233,7 +233,6 @@ function settleTasks(): void {
 }
 
 const settingsSays: Record<Target["kind"], string> = {
-  models: "A saved change takes effect when passe restarts.",
   passe: "A saved change takes effect at the next check.",
   prices: "Costs use the saved prices the next time they are shown.",
   workflow: "New tasks use the saved workflow.",
