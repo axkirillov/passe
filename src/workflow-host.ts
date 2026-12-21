@@ -4,7 +4,7 @@ import { atomic } from "./atomic.ts";
 import { heldByRequest, heldForAnswer, heldForHandoff } from "./border.ts";
 import { conditionProblem, fit } from "./condition.ts";
 import { problems } from "./config-check.ts";
-import { saveMessage } from "./continuation.ts";
+import { preparedMessage, saveMessage } from "./continuation.ts";
 import { exitConfirmed } from "./exited-owner.ts";
 import { firstLaunchUpdates } from "./first-launch.ts";
 import { lockFolder, lockFolderAsync } from "./folder-lock.ts";
@@ -34,7 +34,7 @@ export function workflowHost(): WorkflowHost {
     heldByRequest, heldForAnswer, heldForHandoff,
     conditionProblem, fit,
     problems,
-    saveMessage,
+    preparedMessage, saveMessage,
     exitConfirmed,
     firstLaunchUpdates,
     lockFolder, lockFolderAsync,

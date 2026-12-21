@@ -190,6 +190,10 @@ export function woken(run: Run, session: Session): boolean {
   return !!run.owner && session.cwd === run.owner.cwd;
 }
 export function adopt(run: Run, session: Session): void {
+  if (run.owner && !matches(session, run.owner) && completed(run)) {
+    const message = host.preparedMessage(run.owner);
+    if (message && !host.preparedMessage(session)) host.saveMessage(session, message);
+  }
   run.owner = identity(session);
   run.status = "running";
   delete run.blockedBeforeLaunch;

@@ -4,7 +4,7 @@ import "./fixture-workflow-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { sessionNameFor } from "./multiplexer.ts";
@@ -12,6 +12,7 @@ import { adapterFor } from "./multiplexer-plugins.ts";
 import type { Session } from "./line.ts";
 import type { SessionRecord } from "./session-record.ts";
 import type { Runtime } from "./lifecycle.ts";
+import type { Block } from "../plugins/workflows/blocked-workflows.ts";
 import type { Identity } from "../plugins/workflows/workflow-run.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "workflow-run-")));
@@ -19,6 +20,8 @@ process.env.RELAY_QUEUE_DIR = join(home, "queue");
 useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux", "session-host");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
+const { passeHome } = await import("./passe-home.ts");
+const { blockedWorkflowUpdates } = await import("../plugins/workflows/blocked-workflows.ts");
 const W = await import("../plugins/workflows/workflow-run.ts");
 const { specIn } = await import("./fixture-pane-command.ts");
 const argvOf = (call: readonly string[]) => specIn(call.at(-1)!)!.argv;
@@ -986,5 +989,68 @@ try {
   assert.equal(reopenGone.ok, false, "final phase with --next still requires the worktree");
   assert.match(reopenGone.ok ? "" : reopenGone.why, /passe task done --message <file\.md>/);
   finalGone.dispose();
+
+  await recoverAfterHomeUpgrade();
 } finally { rmSync(home, { recursive: true, force: true }); }
 console.log("workflow launch settings, eight phases, latches, relay holds, reopened and skipped phases, context handoffs, restart recovery, concurrency and chosen settings passed");
+
+async function recoverAfterHomeUpgrade() {
+  const store = join(home, "task");
+  const legacy = join(home, ".task");
+  renameSync(store, legacy);
+  symlinkSync(legacy, store, "dir");
+  const running = fixture();
+  const sleeping = fixture();
+  const cases = [running, sleeping];
+  const failure = "the session log is not in the log store.";
+  for (const f of cases) {
+    assert.ok((await f.start()).ok);
+    const run = f.state();
+    run.round = realpathSync(run.round);
+    run.log = realpathSync(run.log);
+    W.persist(run);
+    assert.ok(W.phaseDone(f.current(), `Findings for ${run.id}`).ok);
+    f.current().status = "idle";
+    W.block(f.state(), failure, true);
+  }
+  const sleeper = sleeping.current();
+  const park = P.ask({ cwd: sleeper.cwd, mode: "park", agent: sleeper.agent, worktree: sleeper.worktree,
+    sessionId: sleeper.sessionId, pid: sleeper.pid, log: sleeping.state().log });
+  P.noted(park.key, "Wake up to continue.");
+  P.settled(park.key);
+  sleeping.sessions().splice(sleeping.sessions().indexOf(sleeper), 1);
+
+  unlinkSync(store);
+  const upgraded = passeHome(home);
+  assert.equal(upgraded, join(home, ".passe"));
+  symlinkSync(upgraded, store, "dir");
+  const reported = new Map<string, Block>();
+  const activity = () => blockedWorkflowUpdates(cases.map(f => W.read(join(upgraded, "tasks", f.run.id, "round"))!), reported, path => path);
+  const alerts = activity();
+  assert.deepEqual(alerts.map(a => [a.state, a.action]), [["attention", "Retry"], ["attention", "Retry"]]);
+  assert.ok(alerts.every(a => a.detail?.includes(failure)));
+  assert.ok(retryWorkflow(running.round, running.io).ok);
+  assert.equal(retryWorkflow(running.round, running.io).ok, false);
+  const awakened = { ...sleeper, pid: serial++, sessionId: `woken-${serial++}`,
+    address: `${sessionNameFor(sleeper.cwd)}:@9500.%9500` };
+  transcript(awakened, "Woken after upgrade");
+  const wake = await unpark(P.read(park.key)!, { model: "opus", effort: "high" }, async () => {
+    sleeping.sessions().push(awakened);
+    return { ok: true, session: awakened, reused: false };
+  });
+  assert.ok(wake.ok);
+  assert.equal(sleeping.state().owner?.sessionId, awakened.sessionId);
+  for (const f of cases) {
+    await tickWorkflows(f.sessions(), f.io, () => true, [f.state()]);
+    await tickWorkflows(f.sessions(), f.io, () => true, [f.state()]);
+    const run = f.state();
+    assert.equal(run.status, "running", run.why);
+    assert.equal(run.index, 1);
+    assert.deepEqual(run.completed, ["research"]);
+    assert.equal(f.spawns().length, 2);
+    assert.ok(f.messages.get(f.current().sessionId)!.includes(`Findings for ${run.id}`));
+  }
+  assert.deepEqual(activity().map(a => [a.id, a.state]), alerts.map(a => [a.id, "success"]));
+  assert.equal(reported.size, 0);
+  assert.deepEqual(activity(), []);
+}
