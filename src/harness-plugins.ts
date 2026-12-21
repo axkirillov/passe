@@ -1,9 +1,10 @@
-import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, join } from "node:path";
 import { machineRunning } from "./machine.ts";
 import { agentDir, taskHome } from "./paths.ts";
 import { pluginsDir } from "./plugins.ts";
+import { initFileBeside, pluginFolders } from "./init-script.ts";
 import { settingsFileOf } from "./plugin-settings.ts";
 import { bundledHarnesses, bundledHarnessSettings } from "../plugins/harnesses.ts";
 import { loadPassConfig, passConfigFile } from "./passe-config.ts";
@@ -16,9 +17,9 @@ export function loadHarnesses(dir: string, bundled: HarnessPlugin[] = bundledHar
   const found = new Map(bundled.map(plugin => [plugin.model.id, plugin]));
   const external = new Set<string>();
   if (enabled?.length === 0) return new Map<string, HarnessPlugin>();
-  for (const name of existsSync(dir) ? readdirSync(dir).sort() : []) {
-    const file = join(dir, name, "harness.ts");
-    if (name.startsWith(".") || !existsSync(file) || !existsSync(join(dir, name, "index.ts"))) continue;
+  for (const { dir: folder } of pluginFolders(dir).folders) {
+    const file = join(folder, "harness.ts");
+    if (!existsSync(file)) continue;
     const plugin: HarnessPlugin = createRequire(file)(file).harnessPlugin;
     const model = plugin?.model;
     if (enabled && validHarnessId(model?.id) && !enabled.includes(model.id)) continue;
@@ -28,7 +29,7 @@ export function loadHarnesses(dir: string, bundled: HarnessPlugin[] = bundledHar
     new RegExp(model.pattern);
     if (external.has(model.id)) throw new Error(`More than one plugin provides the ${model.id} harness.`);
     external.add(model.id);
-    installedIn.set(plugin, join(dir, name));
+    installedIn.set(plugin, folder);
     found.set(model.id, plugin);
   }
   if (enabled) for (const id of found.keys()) if (!enabled.includes(id)) found.delete(id);
@@ -43,7 +44,7 @@ export function loadHarnesses(dir: string, bundled: HarnessPlugin[] = bundledHar
 let cache: { dir: string; version: string; entries: Map<string, HarnessPlugin> } | undefined;
 export function harnesses() {
   const dir = pluginsDir();
-  const version = [dir, passConfigFile()].map(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs).join(":");
+  const version = [dir, passConfigFile(), initFileBeside(dir)].map(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs).join(":");
   if (!cache || dir !== cache.dir || version !== cache.version) {
     let enabled: string[] | undefined;
     try { enabled = loadPassConfig().harnesses; } catch { enabled = cache?.dir === dir ? [...cache.entries.keys()] : undefined; }
