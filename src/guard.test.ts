@@ -6,7 +6,7 @@ process.env.RELAY_QUEUE_DIR = join(mkdtempSync(join(tmpdir(), "passe-guard-")), 
 const { installRequests } = await import("./fixture-requests.ts");
 installRequests(process.env.RELAY_QUEUE_DIR);
 
-const { guardLine, heldBy, holderOf, moveBin, moveEnv, moveFor, stamp, watcher, windowLog } = await import("./guard.ts");
+const { read: readWindow, guardLine, heldBy, holderOf, moveBin, moveEnv, moveFor, stamp, watcher, windowLog } = await import("./guard.ts");
 
 let fails = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -33,6 +33,11 @@ check("a pid that answers nothing", heldBy(70958, false, null), "nobody");
 check("alive but gone by the time ps asked", heldBy(70958, true, null), "nobody");
 check("something else entirely", heldBy(70958, true, "/Applications/Safari.app/Contents/MacOS/Safari"), "unknown");
 
+const { windowFile } = await import("./presence.ts");
+const legacyWindow = (file: string) => file === windowFile() ? { why: "missing" } : { pid: 70958 };
+check("upgrade a Passe window that only holds the source file", moveFor(readWindow(legacyWindow, () => pass).held), "takeover");
+check("leave the current Passe window alone", moveFor(readWindow(() => ({ pid: 70958 }), () => pass).held), null);
+check("leave unrelated applications alone", moveFor(readWindow(legacyWindow, () => "/Applications/Safari.app/Contents/MacOS/Safari").held), null);
 check("an empty slot is filled", moveFor("nobody"), "start");
 check("relay's shell is upgraded", moveFor("source"), "takeover");
 check("passe is left alone", moveFor("passe"), null);

@@ -4,7 +4,9 @@ set -u
 dir=$(cd "$(dirname "$0")/.." && pwd)
 home="${RELAY_QUEUE_DIR:+$(dirname "$RELAY_QUEUE_DIR")}"
 home="${PASSE_WINDOW_HOME:-${home:-$HOME/.passe}}"
-unset PASSE_WINDOW_HOME
+if [ -n "${PASSE_TAKEOVER_DETACHED:-}" ]; then
+  unset PASSE_WINDOW_HOME
+fi
 if [ "$home" = "$HOME/.passe" ] && [ ! -e "$home" ] && [ -d "$HOME/.task/plugins" ]; then
   home="$HOME/.task"
 fi

@@ -68,16 +68,18 @@ function commandOf(pid: number): string | null {
   }
 }
 
-export function read(): Look {
-  let holder = holderOf(windowFile());
-  if ("why" in holder) {
+export function read(lookup = holderOf, command = commandOf): Look {
+  let holder = lookup(windowFile());
+  const missing = "why" in holder;
+  if (missing) {
     const file = requestSource()?.presence?.file();
-    if (file) holder = holderOf(file);
+    if (file) holder = lookup(file);
   }
   if ("why" in holder) return { held: "nobody", why: holder.why };
-  const cmd = commandOf(holder.pid);
+  const cmd = command(holder.pid);
   if (cmd === null) return { held: "nobody", why: `ps does not know pid ${holder.pid}` };
-  return { held: heldBy(holder.pid, true, cmd) };
+  const held = heldBy(holder.pid, true, cmd);
+  return { held: missing && held === "passe" ? "source" : held };
 }
 
 const settleMs = 15_000;
