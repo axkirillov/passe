@@ -13,7 +13,7 @@ import { bundledWaiting } from "../../src/waiting.ts";
 
 let waitingOn = true;
 import type { Parked } from "../../src/parked.ts";
-import { rowItems } from "../../src/rowmenu.ts";
+import { rowItems, scheduledItems } from "../../plugins/row-actions/menus.ts";
 import type { ActivityUpdate } from "../../src/activity.ts";
 import type { DoneItem } from "../../src/done-item.ts";
 import type { InboxItem } from "../../src/inbox-item.ts";
@@ -25,7 +25,12 @@ let created: Element[] | undefined;
 
 class Element {
   tag: string;
-  id = "";
+  ownId = "";
+  get id(): string { return this.ownId; }
+  set id(id: string) {
+    this.ownId = id;
+    if (id) elements.set(id, this);
+  }
   title = "";
   scrollTop = 0;
   className = "";
@@ -130,22 +135,19 @@ function escape(text: string): string {
 
 const code = buildSync({
   entryPoints: [fileURLToPath(new URL("./line.ts", import.meta.url))],
-  bundle: true, write: false, format: "iife", platform: "browser",
+  bundle: true, write: false, format: "iife", platform: "browser", loader: { ".css": "text" },
 }).outputFiles[0].text;
-const page = readFileSync(new URL("../line.html", import.meta.url), "utf8");
+const page = readFileSync(new URL("../line.html", import.meta.url), "utf8")
+  .replace("</head>", `<style>${readFileSync(new URL("../../plugins/line/panel.css", import.meta.url), "utf8")}</style></head>`);
 const elements = new Map<string, Element>();
 const element = (id: string) => {
   if (!elements.has(id)) elements.set(id, Object.assign(new Element(), { id }));
   return elements.get(id)!;
 };
 const body = new Element("body");
-const header = new Element("header");
-header.append(Object.assign(new Element("span"), { className: "name", text: "passe" }),
-  Object.assign(element("clock"), { tag: "span", className: "clock" }));
-const filterBar = element("filter-bar");
-filterBar.append(element("filter"));
+const head = new Element("head");
 assert.doesNotMatch(page, /id="line-buttons"/);
-body.append(header, filterBar, element("screen"), ...["list", "empty"].map(element));
+body.append(element("line"));
 assert.doesNotMatch(page, /id="activity"/);
 const trackerPage = readFileSync(new URL("../tracker.html", import.meta.url), "utf8");
 assert.ok(trackerPage.indexOf('class="left-tabs"') < trackerPage.indexOf('id="limits"'));
@@ -197,7 +199,7 @@ function testPressNavKey(event: LineNavigationKeyEvent, state: LineNavigationSta
 
 const context = createContext({
   HTMLElement: Element, setInterval: () => 1, clearInterval() {},
-  document: { body, querySelector: (selector: string) => selector === ".left-tabs" ? tablist : undefined, documentElement: { clientWidth: 380, clientHeight: 500 }, get activeElement() { return active; }, getElementById: element, createElement: (tag: string) => new Element(tag), createElementNS: (_: string, tag: string) => new Element(tag), addEventListener: (name: string, listener: (event: unknown) => void) => { if (name === "keydown") keydowns.push(listener); } },
+  document: { body, head, querySelector: (selector: string) => selector === ".left-tabs" ? tablist : undefined, documentElement: { clientWidth: 380, clientHeight: 500 }, get activeElement() { return active; }, getElementById: element, createElement: (tag: string) => new Element(tag), createElementNS: (_: string, tag: string) => new Element(tag), addEventListener: (name: string, listener: (event: unknown) => void) => { if (name === "keydown") keydowns.push(listener); } },
   window: { addEventListener() {} },
   passe: {
     modelCatalog: fixtureCatalog,
@@ -205,6 +207,7 @@ const context = createContext({
     notify: (words: string, bad: boolean) => {
       if (words) activity({ id: `line-${words}`, title: bad ? "Needs attention" : "Done", state: bad ? "attention" : "success", detail: words });
     },
+    linePanel: { onPanel: (handler: (panel: import("../../src/panels.ts").LinePanelRef) => void) => handler({ plugin: "line" }) },
     onLine: (callback: typeof render) => { render = line => { const placed = { ...line, ...placeWaits([...line.parked, ...line.scheduled], waitingOn ? bundledWaiting() : undefined, line.scannedAt) }; callback({ lineFilters: groupFilters, groups: stockLine.groups(placed), ...placed }); }; },
     pressLineButton: async (id: string, group: string) => { actions.push(`button:${id}:${group}`); return { ok: true, note: "requests sent" }; },
     groupMenuOpened: () => actions.push("groupMenuOpened"),
@@ -237,10 +240,8 @@ const context = createContext({
       openLink: (id: string) => actions.push(`doneLink:${id}`),
     },
     focus: (id: string) => actions.push(`focus:${id}`),
-    openPr: (id: string) => actions.push(`pr:${id}`),
-    openParkedPr: (key: string) => actions.push(`parkedPr:${key}`),
-    openTicket: (id: string) => actions.push(`ticket:${id}`),
-    openParkedTicket: (key: string) => actions.push(`parkedTicket:${key}`),
+    openUrl: (url: string) => actions.push(`url:${url}`),
+    parkedMenu: () => Promise.resolve(scheduledItems()),
     restore: (id: string) => actions.push(`restore:${id}`),
     forget: (id: string) => actions.push(`forget:${id}`),
     askWake: () => actions.push("askWake"),
@@ -264,6 +265,12 @@ assert.deepEqual(tablist.children.map(tab => tab.id), ["activity-tab", "inbox-ta
 for (const panel of element("top").children.filter(child => child.dataset.panel)) elements.set(panel.dataset.panel, panel);
 for (const tab of tablist.children) elements.set(tab.id, tab);
 const countOf = (tab: string) => element(tab).querySelector(".count")!.textContent;
+const activityHost = element("activity");
+const control = (key: string) => {
+  const found = activityHost.querySelectorAll("button").find(button => button.dataset.activityControl === key);
+  assert.ok(found, `activity control ${key}`);
+  return found;
+};
 
 const now = Date.now();
 function session(overrides: Partial<Session> = {}): Session {
@@ -288,7 +295,7 @@ function draw(...sessions: Session[]) {
 }
 
 const blank: Line = { sessions: [], gone: [], scheduled: [], parked: [], scannedAt: now };
-const staleBar = body.children.find(child => child.id === "stale")!;
+const staleBar = element("stale");
 render({ ...blank, loading: true });
 assert.equal(element("empty").textContent, "loading sessions…");
 assert.deepEqual(options(), ["relay", "working", "scheduled", "waiting", "parked", "prompt up", "idle", "expos", "no window", "lost"], "while loading, every state is offered");
@@ -330,10 +337,10 @@ assert.match(row.find("rig")!.textContent, /high/i);
 assert.equal(row.find("detail")!.textContent, "in a shell call");
 assert.equal(row.hasAttribute("data-screen"), false, "the relay flag alone does not highlight a row");
 row.find("pr")!.click();
-assert.deepEqual(actions.splice(0), ["pr:fixture"]);
+assert.deepEqual(actions.splice(0), ["url:https://example.test/pull/123"]);
 assert.equal(row.find("ticket")!.textContent, "PROJ-6378");
 row.find("ticket")!.click();
-assert.deepEqual(actions.splice(0), ["ticket:fixture"]);
+assert.deepEqual(actions.splice(0), ["url:https://example.atlassian.net/browse/PROJ-6378"]);
 row.find("what")!.click();
 assert.deepEqual(actions.splice(0), ["focus:fixture-pane"]);
 console.log("ok   crowded rows protect identity, preserve metadata and retain click targets");
@@ -437,9 +444,9 @@ assert.equal(parkedWithPr.find("words")!.textContent, "Review the changes");
 assert.equal(parkedWithPr.find("detail"), undefined, "the note replaces its announcement");
 assert.equal(parkedWithPr.find("pr")!.textContent, "#3586");
 parkedWithPr.find("pr")!.click();
-assert.deepEqual(actions.splice(0), ["parkedPr:p"]);
+assert.deepEqual(actions.splice(0), ["url:https://example.test/pull/3586"]);
 parkedWithPr.find("ticket")!.click();
-assert.deepEqual(actions.splice(0), ["parkedTicket:p"]);
+assert.deepEqual(actions.splice(0), ["url:https://example.atlassian.net/browse/PROJ-6378"]);
 console.log("ok   every live row names itself in one colour; parked rows open their model menu only on right-click");
 
 [row] = draw(session({ address: undefined, bucket: "noWindow", detail: "window gone — still running" }));
@@ -458,6 +465,12 @@ row.find("acts")!.children[0].click();
 [row] = element("list").children.filter(child => child.className === "row");
 row.find("acts")!.children[1].click();
 assert.deepEqual(actions.splice(0), ["revive:fixture"]);
+await new Promise(resolve => setImmediate(resolve));
+assert.match(activityHost.textContent, /brought it back/);
+control("history").click();
+control("clear").click();
+control("history").click();
+assert.equal(countOf("activity-tab"), "");
 pick("lost");
 render({ sessions: [], gone: [{ sessionId: "gone", agent: "claude", cwd: "/fixture", name: "fixture", worktree: "a-long-restorable-task", repo: "passe", status: "busy", seenAt: now - 60_000 }], scheduled: [], parked: [], scannedAt: now });
 row = element("list").children.find(child => child.className === "row lost")!;
@@ -543,6 +556,7 @@ for (const [state, key, detail] of [
   assert.deepEqual(actions.splice(0), ["askWake"], "a click on a ready row opens the wake card");
   keys(true);
   press("1");
+  await new Promise(resolve => setImmediate(resolve));
   assert.match(body.textContent, /wWake now/);
   assert.match(body.find("panel")!.getAttribute("aria-label")!, new RegExp(` · ${state}: session actions$`));
   press("Escape");
@@ -635,12 +649,6 @@ for (const text of ["title", "fg"] as const) {
   }
 }
 
-const activityHost = element("activity");
-const control = (key: string) => {
-  const found = activityHost.querySelectorAll("button").find(button => button.dataset.activityControl === key);
-  assert.ok(found, `activity control ${key}`);
-  return found;
-};
 active = element("list");
 activity({ id: "one", title: "Cleaning up worktree", state: "running", target: "passe / one", detail: "Reading" });
 assert.equal(active, element("list"));
@@ -852,7 +860,7 @@ assert.deepEqual(listed(), ["rests"], "the filter still applies to the rows belo
 plate()!.find("pr")!.click();
 plate()!.find("ticket")!.click();
 plate()!.click();
-assert.deepEqual(actions.splice(0), ["pr:asks", "ticket:asks", "focus:fixture-pane"]);
+assert.deepEqual(actions.splice(0), ["url:https://example.test/pull/123", "url:https://example.atlassian.net/browse/PROJ-6378", "focus:fixture-pane"]);
 pick("relay");
 assert.deepEqual(listed(), ["asks-too", "asks"], "showing an older relay doesn't promote it");
 assert.equal(strip().hasAttribute("data-hidden"), true);
@@ -934,7 +942,7 @@ assert.deepEqual(chipKeys(), {}, "no group letters before line navigation is act
 assert.equal(press("2").defaultPrevented, false, "a digit is nobody's before line navigation is active");
 assert.deepEqual(actions.splice(0), []);
 keys(true);
-assert.equal(body.hasAttribute("data-keyed"), true);
+assert.equal(element("line").hasAttribute("data-keyed"), true);
 assert.deepEqual(chipKeys(), { parked: "p", idle: "i" }, "visible chips claim their first unused letters");
 assert.deepEqual(digits(), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "a"], "only the rows shown are numbered");
 press("1");
@@ -977,10 +985,11 @@ assert.deepEqual(actions.splice(0), [], "an ended row keeps its key but opens no
 
 press("p");
 assert.equal(picked(), "parked", "pressing a group letter switches straight to that state");
-assert.equal(body.hasAttribute("data-keyed"), true, "switching groups keeps line navigation active");
+assert.equal(element("line").hasAttribute("data-keyed"), true, "switching groups keeps line navigation active");
 assert.deepEqual(listed(), ["p"]);
 assert.deepEqual(digits(), ["1"]);
 press("1");
+await new Promise(resolve => setImmediate(resolve));
 assert.match(body.textContent, /wWake now/, "row 1 is the parked one, and its menu wears letters");
 press("Escape");
 assert.deepEqual(actions.splice(0), ["menuClosed"], "the first Escape only closes the menu");
@@ -989,6 +998,7 @@ assert.equal(picked(), "relay");
 press("s");
 assert.equal(picked(), "scheduled");
 press("1");
+await new Promise(resolve => setImmediate(resolve));
 press("p");
 assert.deepEqual(actions.splice(0), ["menuClosed", `parkScheduled:${byTime.key}`], "parking a scheduled session also keeps the line");
 press("w");
@@ -998,7 +1008,7 @@ pick("idle");
 keys(false);
 assert.deepEqual(digits(), []);
 assert.deepEqual(chipKeys(), {});
-assert.equal(body.hasAttribute("data-keyed"), false);
+assert.equal(element("line").hasAttribute("data-keyed"), false);
 assert.equal(picked(), "idle", "letting go of the keys does not switch to relay");
 assert.deepEqual(listed(), ids.slice(2).concat("late"), "letting go of the keys sorts and filters again");
 console.log("ok   line navigation delegates chip/row keys and presses to the plugin, drops arrow stepping, holds rows in place, and releases on Escape");
@@ -1012,11 +1022,11 @@ const faceted = {
 };
 render(faceted);
 pick("idle");
-const [groupSwitch, phaseSwitch] = filterBar.querySelector(".filter-fields")!.querySelectorAll(".state-chip");
+const [groupSwitch, phaseSwitch] = element("filter-bar").querySelector(".filter-fields")!.querySelectorAll(".state-chip");
 assert.deepEqual([groupSwitch.textContent, phaseSwitch.textContent], ["Group", "Phase"]);
 assert.equal(groupSwitch.getAttribute("aria-pressed"), "true");
 assert.equal(phaseSwitch.getAttribute("aria-pressed"), "false");
-const picker = filterBar.querySelector(".filter-choices")!;
+const picker = element("filter-bar").querySelector(".filter-choices")!;
 assert.ok(picker.hasAttribute("data-hidden"));
 phaseSwitch.click();
 assert.equal(picker.hasAttribute("data-hidden"), false);
@@ -1085,5 +1095,5 @@ assert.equal(phaseChip("review 0"), reviewChoice, "a selection remains visible a
 phaseSwitch.click(shift);
 assert.deepEqual(listed(), [parkedOne.key]);
 render({ ...faceted, lineFilters: [] });
-assert.ok(filterBar.hasAttribute("data-hidden"));
+assert.ok(element("filter-bar").hasAttribute("data-hidden"));
 assert.deepEqual(listed().sort(), [parkedOne.key, "review", "unassigned"].sort(), "without a plugin no rows are filtered out");

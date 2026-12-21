@@ -1,8 +1,6 @@
-import type { LineButtonFace } from "../../src/plugins.ts";
-import { configureModels, type ModelPick } from "../../src/models.ts";
-import { parkedItems, scheduledItems } from "../../src/rowmenu.ts";
-import { moveOf } from "./keys.ts";
-import { spot } from "./spot.ts";
+import type { LineBucket as Bucket, LineButtonFace, LinePanelApi, LineParked as Parked, LineSession as Session, ModelPick, RowMenuItem as Item } from "passe/plugin-api";
+import { moveOf } from "../../ui/src/keys.ts";
+import { spot } from "../../ui/src/spot.ts";
 
 type Submenu = Extract<Item, { kind: "submenu" }>;
 type Page = { label: string; items: Item[]; selected: number };
@@ -12,6 +10,7 @@ export function createLineMenu(
   find: (id: string) => Session | undefined,
   findParked: (key: string) => Parked | undefined,
   say: (words: string, bad?: boolean) => void,
+  api: LinePanelApi,
 ) {
   const scrim = document.createElement("div");
   scrim.id = "scrim";
@@ -33,7 +32,7 @@ export function createLineMenu(
   let renaming = false;
   let field: HTMLInputElement | null = null;
 
-  passe.onMenuClose(() => close(false));
+  const stopMenuClose = api.onMenuClose(() => close(false));
   window.addEventListener("resize", position);
   scrim.addEventListener("contextmenu", (event) => event.preventDefault());
   scrim.addEventListener("pointerdown", (event) => {
@@ -42,7 +41,7 @@ export function createLineMenu(
     if (event.button !== 2) return;
     const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-session], [data-parked]");
     if (row?.dataset.session) void open(row.dataset.session, { x: event.clientX, y: event.clientY });
-    else if (row?.dataset.parked) openParked(row.dataset.parked, { x: event.clientX, y: event.clientY });
+    else if (row?.dataset.parked) void openParked(row.dataset.parked, { x: event.clientX, y: event.clientY });
   });
   scrim.addEventListener("wheel", (event) => {
     if (!panel.contains(event.target as Node)) close();
@@ -63,9 +62,9 @@ export function createLineMenu(
     panel.append(loading);
     position();
     try {
-      const items = await passe.menu(id);
+      const items = await api.menu(id);
       if (mine !== generation) {
-        if (!target) passe.menuClosed();
+        if (!target) api.menuClosed();
         return;
       }
       if (items.length === 0) return close();
@@ -73,7 +72,7 @@ export function createLineMenu(
       draw();
     } catch {
       if (mine !== generation) {
-        if (!target) passe.menuClosed();
+        if (!target) api.menuClosed();
         return;
       }
       close();
@@ -81,18 +80,30 @@ export function createLineMenu(
     }
   }
 
-  function openParked(key: string, at: { x: number; y: number }) {
+  async function openParked(key: string, at: { x: number; y: number }) {
     const parked = findParked(key);
     if (!parked) return close();
-    configureModels(passe.models());
-    generation++;
+    const mine = ++generation;
     target = { kind: "parked", value: parked };
     point = at;
-    pages = parked.waitGroup !== undefined
-      ? [{ label: "session actions", items: scheduledItems(parked.pr, parked.ticket), selected: 0 }]
-      : [{ label: "choose how to bring it back", items: parkedItems(parked.pr, parked, parked.ticket), selected: 0 }];
+    pages = [];
     renaming = false;
-    draw();
+    begin();
+    const loading = text("Reading actions…", "menu-note");
+    loading.setAttribute("role", "status");
+    panel.append(loading);
+    position();
+    try {
+      const items = await api.parkedMenu(key);
+      if (mine !== generation) return;
+      if (items.length === 0) return close();
+      pages = [{ label: parked.waitGroup !== undefined ? "session actions" : "choose how to bring it back", items, selected: 0 }];
+      draw();
+    } catch {
+      if (mine !== generation) return;
+      close();
+      say(`Could not open actions for ${parked.worktree}. Try again.`, true);
+    }
   }
 
   function openGroup(title: string, buttons: LineButtonFace[], at: { x: number; y: number }) {
@@ -102,7 +113,7 @@ export function createLineMenu(
     point = at;
     pages = [];
     renaming = false;
-    passe.groupMenuOpened();
+    api.groupMenuOpened();
     begin();
     for (const action of buttons) {
       const item = button(action.label, () => void runGroupAction(action));
@@ -124,7 +135,7 @@ export function createLineMenu(
     running.add(id);
     close();
     try {
-      const result = await passe.pressLineButton(id, group);
+      const result = await api.pressLineButton(id, group);
       say(result.ok ? result.note : result.why, !result.ok);
     } catch (error) { say(String(error), true); }
     finally {
@@ -145,7 +156,7 @@ export function createLineMenu(
     field = null;
     scrim.setAttribute("data-hidden", "");
     panel.replaceChildren();
-    if (tell) passe.menuClosed();
+    if (tell) api.menuClosed();
   }
 
   function begin() {
@@ -197,6 +208,7 @@ export function createLineMenu(
       } else {
         panel.append(button(item.label, () => {
           if (item.act === "copyName") copyName();
+          else if (item.act.startsWith("url:")) openUrl(item.act.slice("url:".length));
           else if (target?.kind === "parked") void actParked(item.act);
           else if (item.act === "rename") ask();
           else void act(item.act);
@@ -243,11 +255,16 @@ export function createLineMenu(
     entry.select();
   }
 
+  function openUrl(url: string) {
+    close();
+    api.openUrl(url);
+  }
+
   function copyName() {
     if (!target) return;
     const name = titleOf(target);
     close();
-    passe.copy(name);
+    api.copy(name);
     say(`Copied ${name}.`);
   }
 
@@ -257,7 +274,7 @@ export function createLineMenu(
     const wanted = field.value;
     close();
     try {
-      const result = await passe.rename(session.sessionId, wanted);
+      const result = await api.rename(session.sessionId, wanted);
       if (!result.ok) say(result.why, true);
       else say(result.named ? `Now ${result.named}.` : `Back to ${session.worktree}.`);
     } catch {
@@ -270,7 +287,7 @@ export function createLineMenu(
     const session = target.value;
     close();
     try {
-      const result = await passe.act(session.sessionId, action);
+      const result = await api.act(session.sessionId, action);
       if (!result) return;
       if (!result.ok) say(result.why, true);
       else if (result.note) say(result.note);
@@ -284,12 +301,12 @@ export function createLineMenu(
     const parked = target.value;
     close();
     if (action === "forgetParked") {
-      passe.forgetParked(parked.key);
+      api.forgetParked(parked.key);
       return;
     }
     if (action === "archiveParked") {
       try {
-        const result = await passe.archiveParked(parked.key);
+        const result = await api.archiveParked(parked.key);
         if (!result.ok) say(result.why, true);
         else say(result.note);
       } catch {
@@ -300,8 +317,8 @@ export function createLineMenu(
     if (action === "wakeNow" || action === "parkScheduled") {
       try {
         const result = action === "parkScheduled"
-          ? await passe.parkScheduled(parked.key, parked.agent, parked.sessionId)
-          : await passe.wakeScheduled(parked.key);
+          ? await api.parkScheduled(parked.key, parked.agent, parked.sessionId)
+          : await api.wakeScheduled(parked.key);
         if (!result.ok) say(result.why, true);
         else say(result.note);
       } catch {
@@ -310,20 +327,12 @@ export function createLineMenu(
       return;
     }
     if (action === "models") {
-      passe.openModels();
-      return;
-    }
-    if (action === "parkedPr") {
-      passe.openParkedPr(parked.key);
-      return;
-    }
-    if (action === "parkedTicket") {
-      passe.openParkedTicket(parked.key);
+      api.openModels();
       return;
     }
     if (action === "parkedTask" || action === "parkedLog") {
       try {
-        const result = await (action === "parkedTask" ? passe.parkedTask(parked.key) : passe.parkedLog(parked.key));
+        const result = await (action === "parkedTask" ? api.parkedTask(parked.key) : api.parkedLog(parked.key));
         if (!result.ok) say(result.why, true);
       } catch {
         say(`${parked.worktree} could not be opened. Try again.`, true);
@@ -334,7 +343,7 @@ export function createLineMenu(
     if (kind !== "wake" || extra !== undefined || !model || !effort) return say("Choose a supported model and effort.", true);
     const choice = { model, effort } as ModelPick;
     try {
-      const result = await passe.unpark(parked.key, choice);
+      const result = await api.unpark(parked.key, choice);
       if (!result.ok) say(result.why, true);
       else say(result.note);
     } catch {
@@ -467,7 +476,13 @@ export function createLineMenu(
     return node;
   }
 
-  return { open, openParked, openGroup, syncGroup, close, isOpen: () => !!target };
+  function dispose() {
+    stopMenuClose();
+    window.removeEventListener("resize", position);
+    scrim.remove();
+  }
+
+  return { open, openParked, openGroup, syncGroup, close, dispose, isOpen: () => !!target };
 }
 
 function titleOf(target: Target): string {

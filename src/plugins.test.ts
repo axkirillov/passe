@@ -16,6 +16,9 @@ const {
   lineNavigationActionOf,
   lineNavigationEventOf,
   bundledLine,
+  bundledRowActions,
+  rowActionsIn,
+  rowMenuOf,
   stockLine,
   lineGroupsOf,
   lineIn,
@@ -207,7 +210,7 @@ export const cli = [{ name: "phase", summary: "end a phase", run: () => 0 }, { n
   plugin("old-line", `export const lineFilters = () => [];\nexport const lineSwitcher = () => [];`);
   assert.deepEqual((await loadPlugins()).problems, [
     "plugin old-line: lineFilters is now a setting of the line plugin; see plugins/line/README.md.",
-    "plugin old-line: lineSwitcher is now a setting of the line plugin; see plugins/line/README.md.",
+    "plugin old-line: Switch to is now the switchTo setting of the row-actions plugin; see plugins/row-actions/README.md.",
   ]);
   rmSync(join(dir, "old-line"), { recursive: true });
   console.log("ok a plugin that still exports a retired line capability is told where it went");
@@ -276,7 +279,6 @@ export const activity = { onPost: "nope" };
 
   assert.equal(lineIn(await loadPlugins()).plugin, bundledLine, "passe draws its own line when no plugin provides one");
   assert.equal(bundledLine.line!.navigation!(), undefined, "the stock line binds no navigation key");
-  assert.equal(bundledLine.line!.switcher!(), undefined, "and offers no Switch to menu");
   assert.deepEqual(bundledLine.line!.filters!(), []);
   assert.equal(senderOf(bundledLine.line!, { document: "pick" }), undefined);
   mkdirSync(join(dir, "line"), { recursive: true });
@@ -312,6 +314,32 @@ export const activity = { onPost: "nope" };
   assert.throws(() => lineGroupsOf([{ id: "a", title: "a", empty: "", rows: [] }, { id: "a", title: "a", empty: "", rows: [] }]), /Repeated line group: a/);
   assert.throws(() => lineGroupsOf({}), /list of groups/);
   console.log("ok passe ships the line, an installed plugin replaces it, and its groups and sender are checked");
+
+  const row = { agent: "claude", pid: 1, sessionId: "s1", cwd: "/w", name: "w", worktree: "w", status: "idle", first: false, steps: [], tooFull: false, bucket: "idle", detail: "" } as never;
+  const labels = (items: ReturnType<typeof rowMenuOf>) => items.map(item => item.kind === "separator" ? "—" : item.label);
+  assert.equal(rowActionsIn(await loadPlugins()).plugin, bundledRowActions, "passe builds row menus itself when no plugin provides rowActions");
+  assert.equal(labels(rowMenuOf(bundledRowActions.rowActions!.session(row, { waitingSteps: [] }))).includes("Switch to"), false, "the stock row menu offers no Switch to");
+  mkdirSync(join(dir, "row-actions"), { recursive: true });
+  writeFileSync(join(dir, "row-actions", "plugin.json"), JSON.stringify({ switchTo: { families: {} } }));
+  assert.equal(rowActionsIn(await loadPlugins()).plugin, bundledRowActions, "a settings-only row-actions folder is not a plugin of its own");
+  assert.equal(labels(rowMenuOf(bundledRowActions.rowActions!.session(row, { waitingSteps: [] }))).includes("Switch to"), true, "switchTo in that folder adds Switch to");
+  rmSync(join(dir, "row-actions"), { recursive: true });
+  plugin("my-actions", `export const rowActions = {
+  session: (row) => [{ kind: "act", label: "Open " + row.worktree, act: "url:https://example.test/" + row.worktree }],
+  parked: () => [{ kind: "note", label: "nothing" }],
+};`);
+  const custom = rowActionsIn(await loadPlugins());
+  assert.equal(custom.plugin.name, "my-actions");
+  assert.deepEqual(rowMenuOf(custom.rowActions.session(row, { waitingSteps: [] })), [{ kind: "act", label: "Open w", act: "url:https://example.test/w" }]);
+  plugin("bad-actions", `export const rowActions = { session: () => [] };`);
+  const twoActions = await loadPlugins();
+  assert.match(twoActions.problems.join("\n"), /plugin bad-actions: rowActions needs session and parked functions./);
+  rmSync(join(dir, "bad-actions"), { recursive: true });
+  rmSync(join(dir, "my-actions"), { recursive: true });
+  assert.throws(() => rowMenuOf([{ kind: "act", label: "x" }]), /needs an act/);
+  assert.throws(() => rowMenuOf({}), /list of items/);
+  assert.deepEqual(rowMenuOf([{ kind: "submenu", label: "Open", items: [{ kind: "separator", extra: 1 }] }]), [{ kind: "submenu", label: "Open", items: [{ kind: "separator" }] }]);
+  console.log("ok passe ships the row menus, an installed plugin replaces them, and their items are checked");
 
   plugin("usage-example", `export const usage = { read() {}, watch() {} };`);
   assert.ok((await loadPlugins()).plugins.find(p => p.name === "usage-example")?.usage);
