@@ -1,4 +1,5 @@
-import { existsSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { PasseInit } from "./plugin-api.ts";
@@ -11,9 +12,14 @@ export function initFileBeside(pluginsDir: string): string {
 }
 
 function freshRequire(file: string): Record<string, unknown> {
-  const require = createRequire(file);
-  delete require.cache[require.resolve(file)];
-  return require(file);
+  const version = createHash("sha1").update(readFileSync(file)).digest("hex").slice(0, 12);
+  const copy = join(dirname(file), `.${basename(file, ".ts")}-${version}.ts`);
+  copyFileSync(file, copy);
+  try {
+    return createRequire(copy)(copy);
+  } finally {
+    rmSync(copy, { force: true });
+  }
 }
 
 export function readInit(file: string): PluginFolders {
