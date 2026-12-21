@@ -1,15 +1,15 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { cliCommandIn, installedWaitingIn, loadPlugins, pluginsDir, type PluginCli, type Plugins } from "./plugins.ts";
+import { initFileBeside, pluginFolders } from "./init-script.ts";
 import { waitingOf } from "./waiting-api.ts";
 import { bundledWaiting, startWaiting, useWaiting, waiting, waitingSettingsFile } from "./waiting.ts";
 
 const noPlugins: Plugins = { plugins: [], problems: [] };
 
 function anyInstalled(dir: string): boolean {
-  if (!existsSync(dir)) return false;
-  return readdirSync(dir).some(name => !name.startsWith(".") && existsSync(join(dir, name, "index.ts")));
+  return existsSync(initFileBeside(dir)) || pluginFolders(dir).folders.length > 0;
 }
 
 export function initWaiting(loaded?: Plugins, dir = pluginsDir()): Plugins | Promise<Plugins> {
