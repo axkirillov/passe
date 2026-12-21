@@ -3,58 +3,13 @@ import { appendFileSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync,
 import { join } from "node:path";
 
 import { isHost, type HostState } from "./session-host.ts";
-import type { ModelPick } from "./models.ts";
-import type { Agent } from "./agent.ts";
+import type { RecordState, RecordIntent as Intent, RecordStep as Step, RecordBy as By, RecordDifference as Difference, RecordLeaving as Leaving, RecordRun as Run, WorkflowSessionRecord as SessionRecord } from "./plugin-api.ts";
 import { taskHome } from "./paths.ts";
 import { completedStop, followsStep, keyOf, ownsRequest, read as readStop, recordPath, unask, type Parked } from "./parked.ts";
-import { lockFolder } from "./workflow-lock.ts";
+import { lockFolder } from "./folder-lock.ts";
 import { readStateText } from "./state-file.ts";
 
-export type RecordState = "starting" | "live" | "leaving" | "parked" | "archived" | "ended" | "lost";
-export type Intent = "park" | "schedule" | "archive" | "close" | "handoff" | "move" | "restart";
-export type Step = "asked" | "noted" | "successor-ready" | "closed";
-export type By = "window" | "command" | "session" | "check";
-export type Difference = "not-in-scan" | "unreported" | "pane-gone" | "worktree-gone" | "scan-differs" | "report-differs";
-
-export type Leaving = { intent: Intent; step: Step; askedAt: number; deadline: number; by: By; detail?: Record<string, unknown> };
-
-export type Run = {
-  worktree: string;
-  machine?: string;
-  pane?: string;
-  hostExit?: HostState;
-  wake?: { key: string; fingerprint: string; choice: ModelPick };
-  guestBoot?: HostState["guestBoot"];
-  expectedExit?: true;
-  pid?: number;
-  processStartedAt?: number;
-  startedAt: number;
-};
-
-export type SessionRecord = {
-  version: 1;
-  id: string;
-  origin: "launched" | "found";
-  agent: Agent;
-  harnessId?: string;
-  transcript?: string;
-  task?: string;
-  previous?: string;
-  handedToHarness?: string;
-  model?: string;
-  effort?: string;
-  state: RecordState;
-  since: number;
-  reason?: string;
-  leaving: Leaving | null;
-  run: Run;
-  runs: number;
-  reporting?: boolean;
-  leftPane?: string;
-  differences?: Partial<Record<Difference, number>>;
-  dismissed?: number;
-  restoreProblem?: string;
-};
+export type { RecordState, Intent, Step, By, Difference, Leaving, Run, SessionRecord };
 
 export type JournalLine = {
   at: number;

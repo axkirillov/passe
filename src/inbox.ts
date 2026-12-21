@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { InboxItem } from "./inbox-item.ts";
 import { inboxDir } from "./paths.ts";
-import { atomic } from "./workflow.ts";
+import { atomic } from "./atomic.ts";
 
 export { titleOf, type InboxItem } from "./inbox-item.ts";
 

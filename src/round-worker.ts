@@ -1,8 +1,11 @@
 import { parentPort } from "node:worker_threads";
 
+import { readyPlugins } from "./process-plugins.ts";
 import { readRoundInventory } from "./round-inventory.ts";
 
-parentPort!.on("message", (id: number) => {
-  try { parentPort!.postMessage({ id, inventory: readRoundInventory() }); }
+const ready = readyPlugins();
+
+parentPort!.on("message", async (id: number) => {
+  try { await ready; parentPort!.postMessage({ id, inventory: readRoundInventory() }); }
   catch (error) { parentPort!.postMessage({ id, error: String(error) }); }
 });

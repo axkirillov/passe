@@ -9,7 +9,9 @@ import { leaveLines } from "./handoff-plugins.ts";
 import { openSession, runtime, transcriptOf, type Result, type Runtime } from "./lifecycle.ts";
 import { modelFor, modelPick, pickFlags, type ModelPick } from "./models.ts";
 import { claimed, dir as logDir, idOf, open as logFor, roundFor } from "./log.ts";
-import { adopt, handOver, matches, read as readWorkflow, type Owner, type Run } from "./workflow-run.ts";
+import { workflowsInUse } from "./workflows-use.ts";
+import type { Owner } from "./session-identity.ts";
+import type { Recovery } from "./plugin-api.ts";
 import { endSession, rememberSession, taskIdFor } from "./task-history.ts";
 import { forget, keyOf, noted, notePath, parked, pendingIntent, read, sameOwner, scheduleOn, settled, waiting as waitingStops, wakeOf, type Asking, type Parked, type Wake } from "./parked.ts";
 import { backendOf } from "./multiplexer.ts";
@@ -17,7 +19,7 @@ import { onMachine } from "./machine.ts";
 import { endUnstartedLaunch, readRecord, recordsAt } from "./session-record.ts";
 import { confirmLaunchFailure, hostDetail } from "./session-host.ts";
 import { wakeAttempt, wakeFingerprint } from "./wake-launch.ts";
-import { lockFolder, lockWorkflow } from "./workflow-lock.ts";
+import { lockFolder } from "./folder-lock.ts";
 import { parkedDir, requestOf, roundDir } from "./paths.ts";
 import { waiting } from "./waiting.ts";
 import type { WaitStop } from "./plugin-api.ts";
@@ -256,15 +258,8 @@ export async function retryWake(id: string, pane: string, io: Runtime = runtime)
     const round = failed.task && roundDir(failed.task);
     let release: (() => void) | undefined;
     try {
-      let run: Run | undefined;
-      if (round && readWorkflow(round)) {
-        release = lockWorkflow(round);
-        run = readWorkflow(round);
-        if (!run || run.pending || run.retiring || !matches({ ...park, address }, run.owner) ||
-            !(run.status === "parked" || run.status === "running" || (run.status === "blocked" && run.orphaned))) {
-          throw new Error("The workflow is no longer waiting for this session.");
-        }
-      }
+      const run = round ? workflowsInUse()?.workflows.wake(round, { ...park, address }) : undefined;
+      release = run?.release;
       const state = confirmLaunchFailure(pane);
       check();
       const ended = endUnstartedLaunch(failed, state, hostDetail(state));
@@ -274,7 +269,7 @@ export async function retryWake(id: string, pane: string, io: Runtime = runtime)
   });
 }
 
-async function launchWake(record: Parked, choice: ModelPick, launch: typeof openSession, workflow?: Run): Promise<Result> {
+async function launchWake(record: Parked, choice: ModelPick, launch: typeof openSession, workflow?: Recovery): Promise<Result> {
   let message: string;
   try {
     message = wakeMessage(record);
@@ -298,7 +293,7 @@ async function launchWake(record: Parked, choice: ModelPick, launch: typeof open
   });
   if (!result.ok) return result;
   if (!samePark(record, read(record.key))) return { ok: false, why: "A new session started, but the parking record changed and was kept." };
-  if (workflow) adopt(workflow, result.session);
+  workflow?.ready(result.session);
   forget(record.key);
   return { ok: true, note: `${record.worktree} is back.${workflow ? "" : workflowHandedTo(record, result.session)}` };
 }
@@ -309,7 +304,7 @@ export function wakeAsParked(record: Parked, launch?: typeof openSession): Promi
 
 export function workflowHandedTo(from: Owner, to: Session): string {
   try {
-    handOver(from, to);
+    workflowsInUse()?.workflows.woken(from, to);
     return "";
   } catch (e) {
     return ` Its workflow still names the session that stopped: ${e instanceof Error ? e.message : String(e)}`;

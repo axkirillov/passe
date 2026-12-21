@@ -1,3 +1,4 @@
+import "./fixture-workflow-host.ts";
 import { fixtureCatalog } from "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -6,7 +7,7 @@ import { join } from "node:path";
 import { stringify } from "yaml";
 import { bug as bugSeed, feature as seed, plantWorkflows } from "./fixture-workflows.ts";
 import { configureModels } from "./models.ts";
-import { blank, entries, fileOf, find, flags, list, parse, rename, save, snapshot, text } from "./workflow.ts";
+import { blank, entries, fileOf, find, flags, list, parse, rename, save, snapshot, text } from "../plugins/workflows/workflow.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-workflow-"));
 const parsed = parse(seed);

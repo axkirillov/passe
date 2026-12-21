@@ -23,7 +23,8 @@ import { taskHome } from "./paths.ts";
 import { initFileBeside, pluginFolders } from "./init-script.ts";
 import type { WaitingPlugin } from "./waiting-api.ts";
 import { readSchema, replaces, schemaProblems, settingsFileOf, userSettings } from "./plugin-settings.ts";
-import { workflowsOf, type PluginWorkflows } from "./workflows-api.ts";
+import type { PluginWorkflows } from "./plugin-api.ts";
+import { workflowsOf } from "./workflows-api.ts";
 import { actionKeysOf, type ActionKeys } from "./keymap.ts";
 import {
   type AskCardFace, type DoneHistory, type ErrorAction, type InboxSource, type Keymap, type LineButton, type LineGroup, type LineRowRef, type LineSender,

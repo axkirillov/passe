@@ -1,4 +1,5 @@
 import { useMultiplexers } from "./fixture-multiplexers.ts";
+import "./fixture-workflow-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -10,17 +11,17 @@ import { adapterFor } from "./multiplexer-plugins.ts";
 import type { Session } from "./line.ts";
 import type { SessionRecord } from "./session-record.ts";
 import type { Runtime } from "./lifecycle.ts";
-import type { Identity } from "./workflow-run.ts";
+import type { Identity } from "../plugins/workflows/workflow-run.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "workflow-run-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 useMultiplexers(process.env.RELAY_QUEUE_DIR, "tmux");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
-const W = await import("./workflow-run.ts");
+const W = await import("../plugins/workflows/workflow-run.ts");
 const { specIn } = await import("./fixture-pane-command.ts");
 const argvOf = (call: readonly string[]) => specIn(call.at(-1)!)!.argv;
-const { harness, snapshot } = await import("./workflow.ts");
+const { harness, snapshot } = await import("../plugins/workflows/workflow.ts");
 const { endPhase, handoffSession, retryWorkflow, startSession, tickWorkflows, receivedPrompt } = await import("./lifecycle.ts");
 const { moveTo } = await import("./move.ts");
 const { saveMessage } = await import("./continuation.ts");

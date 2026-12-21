@@ -1,3 +1,4 @@
+import "./fixture-workflow-host.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { setImmediate as pause } from "node:timers/promises";
@@ -10,8 +11,8 @@ import type { RefreshReading } from "./refresh-reading.ts";
 import { refreshQueue } from "./refresh-queue.ts";
 import { scanKey } from "./line.ts";
 import { guestRestarted } from "./session-record.ts";
-import { workflowActivityUpdates } from "./blocked-workflows.ts";
-import type { WorkflowActivity } from "./workflows-api.ts";
+import { workflowActivityUpdates } from "../plugins/workflows/blocked-workflows.ts";
+import type { WorkflowActivity } from "./plugin-api.ts";
 import { wakeUpdates } from "./wake-launch.ts";
 import { roundDir } from "./paths.ts";
 import { wentDown } from "./record-check.ts";
@@ -61,7 +62,7 @@ function fixture() {
     runner: {}, flows: {}, firstReported: new Map(), unroutedReported: new Set(), tilde: (path: string) => path,
     wakesReported: new Set(), wakeUpdates,
     guarded: (_runner: unknown, hook: string, fallback: unknown, call: (workflows: unknown) => unknown) => hook !== "activity" ? fallback : call({
-      activity: (input: WorkflowActivity) => {
+      activity: (input: WorkflowActivity<import("../plugins/workflows/workflow-run.ts").Run>) => {
         reportedWorkflows.push(input.runs);
         return workflowActivityUpdates(input.runs, input.launches, new Map(), input.first, (path: string) => path, input.replacements, input.resumable);
       },
@@ -156,7 +157,7 @@ assert.equal(f.reads.length, 1);
 assert.equal(f.events.length, 0, "loading data cannot restore sessions or run automatic actions");
 const initialInventory: RefreshReading["inventory"] = { workflows: [{
   version: 1, id: "blocked", name: "blocked", round: "/blocked", log: "", index: 0, phases: [], completed: [], status: "blocked",
-}], expos: [{ dir: "first-round", hostPhase: null, pid: 1, sessionId: "one", started: 0, cwd: "/nowhere", agent: "claude" }], routedExpos: [] };
+} as import("../plugins/workflows/workflow-run.ts").Run], expos: [{ dir: "first-round", hostPhase: null, pid: 1, sessionId: "one", started: 0, cwd: "/nowhere", agent: "claude" }], routedExpos: [] };
 const first = f.complete("one", true, initialInventory);
 await pause();
 assert.equal(first.signal.aborted, false, "successful publication keeps its freshness token usable");

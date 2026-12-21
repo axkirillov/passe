@@ -5,9 +5,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { ActivityUpdate } from "../../src/activity.ts";
-import type { Block } from "../../src/blocked-workflows.ts";
+import type { Run } from "./workflow-run.ts";
+import { workflowHost } from "../../src/workflow-host.ts";
+import { workflowsApi } from "../../src/workflow-services.ts";
+import { seedModels } from "../../src/fixture-models.ts";
 import type { PluginCliApi } from "../../src/plugins.ts";
-import type { WorkflowEngine, WorkflowsApi, WorkflowActivity } from "../../src/workflows-api.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-workflows-plugin-")));
 process.env.HOME = home;
@@ -17,48 +19,24 @@ const { cli, phaseArgs, workflows } = await import("./index.ts");
 const { listInstalledPlugins } = await import("../../src/plugin-install.ts");
 const { cliCommandIn, loadPlugins, pluginsDir, workflowsIn } = await import("../../src/plugins.ts");
 
-function fakeEngine(blocks: Record<string, Block>, retried: { ok: boolean }) {
-  const calls: string[] = [];
-  const engine = {
-    entries: () => [{ name: "review", file: "/w/review.yaml", phases: [] }],
-    start: (name: string) => ({ name, first: { agent: "claude" }, requiresText: false, admits: async () => undefined, create: () => {} }),
-    starting: (round: string) => round === "/r/run" ? { routed: () => {}, failed: () => {} } : undefined,
-    firstLaunch: (round: string) => round === "/r/run" ? { log: "/l" } : undefined,
-    activityUpdates: (_input: WorkflowActivity, reported: Map<string, Block>) => {
-      for (const [id, block] of Object.entries(blocks)) reported.set(id, block);
-      return [];
-    },
-    dismiss: (block: Block) => { calls.push(`dismiss ${block.round}`); },
-    retry: (round: string, target?: string) => {
-      calls.push(`retry ${round} ${target}`);
-      return retried.ok ? { ok: true as const, note: "retried" } : { ok: false as const, why: "still stuck" };
-    },
-  } as unknown as WorkflowEngine;
-  const posted: ActivityUpdate[] = [];
-  const api: WorkflowsApi = {
-    taskHome: home,
-    engine,
-    shown: path => `~${path}`,
-    post: update => { posted.push(update); },
-    refresh: () => { calls.push("refresh"); },
-    resume: async (round, record) => {
-      calls.push(`resume ${round} ${record}`);
-      return { ok: true };
-    },
-  };
-  return { api, calls, posted };
-}
+workflows.bind(workflowHost());
+seedModels(join(home, "task"));
 
 {
   const dir = pluginsDir();
   const installed = join(dir, "workflows");
   mkdirSync(installed, { recursive: true });
   writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
-  cpSync(join(dirname(fileURLToPath(import.meta.url)), "index.ts"), join(installed, "index.ts"));
+  cpSync(dirname(fileURLToPath(import.meta.url)), installed, { recursive: true, filter: path => !path.endsWith(".test.ts") });
   const loaded = await loadPlugins();
   assert.deepEqual(loaded.problems, []);
   const runner = workflowsIn(loaded);
   assert.equal(runner?.plugin.name, "workflows", "the installed plugin provides workflows");
+  assert.ok(runner);
+  runner.workflows.bind(workflowHost());
+  const api = workflowsApi();
+  assert.deepEqual(runner.workflows.inventory([]), { workflows: [] });
+  assert.deepEqual(await runner.workflows.tick({ sessions: [], current: () => true, sessionsReadAt: Infinity }, api), []);
   assert.equal(cliCommandIn(loaded, "phase").ok, true);
   assert.equal(cliCommandIn(loaded, "workflow").ok, true);
   const listed = await listInstalledPlugins();
@@ -109,47 +87,64 @@ function fakeEngine(blocks: Record<string, Block>, retried: { ok: boolean }) {
 }
 
 {
-  const block = { round: "/r/1", target: "rec-a", retry: true, detail: "it stopped" } satisfies Block;
-  const resumable = { round: "/r/2", target: "rec-b", resume: "rec-c", retry: false, detail: "it slept" } satisfies Block;
-  const retried = { ok: false };
-  const { api, calls, posted } = fakeEngine({ "blocked:1": block, "blocked:2": resumable }, retried);
-  workflows.activity({ runs: [], launches: [], first: new Map() }, api);
-  assert.equal(workflows.act("other", false, "rec-a", api), false, "an id the plugin did not report is passe's");
-  assert.equal(workflows.act("blocked:1", true, "rec-a", api), true, "the secondary button is taken and ignored");
-  assert.equal(calls.length, 0);
-  assert.equal(workflows.act("blocked:1", false, "rec-a", api), true);
+  const posted: ActivityUpdate[] = [];
+  const calls: string[] = [];
+  const api = workflowsApi({
+    post: update => { posted.push(update); },
+    resume: async (round, record) => { calls.push(`resume ${round} ${record}`); return { ok: true }; },
+  });
+  const blocked = (id: string) => {
+    const round = join(home, id);
+    mkdirSync(round);
+    return { version: 1, id, round, log: round, name: id, index: 0, phases: [], completed: [], status: "blocked" } as Run;
+  };
+  const failed = blocked("one");
+  const exited = blocked("two");
+  const target = "rec-a";
+  failed.pending = {
+    id: "attempt", index: 0, cwd: home, target, prompt: "working", started: 1,
+    source: { agent: "claude", sessionId: "source", pid: 1, cwd: home, address: "source-pane" },
+  };
+  const first = `workflow:${failed.round}`;
+  const second = `workflow:${exited.round}`;
+  const input = { runs: [failed, exited], launches: [], first: new Map(), resumable: { two: "rec-c" } };
+  workflows.activity(input, api);
+  assert.equal(workflows.act("other", false, target, api), false);
+  assert.equal(workflows.act(first, true, target, api), true);
+  assert.equal(posted.length, 0);
+  assert.equal(workflows.act(first, false, target, api), true);
   assert.equal(posted.at(-1)?.title, "Retry failed");
-  assert.equal(posted.at(-1)?.error, "workflow-retry:/r/1");
-  retried.ok = true;
-  workflows.act("blocked:1", false, "rec-a", api);
-  assert.equal(posted.at(-1)?.title, "Workflow retried");
-  assert.equal(workflows.act("blocked:1", false, "rec-a", api), false, "a retried block is no longer the plugin's");
-  workflows.act("blocked:2", false, "rec-c", api);
+  assert.equal(posted.at(-1)?.error, `workflow-retry:${failed.round}`);
+  const retry = workflows.retry;
+  try {
+    workflows.retry = () => ({ ok: true, note: "retried" });
+    workflows.act(first, false, target, api);
+    assert.equal(posted.at(-1)?.title, "Workflow retried");
+    assert.equal(workflows.act(first, false, target, api), false);
+  } finally { workflows.retry = retry; }
+  workflows.act(second, false, "rec-c", api);
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.deepEqual(posted.slice(-2).map(update => update.title), ["Resuming workflow", "Workflow resumed"]);
-  assert.ok(calls.includes("resume /r/2 rec-c"));
-  workflows.activity({ runs: [], launches: [], first: new Map() }, api);
-  assert.equal(workflows.dismiss("blocked:1", api), true);
-  assert.ok(calls.includes("dismiss /r/1"));
+  assert.ok(calls.includes(`resume ${exited.round} rec-c`));
+  workflows.activity(input, api);
+  assert.equal(workflows.dismiss(first, api), true);
   assert.equal(workflows.dismiss("other", api), false);
   workflows.reset?.();
-  assert.equal(workflows.dismiss("blocked:1", api), false, "reset forgets what was reported");
-  console.log("ok   Retry, Resume and dismiss act only on the blocked runs the plugin reported");
+  assert.equal(workflows.dismiss(first, api), false);
+  assert.equal(workflows.activity(input, api).some(update => update.id === first), false);
 }
 
 {
-  const { api } = fakeEngine({}, { ok: true });
+  const api = workflowsApi();
+  workflows.list(api);
+  const body = workflows.settings.blank(api);
+  assert.ok(workflows.settings.save("review", body, api).ok);
   assert.deepEqual(workflows.list(api).map(entry => entry.name), ["review"]);
-  assert.equal(workflows.settings.says, "New tasks use the saved workflow.");
-  console.log("ok   the list and the settings come from the engine");
-}
-
-{
-  const { api } = fakeEngine({}, { ok: true });
-  assert.equal(workflows.start("review", api).name, "review");
-  assert.ok(workflows.starting("/r/run", api));
-  assert.equal(workflows.starting("/r/plain", api), undefined);
-  assert.equal(workflows.firstLaunch("/r/run", api)?.log, "/l");
-  assert.equal(workflows.firstLaunch("/r/plain", api), undefined);
-  console.log("ok   task start and the first launch come from the engine");
+  const start = workflows.start("review", api);
+  const round = join(home, "task", "tasks", "review");
+  start.create(round, join(round, "log"));
+  assert.ok(workflows.starting(round, api));
+  assert.equal(workflows.starting(join(home, "plain"), api), undefined);
+  assert.equal(workflows.firstLaunch(round, api)?.log, join(round, "log"));
+  assert.equal(workflows.firstLaunch(join(home, "plain"), api), undefined);
 }

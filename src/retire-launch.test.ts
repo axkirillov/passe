@@ -1,3 +1,4 @@
+import "./fixture-workflow-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -5,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { workflowActivityUpdates, type Block } from "./blocked-workflows.ts";
+import { workflowActivityUpdates, type Block } from "../plugins/workflows/blocked-workflows.ts";
 import { expoIdentity } from "./expo.ts";
 import { plantWorkflows } from "./fixture-workflows.ts";
 import { retireFirstLaunch, retryFirstLaunch, type Runtime } from "./lifecycle.ts";
@@ -16,9 +17,9 @@ import { roundDir, workflowsDir } from "./paths.ts";
 import { readRoundInventory } from "./round-inventory.ts";
 import { hostAddress, type HostState } from "./session-host.ts";
 import { changeState, createRecord, recordDir } from "./session-record.ts";
-import { lockWorkflow } from "./workflow-lock.ts";
-import { snapshot } from "./workflow.ts";
-import * as workflow from "./workflow-run.ts";
+
+import { snapshot } from "../plugins/workflows/workflow.ts";
+import * as workflow from "../plugins/workflows/workflow-run.ts";
 import { createWorktree, git, requireWorktree } from "./worktree.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-retire-")));
@@ -77,7 +78,7 @@ try {
   const blocked = new Map<string, Block>();
   const updates = () => {
     const inventory = readRoundInventory();
-    return workflowActivityUpdates(inventory.workflows, scan().firstLaunches ?? [], blocked, reported, path => path, inventory.replacements);
+    return workflowActivityUpdates(inventory.workflows as workflow.Run[], scan().firstLaunches ?? [], blocked, reported, path => path, inventory.replacements);
   };
   assert.deepEqual(updates().map(update => update.action), [undefined]);
   const retire = () => retireFirstLaunch(first, replacement, io);
@@ -99,7 +100,7 @@ try {
   writeFileSync(join(later, "accepted.md"), request);
   assert.deepEqual(updates().map(update => update.action), ["Retire"]);
   assert.deepEqual(updates(), []);
-  const unlock = lockWorkflow(later);
+  const unlock = workflow.lockRound(later);
   try { assert.equal(retire().ok, false, "a changing replacement cannot authorize retirement"); }
   finally { unlock(); }
   assert.equal(retireFirstLaunch({ ...first, pane: hostAddress(randomUUID()) }, replacement, io).ok, false);

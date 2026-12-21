@@ -1,14 +1,10 @@
-import { profile, requireProfile } from "./harness-models.ts";
+import { host } from "./host.ts";
+import type { Agent, TaskAgent, Condition } from "passe/plugin-api";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, openSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
-import { LineCounter, parseDocument, stringify } from "yaml";
 
-import { harnessOf, type Agent, type TaskAgent } from "./agent.ts";
-import { conditionProblem, type Condition } from "./condition.ts";
-import { catalog, defaultModelId, modelAlias, modelFor } from "./models.ts";
-import { workflowsDir } from "./paths.ts";
 
 export type Phase = { name: string; agent: TaskAgent; model: string; effort: string; instruction: string };
 export type Workflow = { name: string; file: string; phases: Phase[]; suggestWhen?: Condition };
@@ -28,17 +24,14 @@ const retiredKeys = ["requiresTicket"];
 export const noSettings: Settings = { keepsHistory: false };
 const identifier = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 export function parse(text: string, stored = false): Parsed {
-  const lines = new LineCounter();
-  const doc = parseDocument(text, { lineCounter: lines, uniqueKeys: true });
+  const doc = host.yaml(text);
   const problem = (why: string, path: (string | number)[] = []): Parsed => {
-    const node = doc.getIn(path, true) as { range?: number[] } | undefined;
-    const at = lines.linePos(node?.range?.[0] ?? 0);
-    return { why: `line ${at.line}: ${why}` };
+    return { why: `line ${doc.line(path)}: ${why}` };
   };
   if (doc.errors.length) return { why: doc.errors[0].message };
   if (doc.warnings.length) return { why: doc.warnings[0].message };
   let value: unknown;
-  try { value = doc.toJS({ maxAliasCount: 0 }); }
+  try { value = doc.value(); }
   catch (e) { return problem(message(e)); }
   if (!record(value)) return problem("a workflow is a mapping with a phases list.");
   const stray = Object.keys(value).find((k) => k !== "phases" && !settingKeys.includes(k as typeof settingKeys[number]) && !(stored && retiredKeys.includes(k)));
@@ -51,7 +44,7 @@ export function parse(text: string, stored = false): Parsed {
   }
   for (const key of conditionKeys) {
     if (value[key] === undefined) continue;
-    const wrong = conditionProblem(value[key]);
+    const wrong = host.conditionProblem(value[key]);
     if (wrong) return problem(`${key} ${wrong.why}`, wrong.key ? [key, wrong.key] : [key]);
     settings[key] = value[key] as Condition;
   }
@@ -72,9 +65,9 @@ export function parse(text: string, stored = false): Parsed {
     if ("alias" in phase) {
       if (explicitKeys.some((key) => key in phase)) return problem("use alias or agent, model and effort, not both.", [...path, "alias"]);
       if (typeof phase.alias !== "string" || !phase.alias.trim()) return problem("alias must be a model alias name.", [...path, "alias"]);
-      const pick = modelAlias(phase.alias);
+      const pick = host.modelAlias(phase.alias);
       if (!pick) return problem(`unknown model alias ${JSON.stringify(phase.alias)}. Name it in the aliases plugin (or another plugin that provides namedPicks), or use agent, model and effort.`, [...path, "alias"]);
-      const model = modelFor(pick.model);
+      const model = host.modelFor(pick.model);
       phases.push({ name, agent: model.agent, model: model.spec, effort: pick.effort, instruction });
       usesAliases = true;
       continue;
@@ -83,13 +76,13 @@ export function parse(text: string, stored = false): Parsed {
       if (typeof phase[key] !== "string" || !phase[key].trim()) return problem(`phase ${i + 1} requires ${key}.`, path);
     }
     const p = phase as Phase;
-    const harness = harnessOf(p.agent);
+    const harness = host.harnessOf(p.agent);
     if (stored) {
       if (!/^[a-z][a-z0-9_-]*$/.test(p.agent)) return problem("invalid saved agent.", [...path, "agent"]);
       phases.push(p);
       continue;
     }
-    const plugin = profile(harness);
+    const plugin = host.profile(harness);
     if (!plugin) return problem("agent must name an installed harness or a catalog model.", [...path, "agent"]);
     if (!new RegExp(plugin.pattern).test(p.model)) return problem(`model must be explicit for ${harness}.`, [...path, "model"]);
     if (!plugin.efforts.includes(p.effort)) return problem(`effort for ${harness} must be ${plugin.efforts.join(", ")}.`, [...path, "effort"]);
@@ -98,23 +91,10 @@ export function parse(text: string, stored = false): Parsed {
   return usesAliases ? { phases, settings, usesAliases: true } : { phases, settings };
 }
 
-export function atomic(file: string, text: string, durable = false): void {
-  mkdirSync(dirname(file), { recursive: true });
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temporary, text, { flag: "wx", mode: 0o600, flush: durable });
-    renameSync(temporary, file);
-    if (durable) {
-      const fd = openSync(dirname(file), "r");
-      try { fsyncSync(fd); } finally { closeSync(fd); }
-    }
-  } finally { rmSync(temporary, { force: true }); }
-}
-
 export function blank(): string {
-  const entry = catalog() ? modelFor(defaultModelId()) : undefined;
+  const entry = host.catalog() ? host.modelFor(host.defaultModelId()) : undefined;
   const agent = entry?.agent ?? "harness";
-  const model = entry && (profile(agent)?.aliases?.[entry.spec] ?? entry.spec);
+  const model = entry && (host.profile(agent)?.aliases?.[entry.spec] ?? entry.spec);
   return `phases:
   - name: work
     agent: ${agent}
@@ -125,7 +105,7 @@ export function blank(): string {
 `;
 }
 
-export function entries(dir = workflowsDir()): Entry[] {
+export function entries(dir = host.workflowsDir()): Entry[] {
   const files = yamls(dir);
   return files.map((f) => {
     const file = join(dir, f);
@@ -140,28 +120,28 @@ export function entries(dir = workflowsDir()): Entry[] {
   });
 }
 
-export function list(dir = workflowsDir()): Workflow[] {
+export function list(dir = host.workflowsDir()): Workflow[] {
   return entries(dir).flatMap(({ why, phases, ...rest }) => phases && !why ? [{ ...rest, phases }] : []);
 }
 
-export function snapshot(name: unknown, dir = workflowsDir()): Snapshot {
+export function snapshot(name: unknown, dir = host.workflowsDir()): Snapshot {
   if (typeof name !== "string") throw new Error("no workflow was named.");
   const file = pathOf(name, dir);
   const text = readFileSync(file, "utf8");
   const parsed = parse(text);
   if ("why" in parsed) throw new Error(parsed.why);
-  return { name, file, text: parsed.usesAliases ? stringify({ ...parsed.settings, phases: parsed.phases }) : text, phases: parsed.phases, settings: parsed.settings };
+  return { name, file, text: parsed.usesAliases ? host.stringify({ ...parsed.settings, phases: parsed.phases }) : text, phases: parsed.phases, settings: parsed.settings };
 }
 
-export function find(name: unknown, dir = workflowsDir()): Workflow | undefined {
+export function find(name: unknown, dir = host.workflowsDir()): Workflow | undefined {
   try { return snapshot(name, dir); } catch { return undefined; }
 }
 
-export function settingsOf(name: unknown, dir = workflowsDir()): Settings {
+export function settingsOf(name: unknown, dir = host.workflowsDir()): Settings {
   try { return snapshot(name, dir).settings; } catch { return noSettings; }
 }
 
-export function text(name: string, dir = workflowsDir()): { text: string } | { why: string } {
+export function text(name: string, dir = host.workflowsDir()): { text: string } | { why: string } {
   try { return { text: readFileSync(pathOf(name, dir), "utf8") }; }
   catch (e) { return { why: message(e) }; }
 }
@@ -171,7 +151,7 @@ function historyDir(name: string, dir: string): string {
   return join(dir, ".history", name);
 }
 
-export function revisions(name: string, dir = workflowsDir()): number[] {
+export function revisions(name: string, dir = host.workflowsDir()): number[] {
   try {
     return readdirSync(historyDir(name, dir), { withFileTypes: true })
       .filter((entry) => entry.isFile() && /^\d{1,15}\.yaml$/.test(entry.name))
@@ -183,7 +163,7 @@ export function revisions(name: string, dir = workflowsDir()): number[] {
   }
 }
 
-export async function revision(name: string, at: unknown, dir = workflowsDir()): Promise<string> {
+export async function revision(name: string, at: unknown, dir = host.workflowsDir()): Promise<string> {
   if (typeof at !== "number" || !Number.isSafeInteger(at) || at < 0) throw new Error("Invalid workflow revision.");
   return readFile(join(historyDir(name, dir), `${at}.yaml`), "utf8");
 }
@@ -210,14 +190,14 @@ function saveRevision(name: string, dir: string, file: string, next: string) {
       record(last, current);
     }
     record(Math.max(last + 1, now), next);
-    atomic(file, next);
+    host.atomic(file, next);
   } catch (e) {
     for (const path of added) rmSync(path, { force: true });
     throw e;
   }
 }
 
-export function save(name: string, body: string, dir = workflowsDir()): Saved {
+export function save(name: string, body: string, dir = host.workflowsDir()): Saved {
   try {
     const file = pathOf(name, dir);
     const parsed = parse(body);
@@ -227,7 +207,7 @@ export function save(name: string, body: string, dir = workflowsDir()): Saved {
   } catch (e) { return { ok: false, why: message(e) }; }
 }
 
-export function rename(from: string, to: string, dir = workflowsDir()): Renamed {
+export function rename(from: string, to: string, dir = host.workflowsDir()): Renamed {
   try {
     if (!identifier.test(to)) return { ok: false, why: "workflow names must be letters, digits, dashes or underscores." };
     const source = pathOf(from, dir);
@@ -252,14 +232,14 @@ export function rename(from: string, to: string, dir = workflowsDir()): Renamed 
   } catch (e) { return { ok: false, why: message(e) }; }
 }
 
-export function fileOf(name: string, dir = workflowsDir()): string | undefined {
+export function fileOf(name: string, dir = host.workflowsDir()): string | undefined {
   try { return pathOf(name, dir); } catch { return undefined; }
 }
 
-export function harness(phase: Phase): Agent { return harnessOf(phase.agent); }
+export function harness(phase: Phase): Agent { return host.harnessOf(phase.agent); }
 export function model(phase: Phase): string { return phase.model; }
 export function flags(phase: Phase): string[] {
-  return ["--model", phase.model, requireProfile(harness(phase)).effortFlag, phase.effort];
+  return ["--model", phase.model, host.requireProfile(harness(phase)).effortFlag, phase.effort];
 }
 
 function pathOf(name: string, dir: string): string {

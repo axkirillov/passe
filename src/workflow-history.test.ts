@@ -1,10 +1,11 @@
+import "./fixture-workflow-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { blank, list, rename, revision, revisions, save, snapshot } from "./workflow.ts";
+import { blank, list, rename, revision, revisions, save, snapshot } from "../plugins/workflows/workflow.ts";
 
 const dir = fs.mkdtempSync(join(tmpdir(), "passe-workflow-history-"));
 const file = join(dir, "publish.yml");

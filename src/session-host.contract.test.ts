@@ -1,3 +1,4 @@
+import "./fixture-workflow-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -27,8 +28,8 @@ import { installMachineFixture, machineFolders, placesUnder } from "./fixture-ma
 import { installPlugins } from "./plugin-install.ts";
 import { loadMultiplexers } from "./multiplexer-plugins.ts";
 import { pluginsDir } from "./plugins.ts";
-import { snapshot } from "./workflow.ts";
-import * as workflows from "./workflow-run.ts";
+import { snapshot } from "../plugins/workflows/workflow.ts";
+import * as workflows from "../plugins/workflows/workflow-run.ts";
 import { windowLifecycle } from "./window-lifecycle.ts";
 import { seedModels } from "./fixture-models.ts";
 

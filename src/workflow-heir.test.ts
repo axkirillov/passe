@@ -1,5 +1,6 @@
+import "./fixture-workflow-host.ts";
 import assert from "node:assert/strict";
-import { wokenOwner } from "./workflow-heir.ts";
+import { wokenOwner } from "../plugins/workflows/workflow-heir.ts";
 import type { Session } from "./line.ts";
 import type { SessionRecord } from "./session-record.ts";
 

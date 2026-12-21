@@ -13,7 +13,8 @@ import { roundDir, roundIdOf, roundIds, searchPath, taskHome } from "./paths.ts"
 import { briefSessions } from "./sessions-cli.ts";
 import { journalLastWords } from "./journal.ts";
 import { expoName } from "./worktree.ts";
-import type { Identity } from "./workflow-run.ts";
+import type { Identity } from "./session-identity.ts";
+import { workflowsInUse } from "./workflows-use.ts";
 import { unsettingSessionMarkers } from "./session-markers.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
 import { inspectHost, isHost, launchHost, newHostAddress, stopHost, type HostState } from "./session-host.ts";
@@ -70,7 +71,8 @@ function readText(file: string): string | undefined {
   try { return readFileSync(file, "utf8").trim() || undefined; } catch { return undefined; }
 }
 
-function isWorkflowOnly(dir: string): boolean {
+function isWorkflowOnly(dir: string, file = workflowsInUse()?.workflows.definition(dir)): boolean {
+  if (!file) return false;
   const meta = readText(join(dir, "meta.json"));
   return !!meta && JSON.parse(meta)?.workflowOnly === true;
 }
@@ -86,7 +88,8 @@ export function passeCommands(workflowOnly = false): string[] {
 }
 
 export function expoTask(dir: string, sessions: readonly string[]): ExpoTask {
-  return { dir, request: readText(join(dir, "accepted.md")) ?? "", workflowOnly: isWorkflowOnly(dir), workflowFile: join(dir, "workflow.yaml"), sessions };
+  const workflowFile = workflowsInUse()?.workflows.definition(dir) ?? "";
+  return { dir, request: readText(join(dir, "accepted.md")) ?? "", workflowOnly: isWorkflowOnly(dir, workflowFile), workflowFile, sessions };
 }
 
 function fallbackPick(): ExpoPick {

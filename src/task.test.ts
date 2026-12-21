@@ -1,4 +1,5 @@
 import { useMultiplexers } from "./fixture-multiplexers.ts";
+import "./fixture-workflow-host.ts";
 import { fixtureCatalog } from "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -23,11 +24,11 @@ const expoPrompt = (dir: string, sessions: string[] = []) => prompt(expoTask(dir
 const { first } = await import("./log.ts");
 const { agentDir, artifactsDir, requestFile, roundIdOf, workflowsDir } = await import("./paths.ts");
 const { piStateDir } = await import("../plugins/pi/paths.ts");
-const { save } = await import("./workflow.ts");
+const { save } = await import("../plugins/workflows/workflow.ts");
 const { readRecord, recordDir, recordOfHarness } = await import("./session-record.ts");
 const reportingSettings = (sessionId: string) => join(recordDir(recordOfHarness(sessionId)!.id), "expo-settings.json");
 const { feature: seed, plantWorkflows } = await import("./fixture-workflows.ts");
-const { read: readRun, readAsync: readRunAsync, configuration } = await import("./workflow-run.ts");
+const { read: readRun, readAsync: readRunAsync, configuration } = await import("../plugins/workflows/workflow-run.ts");
 type Launch = { command: string; args: string[]; options: Parameters<Spawn>[2] };
 const launches: Launch[] = [];
 configureModels(fixtureCatalog);

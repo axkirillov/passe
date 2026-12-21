@@ -1,3 +1,4 @@
+import "./fixture-workflow-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -16,8 +17,8 @@ plantWorkflows(workflowsDir());
 const { readRoundInventory } = await import("./round-inventory.ts");
 const { verdict } = await import("./expo.ts");
 const { pluginsDir } = await import("./plugins.ts");
-const W = await import("./workflow-run.ts");
-const { snapshot } = await import("./workflow.ts");
+const W = await import("../plugins/workflows/workflow-run.ts");
+const { snapshot } = await import("../plugins/workflows/workflow.ts");
 const original = fs.readdirSync;
 const originalStat = fs.statSync;
 let listings = 0;
@@ -62,6 +63,8 @@ try {
   assert.ok(!roundIds().includes("active"));
   statDenied = undefined;
 
+  const { installPlugins } = await import("./plugin-install.ts");
+  installPlugins(join(process.cwd(), "plugins"), ["workflows"]);
   await build({ entryPoints: [new URL("./round-worker.ts", import.meta.url).pathname], bundle: true,
     platform: "node", format: "cjs", target: "node22", outfile: join(home, "round-worker.cjs"), logLevel: "silent" });
   assert.deepEqual(await reader.read(), inventory, "the real bundled worker returns the same inventory");

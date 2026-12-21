@@ -1,23 +1,12 @@
+import { host } from "./host.ts";
+import type { WorkflowSessionRecord as SessionRecord, Session } from "passe/plugin-api";
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-import { isHost } from "./session-host.ts";
-import { allRecords, type SessionRecord } from "./session-record.ts";
 import { wokenOwner } from "./workflow-heir.ts";
-import type { Session } from "./line.ts";
-import { saveMessage } from "./continuation.ts";
-import { claimed, roundFor } from "./log.ts";
-import { taskOf } from "./about.ts";
-import { roundDir, roundIdOf, roundIds, workflowDir } from "./paths.ts";
-import { harnesses, resumeFlags } from "./harness-plugins.ts";
-import { requireProfile, validHarnessId } from "./harness-models.ts";
-import { models } from "./models.ts";
-import { flagValue } from "./launch-record.ts";
-import { atomic, harness, parse, type Phase, type Snapshot } from "./workflow.ts";
-import { lockWorkflow, lockWorkflowAsync } from "./workflow-lock.ts";
-import { readStateText } from "./state-file.ts";
+import { harness, parse, type Phase, type Snapshot } from "./workflow.ts";
 
 export type Identity = Pick<Session, "pid" | "sessionId" | "address" | "cwd" | "agent">;
 export type Choice = { agent: Session["agent"]; flags: string[] };
@@ -38,9 +27,9 @@ export type Run = {
 export type Progress = { name: string; phase: string; status: Run["status"]; why?: string };
 
 export function create(round: string, log: string, workflow: Snapshot): Run {
-  atomic(join(round, "workflow.yaml"), workflow.text);
+  host.atomic(join(round, "workflow.yaml"), workflow.text);
   const run: Run = {
-    version: 1, id: roundIdOf(round), name: workflow.name, round, log,
+    version: 1, id: host.roundIdOf(round), name: workflow.name, round, log,
     harnesses: workflow.phases.map(harness), phases: workflow.phases, index: 0, completed: [], status: "routing",
   };
   mkdirSync(latchDir(run), { recursive: true });
@@ -66,9 +55,9 @@ export function read(round: string): Run | undefined {
 function readWithSettings(round: string) {
   const file = join(round, "workflow-state.json");
   if (!existsSync(file)) return undefined;
-  const run = addressed(JSON.parse(readStateText(file)) as Run);
+  const run = addressed(JSON.parse(host.readStateText(file)) as Run);
   validateState(run, round, sameFolder(run.round, round));
-  return validateDefinition(run, round, readStateText(join(round, "workflow.yaml")));
+  return validateDefinition(run, round, host.readStateText(join(round, "workflow.yaml")));
 }
 
 export async function readAsync(round: string): Promise<Run | undefined> {
@@ -99,8 +88,8 @@ function addressed(run: Run): Run {
 }
 
 function validateState(run: Run, round: string, same: boolean): void {
-  if (run.version !== 1 || !same || run.id !== roundIdOf(round) || !Array.isArray(run.phases) ||
-      (run.harnesses !== undefined && (!Array.isArray(run.harnesses) || run.harnesses.length !== run.phases.length || !run.harnesses.every(validHarnessId))) ||
+  if (run.version !== 1 || !same || run.id !== host.roundIdOf(round) || !Array.isArray(run.phases) ||
+      (run.harnesses !== undefined && (!Array.isArray(run.harnesses) || run.harnesses.length !== run.phases.length || !run.harnesses.every(host.validHarnessId))) ||
       !Number.isInteger(run.index) || run.index < 0 || run.index >= run.phases.length ||
       (run.next !== undefined && (!Number.isInteger(run.next) || run.next < 0 || run.next >= run.phases.length || run.next === run.index)) ||
       (run.skipped !== undefined && !Array.isArray(run.skipped)) ||
@@ -128,9 +117,9 @@ function validateDefinition(run: Run, round: string, text: string) {
 }
 
 function ofWorktree(cwd: string): Run | undefined {
-  const task = taskOf(cwd);
-  const id = claimed(task) ?? roundFor(task);
-  return id ? read(roundDir(id)) : undefined;
+  const task = host.taskOf(cwd);
+  const id = host.claimed(task) ?? host.roundFor(task);
+  return id ? read(host.roundDir(id)) : undefined;
 }
 
 export function forSession(source: Session, round?: string): Run | undefined {
@@ -139,9 +128,9 @@ export function forSession(source: Session, round?: string): Run | undefined {
   return runs().find((r) => matches(source, r.owner) || matches(source, r.pending?.source)) ?? associated;
 }
 
-export function runs(names: readonly string[] = roundIds()): Run[] {
+export function runs(names: readonly string[] = host.roundIds()): Run[] {
   return names.flatMap((name) => {
-    const round = roundDir(name);
+    const round = host.roundDir(name);
     try { const run = read(round); return run ? [run] : []; }
     catch (e) {
       return [{ version: 1, id: name, name, round, log: "", phases: [], index: 0, completed: [], status: "blocked", why: message(e) } as Run];
@@ -160,17 +149,13 @@ export function movingTo(run: Run, session: Identity): string | undefined {
 }
 
 export function persist(run: Run): void {
-  const hosted = [run.owner?.address, run.pending?.target, run.retiring?.address].some(isHost);
-  atomic(join(run.round, "workflow-state.json"), JSON.stringify(run, null, 2) + "\n", hosted);
+  const hosted = [run.owner?.address, run.pending?.target, run.retiring?.address].some(host.isHost);
+  host.atomic(join(run.round, "workflow-state.json"), JSON.stringify(run, null, 2) + "\n", hosted);
 }
 export function identity(session: Identity): Identity {
   return { pid: session.pid, sessionId: session.sessionId, address: session.address, cwd: session.cwd, agent: session.agent };
 }
 export type Owner = Pick<Identity, "sessionId" | "cwd" | "agent" | "address">;
-export function matches(session: Owner, owner?: Owner): boolean {
-  if (!owner || session.sessionId !== owner.sessionId || session.cwd !== owner.cwd || session.agent !== owner.agent) return false;
-  return session.address === owner.address || (!isHost(owner.address) && !isHost(session.address));
-}
 export function repin(run: Run, session: Session): void {
   const current = identity(session);
   if (!run.owner || (run.owner.pid === current.pid && run.owner.address === current.address)) return;
@@ -201,7 +186,7 @@ export function park(run: Run, away: Away = "parked"): void {
 }
 export function woken(run: Run, session: Session): boolean {
   if (run.retiring && matches(session, run.retiring)) return false;
-  if (run.status !== "parked" && isHost(run.owner?.address)) return matches(session, run.owner);
+  if (run.status !== "parked" && host.isHost(run.owner?.address)) return matches(session, run.owner);
   return !!run.owner && session.cwd === run.owner.cwd;
 }
 export function adopt(run: Run, session: Session): void {
@@ -226,7 +211,7 @@ export function handOver(from: Owner, to: Session): boolean {
 function awaitingOwner(run: Run): boolean {
   return run.status === "running" || run.status === "parked" || (run.status === "blocked" && !!run.orphaned);
 }
-export function latchDir(run: Run): string { return join(workflowDir(run.id), run.id); }
+export function latchDir(run: Run): string { return join(host.workflowDir(run.id), run.id); }
 export function latch(run: Run, index = run.index): string { return join(latchDir(run), `${run.phases[index].name}.done`); }
 
 export type PhaseEnd = { ok: true; note: string; final: boolean } | { ok: false; why: string };
@@ -244,7 +229,7 @@ export function phaseDone(source: Identity, note: string, next?: string): PhaseE
     if (target === run.index) return { ok: false, why: `phase ${next} is the current phase; a context handoff (passe handoff --message <file.md>) continues it.` };
     const alreadyDone = completed(run);
     if (!alreadyDone && target === undefined && isFinal(run)) return { ok: true, final: true, note: `phase ${run.phases[run.index].name} is the last; it is done when the user presses Done.` };
-    saveMessage(source, note);
+    host.saveMessage(source, note);
     if (!alreadyDone) {
       mkdirSync(latchDir(run), { recursive: true });
       writeFileSync(latch(run), "", { flag: "wx" });
@@ -280,7 +265,7 @@ export function finalSettings(source: Session) {
   return run && readWithSettings(run.round)?.settings;
 }
 
-export function finishFinal(source: Identity, records: () => readonly SessionRecord[] = allRecords) {
+export function finishFinal(source: Identity, records: () => readonly SessionRecord[] = host.allRecords) {
   const found = forSession(source as Session);
   if (!found) return undefined;
   if (found.status === "completed" || found.status === "routing") return readWithSettings(found.round)?.settings;
@@ -468,21 +453,21 @@ export function configuration(run: Run, index = run.index): Choice {
   if (run.chosen?.index === index) return savedChoice(run, run.chosen);
   const phase = run.phases[index];
   const agent = run.harnesses?.[index] ?? migratedHarness(harness(phase), phase.model);
-  const plugin = requireProfile(agent);
+  const plugin = host.requireProfile(agent);
   if (!new RegExp(plugin.pattern).test(phase.model) || !plugin.efforts.includes(phase.effort)) throw new Error(`The saved phase ${phase.name} is incompatible with ${agent}.`);
   return { agent, flags: ["--model", phase.model, plugin.effortFlag, phase.effort] };
 }
 
 function migratedHarness(agent: string, spec?: string) {
-  const available = models.filter(model => model.spec === spec);
+  const available = host.models.filter(model => model.spec === spec);
   if (available.length !== 1) return agent;
   const target = available[0].agent;
-  return harnesses().get(target)?.legacyAgent === agent ? target : agent;
+  return host.harnesses().get(target)?.legacyAgent === agent ? target : agent;
 }
 
 function savedChoice(run: Run, choice: Choice): Choice {
-  const agent = run.harnesses ? choice.agent : migratedHarness(choice.agent, flagValue(choice.flags, "--model"));
-  return { agent, flags: resumeFlags(agent, choice.flags) };
+  const agent = run.harnesses ? choice.agent : migratedHarness(choice.agent, host.flagValue(choice.flags, "--model"));
+  return { agent, flags: host.resumeFlags(agent, choice.flags) };
 }
 
 export function successor(run: Run, pending: Pending): Choice {
@@ -491,7 +476,7 @@ export function successor(run: Run, pending: Pending): Choice {
     if (chosen) return chosen;
     const phase = run.phases[pending.index];
     const agent = harness(phase);
-    const plugin = harnesses().get(agent);
+    const plugin = host.harnesses().get(agent);
     return { agent, flags: plugin ? ["--model", phase.model, plugin.model.effortFlag, phase.effort] : [] };
   }
   return pending.chosen ? savedChoice(run, pending.chosen) : configuration(run, pending.index);
@@ -508,8 +493,9 @@ export function choose(session: Session, chosen: Choice): void {
   } finally { release(); }
 }
 
-export function lock(run: Run): () => void { return lockWorkflow(run.round); }
-export function lockAsync(run: Run): Promise<() => Promise<void>> { return lockWorkflowAsync(run.round); }
+export function lockRound(round: string): () => void { return host.lockFolder(round, "workflow.lock", "a workflow transition"); }
+export function lock(run: Run): () => void { return lockRound(run.round); }
+export function lockAsync(run: Run): Promise<() => Promise<void>> { return host.lockFolderAsync(run.round, "workflow.lock", "a workflow transition"); }
 export async function lockedSince(run: Run): Promise<number | undefined> {
   try { return (await stat(join(run.round, "workflow.lock"))).mtimeMs; } catch { return undefined; }
 }
@@ -523,3 +509,5 @@ function sameFolder(left: string, right: string): boolean {
 }
 
 function message(e: unknown): string { return e instanceof Error ? e.message : String(e); }
+
+export function matches(session: Owner, owner?: Owner): boolean { return host.matches(session, owner); }

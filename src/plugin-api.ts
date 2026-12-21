@@ -892,6 +892,283 @@ export type LogPlugin = {
   beforeLeaving(passe: SessionPluginContext): string;
 };
 
+export type Agent = string;
+export type TaskAgent = string;
+export type Session = LineSession;
+export type Identity = Pick<Session, "pid" | "sessionId" | "address" | "cwd" | "agent">;
+export type Owner = Omit<Identity, "pid">;
+export type ParkedRow = Owner & { workflowPhase?: string; workflow?: Session["workflow"] };
+export type Line = { sessions: Session[]; gone: LineGone[]; scheduled: ParkedRow[]; parked: ParkedRow[] };
+export type Condition = { match: string; command?: string; output?: string };
+export type FirstLaunch = LaunchAttempt & { task: string; record: string; detail: string; exited?: true; grouped?: true; replacement?: string };
+export type Ticked = Result & { stuck?: { round: string; since: number } };
+
+export type Probe = {
+  list(agent: string, command: string[]): Promise<Set<string> | { why: string }>;
+  ask(agent: string, spec: string, command: string[]): Promise<string | null>;
+};
+
+export type WorkflowTransitions = {
+  retire(round: string, source: Identity, target: Session, forward: boolean): Promise<Result>;
+  advance(round: string, index: number, source: Session): Promise<Result>;
+};
+
+export type RecordState = "starting" | "live" | "leaving" | "parked" | "archived" | "ended" | "lost";
+export type RecordIntent = "park" | "schedule" | "archive" | "close" | "handoff" | "move" | "restart";
+export type RecordStep = "asked" | "noted" | "successor-ready" | "closed";
+export type RecordBy = "window" | "command" | "session" | "check";
+export type RecordDifference = "not-in-scan" | "unreported" | "pane-gone" | "worktree-gone" | "scan-differs" | "report-differs";
+
+export type RecordLeaving = { intent: RecordIntent; step: RecordStep; askedAt: number; deadline: number; by: RecordBy; detail?: Record<string, unknown> };
+
+export type RecordRun = {
+  worktree: string;
+  machine?: string;
+  pane?: string;
+  hostExit?: HostState;
+  wake?: { key: string; fingerprint: string; choice: ModelPick };
+  guestBoot?: HostState["guestBoot"];
+  expectedExit?: true;
+  pid?: number;
+  processStartedAt?: number;
+  startedAt: number;
+};
+
+export type WorkflowSessionRecord = {
+  version: 1;
+  id: string;
+  origin: "launched" | "found";
+  agent: Agent;
+  harnessId?: string;
+  transcript?: string;
+  task?: string;
+  previous?: string;
+  handedToHarness?: string;
+  model?: string;
+  effort?: string;
+  state: RecordState;
+  since: number;
+  reason?: string;
+  leaving: RecordLeaving | null;
+  run: RecordRun;
+  runs: number;
+  reporting?: boolean;
+  leftPane?: string;
+  differences?: Partial<Record<RecordDifference, number>>;
+  dismissed?: number;
+  restoreProblem?: string;
+};
+
+export type WorkflowSessions = {
+  timeout: number;
+  validate(cwd: string): string;
+  sessions(): Session[];
+  received(session: Session, prompt: string): boolean;
+  handoff(source: Session, options: { advance?: boolean; retireAfterTurn?: boolean; expectedPhase?: ExpectedHandoff }): Promise<Result>;
+  launch(request: {
+    cwd: string;
+    agent: Agent;
+    flags?: string[];
+    log?: string;
+    message?: string;
+    launchId?: string;
+    source?: Session;
+    requireNew?: boolean;
+    targeted?(pane: string): void;
+  }): Promise<{ ok: true; session: Session; reused: boolean } | { ok: false; why: string }>;
+  retire(source: Identity, target: Session, forward?: boolean): Result;
+  window(pending: { cwd: string; id: string }): string | undefined;
+  closeUnstarted(target: string, harness: () => Agent): void;
+  recordSuccessor(round: string, log: string, source: Identity, target: Session): void;
+  recordRetired(log: string, source: Identity, target: Session): void;
+  leftOpen(target: Session, why: string): Result;
+  awayWorktrees(): Map<string, "parked" | "archived" | "binned">;
+  sameRun(session: Identity, owner?: Identity): boolean;
+};
+
+export type WorkflowHost = {
+  stamped(name: string): boolean;
+  taskOf(cwd: string): string;
+  harnessOf(choice: TaskAgent | ModelPick): Agent;
+  atomic(file: string, text: string, durable?: boolean): void;
+  heldByRelay(session: Session): boolean;
+  heldForAnswer(session: Session): boolean;
+  heldForHandoff(session: Session): boolean;
+  conditionProblem(value: unknown): { why: string; key?: string } | undefined;
+  fit(condition: Condition, text: string): Promise<{ at: number; checks: number } | undefined>;
+  problems(uses: { who: string; agent: string; spec: string }[], saved: { agent: string; spec: string }[], probe: Probe): Promise<SettingsProblem[]>;
+  saveMessage(session: Pick<Session, "agent" | "sessionId">, message: string): void;
+  exitConfirmed(record: WorkflowSessionRecord): boolean;
+  firstLaunchUpdates(launches: readonly FirstLaunch[], reported: Map<string, FirstLaunch>): ActivityUpdate[];
+  lockFolder(folder: string, name: string, what: string): () => void;
+  lockFolderAsync(folder: string, name: string, what: string): Promise<() => Promise<void>>;
+  betweenTurns(session: Session): boolean;
+  profile(id: string): HarnessModel | undefined;
+  requireProfile(id: string): HarnessModel;
+  validHarnessId(id: unknown): id is string;
+  harnesses(): ReadonlyMap<string, HarnessPlugin>;
+  resumeFlags(agent: string, flags?: readonly string[]): string[];
+  flagValue(flags: readonly string[], name: string): string | undefined;
+  claimed(task: string): string | undefined;
+  roundFor(task: string): string | undefined;
+  reloadModels(): void;
+  catalog(): object | null;
+  defaultModelId(agent?: string): string;
+  modelAlias(name: string): ModelPick | undefined;
+  modelFor(id: string): Model;
+  readonly models: readonly Model[];
+  logDir(id: string): string;
+  logsDir(): string;
+  taskRounds(): string;
+  requestOf(id: string): string;
+  roundDir(id: string): string;
+  roundIdOf(round: string): string;
+  roundIds(strict?: boolean): string[];
+  workflowDir(id: string): string;
+  workflowsDir(): string;
+  leftPaneOf(session: Identity): string | undefined;
+  canSealHostLaunch(address: string): boolean;
+  isHost(address?: string): boolean;
+  matches(session: Owner, owner?: Owner): boolean;
+  allRecords(): WorkflowSessionRecord[];
+  recordsAt(worktree: string, among?: readonly WorkflowSessionRecord[]): WorkflowSessionRecord[];
+  readStateText(path: string, now?: number): string;
+  moveIn(from: string, to: string): boolean;
+  yaml(text: string): {
+    errors: readonly { message: string }[];
+    warnings: readonly { message: string }[];
+    line(path: (string | number)[]): number;
+    value(): unknown;
+  };
+  stringify(value: unknown): string;
+};
+
+export type Renamed = { ok: true; file: string } | { ok: false; why: string };
+export type Kept = { ok: true } | { ok: false; why: string };
+export type Resumed = Kept;
+
+export type Phase = { name: string; agent: TaskAgent; model: string; effort: string; instruction: string };
+export type Workflow = { name: string; file: string; phases: Phase[]; suggestWhen?: Condition };
+export type Entry = Omit<Workflow, "phases"> & { phases?: Phase[]; why?: string };
+export type WorkflowRow = { id: string; round: string; status: string; pending?: { target?: string } };
+export type WorkflowInventory<R = WorkflowRow> = {
+  workflows: R[];
+  replacements?: Record<string, string>;
+  resumable?: Record<string, string>;
+};
+export type Recovery = { release(): void; ready(session: Session): void };
+export type RetirementPlan = Pick<FirstLaunchRun, "waitingFor" | "ended"> & { stateFile: string };
+export type WorkflowActivity<Run = WorkflowRow> = {
+  runs: readonly Run[];
+  launches: readonly FirstLaunch[];
+  first: Map<string, FirstLaunch>;
+  replacements?: Record<string, string>;
+  resumable?: Record<string, string>;
+};
+
+export type Harness = Session["agent"];
+
+export type WorkflowStart = {
+  name: string;
+  first: { agent: Harness; model?: string; effort?: string };
+  requiresText: boolean;
+  admits(text: string): Promise<string | undefined>;
+  create(round: string, log: string): void;
+};
+
+export type StartingRun = {
+  routed(expo: Identity): void;
+  failed(why: string): void;
+};
+
+export type LaunchAttempt = { round: string; cwd: string; pane: string; expo: Identity };
+
+export type FirstLaunchRun = {
+  log: string;
+  admit(expo: Identity): string | undefined;
+  agent(): Harness;
+  waitingFor(attempt: LaunchAttempt): boolean;
+  launch(expo: Identity, cwd: string, message: string): { agent: Harness; flags: string[]; prompt: string; launchId?: string };
+  targeted(pane: string): void;
+  failed(why: string): void;
+  ready(session: Session): void;
+  settled(): void;
+  ended(): void;
+};
+
+export type ExpectedHandoff = { round: string; index: number };
+export type HandoffRun = Pick<FirstLaunchRun, "log" | "targeted" | "ready"> & {
+  round: string;
+  advancing: boolean;
+  agent(): Harness;
+  launch(cwd: string, message: string, chosen?: { agent: Harness; flags: string[] }): ReturnType<FirstLaunchRun["launch"]>;
+  settled(afterTurn: boolean): void;
+  failed(why: string, beforeLaunch: boolean): void;
+  retired(): void;
+  release(): void;
+};
+
+export type WorkflowTick<Run = WorkflowRow> = {
+  sessions: Session[];
+  current(): boolean;
+  candidates?: readonly Run[];
+  sessionsReadAt: number;
+  transitions?: WorkflowTransitions;
+};
+
+export type WorkflowsApi = {
+  taskHome: string;
+  sessions: WorkflowSessions;
+  probe: Probe;
+  shown(path: string): string;
+  post(update: ActivityUpdate): void;
+  refresh(): void;
+  resume(round: string, record: string): Promise<Resumed>;
+};
+
+export type WorkflowSettings = {
+  says: string;
+  path(name: string, passe: WorkflowsApi): string;
+  read(name: string, passe: WorkflowsApi): { text: string } | { why: string };
+  blank(passe: WorkflowsApi): string;
+  check(body: string, saved: string | null, passe: WorkflowsApi): Promise<SettingsProblem[]>;
+  save(name: string, body: string, passe: WorkflowsApi): Kept;
+  rename(from: string, to: string, passe: WorkflowsApi): Renamed;
+  revisions(name: string, passe: WorkflowsApi): number[];
+  revision(name: string, at: unknown, passe: WorkflowsApi): Promise<string>;
+};
+
+export type PluginWorkflows<Run extends WorkflowRow = WorkflowRow> = {
+  bind(host: WorkflowHost): void;
+  definition(round: string): string | undefined;
+  lock(round: string): () => void;
+  migrate(): void;
+  inventory(names: string[]): WorkflowInventory<Run>;
+  wake(round: string, from: Owner): Recovery | undefined;
+  woken(from: Owner, to: Session): void;
+  recover(round: string, from: Owner, exited: boolean): Promise<Recovery | undefined>;
+  exited(round: string, records: () => readonly WorkflowSessionRecord[]): WorkflowSessionRecord | undefined;
+  retire(round: string, replacement: string): RetirementPlan | undefined;
+  choose(session: Session, choice: { agent: Agent; flags: string[] }): void;
+  archive(session: Session, finish: boolean): boolean;
+  history(round: string): Session["workflow"];
+  handoff(source: Session, advance: boolean, expected: ExpectedHandoff | undefined, passe: WorkflowsApi): HandoffRun | undefined;
+  canRetire(round: string, source: Identity, target: Session, passe: WorkflowsApi): boolean;
+  tick(input: WorkflowTick<Run>, passe: WorkflowsApi): Promise<Ticked[]>;
+  endPhase(source: Session, note: string, next: string | undefined, passe: WorkflowsApi): Promise<PhaseEnd>;
+  retry(round: string, target: string | undefined, passe: WorkflowsApi): WorkflowOutcome;
+  list(passe: WorkflowsApi): Entry[];
+  start(name: string, passe: WorkflowsApi): WorkflowStart;
+  starting(round: string, passe: WorkflowsApi): StartingRun | undefined;
+  firstLaunch(round: string, passe: WorkflowsApi): FirstLaunchRun | undefined;
+  line<L extends Line>(line: L, runs: readonly Run[] | undefined, passe: WorkflowsApi): L;
+  activity(input: WorkflowActivity<Run>, passe: WorkflowsApi): ActivityUpdate[];
+  act(id: string, secondary: boolean, record: unknown, passe: WorkflowsApi): boolean;
+  dismiss(id: string, passe: WorkflowsApi): boolean;
+  reset?(): void;
+  settings: WorkflowSettings;
+};
+
 export type PasseInit = {
   use(folder: string): void;
 };

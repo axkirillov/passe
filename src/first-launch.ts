@@ -10,7 +10,7 @@ import { keyOf, read as stopRequest } from "./parked.ts";
 import { requestOf, roundDir } from "./paths.ts";
 import { confirmLaunchFailure, hostDetail, isHost, type HostState } from "./session-host.ts";
 import { allRecords, current, readRecord, recordDir, type SessionRecord } from "./session-record.ts";
-import { matches, type Identity, type Run } from "./workflow-run.ts";
+import type { Identity } from "./session-identity.ts";
 import type { Runtime } from "./lifecycle.ts";
 
 type Attempt = { task: string; round: string; cwd: string; pane: string; expo: Identity };
@@ -50,12 +50,6 @@ export function firstLaunchNotice(record: SessionRecord, state: HostState, recor
   if (!existsSync(join(round, "failed.md"))) return "skip";
   if (records.some(other => other.task === task && other.run.startedAt > record.run.startedAt)) return "skip";
   return { ...attempt, record: record.id, detail: hostDetail(state), ...(exited ? { exited: true } : {}) };
-}
-
-export function waitingForFirstLaunch(run: Run, attempt: Omit<Attempt, "task">): boolean {
-  const p = run.pending;
-  return run.round === attempt.round && run.status === "blocked" && run.index === 0 && !run.completed.length && !!p && p.index === 0 &&
-    !p.ready && p.target === attempt.pane && p.cwd === attempt.cwd && matches(attempt.expo, p.source) && matches(attempt.expo, run.owner);
 }
 
 export function firstLaunchActivity(first: FirstLaunch, detail = first.detail): ActivityUpdate {

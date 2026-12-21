@@ -3,15 +3,13 @@ import { basename, dirname, join } from "node:path";
 
 import { slug } from "./about.ts";
 import { retainCheckout } from "./archive-checkout.ts";
-import { checkFirstLaunch, exitedBeforeReady, taskRound, waitingForFirstLaunch, type FirstLaunch } from "./first-launch.ts";
+import { checkFirstLaunch, exitedBeforeReady, taskRound, type FirstLaunch } from "./first-launch.ts";
 import type { Runtime } from "./lifecycle.ts";
 import { claimed } from "./log.ts";
 import { logAtDir } from "./paths.ts";
-import { replaces } from "./round-inventory.ts";
 import { inspectHost } from "./session-host.ts";
 import { recordDir } from "./session-record.ts";
-import { lockWorkflow } from "./workflow-lock.ts";
-import { completed as phaseDone, read, skipAllPhases } from "./workflow-run.ts";
+import { workflowsInUse } from "./workflows-use.ts";
 import { baseBranch, git } from "./worktree.ts";
 
 export type Retirement = { ok: false; why: string } | { ok: true; note: string; trash: string };
@@ -22,14 +20,14 @@ export function retireLaunch(first: FirstLaunch, replacement: string, io: Runtim
   try {
     const round = taskRound(first.task);
     const later = taskRound(replacement);
-    release = lockWorkflow(round);
-    releaseReplacement = lockWorkflow(later);
-    const run = read(round);
-    const completed = read(later);
-    if (!run || !completed || !replaces(run, completed) || run.completed.length || run.retiring || phaseDone(run)) {
+    const runner = workflowsInUse()?.workflows;
+    release = runner?.lock(round);
+    releaseReplacement = runner?.lock(later);
+    const plan = runner?.retire(round, later);
+    if (!plan) {
       throw new Error("Cannot confirm a later completed workflow with the same request.");
     }
-    const { cwd, latest, pane } = checkFirstLaunch(first.task, first.record, attempt => waitingForFirstLaunch(run, attempt), io);
+    const { cwd, latest, pane } = checkFirstLaunch(first.task, first.record, attempt => plan.waitingFor(attempt), io);
     if (first.round !== round || pane !== first.pane || cwd !== first.cwd || latest.state !== "ended" || !exitedBeforeReady(latest.run.hostExit) ||
         !exitedBeforeReady(inspectHost(pane))) {
       throw new Error("The original host and record must confirm an exit before readiness.");
@@ -62,13 +60,13 @@ export function retireLaunch(first: FirstLaunch, replacement: string, io: Runtim
       mkdirSync(archive);
       let marked = false;
       try {
-        const state = join(round, "workflow-state.json");
-        const saved = join(archive, "workflow-state.json");
+        const state = plan.stateFile;
+        const saved = join(archive, basename(state));
         copyFileSync(state, saved);
         moved.push([state, saved]);
         writeFileSync(ended, `# Superseded launch\n\n${note}\n\nWorktree: ${cwd}\nBranch: ${branch} at ${head}\n`, { flag: "wx" });
         marked = true;
-        skipAllPhases(run);
+        plan.ended();
         move(join(round, "failed.md"), join(archive, "failed.md"));
         const handoff = join(round, "handoff-failed");
         if (existsSync(handoff)) move(handoff, join(archive, "handoff-failed"));

@@ -1,4 +1,5 @@
 import { useMultiplexers } from "./fixture-multiplexers.ts";
+import "./fixture-workflow-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -6,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { workflowActivityUpdates, type Block } from "./blocked-workflows.ts";
+import { workflowActivityUpdates, type Block } from "../plugins/workflows/blocked-workflows.ts";
 import { expoIdentity, markUnrouted } from "./expo.ts";
 import { firstLaunchUpdates, type FirstLaunch } from "./first-launch.ts";
 import { plantWorkflows } from "./fixture-workflows.ts";
@@ -20,9 +21,9 @@ import { hostAddress, type HostState } from "./session-host.ts";
 import { changeState, createRecord, readRecord, recordDir, recordsAt } from "./session-record.ts";
 import { gatherSessions } from "./sessions-cli.ts";
 import { transcriptFile } from "../plugins/claude/transcript.ts";
-import { snapshot } from "./workflow.ts";
-import { lockWorkflow } from "./workflow-lock.ts";
-import * as workflow from "./workflow-run.ts";
+import { snapshot } from "../plugins/workflows/workflow.ts";
+import { lockFolder } from "./folder-lock.ts";
+import * as workflow from "../plugins/workflows/workflow-run.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-first-launch-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
@@ -104,11 +105,11 @@ try {
     host.sealLaunch = address => {
       seals++;
       assert.equal(address, pane);
-      assert.ok(existsSync(join(round, "workflow.lock")));
+      assert.ok(existsSync(join(round, withWorkflow ? "workflow.lock" : "launch.lock")));
       return states.get(pane)!;
     };
     assert.equal((await resolve("stale")).ok, false);
-    const unlock = lockWorkflow(round);
+    const unlock = withWorkflow ? workflow.lockRound(round) : lockFolder(round, "launch.lock", "a task launch");
     try { assert.equal((await resolve()).ok, false); }
     finally { unlock(); }
     if (before) {
@@ -166,7 +167,7 @@ try {
     states.set(pane, { phase: "outcome-unknown" });
     host.sealLaunch = address => {
       assert.equal(address, pane);
-      assert.ok(existsSync(join(round, "workflow.lock")));
+      assert.ok(existsSync(join(round, withWorkflow ? "workflow.lock" : "launch.lock")));
       const state = { phase: "launch-error" as const, reason: "Interrupted" };
       states.set(pane, state);
       return state;

@@ -5,9 +5,9 @@ import { relayText, taskHistory } from "./task-history.ts";
 import type { TaskRead } from "./task-reader.ts";
 import { currentPrices, taskUsage } from "./task-usage.ts";
 import { taskTokens, tokenCounter } from "./token-count.ts";
-import { readyWaiting } from "./waiting-load.ts";
+import { readyPlugins } from "./process-plugins.ts";
 
-const waitingReady = readyWaiting();
+const pluginsReady = readyPlugins();
 
 const counter = tokenCounter();
 
@@ -38,7 +38,7 @@ async function rounds(): Promise<Relay[]> {
 parentPort!.on("message", async ({ id, request }: { id: number; request: TaskRead }) => {
   if (servedFirst(request.kind)) serving++;
   try {
-    await waitingReady;
+    await pluginsReady;
     let value: unknown;
     switch (request.kind) {
       case "list": value = await logList(request.owners, signal, request.only); break;

@@ -1,9 +1,17 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import type { Block } from "../../src/blocked-workflows.ts";
-import type { PluginCli, PluginCliApi } from "passe/plugin-api";
-import type { PluginWorkflows, WorkflowsApi } from "../../src/workflows-api.ts";
+import type { PluginCli, PluginCliApi, PluginWorkflows, WorkflowsApi } from "passe/plugin-api";
+import { dismissBlocked, workflowActivityUpdates, type Block } from "./blocked-workflows.ts";
+import { checkWorkflow } from "./check.ts";
+import { bind, host } from "./host.ts";
+import { withWorkflows } from "./line-workflows.ts";
+import { recovery } from "./recovery.ts";
+import { canRetire, finishPhase, retryRun, tickRuns } from "./transitions.ts";
+import { firstLaunchRun, handoffRun, startingRun, workflowStart } from "./workflow-launch.ts";
+import { migrate, definition } from "./layout.ts";
+import { lockRound, type Run } from "./workflow-run.ts";
+import * as files from "./workflow.ts";
 
 const phaseUsage = "usage: passe phase done --message <file.md> [--next <phase>] — --next reopens an earlier phase or skips to a later one.";
 const retryUsage = "usage: passe workflow retry <task id> — retry a blocked phase handoff that did not start or become ready.";
@@ -11,18 +19,23 @@ const retryUsage = "usage: passe workflow retry <task id> — retry a blocked ph
 const reported = new Map<string, Block>();
 const resuming = new Set<string>();
 
-export const workflows: PluginWorkflows = {
-  list: (passe) => passe.engine.entries(),
-  start: (name, passe) => passe.engine.start(name),
-  starting: (round, passe) => passe.engine.starting(round),
-  firstLaunch: (round, passe) => passe.engine.firstLaunch(round),
-  handoff: (source, advance, expected, passe) => passe.engine.handoff(source, advance, expected),
-  canRetire: (round, source, target, passe) => passe.engine.canRetire(round, source, target),
-  tick: (input, passe) => passe.engine.tick(input),
-  endPhase: (source, note, next, passe) => passe.engine.endPhase(source, note, next),
-  retry: (round, target, passe) => passe.engine.retry(round, target),
-  line: (line, runs, passe) => passe.engine.withWorkflows(line, runs),
-  activity: (input, passe) => passe.engine.activityUpdates(input, reported, passe.shown),
+export const workflows: PluginWorkflows<Run> = {
+  ...recovery,
+  bind, definition, migrate, lock: lockRound,
+  list() {
+    host.reloadModels();
+    return files.entries();
+  },
+  start: workflowStart,
+  starting: startingRun,
+  firstLaunch: firstLaunchRun,
+  handoff: handoffRun,
+  canRetire: (round, source, target, passe) => canRetire(round, source, target, passe.sessions),
+  tick: (input, passe) => tickRuns(input.sessions, passe.sessions, input.current, input.candidates, input.sessionsReadAt, input.transitions),
+  endPhase: (source, note, next, passe) => finishPhase(source, note, next, passe.sessions),
+  retry: (round, target, passe) => retryRun(round, passe.sessions, target),
+  line: (line, runs) => withWorkflows(line, runs),
+  activity: (input, passe) => workflowActivityUpdates(input.runs, input.launches, reported, input.first, passe.shown, input.replacements, input.resumable),
   act(id, secondary, record, passe) {
     const block = reported.get(id);
     if (!block) return false;
@@ -34,26 +47,29 @@ export const workflows: PluginWorkflows = {
   dismiss(id, passe) {
     const block = reported.get(id);
     if (!block) return false;
-    passe.engine.dismiss(block);
+    dismissBlocked(block);
     return true;
   },
   reset: () => reported.clear(),
   settings: {
     says: "New tasks use the saved workflow.",
-    path: (name, passe) => passe.engine.fileOf(name) ?? "",
-    read: (name, passe) => passe.engine.text(name),
-    blank: (passe) => passe.engine.blank(),
-    check: (body, saved, passe) => passe.engine.check(body, saved),
-    save: (name, body, passe) => passe.engine.save(name, body),
-    rename: (from, to, passe) => passe.engine.rename(from, to),
-    revisions: (name, passe) => passe.engine.revisions(name),
-    revision: (name, at, passe) => passe.engine.revision(name, at),
+    path: name => files.fileOf(name) ?? "",
+    read: name => files.text(name),
+    blank: () => files.blank(),
+    check(body, saved, passe) {
+      host.reloadModels();
+      return checkWorkflow(body, saved, passe.probe);
+    },
+    save: (name, body) => files.save(name, body),
+    rename: (from, to) => files.rename(from, to),
+    revisions: name => files.revisions(name),
+    revision: (name, at) => files.revision(name, at),
   },
 };
 
 function retry(id: string, block: Block, passe: WorkflowsApi): void {
   const { round, target, detail } = block;
-  const retried = passe.engine.retry(round, target);
+  const retried = workflows.retry(round, target, passe);
   if (retried.ok) reported.delete(id);
   const successor = id.startsWith("successor:");
   passe.post(retried.ok
@@ -116,6 +132,7 @@ const phase: PluginCli = {
   name: "phase",
   summary: "passe phase done --message <file.md> — end this workflow phase; passe starts the next one",
   async run(args, passe) {
+    if (args.length === 1 && args[0] === "--help") { console.log(phaseUsage); return 0; }
     const { file, next } = phaseArgs(args);
     const message = messageIn(file);
     const ended = await commandsOf(passe).endPhase(message, next);
@@ -130,6 +147,7 @@ const workflow: PluginCli = {
   name: "workflow",
   summary: "passe workflow retry <task id> — retry a blocked phase handoff that did not start or become ready",
   async run(args, passe) {
+    if (args.length === 1 && args[0] === "--help") { console.log(retryUsage); return 0; }
     if (args[0] !== "retry" || args.length !== 2 || args[1]!.startsWith("-")) throw new Error(retryUsage);
     const retried = await commandsOf(passe).retryTask(args[1]!);
     if (!retried.ok) throw new Error(retried.why);
