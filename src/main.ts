@@ -114,7 +114,7 @@ import { relaysOwnWindow } from "./presence.ts";
 import type { Log, Owner } from "./logs.ts";
 import { logId as validLogId } from "./log-browser.ts";
 import { taskReader } from "./task-reader.ts";
-import { commandOfChord, registryOf, registrySignature, type Command as RegisteredCommand, type CommandApi, type CommandResult } from "./commands.ts";
+import { commandOfChord, registryOf, type Command as RegisteredCommand, type CommandApi, type CommandResult } from "./commands.ts";
 import { coreCommands, describedOnly } from "./core-commands.ts";
 import { paletteRows, plainPalette } from "./palette.ts";
 import { taskIdFor, type Conversation, type TaskHistory } from "./task-history.ts";
@@ -226,6 +226,18 @@ import { leftTheLine, pasteLater, receipt, sizeOf, stillWorking, type SendLater 
 import { oneSendAtATime } from "./send-turns.ts";
 import { usageMonitor, usageProviderIn, type UsageSection } from "./usage.ts";
 
+function updatable() {
+  return [...harnesses().values()].filter(p => p.updates && models.some(m => m.agent === p.model.id));
+}
+
+function availableCommands(run: typeof describedOnly, runner: Runner | undefined, card: ComposeCard, update: (id: string) => void) {
+  const updates = updatable().map(p => ({ id: p.model.id, label: p.updates!.label, run: () => update(p.model.id) }));
+  return coreCommands({ ...run, workflows: runner ? run.workflows : undefined }, updates, {
+    "new-task": card.keys["open-task"],
+    inbox: card.keys["open-inbox"],
+  });
+}
+
 function usageContext() {
   return { taskHome: taskHome(), relayHome: relayHome(), ...Object.assign({}, ...[...harnesses().values()].map(p => p.usageContext?.())), models: () => models };
 }
@@ -285,7 +297,8 @@ if (process.argv.includes("--print")) {
   }).catch(error => { console.error(`passe: ${error.message}`); process.exitCode = 1; });
 } else if (process.argv.includes("--palette")) {
   void loadPlugins().then(loaded => {
-    const registry = registryOf(coreCommands(describedOnly), commandSourcesIn(loaded), () => { throw new Error("--palette runs nothing."); });
+    const core = availableCommands(describedOnly, workflowsIn(loaded), composeCardIn(loaded), () => {});
+    const registry = registryOf(core, commandSourcesIn(loaded), () => { throw new Error("--palette runs nothing."); });
     const shown = paletteRows(registry.commands, paletteProvider(loaded));
     for (const problem of [...loaded.problems, ...registry.problems, ...shown.problems]) console.error(`passe: ${problem}`);
     console.log(plainPalette(shown.rows));
@@ -517,7 +530,6 @@ function main() {
   let registry: RegisteredCommand[] = [];
   let registryProblems: string[] = [];
   let registrySaid = "";
-  let menuSignature = "";
   let books: Log[] | null = null;
   let taskReads: ReturnType<typeof taskReader> | undefined;
   const startTaskReads = () => taskReads ??= taskReader(join(__dirname, "task-worker.cjs"));
@@ -1837,12 +1849,10 @@ function main() {
   }
 
   function useComposeCard(next: ComposeCard) {
-    const keysChanged = JSON.stringify([next.keys["open-task"], next.keys["open-inbox"]]) !== JSON.stringify([composeCard.keys["open-task"], composeCard.keys["open-inbox"]]);
     const hadTrouble = Boolean(composeCard.trouble);
     composeCard = next;
     if (next.trouble) post({ id: "compose-card", title: "New task card", state: "attention", detail: next.trouble });
     else if (hadTrouble) post({ id: "compose-card", state: "attention", title: "", gone: true });
-    if (keysChanged) rebuildCommands();
   }
 
   function compose(mode: "task" | "inbox" = "task", focus?: string) {
@@ -2368,10 +2378,6 @@ function main() {
     }
   }
 
-  function updatable() {
-    return [...harnesses().values()].filter(p => p.updates && models.some(m => m.agent === p.model.id));
-  }
-
   async function runHarnessUpdate(agent: string, id: string = randomUUID()) {
     const updates = harnesses().get(agent)?.updates;
     if (!updates || updating.has(agent)) return;
@@ -2656,30 +2662,26 @@ function main() {
   }
 
   function rebuildCommands(): void {
-    const core = coreCommands({
+    const core = availableCommands({
       "new-task": () => compose(),
       inbox: () => compose("inbox"),
       tasks: () => browse(),
       artifacts: () => browse(null, "artifacts"),
       worktrees: () => prune(),
-      workflows: runner ? () => void editListing("workflow") : undefined,
+      workflows: () => void editListing("workflow"),
       themes: () => editListing("theme"),
       "plugin-settings": () => editListing("plugin"),
       settings: () => showSettings({ kind: "passe" }),
       usage: () => browse(null, "usage"),
       "restart-tmux": () => void restartTmux(),
       "install-update": () => void installUpdate(),
-    }, updatable().map(p => ({ id: p.model.id, label: p.updates!.label, run: () => void runHarnessUpdate(p.model.id) })), { "new-task": composeCard.keys["open-task"], inbox: composeCard.keys["open-inbox"] });
+    }, runner, composeCard, id => void runHarnessUpdate(id));
     const built = registryOf(core, commandSourcesIn(loadedPlugins), commandApi);
     registry = built.commands;
-    const twoPalettes = paletteProvider(loadedPlugins).problem;
-    registryProblems = [...(twoPalettes ? [twoPalettes] : []), ...built.problems];
+    registryProblems = built.problems;
     const said = registryProblems.join("\n");
     if (said && said !== registrySaid) for (const problem of registryProblems) process.stderr.write(`passe: ${problem}\n`);
     registrySaid = said;
-    const signature = registrySignature(registry);
-    if (signature === menuSignature) return;
-    menuSignature = signature;
     createMenu(registry, command => void runRegistered(command));
   }
 
@@ -4166,8 +4168,6 @@ function main() {
       const stamp = `${pluginsStamp()}:${statSync(passConfigFile(), { throwIfNoEntry: false })?.mtimeMs ?? ""}:${paneSettings}`;
       if (stamp === trackerPluginsStamp) return;
       const loaded = await loadPlugins();
-      loadedPlugins = loaded;
-      rebuildCommands();
       if (!dark && !quitting) {
         try { limits.use(usageProviderIn(loaded)); }
         catch (error) { limits.dispose(); console.error(`passe: ${error}`); }
@@ -4180,8 +4180,10 @@ function main() {
       void initWaiting(loaded);
       useDoneHistory(doneHistoryIn(loaded));
       useTabs(loaded);
+      loadedPlugins = loaded;
       useComposeCard(composeCardIn(loaded));
-      useRunner(workflowsIn(loaded));
+      runner = workflowsIn(loaded);
+      rebuildCommands();
       useFrame(panesIn(loaded));
       lineButtons = loaded.plugins.flatMap(({ name, lineButton }) => lineButton ? [{ id: name, label: lineButton.label, group: lineButton.group }] : []);
       trackerPluginsStamp = stamp;

@@ -52,17 +52,12 @@ export function commandKeysOf(value: unknown): ActionKeys | string | undefined {
   return keys;
 }
 
-function sameKey(spec: string): string {
-  const parsed = parseKey(spec);
-  return typeof parsed === "string" ? spec : JSON.stringify(parsed);
-}
-
-export function registryOf(core: readonly Command[], sources: readonly CommandSource[], api: () => CommandApi): Registry {
+export function registryOf(core: readonly Command[], sources: readonly CommandSource[], api: () => CommandApi, mac = process.platform === "darwin"): Registry {
   const problems: string[] = [];
   const commands: Command[] = [...core];
   const byId = new Map(core.map((c) => [c.id, "passe"]));
-  const byKey = new Map<string, string>(core.flatMap((c) => (c.keys ?? []).map((spec): [string, string] => [sameKey(spec), c.name])));
-  for (const spec of systemKeys) byKey.set(sameKey(spec), "the system menus");
+  const byKey = new Map<string, string>(core.flatMap((c) => (c.keys ?? []).map((spec): [string, string] => [keyLabel(spec, mac), c.name])));
+  for (const spec of systemKeys) byKey.set(keyLabel(spec, mac), "the system menu");
   const upkeep = commands.findIndex((c) => c.group === "upkeep");
   const added: Command[] = [];
   for (const source of sources) {
@@ -77,13 +72,15 @@ export function registryOf(core: readonly Command[], sources: readonly CommandSo
       }
       byId.set(c.id, `plugin ${source.name}`);
       const keys: string[] = [];
-      for (const spec of source.keys?.[c.id] ?? []) {
-        const holder = byKey.get(sameKey(spec));
+      const bindings = source.keys && Object.hasOwn(source.keys, c.id) ? source.keys[c.id] : [];
+      for (const spec of bindings) {
+        const label = keyLabel(spec, mac);
+        const holder = byKey.get(label);
         if (holder) {
-          problems.push(`plugin ${source.name}: ${c.name} cannot have ${keyLabel(spec, true)}, which ${holder} uses.`);
+          problems.push(`plugin ${source.name}: ${c.name} cannot have ${label}, which ${holder} uses.`);
           continue;
         }
-        byKey.set(sameKey(spec), c.name);
+        byKey.set(label, c.name);
         keys.push(spec);
       }
       added.push({
@@ -104,8 +101,4 @@ export function registryOf(core: readonly Command[], sources: readonly CommandSo
 export function commandOfChord(commands: readonly Command[], press: Chord, mac: boolean): Command | undefined {
   if (press.type !== "keyDown") return undefined;
   return commands.find((c) => (c.keys ?? []).some((spec) => pressed(press, spec, mac)));
-}
-
-export function registrySignature(commands: readonly Command[]): string {
-  return JSON.stringify(commands.map((c) => [c.id, c.name, c.group, c.keys ?? []]));
 }

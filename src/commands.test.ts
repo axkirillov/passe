@@ -42,18 +42,27 @@ const core = coreCommands(describedOnly, [{ id: "pi", label: "Update Pi", run: (
     { name: "b", commands: [{ id: "one", name: "Other one", run: () => {} }, { id: "two", name: "Two", run: () => {} }, { id: "three", name: "Three", run: () => {} }], keys: { two: ["Cmd+Q"], three: ["Cmd+K", "Cmd+Shift+K"] } },
     { name: "c", commands: [{ id: "four", name: "Four", run: () => {} }], keys: { four: ["Cmd+K", "Ctrl+Alt+K"] } },
   ];
-  const { commands, problems } = registryOf(core, sources, api);
+  const { commands, problems } = registryOf(core, sources, api, true);
   assert.deepEqual(problems, [
     "plugin a: plugin.json gives a key to ghost, which the plugin does not register.",
     "plugin a: command tasks is already registered by passe.",
     "plugin a: One cannot have ⌘N, which New Task uses.",
     "plugin b: command one is already registered by plugin a.",
-    "plugin b: Two cannot have ⌘Q, which the system menus uses.",
+    "plugin b: Two cannot have ⌘Q, which the system menu uses.",
     "plugin c: Four cannot have ⌘K, which Three uses.",
   ]);
   assert.equal(commands.find(c => c.id === "tasks")!.from, "passe");
   assert.deepEqual(commands.filter(c => c.group === "plugins").map(c => [c.id, c.from, c.keys ?? []]), [["one", "a", []], ["two", "b", []], ["three", "b", ["Cmd+K", "Cmd+Shift+K"]], ["four", "c", ["Ctrl+Alt+K"]]]);
   console.log("ok   a taken ID drops the later command, and a taken or system key is dropped from the command, each said once");
+}
+
+{
+  const sources = [{ name: "notes", commands: [{ id: "notes", name: "Notes", run: () => {} }], keys: { notes: ["Ctrl+Shift+N"] } }];
+  assert.deepEqual(registryOf(core, sources, api, true).problems, []);
+  const { commands, problems } = registryOf(core, sources, api, false);
+  assert.deepEqual(problems, ["plugin notes: Notes cannot have ⌃⇧N, which New Task uses."]);
+  assert.equal(commands.find(c => c.id === "notes")!.keys, undefined);
+  console.log("ok   Cmd and Ctrl+Shift collide off a Mac");
 }
 
 {
