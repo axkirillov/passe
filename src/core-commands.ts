@@ -6,7 +6,7 @@ export type HarnessUpdate = { id: string; label: string; run(): void };
 const core: { id: CoreId; name: string; says: string; group: CommandGroup }[] = [
   { id: "new-task", name: "New Task", says: "write a request and start a task", group: "passe" },
   { id: "inbox", name: "Inbox", says: "work saved for later", group: "passe" },
-  { id: "tasks", name: "Tasks", says: "the original request, conversations, relays and log together", group: "passe" },
+  { id: "tasks", name: "Tasks", says: "the original request, conversations, requests and log together", group: "passe" },
   { id: "artifacts", name: "Artifacts", says: "every file a task kept, newest first, opened in the reader", group: "passe" },
   { id: "worktrees", name: "Worktrees", says: "every worktree on disk, ⌃D to tear one down and ⌃⇧D the finished ones", group: "passe" },
   { id: "workflows", name: "Workflows…", says: "edit the workflows a task can follow", group: "passe" },

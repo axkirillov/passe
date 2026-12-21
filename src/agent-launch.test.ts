@@ -4,6 +4,11 @@ import { delimiter } from "node:path";
 
 import { agentSpec } from "./agent-launch.ts";
 
+const isolated = agentSpec({ agent: "pi", record: "sample" });
+assert.ok(!isolated.argv.some(word => word.includes("/relay/")));
+assert.equal(isolated.env.RELAY_SESSION, undefined);
+assert.equal(isolated.env.PASSE_SESSION, "sample");
+
 const base = { extensions: ["/relay"], agent: "/agent" };
 const extra = [
   { name: "merge", pluginDir: "/plugins/merge", skillsDir: "/plugins/merge/skills", manifest: true },

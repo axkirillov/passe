@@ -70,8 +70,8 @@ export function askThisToStop(session: Session, stop: WaitStop, send: SendLater)
 async function askSelectedToStop(session: Session, stop: Stop, send: SendLater, recordId?: string, exclusive = false): Promise<Result | { ok: false; why: string; refusedId: string }> {
   const verb = stop.how === "park" ? "park" : stop.verb;
   if (!session.address) return { ok: false, why: `${session.worktree} has no pane — nothing was ${verb.endsWith("e") ? `${verb}d` : `${verb}ed`}.` };
-  const requestStop = stop.how === "wait" && stop.requestId !== undefined;
-  if (!requestStop && heldByRequest(session)) return { ok: false, why: `${session.worktree} has an unanswered request; ${stop.how === "park" ? "parking" : stop.step.label.toLowerCase()} is held until you answer it.` };
+  const waitsForReply = stop.how === "wait" && stop.requestId !== undefined;
+  if (!waitsForReply && heldByRequest(session)) return { ok: false, why: `${session.worktree} has an unanswered request; ${stop.how === "park" ? "parking" : stop.step.label.toLowerCase()} is held until you answer it.` };
   const asking = askingFor(session);
   if (!asking.ok) return asking;
   const scheduling = stop.how === "wait";

@@ -122,9 +122,12 @@ try {
   assert.equal(io.sessions().find((s) => s.cwd === first)?.named, "the flaky test hunt", "a named tree names its row");
   const owner = io.sessions().find(s => s.pid === opened.session.pid)!;
   const doneFile = writeAsk("done", owner, "The change is ready.");
-  mkdirSync(process.env.RELAY_QUEUE_DIR!, { recursive: true });
-  const ticket = join(process.env.RELAY_QUEUE_DIR!, `${Date.now()}-${process.pid}.json`);
-  writeFileSync(ticket, JSON.stringify({ source: doneFile, task: first }));
+  const { enterCard } = await import("./cards.ts");
+  const { requestSource } = await import("./request-source.ts");
+  const { readUserQueue } = await import("./user-queue.ts");
+  assert.equal(requestSource(), undefined);
+  const leaveCard = enterCard(doneFile, "http://127.0.0.1:23456/", first, owner.recordId);
+  assert.deepEqual((await readUserQueue()).map(one => one.source), [doneFile]);
   assert.ok(beginLeaving(owner.recordId!, { intent: "move", by: "window", within: 60_000 }, { cause: "move", by: "window" }).ok);
   const moving = io.sessions().find(s => s.pid === owner.pid)!;
   assert.ok(moving.request?.onlyDoneAsk);
@@ -137,7 +140,8 @@ try {
   assert.equal(current?.named, "the flaky test hunt", "so the session keeps its name through the move");
   assert.equal(current?.agent, "pi");
   assert.deepEqual(doneTarget(owner.sessionId, owner.recordId, [current]), { kind: "successor", session: current });
-  rmSync(ticket);
+  leaveCard();
+  assert.deepEqual(await readUserQueue(), []);
   assert.equal(current?.status === "starting", false);
   const sameHarness = await handoffSession(current, {}, io);
   if (!sameHarness.ok) throw new Error(sameHarness.why);
@@ -219,6 +223,15 @@ try {
     assert.match(screen(successor.address), action === "park" ? /This session is being parked/ : /This session is being snoozed/);
     assert.doesNotMatch(screen(neighbor.address), /This session is being (parked|snoozed)/);
     assert.equal(io.sessions().find(s => s.sessionId === neighbor.sessionId)?.parking, false);
+    if (action === "park") {
+      const { parkCaller, settleParking } = await import("./parking.ts");
+      assert.ok(parkCaller(successor, "Resume this work from the saved handoff.").ok);
+      const results = settleParking({ sessions: io.sessions() });
+      assert.ok(results.some(result => result.ok && result.note.includes(successor.worktree)), JSON.stringify(results));
+      assert.equal(readRecord(successor.recordId!)?.state, "parked");
+      assert.equal(io.sessions().some(row => row.sessionId === successor.sessionId), false);
+      assert.equal(io.sessions().some(row => row.sessionId === neighbor.sessionId), true);
+    }
     console.log(`ok   ${action} across a handoff: only the confirmed successor received the request`);
   }
   const failedTree = createWorktree(repo, "failed", central);

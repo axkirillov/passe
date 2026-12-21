@@ -1,11 +1,12 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 process.env.RELAY_QUEUE_DIR = join(mkdtempSync(join(tmpdir(), "passe-slow-")), "queue");
 
 const { hogs, pressureName, recordSlow, slowLine, slowLog, stallWatcher, swapUsedMb, timed, phase } = await import("./slow-log.ts");
 
+mkdirSync(dirname(slowLog()), { recursive: true });
 let fails = 0;
 function check(name: string, got: unknown, want: unknown) {
   const g = JSON.stringify(got);

@@ -389,7 +389,8 @@ if (process.argv.includes("--print")) {
       app.commandLine.appendSwitch(off);
   }
 
-  app.setPath("userData", join(taskHome(), "window"));
+  const presenceFile = requestSource()?.presence?.file();
+  app.setPath("userData", join(presenceFile ? dirname(presenceFile) : taskHome(), "window"));
 
   for (const event of ["unhandledRejection", "uncaughtException"] as const) {
     process.on(event, (e: unknown) => {

@@ -210,8 +210,8 @@ for (const [model, spec] of [["astra", "gpt-6.2-astra"], ["sol", "gpt-6.2-sol"]]
     assert.equal(action(rowItems(current, pending), `pick:${model}:max`)!.checked, true);
     assert.equal(withRestart(pending, restartFor(`pick:${model}:max`, current)!), undefined);
   }
-  for (const relay of [undefined, waiting, { ...waiting, onScreen: true }]) {
-    const menu = rowItems(session({ moving: { model, effort: "high" }, relay }));
+  for (const request of [undefined, waiting, { ...waiting, onScreen: true }]) {
+    const menu = rowItems(session({ moving: { model, effort: "high" }, request }));
     assert.equal(action(menu, `move:${model}:high`)!.checked, true);
     assert.equal(action(menu, `move:${model}:medium`)!.checked, false);
   }

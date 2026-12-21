@@ -147,7 +147,7 @@ try {
       worktrees: [cwd], transcripts: [], state: "ended",
     };
     const history: TaskHistory = {
-      id, artifacts: [], relays: [], warnings: [],
+      id, artifacts: [], requests: [], warnings: [],
       sessions: [
         { ...member, sessionId: "older", startedAt: 1, recordedAt: 1, worktrees: [join(root, "demo", "older")] },
         { ...member, sessionId: "newest" },
@@ -197,7 +197,7 @@ try {
       version: 1 as const, taskId: id, ...who, startedAt: 1, recordedAt: 1, endedAt: 2,
       worktrees: [cwd], transcripts: ["/gone.jsonl", transcript], model: "claude-opus-5-5", effort: "high", state: "earlier session",
     };
-    const history: TaskHistory = { id, artifacts: [], relays: [], warnings: [], sessions: [ended] };
+    const history: TaskHistory = { id, artifacts: [], requests: [], warnings: [], sessions: [ended] };
     const asked: OpenRequest[] = [];
     const launch = async (request: OpenRequest) => { asked.push(request); return { ok: true as const, note: "" }; };
 

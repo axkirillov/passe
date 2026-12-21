@@ -1,3 +1,4 @@
+import { plugins as launchPlugins } from "./agent-launch.ts";
 import { requestSource } from "./request-source.ts";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -155,7 +156,7 @@ function launchAgent(o: {
   let launched = false;
   try {
     const spec = launchHarness(o.agent, {
-      role: "expo", model: o.pick.spec, effort: o.pick.effort, flags: [], commands: o.commands, record: record?.id,
+      role: "expo", dirs: launchPlugins(), model: o.pick.spec, effort: o.pick.effort, flags: [], commands: o.commands, record: record?.id,
       sessionId: o.sessionId, interactive: o.interactive, message: o.prompt,
     });
     const [command, ...args] = spec.argv;

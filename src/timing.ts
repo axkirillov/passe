@@ -203,6 +203,16 @@ export function inHours(from: number, to: number): number {
   return total;
 }
 
+function acceptedAt(file: string): number | undefined {
+  try {
+    const { accepted } = JSON.parse(readFileSync(file, "utf8"));
+    const at = typeof accepted === "string" ? Date.parse(accepted) : NaN;
+    return Number.isFinite(at) ? at : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function joined(task: string, before: number, birth: Birth): Head | undefined {
   const names = roundIds();
   const base = basename(task);
@@ -211,7 +221,7 @@ function joined(task: string, before: number, birth: Birth): Head | undefined {
   for (const id of names) {
     const session = join(roundDir(id), "session");
     if (!claims(roundDir(id), base, paths)) continue;
-    const accepted = meta(join(roundDir(id), "meta.json"))?.accepted;
+    const accepted = acceptedAt(join(roundDir(id), "meta.json"));
     if (accepted === undefined || accepted > before) continue;
     if (best !== undefined && best.accepted >= accepted) continue;
     best = { round: id, accepted, ready: birth(session) };
