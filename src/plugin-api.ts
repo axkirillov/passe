@@ -4,6 +4,7 @@ export type PluginSession = {
   agent: string;
   pid: number;
   sessionId: string;
+  taskId?: string;
   cwd: string;
   name: string;
   named?: string;
@@ -48,7 +49,7 @@ export type WorkflowCommands = {
   endPhase(message: string, next?: string): Promise<PhaseEnd>;
   retryTask(id: string): Promise<WorkflowOutcome>;
 };
-export type PluginCliApi = { taskHome: string; caller(): PluginSession; ask(options: PluginAskOptions): Promise<number>; workflows?: WorkflowCommands };
+export type PluginCliApi = { taskHome: string; caller(): PluginSession; commandIn?(cwd: string, argv: string[]): { cwd: string; argv: string[] }; ask(options: PluginAskOptions): Promise<number>; workflows?: WorkflowCommands };
 export type PluginCli = { name: string; summary: string; run(args: string[], passe: PluginCliApi): Promise<number> | number };
 
 export type AskCardButton = { id: string; label: string; key?: string; tone?: "primary" | "default"; disabled?: boolean };
@@ -162,7 +163,10 @@ export type LineSwitcher = (catalog: { models: readonly Model[]; aliases: readon
 export type ModelPick = { model: string; effort: EffortId; chrome?: true };
 export type Catalog = { models: readonly Model[]; profiles?: HarnessModel[]; defaults: Record<string, string>; aliases?: Readonly<Record<string, ModelPick>> };
 
-type LineLinks = { pr?: { number: number; url: string }; ticket?: { key: string; url: string } };
+export type PullRequest = { number: number; url: string };
+export type PullRequestOwner = { sessionId: string; taskId?: string; recordId?: string };
+export type PluginPullRequests = (owner: PullRequestOwner, taskHome: string) => PullRequest[];
+type LineLinks = { pr?: PullRequest; prs?: PullRequest[]; ticket?: { key: string; url: string } };
 
 export type LineRelay = {
   hasDoneAsk?: true;
@@ -627,7 +631,8 @@ export type WaitingPlugin = (passe: WaitingApi) => PluginWaiting;
 export type PluginModule = {
   waiting?: WaitingPlugin;
   errorAction?: ErrorAction;
-  cli?: PluginCli;
+  cli?: PluginCli | PluginCli[];
+  pullRequests?: PluginPullRequests;
   askCard?: PluginAskCard;
   diffReview?: PluginDiffReview;
   activity?: PluginActivity;

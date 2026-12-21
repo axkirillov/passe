@@ -1,3 +1,4 @@
+import { checkedLinks } from "./prs.ts";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
@@ -148,6 +149,14 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
         const code = await cli.run(["--help"], api);
         if (!Number.isInteger(code)) throw new Error("cli.run must return an exit code.");
         return `exited ${code}.`;
+      });
+    }
+
+    if (plugin?.pullRequests) {
+      const provide = plugin.pullRequests;
+      await run("pullRequests", () => {
+        const links = checkedLinks(provide(sampleSession, home_));
+        return `returned ${links.length} PR links.`;
       });
     }
 

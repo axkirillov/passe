@@ -57,7 +57,7 @@ export function readyOf(scheduled: readonly ParkedRow[], detail?: (one: ParkedRo
       agent: one.agent,
       sessionId: one.sessionId,
       title: one.worktree,
-      meta: [one.repo, one.ticket?.key, one.pr && `PR #${one.pr.number}`, one.workflowPhase, one.model ?? one.agent, one.effort].filter(Boolean).join(" · "),
+      meta: [one.repo, one.ticket?.key, ...(one.prs ?? (one.pr ? [one.pr] : [])).map(pr => `PR #${pr.number}`), one.workflowPhase, one.model ?? one.agent, one.effort].filter(Boolean).join(" · "),
       why: detail?.why ?? "",
       note: one.note,
     }));

@@ -28,6 +28,7 @@ const {
   loadPlugins,
   offeredOf,
   pluginsDir,
+  pullRequestsIn,
   pluginSkillDirs,
   pluginsStamp,
   settingsEditorIn,
@@ -80,6 +81,7 @@ try {
   console.log("ok an edited plugin is loaded again");
 
   plugin("merge", `
+export const pullRequests = () => [{ number: 42, url: "https://example.test/pull/42" }];
 export const cli = { name: "merge", summary: "ask to merge", run: () => 0 };
 export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "Merge?", buttons: [] }), press: () => ({ ok: true }) }) };
 `);
@@ -90,6 +92,7 @@ export const askCard = { kind: "merge", open: () => ({ face: () => ({ heading: "
 
   const withMerge = await loadPlugins();
   assert.deepEqual(withMerge.problems, []);
+  assert.equal(pullRequestsIn(withMerge)?.({ sessionId: "agent" }, home)[0]?.number, 42);
   const cli = cliCommandIn(withMerge, "merge");
   assert.equal(cli.ok, true);
   if (cli.ok) assert.equal(cli.cli.summary, "ask to merge");

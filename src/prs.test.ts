@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-prs-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
-const { branchIn, forgetPrs, lookupResult, prLookup, prOf, repr } = await import("./prs.ts");
+const { linksFor, usePullRequests, branchIn, forgetPrs, lookupResult, prLookup, prOf, repr } = await import("./prs.ts");
 const { prLinkReporter } = await import("./pr-link-report.ts");
 const { badgeRepository } = await import("./machine-prs.ts");
 
@@ -258,6 +258,22 @@ answer("fix/search-engine-idle-timeout", [{ number: 3451, url: "u/3451", created
   await report(line);
   check("unchanged rows retain the same snapshot", readFileSync(file, "utf8"), snapshot);
   rmSync(settings);
+}
+
+{
+  const prs = [7, 9].map(number => ({ number, url: `https://example.test/pull/${number}` }));
+  const caller = { cwd: tree, sessionId: "first", taskId: "work" };
+  forgetCalls();
+  usePullRequests(owner => owner.taskId === "work" ? prs : []);
+  await repr([tree]);
+  check("a plugin replaces branch polling", asked(), []);
+  check("all links and the first for legacy readers", linksFor(caller), { pr: prs[0], prs });
+  check("a handoff retains the task's PRs", linksFor({ ...caller, sessionId: "next" }).prs, prs);
+  check("reusing a checkout does not inherit links", linksFor({ ...caller, taskId: "other" }).prs, []);
+  usePullRequests(() => [{ number: 7, url: "file:///bad" }]);
+  check("unsafe plugin URLs are never shown", linksFor(caller).prs, []);
+  usePullRequests(undefined);
+  check("removing the plugin clears its answers", linksFor(caller).pr, undefined);
 }
 
 process.exit(fails === 0 ? 0 : 1);

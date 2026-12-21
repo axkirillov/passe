@@ -4,13 +4,42 @@ import { lstat, readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
+import { taskHome } from "./paths.ts";
+import type { PluginPullRequests, PullRequest, PullRequestOwner } from "./plugin-api.ts";
 import { taskOf } from "./about.ts";
 import { passEnv } from "./pass-env.ts";
 import { forgetMachinePrs, machineCheckouts } from "./machine-prs.ts";
 
 const exec = promisify(execFile);
 
-export type Pr = { number: number; url: string };
+export type Pr = PullRequest;
+
+let provider: PluginPullRequests | undefined;
+
+export function usePullRequests(next: PluginPullRequests | undefined): void {
+  if (next === provider) return;
+  provider = next;
+  forgetPrs();
+}
+
+export function checkedLinks(links: Pr[]): Pr[] {
+  if (!Array.isArray(links) || !links.every(link => Number.isSafeInteger(link?.number) && link.number > 0 &&
+    typeof link.url === "string" && /^https?:\/\//i.test(link.url) && URL.canParse(link.url))) {
+    throw new Error("pullRequests must return an array of PR numbers and HTTP(S) URLs.");
+  }
+  return links.map(({ number, url }) => ({ number, url }));
+}
+
+export function linksFor(row: PullRequestOwner & { cwd: string }): { pr?: Pr; prs?: Pr[] } {
+  if (!provider) return { pr: prOf(row.cwd) };
+  try {
+    const { taskId, sessionId, recordId } = row;
+    const prs = checkedLinks(provider({ taskId, sessionId, recordId }, taskHome()));
+    return { pr: prs[0], prs };
+  } catch {
+    return { pr: undefined, prs: [] };
+  }
+}
 
 const askAgainMs = 60_000;
 const spawnMs = 20_000;
@@ -45,6 +74,7 @@ export function forgetPrs(): void {
 let inFlight: Promise<void> | undefined;
 
 export async function repr(cwds: Iterable<string>, now = Date.now()): Promise<void> {
+  if (provider) return;
   if (inFlight) return inFlight;
   inFlight = sweep(cwds, now).finally(() => {
     inFlight = undefined;

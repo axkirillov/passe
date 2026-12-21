@@ -407,7 +407,7 @@ export const mount: LinePanelMount = (element, api) => {
     meta.className = "meta";
     if (session.repo) meta.append(span(session.repo, "repo"));
     if (session.named || session.expo?.task) meta.append(span(session.worktree, "tree"));
-    if (session.pr) meta.append(link(`#${session.pr.number}`, "pr", session.pr.url));
+    for (const pr of session.prs ?? (session.pr ? [session.pr] : [])) meta.append(link(`#${pr.number}`, "pr", pr.url));
     if (session.ticket) meta.append(link(session.ticket.key, "ticket", session.ticket.url));
     if (session.context !== undefined) {
       const full = span(`${Math.round(session.context / 1000)}k`, "full");
@@ -547,7 +547,7 @@ export const mount: LinePanelMount = (element, api) => {
     meta.className = "meta";
     if (one.repo) meta.append(span(one.repo, "repo"));
     if (labelParked) meta.append(span("parked", "parked-state"));
-    if (one.pr) meta.append(link(`#${one.pr.number}`, "pr", one.pr.url));
+    for (const pr of one.prs ?? (one.pr ? [one.pr] : [])) meta.append(link(`#${pr.number}`, "pr", pr.url));
     if (one.ticket) meta.append(link(one.ticket.key, "ticket", one.ticket.url));
     if (one.workflowPhase) meta.append(span(one.workflowPhase, "workflow-phase"));
     if (meta.children.length > 0) body.append(meta);

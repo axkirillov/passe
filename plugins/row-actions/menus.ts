@@ -27,9 +27,9 @@ export function withKeys(items: Item[]): Item[] {
 
 export type Link = { label: string; url: string };
 
-export function linksOf(row: { pr?: { number: number; url: string }; ticket?: { key: string; url: string } }): Link[] {
+export function linksOf(row: Pick<Session, "pr" | "prs" | "ticket">): Link[] {
   return [
-    ...(row.pr ? [{ label: `PR #${row.pr.number}`, url: row.pr.url }] : []),
+    ...(row.prs ?? (row.pr ? [row.pr] : [])).map(pr => ({ label: `PR #${pr.number}`, url: pr.url })),
     ...(row.ticket ? [{ label: row.ticket.key, url: row.ticket.url }] : []),
   ];
 }

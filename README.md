@@ -362,21 +362,28 @@ absolute paths in it. A call without one is named by what it was pointed at, sai
 session is standing: `src/cache/price.ts`, not the whole path. A tool passe has not met shows its
 own name, the way an unknown status does on a row.
 
-## The PR a tree has up
+## Pull requests on Line
 
 ```
   sync-covering-index  admin-service  #3445             130k   3h
   in a shell call
 ```
 
-The number after the repo is the pull request that tree's branch has open, and clicking it opens
-that PR in the browser. **Open ▸ PR #3445** on the row's own menu does the same thing.
+Select a PR number after the repository name to open it. The row’s **Open** menu lists the same
+links for live, parked and scheduled sessions.
 
-A parked row carries the same number after its repo, and its **Open** submenu has **PR #3586** under
-**Log**. Parking keeps the worktree on disk, so its branch still names its PR; the sweep
-below asks about parked trees exactly as it asks about live ones.
+A plugin can export a synchronous `pullRequests(owner, taskHome)` function. It receives
+`sessionId`, plus `taskId` and `recordId` when available. It returns an array of
+`{ number, url }` links in display order. Line reads the links locally and skips branch polling
+while the provider is active, including when it returns an empty list. `row.prs` holds the list.
+`row.pr` keeps the first result for existing integrations.
 
-After the number comes the row's Jira ticket, `PROJ-104`, drawn the same way and opening the issue on
+For example, the optional [PR ledger plugin](https://github.com/axkirillov/passe-plugins#pr-ledger)
+records PRs created with `passe pr create`. Use `passe pr attach <URL>` to add an existing PR and
+`passe pr links` to see the task’s links. Plugin CLIs can use `passe.commandIn(cwd, argv)` to
+prepare an argument vector and working directory for a local or machine checkout.
+
+After the PR links comes the row's Jira ticket, `PROJ-104`, drawn the same way and opening the issue on
 a click; the **Open** submenu has **PROJ-104** under the PR line, on live and parked rows alike. The key is
 read from the session's task folder, not from the branch: first a `*.atlassian.net/browse/` link in
 `request.md`, then a bare key on the request's first line ("PROJ-200"), then the first browse
@@ -392,10 +399,9 @@ elsewhere in passe. Dim was the first guess and it hid the one thing worth knowi
 number: it is the only word on the top line that does anything when pressed, and dim is the tier the
 repo before it and the context reading after it wear, both of which are inert.
 
-There is one number and never a list. GitHub refuses a second open pull request from the same head
-branch into the same base, so a branch has at most one open PR and there is nothing for a list to
-hold. That was checked before it was built, across 65 open PRs in two repos: not one branch carried
-two. The whole design rests on that invariant.
+### Branch lookup without a provider
+
+Without a provider, Passe shows one number per worktree.
 
 A tree whose PR has already merged still shows its number, because the number is still how you reach
 what that branch turned into. What the row shows is the newest PR whose head is the checked-out
@@ -429,7 +435,8 @@ show the number on.
 
 To check the running window without another GitHub call, read `~/.task/pr-links.json`.
 Passe replaces this local snapshot when the PR state of its live, parked or scheduled rows changes.
-Each row has its group, working directory, branch (if known), `displayed` (the PR number sent to the window),
+For plugin links, `lookup` is `plugin`, `displayed` is the first number and `resolved` lists all numbers.
+For branch lookup, each row has its group, working directory, branch (if known), `displayed` (the PR number sent to the window),
 `lookup` (the lookup outcome), and `resolved` (the PR number in the lookup cache). A missing number is `null`.
 `no-match` means GitHub returned an empty list; `gh-failed` means the command failed, with its numeric exit code if available.
 `pending` and `looking-up` are not final answers. `changedAt` is the last change, not a heartbeat.
@@ -2922,7 +2929,7 @@ per task.
 | `~/.task/cards/*.json` | the cards waiting for the user: one ticket per `passe <command>` that asks, naming its ask document, a loopback URL, the waiting process, the task and the session record. Passe drops tickets whose process is gone. Plugin buttons return edits through `<ask>.answer` and the page can send edits directly. The waiting command prints the diff. Passe displays cards alongside queued Relay documents without registering cards in Relay |
 | `<worktree>/.git` | whether a conversation can be opened where it ran: a file means a dedicated worktree, which is the only place passe roots a working session |
 | `<worktree>/.git` → `<gitdir>/HEAD` | which branch a tree is standing on, which is how its PR is found — a worktree's name is not its branch's name in six trees out of ten. `<gitdir>/../../config` says whether the repo has a remote at all, and a repo with none is never asked about |
-| `gh pr list --head <branch> --state all` | the pull request that branch has up, newest first. The one source that is not local, so it is the one source with a cache in front of it: a found number is never asked for twice, a repo with no remote is never asked once, and a branch still waiting for its first PR is asked once a minute. Parked trees are asked the same way. Twelve live trees cost nine calls to fill and two a minute to keep |
+| `gh pr list --head <branch> --state all` | Without a PR provider, the pull request that branch has up, newest first. The one source that is not local, so it is the one source with a cache in front of it: a found number is never asked for twice, a repo with no remote is never asked once, and a branch still waiting for its first PR is asked once a minute. Parked trees are asked the same way. Twelve live trees cost nine calls to fill and two a minute to keep |
 | `~/.task/tasks/<id>/request.md` and its log's pages | the row's Jira ticket: a browse link in the request, a bare key on its first line, or the first browse link in the pages. Read per worktree and again once a minute, so a link the session writes into its log appears without a restart |
 | `~/.task/tasks/*/round/meta.json` | who accepted the task, when, and whether its hook was handed `claude` or `pi` |
 | `~/.task/tasks/<id>/log/` | the log a session keeps. Nothing in the pane is drawn from it — it is read to open it, and its mtime is read on the way out to find out whether the session wrote to it while it was on screen |

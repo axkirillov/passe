@@ -447,6 +447,12 @@ parkedWithPr.find("pr")!.click();
 assert.deepEqual(actions.splice(0), ["url:https://example.test/pull/3586"]);
 parkedWithPr.find("ticket")!.click();
 assert.deepEqual(actions.splice(0), ["url:https://example.atlassian.net/browse/PROJ-6378"]);
+const attached = [17, 18].map(number => ({ number, url: `https://example.test/pull/${number}` }));
+[row] = draw(session({ pr: attached[0], prs: attached }));
+const badges = row.find("meta")!.children.filter(child => child.className === "pr ref link");
+assert.deepEqual(badges.map(child => child.textContent), ["#17", "#18"]);
+for (const badge of badges) badge.click();
+assert.deepEqual(actions.splice(0), attached.map(pr => `url:${pr.url}`));
 console.log("ok   every live row names itself in one colour; parked rows open their model menu only on right-click");
 
 [row] = draw(session({ address: undefined, bucket: "noWindow", detail: "window gone — still running" }));

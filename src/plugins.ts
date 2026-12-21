@@ -27,7 +27,7 @@ import { taskHome } from "./paths.ts";
 import { initFileBeside, pluginFolders } from "./init-script.ts";
 import type { WaitingPlugin } from "./waiting-api.ts";
 import { readSchema, replaces, schemaProblems, settingsFileOf, userSettings } from "./plugin-settings.ts";
-import type { PluginWorkflows } from "./plugin-api.ts";
+import type { PluginPullRequests, PluginWorkflows } from "./plugin-api.ts";
 import { workflowsOf } from "./workflows-api.ts";
 import { actionKeysOf, type ActionKeys } from "./keymap.ts";
 import {
@@ -73,6 +73,7 @@ export type Plugin = {
   paneSettings?: PaneSettings;
   paneTrouble?: string;
   doneHistory?: DoneHistory;
+  pullRequests?: PluginPullRequests;
   inboxSource?: InboxSource;
   errorAction?: ErrorAction;
   cli?: PluginCli[];
@@ -423,6 +424,8 @@ export async function loadPlugins(dir = pluginsDir(), load: ModuleLoad = (url) =
   if (pricers.length > 1) problems.push(`more than one plugin provides prices: ${pricers.map(plugin => plugin.name).join(", ")}. Costs are not shown.`);
   const waitings = plugins.filter(plugin => plugin.waiting);
   if (waitings.length > 1) problems.push(`more than one plugin provides waiting: ${waitings.map(plugin => plugin.name).join(", ")}; passe uses its own.`);
+  const links = plugins.filter(plugin => plugin.pullRequests);
+  if (links.length > 1) problems.push(`more than one plugin provides pullRequests: ${links.map(plugin => plugin.name).join(", ")}.`);
   const histories = plugins.filter(plugin => plugin.doneHistory);
   if (histories.length > 1) problems.push(`more than one plugin provides doneHistory: ${histories.map(plugin => plugin.name).join(", ")}.`);
   return { plugins, problems };
@@ -434,6 +437,8 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     const module = await load(`${pathToFileURL(entry).href}?version=${statSync(entry).mtimeMs}`);
     const errorAction = errorActionOf(module.errorAction);
     const cli = cliOf(module.cli);
+    const pullRequests = module.pullRequests;
+    if (pullRequests !== undefined && typeof pullRequests !== "function") problems.push(`plugin ${name}: pullRequests must be a function.`);
     const askCard = askCardOf(module.askCard);
     const diffReview = diffReviewOf(module.diffReview);
     if (typeof diffReview === "string") problems.push(`plugin ${name}: ${diffReview}`);
@@ -513,6 +518,7 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
       ...(values !== undefined && { values }),
       ...(history && typeof history !== "string" && { doneHistory: history }),
       ...(errorAction && typeof errorAction !== "string" && { errorAction }),
+      ...(typeof pullRequests === "function" && { pullRequests: pullRequests as PluginPullRequests }),
       ...(cli && typeof cli !== "string" && { cli }),
       ...(askCard && typeof askCard !== "string" && { askCard }),
       ...(diffReview && typeof diffReview !== "string" && { diffReview }),
@@ -544,6 +550,11 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
 export function diffReviewIn(loaded: Plugins): PluginDiffReview | undefined {
   const providers = loaded.plugins.filter(plugin => plugin.diffReview);
   return providers.length === 1 ? providers[0].diffReview : undefined;
+}
+
+export function pullRequestsIn(loaded: Plugins): PluginPullRequests | undefined {
+  const providers = loaded.plugins.filter(plugin => plugin.pullRequests);
+  return providers.length === 1 ? providers[0].pullRequests : undefined;
 }
 
 export function doneHistoryIn(loaded: Plugins): DoneHistory | undefined {

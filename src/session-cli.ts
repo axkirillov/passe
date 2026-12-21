@@ -32,7 +32,7 @@ import { sessionsFromCli } from "./sessions-cli.ts";
 import { framed, liveTransport, parseSend, sendTo } from "./send-cli.ts";
 import { createRoutedWorktree, requireWorktree } from "./worktree.ts";
 import { taskOf } from "./about.ts";
-import { onMachine } from "./machine.ts";
+import { onMachine, runWords } from "./machine.ts";
 import { ensureRecord } from "./record-steps.ts";
 import { harnessOfRecord } from "./session-record.ts";
 import { hostAddress, isHost } from "./session-host.ts";
@@ -183,6 +183,10 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
     const pluginApi = {
       taskHome: taskHome(),
       caller,
+      commandIn(cwd: string, argv: string[]) {
+        const guest = onMachine(cwd);
+        return guest ? { cwd: "/", argv: runWords(guest.machine, argv, { cwd: guest.inside }) } : { cwd, argv };
+      },
       ask: (options: PluginAskOptions) => ask(options.kind, options.message, options.data, undefined, options.declinedText ?? "not done"),
       workflows: workflowCommands,
     };

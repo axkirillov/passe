@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 
 import { prLookup, type Pr } from "./prs.ts";
 
-type Rows = Record<"sessions" | "parked" | "scheduled", readonly { cwd: string; pr?: Pr }[]>;
+type Rows = Record<"sessions" | "parked" | "scheduled", readonly { cwd: string; pr?: Pr; prs?: Pr[] }[]>;
 
 export function prLinkReporter(file: string) {
   const temporary = `${file}.${process.pid}`;
@@ -13,7 +13,9 @@ export function prLinkReporter(file: string) {
   return async (line: Rows): Promise<void> => {
     if (writing) return;
     const rows = (["sessions", "parked", "scheduled"] as const).flatMap(group => line[group].map(row => ({
-      group, cwd: row.cwd, displayed: row.pr?.number ?? null, ...prLookup(row.cwd),
+      group, cwd: row.cwd, displayed: row.pr?.number ?? null, ...(row.prs
+        ? { lookup: "plugin", resolved: row.prs.map(pr => pr.number) }
+        : prLookup(row.cwd)),
     })).sort((a, b) => a.cwd.localeCompare(b.cwd)));
     const snapshot = JSON.stringify(rows);
     if (snapshot === published) return;

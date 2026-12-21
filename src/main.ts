@@ -102,7 +102,7 @@ import { pricesPlugin, pricesProblems, usePrices } from "./prices.ts";
 import { passConfigFile, passConfigProblems, defaultConfig, loadPassConfig, type PassConfig } from "./passe-config.ts";
 import { chooseTabs, compilePanel, linePanelFileIn, type LinePanelRef, type PanelServer, type Tab } from "./panels.ts";
 import { flip } from "@axkirillov/relay-contract/priority";
-import { prOf, repr } from "./prs.ts";
+import { repr, usePullRequests } from "./prs.ts";
 import { prLinkReporter } from "./pr-link-report.ts";
 import { harnessSettingsOf, harnesses, loadHarnesses } from "./harness-plugins.ts";
 import { builtCommit, ghRunner, newerBuild, startInstall, startRestart, updateCheckMs, updateOffer, type Newer } from "./app-update.ts";
@@ -165,6 +165,7 @@ import {
   namedPicksIn,
   pricesIn,
   doneHistoryIn,
+  pullRequestsIn,
   keyed as withKeys,
   errorActionIn,
   lineNavigationActionOf,
@@ -284,10 +285,12 @@ const redrawMs = 50;
 const dark = headless() === "on";
 
 if (process.argv.includes("--print")) {
-  const seen = scan();
-  reticket(prCwds(seen));
-  void repr(prCwds(seen)).then(async () => {
-    const runner = workflowsIn(await loadPlugins());
+  void loadPlugins().then(async loaded => {
+    usePullRequests(pullRequestsIn(loaded));
+    const seen = scan();
+    reticket(prCwds(seen));
+    await repr(prCwds(seen));
+    const runner = workflowsIn(loaded);
     useWorkflows(runner);
     console.log(plainText(withRunner(runner, scan(), undefined, workflowsApi())));
     process.exit(0);
@@ -3687,7 +3690,7 @@ function main() {
       seen = freshLine();
       if (!seen) return;
       refreshTickets(prCwds(seen));
-      void repr(prCwds(seen));
+      if (trackerPluginsStamp !== undefined) void repr(prCwds(seen));
     } finally {
       beating = false;
     }
@@ -4106,7 +4109,7 @@ function main() {
 
   async function openPr(sessionId: string) {
     const session = await drawnSession(sessionId);
-    const url = session ? prOf(taskOf(session.cwd))?.url : undefined;
+    const url = session?.pr?.url;
     if (!url) {
       process.stderr.write("passe: that row has no pull request to open any more.\n");
       return refresh();
@@ -4192,6 +4195,7 @@ function main() {
         previous.webContents.close();
         endActions();
       }
+      usePullRequests(pullRequestsIn(loaded));
       useDoneHistory(doneHistoryIn(loaded));
       useTabs(loaded);
       loadedPlugins = loaded;

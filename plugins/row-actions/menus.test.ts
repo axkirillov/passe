@@ -53,6 +53,7 @@ assert.deepEqual(labels(submenu(parkedItems([prLink]), "Open").items), ["Task", 
 assert.ok(action(parkedItems([prLink]), "url:https://example.test/pull/3586"));
 assert.deepEqual(labels(submenu(parkedItems([prLink, ticketLink]), "Open").items), ["Task", "Log", "PR #3586", "PROJ-6378"]);
 assert.deepEqual(labels(submenu(scheduledItems([ticketLink]), "Open").items), ["Task", "Log", "PROJ-6378"]);
+assert.deepEqual(linksOf({ prs: [{ number: 3586, url: prLink.url }, { number: 7, url: "https://example.test/pull/7" }] }), [prLink, { label: "PR #7", url: "https://example.test/pull/7" }]);
 assert.deepEqual(linksOf({ pr: { number: 3586, url: prLink.url }, ticket: { key: "PROJ-6378", url: ticketLink.url } }), [prLink, ticketLink]);
 assert.deepEqual(labels(submenu(rowItems(session({ pr: { number: 3586, url: "https://example.test/pull/3586" }, ticket: { key: "PROJ-6378", url: "https://example.atlassian.net/browse/PROJ-6378" } })), "Open").items), ["Task", "Log", "PR #3586", "PROJ-6378"]);
 assert.equal(submenu(rowItems(session()), "Open").items.some(item => item.kind === "act" && item.act.startsWith("url:")), false);

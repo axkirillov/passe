@@ -16,7 +16,7 @@ import { defaultConfig, loadPassConfig } from "./passe-config.ts";
 export { ago };
 import { slug, taskOf } from "./about.ts";
 import { marked } from "@axkirillov/relay-contract/priority";
-import { prOf, type Pr } from "./prs.ts";
+import { linksFor, type Pr } from "./prs.ts";
 import { ticketOf, type Ticket } from "./tickets.ts";
 import { nameOf } from "./rename.ts";
 import { models } from "./models.ts";
@@ -67,7 +67,7 @@ function passConfig() {
   catch { return defaultConfig; }
 }
 
-export type ParkedRow = Parked & { address?: string; pr?: Pr; ticket?: Ticket; workflowPhase?: string; workflow?: Session["workflow"]; waitGroup?: string; waitText?: string; waitStalled?: string };
+export type ParkedRow = Parked & { address?: string; taskId?: string; pr?: Pr; prs?: Pr[]; ticket?: Ticket; workflowPhase?: string; workflow?: Session["workflow"]; waitGroup?: string; waitText?: string; waitStalled?: string };
 export type LineWaitGroup = { id: string; title: string };
 
 
@@ -153,8 +153,8 @@ export async function workerLine({ processes, panes, args }: LineScan, phase: (n
 }
 
 export function withLinks(line: Line): Line {
-  const linked = <T extends { cwd: string }>(row: T): T & { pr?: Pr; ticket?: Ticket } =>
-    ({ ...row, pr: prOf(row.cwd), ticket: ticketOf(row.cwd) });
+  const linked = <T extends { cwd: string; sessionId: string }>(row: T) =>
+    ({ ...row, ...linksFor(row), ticket: ticketOf(row.cwd) });
   return {
     ...line,
     sessions: line.sessions.map(linked),
@@ -329,7 +329,7 @@ function readRows(
       detail: stalled ? stalledDetail(stalled, closing) : detailOf(bucket, status, relay, waitingFor, relaunching, leaving, started, waitStep ?? (scheduling ? "schedule" : parking ? "park" : undefined), closing ? "close" : archiving ? "archive" : undefined, backgroundJob),
       ...expoOf(expoRounds.get(record.sessionId), record.sessionId),
       ...(record.machine ? { machine: record.machine, ...(!journal ? { record: record.file } : {}) } : {}),
-      ...(sessionRecord ? { recordId: sessionRecord.id, origin: sessionRecord.origin } : {}),
+      ...(sessionRecord ? { recordId: sessionRecord.id, taskId: sessionRecord.task, origin: sessionRecord.origin } : {}),
     };
   });
   const unseen = unseenRecords(matched.unmatched().filter(lineage.started), processes).map((one) => unseenRow(one, taskFor(one.run.worktree), queued.get(one.harnessId ?? "")));
@@ -366,11 +366,11 @@ function readRows(
     ? newestFirst(a.since, b.since)
     : buckets.indexOf(a.bucket) - buckets.indexOf(b.bucket));
   const mine = new Set(sessions.map((session) => slug(taskFor(session.cwd))));
-  const parkedAddresses = new Map(sessionRecords.filter(record => record.state === "parked").map(({ id, run }) => [id, run.pane]));
+  const parkedRecords = new Map(sessionRecords.filter(record => record.state === "parked").map(record => [record.id, record]));
   const now = Date.now();
   const parkedRows = settledParks().filter(row => !mine.has(row.key)).map(row => {
-    const address = row.recordId && parkedAddresses.get(row.recordId);
-    return address ? { ...row, address } : row;
+    const record = row.recordId ? parkedRecords.get(row.recordId) : undefined;
+    return record ? { ...row, address: record.run.pane, taskId: record.task } : row;
   });
   const sender = [...ours, ...expos].find((session) => session.sessionId === shown);
   return {
@@ -439,6 +439,7 @@ function unseenRow(record: SessionRecord, task: string, inQueue: (Waiting & { si
     ...(record.run.machine ? { machine: record.run.machine } : {}),
     unseen: true,
     recordId: record.id,
+    taskId: record.task,
     origin: record.origin,
   };
 }
@@ -850,6 +851,10 @@ export function clock(at: number): string {
   return new Date(at).toTimeString().slice(0, 8);
 }
 
+function prNumbers(row: { pr?: Pr; prs?: Pr[] }): string {
+  return (row.prs ?? (row.pr ? [row.pr] : [])).map(pr => `  #${pr.number}`).join("");
+}
+
 export function plainText(line: Line): string {
   const waiting = inBucket(line, "needsYou").length;
   const lines = [
@@ -864,7 +869,7 @@ export function plainText(line: Line): string {
     for (const session of group.sessions) {
       const repo = session.repo ? ` (${session.repo})` : "";
       const agent = byFile(session.agent) ? `  ${session.driver ?? session.agent}` : "";
-      const pr = (session.pr ? `  #${session.pr.number}` : "") + (session.ticket ? `  ${session.ticket.key}` : "");
+      const pr = prNumbers(session) + (session.ticket ? `  ${session.ticket.key}` : "");
       const age =
         session.since === undefined ? "" : `  ${ago(line.scannedAt - session.since)}`;
       const first = session.first ? "  first" : "";
@@ -892,7 +897,7 @@ export function plainText(line: Line): string {
     for (const one of rows) {
       const repo = one.repo ? ` (${one.repo})` : "";
       const agent = byFile(one.agent) ? `  ${one.agent}` : "";
-      const pr = (one.pr ? `  #${one.pr.number}` : "") + (one.ticket ? `  ${one.ticket.key}` : "");
+      const pr = prNumbers(one) + (one.ticket ? `  ${one.ticket.key}` : "");
       lines.push(`  ${one.worktree}${repo}${agent}${pr}  stopped ${ago(line.scannedAt - one.parkedAt!)} ago`);
       if (one.workflowPhase) lines.push(`    ${one.workflowPhase}`);
       lines.push(`    ${wait?.printLine(one, line.scannedAt)}`);
@@ -905,7 +910,7 @@ export function plainText(line: Line): string {
     for (const one of line.parked) {
       const repo = one.repo ? ` (${one.repo})` : "";
       const agent = byFile(one.agent) ? `  ${one.agent}` : "";
-      const pr = (one.pr ? `  #${one.pr.number}` : "") + (one.ticket ? `  ${one.ticket.key}` : "");
+      const pr = prNumbers(one) + (one.ticket ? `  ${one.ticket.key}` : "");
       lines.push(`  ${one.worktree}${repo}${agent}${pr}  parked ${ago(line.scannedAt - one.parkedAt!)} ago`);
       if (one.workflowPhase) lines.push(`    ${one.workflowPhase}`);
       if (one.note) lines.push(`    > ${one.note}`);
