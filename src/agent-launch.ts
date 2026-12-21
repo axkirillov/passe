@@ -19,7 +19,6 @@ export type AgentStart = {
   record?: string;
 };
 
-
 export type Plugins = { extensions?: readonly string[]; agent: string; extra?: readonly PluginSkillDir[] };
 
 export function plugins(): Plugins {
@@ -27,7 +26,7 @@ export function plugins(): Plugins {
   return { ...dirs, extensions: Object.values(dirs).filter(Boolean), agent: agentDir(), extra: pluginSkillDirs() };
 }
 
-export function recordEnv(id: string) {
+export function recordEnv(id: string): Record<string, string> {
   return { PASSE_SESSION: id, PASSE_SESSION_DIR: recordDir(id), ...requestSource()?.session?.env?.(id) };
 }
 

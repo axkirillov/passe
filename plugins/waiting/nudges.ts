@@ -24,4 +24,3 @@ export async function askToScheduleLongWait(passe: WaitingApi, session: Session,
   asked.set(session.sessionId, idleSince);
   return true;
 }
-

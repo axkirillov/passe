@@ -450,6 +450,9 @@ export async function listInstalledPlugins(dir = pluginsDir()): Promise<{ plugin
     if (existsSync(join(plugin.dir, "expo.ts"))) provides.push("expo");
     if (plugin.doneHistory) provides.push("doneHistory");
     if (plugin.line) provides.push("line");
+    if (plugin.lineContribution) provides.push("lineContribution");
+    if (plugin.wakeCondition) provides.push("wakeCondition");
+    if (plugin.requests) provides.push("requests");
     if (plugin.rowActions) provides.push("rowActions (replaces the default)");
     if (plugin.lineButton) provides.push("lineButton");
     if (plugin.usage) provides.push("usage");

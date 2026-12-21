@@ -176,7 +176,7 @@ function switchItems(switcher: LineSwitcher | string, session: Session, pending?
 function more(session: Session): Item[] {
   return [
     { kind: "act", label: "Rename…", act: "rename" },
-    { kind: "act", label: "Requests first", act: "first", checked: session.first },
+    ...(session.first === undefined ? [] : [{ kind: "act" as const, label: "Requests first", act: "first", checked: session.first }]),
   ];
 }
 

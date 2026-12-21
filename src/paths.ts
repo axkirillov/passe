@@ -4,8 +4,6 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-
-
 export function agentDir(): string {
   const here = typeof __dirname === "string" ? __dirname : dirname(fileURLToPath(import.meta.url));
   return join(here, "..", "agent");
@@ -87,7 +85,6 @@ export function roundIds(strict = false): string[] {
 export function roundIdOf(round: string): string {
   return basename(round) === "round" ? basename(dirname(round)) : basename(round);
 }
-
 
 export function tornDir(): string {
   return join(taskHome(), "torn");

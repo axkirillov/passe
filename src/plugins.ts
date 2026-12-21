@@ -1,3 +1,4 @@
+import { sourceIn } from "./request-source.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -75,6 +76,7 @@ export type Plugin = {
   diffReview?: PluginDiffReview;
   activity?: PluginActivity;
   line?: PluginLine;
+  requests?: import("./plugin-api.ts").RequestSource;
   lineContribution?: LineContribution;
   rowActions?: PluginRowActions;
   lineButton?: LineButton;
@@ -424,6 +426,8 @@ export async function loadSelected({ folders, problems }: PluginFolders, load: M
   if (idleChecks.length > 1) problems.push(`more than one plugin provides idleCheck: ${idleChecks.map(plugin => plugin.name).join(", ")}.`);
   const runners = plugins.filter(plugin => plugin.workflows);
   if (runners.length > 1) problems.push(`more than one plugin provides workflows: ${runners.map(plugin => plugin.name).join(", ")}.`);
+  const sources = plugins.filter(plugin => plugin.requests);
+  if (sources.length > 1) problems.push("Choose one request source. Found " + sources.map(plugin => plugin.name).join(", "));
   const reviewers = plugins.filter(plugin => plugin.diffReview);
   if (reviewers.length > 1) problems.push(`more than one plugin provides diffReview: ${reviewers.map(plugin => plugin.name).join(", ")}.`);
   const pickers = plugins.filter(plugin => plugin.namedPicks);
@@ -469,6 +473,7 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     if (typeof history === "string") problems.push(`plugin ${name}: ${history}`);
     const inboxSource = inboxSourceOf(module.inboxSource);
     if (typeof inboxSource === "string") problems.push(`plugin ${name}: ${inboxSource}`);
+    const requests = sourceIn(pluginDir);
     const contribution = module.lineContribution as LineContribution | undefined;
     if (contribution !== undefined && (!contribution || typeof contribution !== "object"
       || (contribution.groups === undefined && contribution.sender === undefined)
@@ -539,6 +544,7 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
       name,
       dir: pluginDir,
       ...(condition && { wakeCondition: condition }),
+      ...(requests && { requests }),
       ...(keys && typeof keys !== "string" && { keys }),
       ...(commands && typeof commands !== "string" && { commands }),
       ...(commandKeys && typeof commandKeys !== "string" && { commandKeys }),

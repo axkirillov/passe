@@ -1,4 +1,4 @@
-import type { PastRequest, RequestAnswer } from "./plugin-api.ts";
+import type { PastRequest } from "./plugin-api.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

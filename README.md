@@ -22,10 +22,10 @@ The core keeps only what every setup needs and nothing else can own:
 - the event bus that plugins watch and post to (what Activity shows);
 - the `passe` command as a frame for subcommands.
 
-Default plugins in `plugins/` are on unless an installed plugin replaces them. These include the
-expo, relay, the line, the Activity, Inbox and Done tabs, the palette, the cards, scheduling,
-automatic wake checks and the settings editor. Optional plugins such as workflows, the idle check
-and aliases stay off until a user installs them. See [Plugins](#plugins) for the available hooks.
+On first launch the starter selects Pi, the session host, Line, Expo, the settings editor
+and Compose. Passe installs these defaults automatically. Activity, waiting and the Done
+card are available in Passe. Add other features such as Inbox, the Done tab, workflows
+and Relay as needed. See [Plugins](#plugins).
 
 A plugin is something an agent session writes for its user. The API lives in one typed module,
 a plugin-authoring skill explains it, and a test harness loads a plugin against a stand-in passe.
@@ -162,7 +162,9 @@ replaces the pane's process with the same command line built again: tmux runs `r
 and zellij opens a new pane in the session with the old pane's window name and tags, then closes
 the old one.
 
-The Pi and Claude Code harness plugins load Relay and the Passe skills when Passe launches a session.
+The Pi and Claude Code harness plugins load Passe skills when a session starts.
+With the optional [Relay plugin](https://github.com/axkirillov/passe-plugins/tree/main/relay)
+installed, they also load Relay’s agent files and set its session identifier.
 
 | Folder | Claude | pi |
 | --- | --- | --- |
@@ -172,13 +174,12 @@ The Pi and Claude Code harness plugins load Relay and the Passe skills when Pass
 
 `PASSE_PI_STATE_DIR` says where pi writes its state records.
 
-Relay's plugin gives the Clear output style and lets a plain `relay <file>` run without asking.
+When enabled, Relay’s plugin gives the Clear output style and lets a plain `relay <file>` run without asking.
 
 **No Claude session passe starts waits on a permission prompt.** Passe passes
 `--settings agent/session-settings.json`, which sets `permissions.denyInsteadOfPrompting`: a call
 that would prompt is denied at once, Claude is told, and the turn carries on. Allow rules and auto
-mode still decide first. Claude is not offered `AskUserQuestion` or plan mode either; it asks in a
-relay document. Nor is it offered subagents: the file denies `Agent`, `Task` and `Workflow`, so a
+mode still decide first. Claude is not offered `AskUserQuestion` or plan mode. Nor is it offered subagents: the file denies `Agent`, `Task` and `Workflow`, so a
 message passe pastes into the pane cannot land in a subagent that then hands off the whole session. The expo gets the same file as its own `--settings`. Passe's gives the skills `log`,
 `passe` and `wait` and the `passe` command, lets a plain `passe handoff`, `passe phase done`, `passe archive --message <file>`,
 `passe park --message <file>` or `passe task done --message <file>` run without asking, and refuses a
@@ -196,8 +197,9 @@ The companion removal patches and their isolated tests are in [migrations](migra
 They must be applied with the matching Neovim integration before switching the live installation.
 
 
-One window holding relay and overview, run as one application: whichever relay document is first
-in the queue filling the window, and the line of live sessions down the right.
+The center stays empty until you open a card or reader, or a plugin has a request.
+Passe displays its own cards, log pages and artifacts. The example below includes
+the optional Relay plugin, which puts queued documents in the center.
 
 ```
 ┌──────────────────────┬────────────────────────────────────┬──────────────────────────┐
@@ -215,8 +217,7 @@ in the queue filling the window, and the line of live sessions down the right.
 ```
 
 Click a row to switch tmux to that session and bring Ghostty forward. The menu-bar item carries the
-needs-you count. The middle column is relay, unchanged and unaware it is in here; passe owns the
-usage and line columns around it.
+needs-you count.
 
 The Line is a default plugin, [line](plugins/line/README.md). It decides the groups, their order,
 which sessions go in each, the Filters row, the sender pin and keyboard navigation.
@@ -228,7 +229,7 @@ keeps the sessions the line reads and carries out the operations a menu item nam
 Set `filters` in the line plugin's settings to show the **Filters** row at the top of the Line. Click a filter name to use only that field. Shift-click another name to add it, or Shift-click a selected name to turn it off. Values work the same way: click *working* to see only working sessions, then Shift-click *idle* to see both. Without `filters` the Line shows all rows and no filter bar. With `group` on, the stock line offers these states: *relay*, *working*, *scheduled*,
 *waiting*, *parked*, *prompt up*, *idle*, *expos*, *no window* or *lost*, each with its dot and its count. `groups` in the settings chooses which of them appear and in what order. They
 wrap to a second line when they do not fit. Empty states have no chip unless they are selected. Clearing the last group shows sessions across all groups.
-Passe opens on the first chip with something in it. Sessions waiting on a relay window are under
+Passe opens on the first chip with something in it. With Relay enabled, sessions waiting on its documents are under
 *relay* only, and *working* does not count them. A relay coming on screen leaves the selection alone. If *relay* is the only selected group and the last relay goes, the Line switches to the first nonempty group. It does not switch while keyboard navigation is active. A session stopped at a prompt in its
 pane is under *prompt up* only, and Activity on the left carries a card for it with **go to it**,
 which brings its pane forward; the card goes when the prompt is answered.
@@ -256,10 +257,10 @@ carry a dim `pi` after the repo; Claude rows keep the established unlabelled for
 ## Right-click — session actions
 
 The menu names its task, repository, agent and state. The items used most come first. **Open**
-holds **Task**, **Log**, the row's PR and its ticket. Then **Switch to** if the row-actions plugin's settings have `switchTo`, and **Show relay**
+holds **Task**, **Log**, the row's PR and its ticket. Then **Switch to** if the row-actions plugin's settings have `switchTo`, and **Show request**
 when the session has a relay open that is not on screen. Then **Park it**, **Snooze it…**, **Schedule it…**,
 **Archive it**, **Done** and **Close**, or **Bring it back** for a session with no window. **Copy
-name** and **More** come last; **More** holds **Rename…** and **Relays first**.
+name** and **More** come last; **More** holds **Rename…** and **Requests first** when the plugin supports priority.
 Available actions still depend on the session.
 
 Every item has a key, drawn in front of its label, and the row-actions plugin assigns them in menu order: an item
@@ -837,10 +838,10 @@ removing its server and files, including after a failed assertion.
    work saved for later
    ───────────────────────────────────────────────────────────────────────────
    T  Tasks
-   the original request, conversations, relays and log together
+   the original request, conversations, requests and log together
    ───────────────────────────────────────────────────────────────────────────
    A  Artifacts
-   every file a task kept, newest first, opened in relay
+   every file a task kept, newest first, opened in the reader
    ───────────────────────────────────────────────────────────────────────────
    W  Worktrees
    every worktree on disk, ⌃D to tear one down and ⌃⇧D the finished ones
@@ -1607,19 +1608,19 @@ write, check, install loop.
 list: **All**, **Archived** and **Bin**. `Tab` and `⇧Tab` move between them, or click one.
 Archived holds the tasks with an archived conversation; Bin holds the tasks with a closed one,
 newest closed first. The search narrows inside the tab. Type to narrow: every word
-has to match the title, the task, the log's text, or the titles and answers of its relays. The
-relay text loads after the list, so a search can find more a moment after the card opens. `↵`
+has to match the title, the task, the log's text, or the titles and answers of its requests. The
+request text loads after the list, so a search can find more a moment after the card opens. `↵`
 opens the task's page; `⌃O` opens its log straight from the list. A task named when the card
 opens, from a row's **Open ▸ Task**, goes straight to its page.
-The selected row previews matching log or relay text with the search words highlighted.
-Relay matches carry a **match in Relay** label; when both sources match, log excerpts are
+The selected row previews matching log or request text with the search words highlighted.
+Request matches carry a **match in Request** label; when both sources match, log excerpts are
 labelled too. Up to three excerpts favour different search words over repeated matches. Clearing
 the search restores the log's first prose line.
 The task uses the log's existing ID; there is no second document to maintain.
 Navigation updates only the selected rows,
-and search reuses normalized text until fresh log or relay data arrives.
+and search reuses normalized text until fresh log or request data arrives.
 
-Task pages share the relay listing loaded for that opening of Tasks; closing and reopening Tasks
+Task pages share the request listing loaded for that opening of Tasks; closing and reopening Tasks
 refreshes it. Session status comes from the latest line scan. Actions still check current state
 before running. Log reads reuse unchanged file contents, while checking file metadata and
 live ownership on each opening.
@@ -1629,7 +1630,7 @@ opens its log. Each scheduled session shows what it is waiting for. Choose **Wak
 it with its handoff note, model and effort, or **Park it** to cancel its wake and keep the note
 without starting a session. Click a button or press `↵` on the selected one.
 
-Below the request, choose **Conversations**, **Artifacts**, **Relays** or **Usage**. Click a
+Below the request, choose **Conversations**, **Artifacts**, **Requests** or **Usage**. Click a
 section or use `Tab` and `⇧Tab` to switch. `↑↓` moves between available actions; the footer
 says what `↵` will do. Switching sections never starts a session or opens a file.
 
@@ -1645,7 +1646,7 @@ back first if it is gone. When no conversation is live, archived or available to
 under the header does the same from the newest conversation's worktree, asking which model to
 start on. `↵` on an archived conversation asks which model to restore it on, and `⌃D` asks whether
 to forget it; see *archived — sessions whose tree was taken away*. A closed conversation reads
-`in the bin · N days left`, and `↵` and `⌃D` work on it the same way. Relays are listed newest
+`in the bin · N days left`, and `↵` and `⌃D` work on it the same way. Requests are listed newest
 first: the five newest, then a row that shows the rest.
 `↵` reads one in the existing document view. `↑↓` move, and the footer names what `↵` does on the highlighted row.
 Escape returns from the task page to the task list, then to the palette.
@@ -1671,7 +1672,7 @@ local history only: no cloud sync, persistent review comments or cross-machine r
 `⌘P → artifacts` lists the files in every task's `artifacts/` folder, newest written first. A
 file inside a subfolder is its own row, named with the folder: `screenshots/shot.png`. Type to
 narrow: every word has to match the file name, the task, or the task's title, and the words are
-lit where they match. `↵` opens the file in relay; `⌃T` opens its task's page, and `esc` there
+lit where they match. `↵` opens the file in the reader; `⌃T` opens its task's page, and `esc` there
 comes back to the list.
 
 **Filter by type two ways.** A word that starts with a dot matches only the extension: `.png`
@@ -1750,10 +1751,6 @@ anything deeper is flattened. A page the list does not name is not in the book, 
 a file nobody wrote is dropped. `..`, an absolute path, and anything that is not `.md` are refused.
 With no usable summary at all, every `.md` in the directory is a page, sorted by name — a log
 half-written is still readable.
-
-mdbook itself is not here. It is a Rust binary that renders markdown into a static HTML site; there
-is nothing to call from Electron, and relay already renders the markdown. The convention is the
-whole of what was worth taking.
 
 **The pages stand in a panel, 230px, between the usage column and the document.** It is up only
 while a log is the document on screen, and gone otherwise — the width is the document's the
@@ -2672,12 +2669,7 @@ wait two seconds, insist, then check; a delivered signal is not a stopped proces
                       ⌘N new task
 ```
 
-The document half holds passe's own page, and the window stays. relay's window closed when the
-queue ran dry, and passe used to put up a *blank* — a second relay process holding an empty
-document — to stand in for it; both are gone, so nothing is spawned and nothing queues. A blank
-someone else left behind is ended rather than shown: relay's own shell starts one when it holds the
-window, and `bin/takeover` kills that window with `-9`, which runs no handler that would have buried
-it.
+When Relay is enabled, the empty page shows the queue status above. With no request source, the center stays blank.
 
 **The first one back comes forward.** A document arriving while that page is up is the first in a new
 queue rather than the second in an old one, so the window takes the screen and the keyboard with it.
@@ -2740,14 +2732,31 @@ Reveal in Finder locates the file without launching its default app. Binary, non
 non-regular and over-10-MiB targets get an explanation and Finder reveal rather than an editor.
 The header identifies the file you opened, not whichever buffer you later choose inside Neovim.
 
-## It replaces relay's window, and relay does not know
+## Optional Relay integration
 
-relay never owned its window: whichever relay finds none up starts one, and the whole contract is
-files in `~/.relay`. Passe holds `window.json`, follows `queue/` and writes `closed` on the way
-out — so a relay finds a window already up and never starts its own. Nothing in relay changes.
+The starter leaves Relay out. Install the Relay CLI, make it available on Passe’s
+search path, then run the following command and restart Passe.
 
-Both keep Electron's single-instance lock on the same `userData` directory, so relay's own shell and
-passe cannot both be on the screen.
+```sh
+passe plugin install axkirillov/passe-plugins relay
+```
+
+You can also select the relay folder in a checkout with
+`passe.use("./config/relay")` in your init.ts. Use one method. To turn Relay off,
+finish pending replies, remove the path or run `passe plugin remove relay` for an
+installation and restart. New sessions then start without Relay skills. Open sessions
+keep the tools they received at launch. Diff review has its own optional plugin
+and uses the Relay executable separately.
+
+The plugin’s requests.ts exports a synchronous `requests` object matching
+`RequestSource` in [plugin-api.ts](src/plugin-api.ts). One source can supply
+a queue, priority, reply history, session extensions and window presence.
+The plugin reads the queue under ~/.relay and shares the Electron lock with Relay.
+Passe tracks its own window in ~/.passe/window.json even without a plugin.
+
+The plugin’s index.ts exports a `lineContribution` for the Relay group and sender
+caption and a `wakeCondition` for parking and waking on reply. Each runs only
+when its host is present. The queue also works without Line or waiting.
 
 ## Performance checks
 
@@ -2928,7 +2937,7 @@ passe is frontmost — a covered window has no display surface, `capturePage` sa
 
 The window saves a new task before a separate worker gathers its session list and starts routing it. The worker also runs the launch and readiness checks when a session wakes or reopens, and handles workflow handoffs and their exit polling. The window stays available while a host is slow. Cleanup checks the current workflow, source and successor again before it stops a run; handing work to the worker is not confirmation of exit. A missing worker reply is not grounds to submit another launch.
 
-**Diagnosing a frozen window.** Passe writes a `stall` record to `~/.relay/slow.log` when its 100 ms input-thread heartbeat is more than 200 ms late. `ms` is the delay beyond the expected heartbeat. `syncCommands.ms` is wall time spent inside observed synchronous child-process calls during the *whole* heartbeat interval. Several short waits can add up. `calls` counts them, and `top` groups them by executable category and application call path, showing cumulative and longest waits. The totals include groups omitted from the bounded list. `sites` are innermost first, mapped to the source for `build` (or bundle coordinates if the source map is missing). Arguments, executable paths, shell text, environment and command output are not collected by the observer. Worker and asynchronous child processes are excluded. A stall with little observed command time needs another explanation. A separate `lifecycle` record measures a worker request taking over 200 ms, from dispatch to reply; it is not an input delay. Compare those records with `stall` and `input` to see whether the window kept responding during a slow handoff or launch.
+**Diagnosing a frozen window.** Passe writes a `stall` record to `~/.passe/slow.log` when its 100 ms input-thread heartbeat is more than 200 ms late. `ms` is the delay beyond the expected heartbeat. `syncCommands.ms` is wall time spent inside observed synchronous child-process calls during the *whole* heartbeat interval. Several short waits can add up. `calls` counts them, and `top` groups them by executable category and application call path, showing cumulative and longest waits. The totals include groups omitted from the bounded list. `sites` are innermost first, mapped to the source for `build` (or bundle coordinates if the source map is missing). Arguments, executable paths, shell text, environment and command output are not collected by the observer. Worker and asynchronous child processes are excluded. A stall with little observed command time needs another explanation. A separate `lifecycle` record measures a worker request taking over 200 ms, from dispatch to reply; it is not an input delay. Compare those records with `stall` and `input` to see whether the window kept responding during a slow handoff or launch.
 
 **Point `RELAY_QUEUE_DIR` somewhere private while developing.** It moves the queue, the presence
 file, the rounds a task writes and Electron's lock together, which is what keeps passe under

@@ -60,7 +60,6 @@ export function waitingFor(wake: { command: string; waitingOn?: string }): strin
   return wake.waitingOn?.trim() || wake.command;
 }
 
-
 const cadenceUnits = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
 
 export const everyFormats = "a whole number and one unit: 30m, 2h or 1d";

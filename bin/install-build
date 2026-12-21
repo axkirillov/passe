@@ -9,6 +9,9 @@ label=com.axkirillov.passe
 plist="$HOME/Library/LaunchAgents/$label.plist"
 home="${RELAY_QUEUE_DIR:+$(dirname "$RELAY_QUEUE_DIR")}"
 home="${home:-$HOME/.passe}"
+if [ "$home" = "$HOME/.passe" ] && [ ! -e "$home" ] && [ -d "$HOME/.task/plugins" ]; then
+  home="$HOME/.task"
+fi
 tag="${1:-}"
 stage=""
 

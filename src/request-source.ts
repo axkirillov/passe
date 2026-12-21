@@ -11,25 +11,31 @@ export function requestSource(): RequestSource | undefined {
   const dir = join(taskHome(), "plugins");
   const stamp = [dir, initFileBeside(dir)].map(path => path + ":" + statSync(path, { throwIfNoEntry: false })?.mtimeMs).join("|");
   if (cached?.stamp === stamp) return cached.source;
-  const files = pluginFolders(dir).folders.map(folder => join(folder.dir, "requests.ts")).filter(file => existsSync(file));
   cached = { stamp };
-  if (files.length > 1) {
-    process.stderr.write(`passe: multiple request sources found. Choose one in init.ts. ${files.join(", ")}\n`);
-    return;
-  }
-  const file = files[0];
-  if (!file) return;
   try {
-    const source = createRequire(file)(file).requests as RequestSource;
-    if (typeof source?.queue?.list !== "function" || typeof source.queue.read !== "function" || typeof source.queue.title !== "function") {
-      throw new Error("requests.queue requires list, read and title functions.");
-    }
+    const source = selectedSource(pluginFolders(dir).folders);
     cached.source = source;
     return source;
   } catch (error) {
-    process.stderr.write(`passe: cannot load ${file}: ${String(error)}\n`);
+    process.stderr.write(`passe: cannot load requests: ${String(error)}\n`);
     return;
   }
+}
+
+export function sourceIn(dir: string): RequestSource | undefined {
+  const file = join(dir, "requests.ts");
+  if (!existsSync(file)) return;
+  const source = createRequire(file)(file).requests as RequestSource;
+  if (typeof source?.queue?.list !== "function" || typeof source.queue.read !== "function" || typeof source.queue.title !== "function") {
+    throw new Error(file + " must export requests.queue with list, read and title functions.");
+  }
+  return source;
+}
+
+function selectedSource(folders: readonly { dir: string }[]): RequestSource | undefined {
+  const sources = folders.filter(folder => existsSync(join(folder.dir, "requests.ts")));
+  if (sources.length > 1) throw new Error("Choose one request source. Found " + sources.map(folder => folder.dir).join(", "));
+  if (sources.length) return sourceIn(sources[0].dir);
 }
 
 export function requestTitle(id: string): string {

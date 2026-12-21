@@ -3,7 +3,11 @@ set -u
 
 dir=$(cd "$(dirname "$0")/.." && pwd)
 home="${RELAY_QUEUE_DIR:+$(dirname "$RELAY_QUEUE_DIR")}"
-home="${home:-$HOME/.relay}"
+home="${PASSE_WINDOW_HOME:-${home:-$HOME/.passe}}"
+unset PASSE_WINDOW_HOME
+if [ "$home" = "$HOME/.passe" ] && [ ! -e "$home" ] && [ -d "$HOME/.task/plugins" ]; then
+  home="$HOME/.task"
+fi
 window="$home/window.json"
 log="${PASSE_LOG:-/tmp/passe.log}"
 

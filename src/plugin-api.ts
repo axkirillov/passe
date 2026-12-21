@@ -188,7 +188,7 @@ export type LineSession = PluginSession & LineLinks & {
   waitingFor?: string;
   request?: LineRequest;
   unread?: string[];
-  first: boolean;
+  first?: boolean;
   lastWords?: string;
   steps: Step[];
   context?: number;

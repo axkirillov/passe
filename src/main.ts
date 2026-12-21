@@ -1176,7 +1176,7 @@ function main() {
     showingTask = null;
     showingEmpty = true;
     docReady = false;
-    void docView.webContents.loadFile(join(__dirname, "empty.html"));
+    void docView.webContents.loadFile(join(__dirname, "empty.html"), requestSource() ? { hash: "queue" } : {});
     layout(win);
     if (!everShown) raise();
     refresh();

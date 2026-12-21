@@ -1,4 +1,4 @@
-import type { PastRequest, RequestAnswer } from "./plugin-api.ts";
+import type { PastRequest } from "./plugin-api.ts";
 import assert from "node:assert/strict";
 import fs, { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";

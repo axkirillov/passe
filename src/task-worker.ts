@@ -1,4 +1,4 @@
-import type { PastRequest, RequestAnswer } from "./plugin-api.ts";
+import type { PastRequest } from "./plugin-api.ts";
 import { parentPort } from "node:worker_threads";
 import { logList, logTexts } from "./log-browser.ts";
 import { history, historySliced } from "./request-history.ts";

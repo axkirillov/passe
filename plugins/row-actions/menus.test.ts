@@ -174,6 +174,7 @@ assert.equal(action(movingToFable, "move:fable:max")!.checked, true);
 assert.equal(action(movingToFable, "pick:opus:high")!.checked, false);
 console.log("ok   changing the model hands off, changing the effort on that model restarts");
 
+assert.equal(action(rowItems(session({ first: undefined })), "first"), undefined);
 for (const first of [false, true]) assert.equal(action(rowItems(session({ first })), "first")!.checked, first);
 for (const named of [undefined, "the flaky test hunt"]) {
   const items = submenu(rowItems(session({ named })), "More").items;

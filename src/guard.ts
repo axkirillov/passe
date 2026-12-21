@@ -100,7 +100,10 @@ export function windowLog(env: NodeJS.ProcessEnv): string {
 export function moveWindow(move: Exclude<Move, null>): void {
   const log = openSync(windowLog(process.env), "a");
   try {
-    spawn(moveBin(move), [], { detached: true, stdio: ["ignore", log, log], env: moveEnv(process.env) }).unref();
+    const env = moveEnv(process.env);
+    const file = move === "takeover" && requestSource()?.presence?.file();
+    if (file) env.PASSE_WINDOW_HOME = dirname(file);
+    spawn(moveBin(move), [], { detached: true, stdio: ["ignore", log, log], env }).unref();
   } finally {
     closeSync(log);
   }

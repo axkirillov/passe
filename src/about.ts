@@ -5,7 +5,6 @@ import { dirname, join, sep } from "node:path";
 
 import { requestSource } from "./request-source.ts";
 
-
 export function taskOf(cwd: string): string {
   for (let dir = physical(cwd); ; ) {
     try {

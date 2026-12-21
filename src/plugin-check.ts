@@ -587,6 +587,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       });
     }
 
+    if (plugin?.requests) pass("requests", "supplies a request queue.");
     if (plugin?.lineContribution) pass("lineContribution", "supplies line groups or captions when a line is enabled.");
     if (plugin?.wakeCondition) pass("wakeCondition", "supplies a condition when waiting is enabled.");
     if (plugin?.settingsEditor) pass("settingsEditor", "settingsEditor has an open function; check does not open a file, since that shows a page or a terminal.");

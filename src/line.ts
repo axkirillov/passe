@@ -302,7 +302,7 @@ function readRows(
       waitingFor,
       request,
       ...(unread.length ? { unread } : {}),
-      first: requestSource()?.queue.marked?.(task) ?? false,
+      first: priority(task),
       lastWords: said.lastWords,
       steps: said.steps,
       context: said.context,
@@ -427,7 +427,7 @@ function unseenRow(record: SessionRecord, task: string, inQueue: (Waiting & { si
     startedAt: record.run.startedAt,
     ...(record.run.pane ? { pane: record.run.pane } : {}),
     ...(request ? { request } : {}),
-    first: requestSource()?.queue.marked?.(task) ?? false,
+    first: priority(task),
     steps: [],
     ...(record.model ? { model: record.model } : {}),
     ...(record.effort ? { effort: record.effort } : {}),
@@ -628,6 +628,11 @@ function expoOf(round: ExpoRound | undefined, sessionId: string): Pick<Session, 
   if (!round) return {};
   const { dir, task, unrouted } = round;
   return { expo: { dir, task, unrouted, ...(awaitingExpoDecision(dir, sessionId) && { feedback: true }) } };
+}
+
+function priority(task: string): boolean | undefined {
+  const queue = requestSource()?.queue;
+  return queue?.flip ? queue.marked?.(task) : undefined;
 }
 
 function onScreenOf(head: Waiting, sessionId: string | undefined): OnScreen {

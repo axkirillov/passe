@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="design.css">
-<title>the queue is empty</title>
+<title>Passe</title>
 <style>
   body {
     background: var(--deep);
@@ -15,10 +15,11 @@
     justify-content: center;
     gap: 14px;
   }
+  #queue:not(:target) > * { display: none; }
   .keys { padding: 0; }
 </style>
 </head>
-<body>
+<body id="queue">
   <div>the queue is empty</div>
   <div class="keys"><kbd>⌘N</kbd> new task</div>
 </body>
