@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@axkirillov/relay-contract": "^0.1.0",
-    "@axkirillov/relay-document": "https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.0/axkirillov-relay-document-0.1.0.tgz",
+    "@axkirillov/relay-document": "https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.1/axkirillov-relay-document-0.1.1.tgz",
     "@codemirror/commands": "^6.10.4",
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/lang-yaml": "^6.1.3",
