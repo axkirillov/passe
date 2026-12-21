@@ -1,48 +1,39 @@
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, readdir, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
 
-import { createTwoFilesPatch, structuredPatch } from "diff";
 import type { Waiting } from "@axkirillov/relay-contract/queue";
 
 import { taskHome } from "./paths.ts";
 
-export type CardTicket = { file: string; pid: number; since: number; session?: string; task: string };
+export type CardTicket = { file: string; url: string; pid: number; since: number; session?: string; task: string };
 
 const ticketPattern = /^(\d+)-(\d+)\.json$/;
 
-export const unchangedAnswer = "no changes — the human accepted the document as written\n";
-
 export function cardsDir(): string {
   return join(taskHome(), "cards");
-}
-
-function pageDir(): string {
-  return typeof __dirname === "string" ? __dirname : dirname(fileURLToPath(import.meta.url));
-}
-
-export function cardUrl(name: string): string {
-  const url = pathToFileURL(join(pageDir(), "card.html"));
-  url.searchParams.set("card", name);
-  return url.href;
 }
 
 export function cardName(url: string | null | undefined): string | undefined {
   if (!url) return undefined;
   try {
     const parsed = new URL(url);
-    return parsed.protocol === "file:" && parsed.pathname.endsWith("/card.html") ? parsed.searchParams.get("card") ?? undefined : undefined;
+    if (parsed.protocol !== "http:" || parsed.hostname !== "127.0.0.1" || !parsed.port || parsed.pathname !== "/") return undefined;
+    const name = parsed.searchParams.get("card");
+    return name && ticketPattern.test(name) ? name : undefined;
   } catch {
     return undefined;
   }
 }
 
-export function enterCard(file: string, task: string, session?: string, pid = process.pid, since = Date.now()): () => void {
+export function enterCard(file: string, address: string, task: string, session?: string, pid = process.pid, since = Date.now()): () => void {
   const dir = cardsDir();
   mkdirSync(dir, { recursive: true });
-  const ticket = join(dir, `${since}-${pid}.json`);
-  const body: CardTicket = { file, pid, since, task, ...(session ? { session } : {}) };
+  const name = `${since}-${pid}.json`;
+  const ticket = join(dir, name);
+  const url = new URL(address);
+  url.searchParams.set("card", name);
+  const body: CardTicket = { file, url: url.href, pid, since, task, ...(session ? { session } : {}) };
   writeFileSync(ticket, JSON.stringify(body));
   return () => rmSync(ticket, { force: true });
 }
@@ -60,6 +51,7 @@ function waitingOf(name: string, text: string): Waiting | undefined {
   try {
     const ticket = JSON.parse(text) as Partial<CardTicket>;
     if (typeof ticket.file !== "string" || typeof ticket.pid !== "number" || typeof ticket.since !== "number" || typeof ticket.task !== "string") return undefined;
+    if (typeof ticket.url !== "string" || cardName(ticket.url) !== name) return undefined;
     return {
       name,
       at: ticket.since,
@@ -67,7 +59,7 @@ function waitingOf(name: string, text: string): Waiting | undefined {
       rank: "normal",
       source: ticket.file,
       task: ticket.task,
-      url: cardUrl(name),
+      url: ticket.url,
       ...(typeof ticket.session === "string" ? { session: ticket.session } : {}),
     };
   } catch {
@@ -114,26 +106,12 @@ export async function readCards(alive = isAlive): Promise<Waiting[]> {
   return inOrder(read.filter((entry): entry is Waiting => entry !== undefined));
 }
 
-export function cardText(name: string): string | undefined {
-  try {
-    const ticket = JSON.parse(readFileSync(join(cardsDir(), name), "utf8")) as Partial<CardTicket>;
-    return typeof ticket.file === "string" ? readFileSync(ticket.file, "utf8") : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 const answerFile = (file: string) => `${file}.answer`;
 
-export function answerText(file: string, edited: string | undefined, label = file): string {
-  let sent = "";
-  try { sent = readFileSync(file, "utf8"); } catch {}
-  if (edited === undefined || structuredPatch(label, label, sent, edited).hunks.length === 0) return unchangedAnswer;
-  return createTwoFilesPatch(label, label, sent, edited).replace(/^=+\n/m, "");
-}
-
 export function closeCard(file: string, edited?: string): void {
-  writeFileSync(answerFile(file), answerText(file, edited));
+  const pending = answerFile(file) + ".tmp";
+  writeFileSync(pending, JSON.stringify({ edited }));
+  renameSync(pending, answerFile(file));
   let names: string[] = [];
   try { names = readdirSync(cardsDir()); } catch {}
   for (const name of names) {
@@ -145,12 +123,13 @@ export function closeCard(file: string, edited?: string): void {
   }
 }
 
-export function takeAnswer(file: string): string | undefined {
+export function takeAnswer(file: string): { edited?: string } | undefined {
   try {
-    const text = readFileSync(answerFile(file), "utf8");
+    const answer = JSON.parse(readFileSync(answerFile(file), "utf8"));
     rmSync(answerFile(file));
-    return text;
-  } catch {
+    return answer;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return undefined;
   }
 }

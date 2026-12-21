@@ -27,7 +27,7 @@ import { byFile, harnesses } from "./harness-plugins.ts";
 import { requireProfile } from "./harness-models.ts";
 import { defaultHarness } from "./models.ts";
 import { conversationFile } from "./conversation.ts";
-import { enterCard, takeAnswer } from "./cards.ts";
+import { openCard } from "./card-document.ts";
 import { sessionsFromCli } from "./sessions-cli.ts";
 import { framed, liveTransport, parseSend, sendTo } from "./send-cli.ts";
 import { createRoutedWorktree, requireWorktree } from "./worktree.ts";
@@ -399,8 +399,6 @@ export function askOwner(kind: AskKind, session: Session): Session {
   return session.recordId ? session : { ...session, recordId: ensureRecord(session).id };
 }
 
-const cardPollMs = 250;
-
 async function ask(
   kind: AskKind,
   message: string,
@@ -410,35 +408,30 @@ async function ask(
 ): Promise<number> {
   const source = asker ?? askOwner(kind, caller());
   const file = writeAsk(kind, source, message, new Date(), data);
-  const leave = enterCard(file, taskOf(askCwd(source.cwd, file)), process.env.PASSE_SESSION);
+  const cwd = askCwd(source.cwd, file);
+  const card = await openCard(file, cwd, taskOf(cwd), process.env.PASSE_SESSION);
   const stop = () => {
-    leave();
+    card.close();
     process.stdout.write("passe: the card was closed without an answer.\n");
     process.exit(1);
   };
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
+  let answer: string;
   try {
-    for (;;) {
-      const answer = takeAnswer(file);
-      if (answer !== undefined) {
-        const result = await awaitResult(file);
-        if (result) {
-          takeDeclined(file);
-          takeReply(file);
-          process.stdout.write(`passe: ${result.ok ? result.note : result.why}\n`);
-          return result.ok ? 0 : 1;
-        }
-        const reply = takeReply(file);
-        const declined = takeDeclined(file);
-        process.stdout.write(reply ?? reportAnswer(answer, declined, declinedText));
-        return 0;
-      }
-      await new Promise((wake) => setTimeout(wake, cardPollMs));
-    }
+    answer = await card.answer;
   } finally {
     process.off("SIGTERM", stop);
     process.off("SIGINT", stop);
-    leave();
+    card.close();
   }
+  const result = await awaitResult(file);
+  const reply = takeReply(file);
+  const declined = takeDeclined(file);
+  if (result) {
+    process.stdout.write(`passe: ${result.ok ? result.note : result.why}\n`);
+    return result.ok ? 0 : 1;
+  }
+  process.stdout.write(reply ?? reportAnswer(answer, declined, declinedText));
+  return 0;
 }
