@@ -34,7 +34,7 @@ writeFileSync(join(round, "expo.json"), JSON.stringify({ pid: process.pid, sessi
 
 const electron = createRequire(import.meta.url)("electron") as string;
 const child = spawn(electron, ["dist/passe.cjs"], {
-  env: { ...process.env, HOME: home, RELAY_QUEUE_DIR: queue, PASSE_HEADLESS: "1", RELAY_BIN: "" },
+  env: { ...process.env, HOME: home, RELAY_QUEUE_DIR: queue, ...(process.env.PASSE_VISIBLE_CARD ? { PASSE_ROUND: "1", PASSE_STEAL: "1" } : { PASSE_HEADLESS: "1" }), RELAY_BIN: "" },
   stdio: ["pipe", "pipe", "pipe"],
 });
 let output = "";
@@ -87,22 +87,17 @@ try {
   await cardShowing(doubt);
   assert.equal(await doc('!!document.querySelector("body > footer #accept") && !document.querySelector("body > header, .cm-lineNumbers")'), true);
   assert.equal(await doc('document.body.hasAttribute("data-standalone")'), true);
-  async function mode() {
-    const state = await doc('({mode:document.querySelector("#mode")?.textContent, active:document.activeElement?.className, vim:document.querySelector(".cm-scroller")?.className, focused:document.hasFocus()})');
-    return (state as { mode?: string } | null)?.mode;
-  }
+  const mode = () => doc('document.querySelector("#mode")?.textContent');
+  const press = (key: string) => doc(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`);
   assert.equal(await mode(), "NORMAL");
-  await wait(async () => await doc('document.activeElement?.classList.contains("cm-content")') === true, "editor focus after card navigation");
-  await doc(`(()=>{window.keys=[]; window.addEventListener("keydown",ev=>{window.keys.push([ev.key,ev.code,ev.target.className]);setTimeout(()=>window.keys.push(ev.defaultPrevented),50)},true); window.addEventListener("error",e=>window.keys.push(e.message));const old=console.error;console.error=(...args)=>{window.keys.push(args.map(String));old(...args)};return true})()`);
-  for (const key of ["o", "i", "Escape", "o"]) {
-    child.stdin.write("press " + key + "\n");
-    await pause(450);
-    console.log("CARD",await doc(`JSON.stringify({keys:window.keys,content:document.activeElement?.outerHTML.slice(0,200),title:document.querySelector("#mode").title,mode:document.querySelector("#mode").innerText,text:window.relayText().slice(0,35)})`));
-  }
-  assert.equal(await mode(), "INSERT");
+  await wait(async () => await doc('document.hasFocus() && document.activeElement?.classList.contains("cm-content")') === true, "editor focus after card navigation");
+  if (process.env.PASSE_VISIBLE_CARD) child.stdin.write("press o\n");
+  else await press("o");
+  await wait(async () => await mode() === "INSERT", "o to open a line without clicking the editor");
   assert.equal(await doc(`document.execCommand("insertText", false, ${JSON.stringify(question)})`), true);
   await wait(async () => String(await doc("window.relayText()")).includes(question), "the edit in the card's text");
-  child.stdin.write("esc\n");
+  if (process.env.PASSE_VISIBLE_CARD) child.stdin.write("esc\n");
+  else await press("Escape");
   await wait(async () => await mode() === "NORMAL", "Escape to return to normal mode");
   await card('(Array.from(document.querySelectorAll("#buttons button")).find(b => b.querySelector(".label")?.textContent === "Not yet").click(), true)');
   const asked = await first.exit;
