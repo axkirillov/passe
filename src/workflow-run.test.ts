@@ -825,6 +825,26 @@ try {
   assert.equal(scheduled.state().owner!.sessionId, successor.sessionId);
   scheduled.dispose();
 
+  const stalled = fixture();
+  await stalled.start();
+  const stalledOwner = stalled.current();
+  assert.ok(W.phaseDone(stalledOwner, "Research complete").ok);
+  stalledOwner.status = "idle";
+  const refusing = { ...stalled.io, validate: () => { throw new Error("the session log is not in the log store."); } };
+  assert.equal((await handoffSession(stalledOwner, { advance: true }, refusing)).ok, false);
+  assert.equal(stalled.state().blockedBeforeLaunch, true);
+  stalled.sessions().splice(stalled.sessions().indexOf(stalledOwner), 1);
+  const stalledHeir = { ...stalledOwner, pid: stalledOwner.pid + 4_000_000, sessionId: `woken-stalled-${serial++}`,
+    address: `${sessionNameFor(stalled.cwd)}:@9400.%9400`, status: "idle" } as Session;
+  transcript(stalledHeir, "woken after the stalled handoff");
+  stalled.sessions().push(stalledHeir);
+  assert.equal(W.handOver(stalledOwner, stalledHeir), true, "the session woken from the owner inherits a handoff that never launched");
+  assert.equal(stalled.state().status, "running");
+  assert.equal(stalled.state().blockedBeforeLaunch, undefined);
+  await stalled.tick();
+  assert.equal(stalled.state().index, 1, "and passe starts the next phase from it");
+  stalled.dispose();
+
   const chooser = fixture();
   await chooser.start();
   const moved = await moveTo(chooser.current(), { model: "sol", effort: "high" }, chooser.io);
