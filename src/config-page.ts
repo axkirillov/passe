@@ -8,7 +8,7 @@ import { pluginsDir } from "./plugins.ts";
 import { identifier } from "./workflow-pick.ts";
 
 export type Target = { kind: "passe" } | { kind: "workflow"; name: string } | { kind: "theme"; name: string } | { kind: "plugin"; name: string };
-export type Problem = { text: string };
+export type Problem = { text: string; line?: number };
 
 export function keyOf(target: Target): string {
   return "name" in target ? `${target.kind}:${target.name}` : target.kind;

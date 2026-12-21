@@ -23,72 +23,98 @@ const settingKeys = [...flagKeys, ...conditionKeys] as const;
 const retiredKeys = ["requiresTicket"];
 export const noSettings: Settings = { keepsHistory: false };
 const identifier = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+export type Problem = { text: string; line?: number };
+type Read = { problems: Problem[]; malformed?: true; phases: Phase[]; settings: Settings; usesAliases: boolean };
+
 export function parse(text: string, stored = false): Parsed {
+  const read = readWorkflow(text, stored);
+  const [first] = read.problems;
+  if (first) return { why: read.malformed || first.line === undefined ? first.text : `line ${first.line}: ${first.text}` };
+  return read.usesAliases ? { phases: read.phases, settings: read.settings, usesAliases: true } : { phases: read.phases, settings: read.settings };
+}
+
+export function problems(text: string): Problem[] {
+  return readWorkflow(text, false).problems;
+}
+
+function readWorkflow(text: string, stored: boolean): Read {
   const doc = host.yaml(text);
-  const problem = (why: string, path: (string | number)[] = []): Parsed => {
-    return { why: `line ${doc.line(path)}: ${why}` };
+  const read: Read = { problems: [], phases: [], settings: { ...noSettings }, usesAliases: false };
+  const problem = (why: string, path: (string | number)[] = []) => {
+    read.problems.push({ text: why, line: doc.line(path) });
   };
-  if (doc.errors.length) return { why: doc.errors[0].message };
-  if (doc.warnings.length) return { why: doc.warnings[0].message };
+  const malformed = [...doc.errors, ...doc.warnings];
+  if (malformed.length) {
+    read.malformed = true;
+    read.problems = malformed.map((e) => e.line === undefined ? { text: e.message } : { text: e.message, line: e.line });
+    return read;
+  }
   let value: unknown;
   try { value = doc.value(); }
-  catch (e) { return problem(message(e)); }
-  if (!record(value)) return problem("a workflow is a mapping with a phases list.");
-  const stray = Object.keys(value).find((k) => k !== "phases" && !settingKeys.includes(k as typeof settingKeys[number]) && !(stored && retiredKeys.includes(k)));
-  if (stray) return problem(`unknown workflow key: ${stray}. A workflow has phases, and may have ${settingKeys.join(", ")}.`, [stray]);
-  const settings: Settings = { ...noSettings };
+  catch (e) { problem(message(e)); return read; }
+  if (!record(value)) { problem("a workflow is a mapping with a phases list."); return read; }
+  for (const stray of Object.keys(value).filter((k) => k !== "phases" && !settingKeys.includes(k as typeof settingKeys[number]) && !(stored && retiredKeys.includes(k)))) {
+    problem(`unknown workflow key: ${stray}. A workflow has phases, and may have ${settingKeys.join(", ")}.`, [stray]);
+  }
   for (const key of flagKeys) {
     if (value[key] === undefined) continue;
-    if (typeof value[key] !== "boolean") return problem(`${key} must be true or false.`, [key]);
-    settings[key] = value[key];
+    if (typeof value[key] !== "boolean") problem(`${key} must be true or false.`, [key]);
+    else read.settings[key] = value[key];
   }
   for (const key of conditionKeys) {
     if (value[key] === undefined) continue;
     const wrong = host.conditionProblem(value[key]);
-    if (wrong) return problem(`${key} ${wrong.why}`, wrong.key ? [key, wrong.key] : [key]);
-    settings[key] = value[key] as Condition;
+    if (wrong) problem(`${key} ${wrong.why}`, wrong.key ? [key, wrong.key] : [key]);
+    else read.settings[key] = value[key] as Condition;
   }
-  if (!Array.isArray(value.phases) || !value.phases.length) return problem("phases must be a nonempty list.", ["phases"]);
-  const phases: Phase[] = [];
+  if (!Array.isArray(value.phases) || !value.phases.length) { problem("phases must be a nonempty list.", ["phases"]); return read; }
   const names = new Set<string>();
-  let usesAliases = false;
-  for (const [i, phase] of value.phases.entries()) {
-    const path = ["phases", i];
-    if (!record(phase)) return problem(`phase ${i + 1} must be a mapping.`, path);
-    const unknown = Object.keys(phase).find((k) => !keys.includes(k as typeof keys[number]));
-    if (unknown) return problem(`unknown phase key: ${unknown}.`, [...path, unknown]);
-    const { name, instruction } = phase;
-    if (typeof name !== "string" || !name.trim()) return problem(`phase ${i + 1} requires name.`, path);
-    if (typeof instruction !== "string" || !instruction.trim()) return problem(`phase ${i + 1} requires instruction.`, path);
-    if (!identifier.test(name) || names.has(name)) return problem("phase names must be unique letters, digits, dashes or underscores.", [...path, "name"]);
-    names.add(name);
-    if ("alias" in phase) {
-      if (explicitKeys.some((key) => key in phase)) return problem("use alias or agent, model and effort, not both.", [...path, "alias"]);
-      if (typeof phase.alias !== "string" || !phase.alias.trim()) return problem("alias must be a model alias name.", [...path, "alias"]);
-      const pick = host.modelAlias(phase.alias);
-      if (!pick) return problem(`unknown model alias ${JSON.stringify(phase.alias)}. Name it in the aliases plugin (or another plugin that provides namedPicks), or use agent, model and effort.`, [...path, "alias"]);
-      const model = host.modelFor(pick.model);
-      phases.push({ name, agent: model.agent, model: model.spec, effort: pick.effort, instruction });
-      usesAliases = true;
-      continue;
-    }
-    for (const key of explicitKeys) {
-      if (typeof phase[key] !== "string" || !phase[key].trim()) return problem(`phase ${i + 1} requires ${key}.`, path);
-    }
-    const p = phase as Phase;
-    const harness = host.harnessOf(p.agent);
-    if (stored) {
-      if (!/^[a-z][a-z0-9_-]*$/.test(p.agent)) return problem("invalid saved agent.", [...path, "agent"]);
-      phases.push(p);
-      continue;
-    }
-    const plugin = host.profile(harness);
-    if (!plugin) return problem("agent must name an installed harness or a catalog model.", [...path, "agent"]);
-    if (!new RegExp(plugin.pattern).test(p.model)) return problem(`model must be explicit for ${harness}.`, [...path, "model"]);
-    if (!plugin.efforts.includes(p.effort)) return problem(`effort for ${harness} must be ${plugin.efforts.join(", ")}.`, [...path, "effort"]);
-    phases.push(p);
+  for (const [i, phase] of value.phases.entries()) readPhase(phase, ["phases", i], i, names, stored, read, problem);
+  return read;
+}
+
+function readPhase(phase: unknown, path: (string | number)[], i: number, names: Set<string>, stored: boolean, read: Read, problem: (why: string, path?: (string | number)[]) => void) {
+  if (!record(phase)) return problem(`phase ${i + 1} must be a mapping.`, path);
+  const before = read.problems.length;
+  for (const unknown of Object.keys(phase).filter((k) => !keys.includes(k as typeof keys[number]))) problem(`unknown phase key: ${unknown}.`, [...path, unknown]);
+  const { name, instruction } = phase;
+  if (typeof name !== "string" || !name.trim()) problem(`phase ${i + 1} requires name.`, path);
+  else if (!identifier.test(name) || names.has(name)) problem("phase names must be unique letters, digits, dashes or underscores.", [...path, "name"]);
+  else names.add(name);
+  if (typeof instruction !== "string" || !instruction.trim()) problem(`phase ${i + 1} requires instruction.`, path);
+  const pick = phaseModel(phase, path, i, stored, problem);
+  if (!pick || read.problems.length > before) return;
+  read.phases.push({ name: name as string, instruction: instruction as string, ...pick });
+  if ("alias" in phase) read.usesAliases = true;
+}
+
+function phaseModel(phase: Record<string, unknown>, path: (string | number)[], i: number, stored: boolean, problem: (why: string, path?: (string | number)[]) => void): Pick<Phase, "agent" | "model" | "effort"> | undefined {
+  if ("alias" in phase) {
+    if (explicitKeys.some((key) => key in phase)) return void problem("use alias or agent, model and effort, not both.", [...path, "alias"]);
+    if (typeof phase.alias !== "string" || !phase.alias.trim()) return void problem("alias must be a model alias name.", [...path, "alias"]);
+    const pick = host.modelAlias(phase.alias);
+    if (!pick) return void problem(`unknown model alias ${JSON.stringify(phase.alias)}. ${knownAliases()}Name it in the aliases plugin (or another plugin that provides namedPicks), or use agent, model and effort.`, [...path, "alias"]);
+    const model = host.modelFor(pick.model);
+    return { agent: model.agent, model: model.spec, effort: pick.effort };
   }
-  return usesAliases ? { phases, settings, usesAliases: true } : { phases, settings };
+  const missing = explicitKeys.find((key) => typeof phase[key] !== "string" || !(phase[key] as string).trim());
+  if (missing) return void problem(`phase ${i + 1} requires ${missing}.`, path);
+  const p = phase as Pick<Phase, "agent" | "model" | "effort">;
+  if (stored) {
+    if (!/^[a-z][a-z0-9_-]*$/.test(p.agent)) return void problem("invalid saved agent.", [...path, "agent"]);
+    return { agent: p.agent, model: p.model, effort: p.effort };
+  }
+  const harness = host.harnessOf(p.agent);
+  const plugin = host.profile(harness);
+  if (!plugin) return void problem("agent must name an installed harness or a catalog model.", [...path, "agent"]);
+  if (!new RegExp(plugin.pattern).test(p.model)) return void problem(`model must be explicit for ${harness}.`, [...path, "model"]);
+  if (!plugin.efforts.includes(p.effort)) return void problem(`effort for ${harness} must be ${plugin.efforts.join(", ")}.`, [...path, "effort"]);
+  return { agent: p.agent, model: p.model, effort: p.effort };
+}
+
+function knownAliases(): string {
+  const names = host.modelAliases();
+  return names.length ? `Aliases: ${names.join(", ")}. ` : "";
 }
 
 export function blank(): string {

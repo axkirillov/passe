@@ -457,7 +457,8 @@ export type PluginTerminal = {
   close(): void;
 };
 
-export type SettingsProblem = { text: string };
+export type SettingsProblem = { text: string; line?: number };
+export type SettingsHint = { key: string; says: string };
 export type SettingsAction = { id: string; label: string };
 export type SettingsFile = {
   key: string;
@@ -469,11 +470,13 @@ export type SettingsFile = {
   name?: string;
   actions: SettingsAction[];
   problems?: SettingsProblem[];
+  hints?: SettingsHint[];
 };
 export type Saved = { ok: true; unchanged?: boolean } | { ok: false; problems: SettingsProblem[] };
 
 export type SettingsEditorApi = {
   save(key: string, text: string): Promise<Saved>;
+  check(key: string, text: string): Promise<SettingsProblem[]>;
   act(key: string, action: string, input?: unknown): Promise<unknown>;
   page(file: string): PluginPage;
   terminal(command: string, args: string[], options?: PluginTerminalOptions): PluginTerminal;
@@ -1054,6 +1057,7 @@ export type WorkflowHost = {
   catalog(): object | null;
   defaultModelId(agent?: string): string;
   modelAlias(name: string): ModelPick | undefined;
+  modelAliases(): string[];
   modelFor(id: string): Model;
   readonly models: readonly Model[];
   logDir(id: string): string;
@@ -1074,8 +1078,8 @@ export type WorkflowHost = {
   readStateText(path: string, now?: number): string;
   moveIn(from: string, to: string): boolean;
   yaml(text: string): {
-    errors: readonly { message: string }[];
-    warnings: readonly { message: string }[];
+    errors: readonly { message: string; line?: number }[];
+    warnings: readonly { message: string; line?: number }[];
     line(path: (string | number)[]): number;
     value(): unknown;
   };
@@ -1171,6 +1175,8 @@ export type WorkflowSettings = {
   read(name: string, passe: WorkflowsApi): { text: string } | { why: string };
   blank(passe: WorkflowsApi): string;
   check(body: string, saved: string | null, passe: WorkflowsApi): Promise<SettingsProblem[]>;
+  lint?(body: string, passe: WorkflowsApi): SettingsProblem[];
+  hints?(passe: WorkflowsApi): SettingsHint[];
   save(name: string, body: string, passe: WorkflowsApi): Kept;
   rename(from: string, to: string, passe: WorkflowsApi): Renamed;
   revisions(name: string, passe: WorkflowsApi): number[];

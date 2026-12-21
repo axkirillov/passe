@@ -53,20 +53,45 @@
   footer {
     flex: 0 0 auto;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 1rem;
-    min-height: var(--band);
+    flex-direction: column;
+    gap: 4px;
     padding: 6px var(--gutter);
     background: var(--pane);
     color: var(--dim);
     user-select: none;
   }
+  footer .row { display: flex; align-items: center; gap: 4px 1rem; min-width: 0; }
   footer .spacer { flex: 1 1 auto; }
+  footer .button kbd { margin-left: .4em; color: var(--faint); }
+  #close { --claim: var(--dim); }
+  #help { --claim: var(--dim); }
   #mode { min-width: 6.5ch; font-weight: 600; color: var(--dim); }
   #mode.insert { color: var(--working); }
   #mode.visual { color: var(--needs); }
-  #note { color: var(--needs); }
+  #edits[data-some] { color: var(--fg); }
+  #count { color: var(--danger); }
+  #hint { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #hint .key, #fields .key { color: var(--fg); font-weight: 600; }
+  #note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+  #note[data-tone="error"] { color: var(--danger); }
+  #note[data-tone="wait"] { color: var(--idle); }
+  #help-card {
+    width: min(760px, 88%);
+    max-height: 80vh;
+    padding: 14px var(--gutter);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    color: var(--fg);
+    box-shadow: var(--shadow-card);
+  }
+  #help-card::backdrop { background: var(--scrim); }
+  #help-card h2 { margin: 0 0 6px; font-size: 11px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
+  #help-card section + section { margin-top: 14px; }
+  #keys > div, #fields > div { display: grid; grid-template-columns: 14ch 1fr; gap: 1rem; padding: 2px 0; }
+  #keys kbd { color: var(--fg); }
+  #keys span, #fields span + span { color: var(--said); }
+  #help-card .end { margin-top: 14px; color: var(--dim); }
 
   #history-panel {
     width: 100%;
@@ -127,19 +152,6 @@
   #overlay .mark { font-size: 56px; line-height: 1; color: var(--working); }
   #overlay .title { font-size: 22px; font-weight: 600; color: var(--title); }
   #overlay .note { font-size: 14px; color: var(--dim); max-width: 60ch; }
-  #overlay[data-tone="error"] .mark { color: var(--danger); }
-  #overlay[data-tone="wait"] .mark { color: var(--idle); }
-  #overlay ul {
-    max-width: 72ch;
-    max-height: 50vh;
-    overflow-y: auto;
-    margin: 0;
-    padding: 0 0 0 20px;
-    color: var(--needs);
-    text-align: left;
-    overflow-wrap: anywhere;
-  }
-  #overlay li + li { margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -156,12 +168,19 @@
   <div id="editor"></div>
 
   <footer>
-    <span id="mode">NORMAL</span>
-    <span id="says"></span>
-    <span id="note"></span>
-    <span class="spacer"></span>
-    <span><kbd>ZZ</kbd> or <kbd>:w</kbd> save</span>
-    <span><kbd>:q</kbd> close without saving</span>
+    <div class="row">
+      <span id="mode">NORMAL</span>
+      <span id="edits">no edits</span>
+      <span id="count"></span>
+      <span class="spacer"></span>
+      <button class="button" id="help" title=":help">Help</button>
+      <button class="button" id="close" title=":q closes without saving">Close<kbd>:q</kbd></button>
+      <button class="button" id="save" title="⌘S, :w or ZZ saves">Save<kbd>⌘S</kbd></button>
+    </div>
+    <div class="row">
+      <span id="hint"></span>
+      <span id="note"></span>
+    </div>
   </footer>
 
   <dialog id="history-panel" aria-labelledby="history-title">
@@ -182,10 +201,27 @@
     </footer>
   </dialog>
 
+  <dialog id="help-card" aria-label="Help">
+    <section>
+      <h2>Keys</h2>
+      <div id="keys">
+        <div><kbd>⌘S :w ZZ</kbd><span>Save. Problems show under their lines and the file stays open.</span></div>
+        <div><kbd>:q</kbd><span>Close without saving.</span></div>
+        <div><kbd>:res</kbd><span>Put the cursor line back as saved. In visual mode, the selection; or a range like :12,18res.</span></div>
+        <div><kbd>u</kbd><span>Undo, including a restore.</span></div>
+        <div><kbd>:history</kbd><span>Compare and restore saved revisions, where the file has them.</span></div>
+        <div><kbd>:help</kbd><span>This card. Esc closes it.</span></div>
+      </div>
+    </section>
+    <section>
+      <h2>Fields</h2>
+      <div id="fields" data-hidden></div>
+    </section>
+    <div class="end">Edited lines are marked green. A red edge marks where lines were deleted.</div>
+  </dialog>
   <div id="overlay">
     <div class="mark"></div>
     <div class="title"></div>
-    <ul data-hidden></ul>
     <div class="note"></div>
   </div>
 

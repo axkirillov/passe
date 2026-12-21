@@ -126,9 +126,13 @@ async function comparison(pattern: RegExp) {
 async function selectRevision(id: "from" | "to", index: number) {
   await ask("settings", `(()=>{const s=document.getElementById('${id}');s.selectedIndex=${index};s.dispatchEvent(new Event('change'));return true})()`);
 }
+const refusal = () => ask("settings", "(()=>{const n=document.getElementById('note');if(!/Not saved/.test(n.textContent))return null;return [n.textContent,...Array.from(document.querySelectorAll('.cm-problem')).map(e=>e.textContent)].join(' ')})()") as Promise<string | null>;
+async function refused(): Promise<string> {
+  assert.equal(await popup(), null);
+  return wait(async () => (await refusal()) ?? undefined);
+}
 async function back() {
-  send("press enter");
-  await wait(async () => ((await popup()) === null ? true : undefined));
+  await ask("settings", "(()=>{document.getElementById('note').textContent='';return true})()");
 }
 const bogus = `phases:
   - name: ship
@@ -173,12 +177,12 @@ try {
 
   await write(bogus);
   send("press shift+z"); send("press shift+z");
-  const failed = await popupSaying(/not saved/);
+  const failed = await refused();
   assert.match(failed, /Phase ship: Claude Code did not answer as `claude-bogus`: There's an issue/);
   assert.equal(existsSync(join(flows, "deploy-only.yaml")), false);
   await back();
   send("press shift+z"); send("press shift+z");
-  assert.match(await popupSaying(/not saved/), /Claude Code did not answer as `claude-bogus`/);
+  assert.match(await refused(), /Claude Code did not answer as `claude-bogus`/);
   assert.equal(existsSync(join(flows, "deploy-only.yaml")), false);
   assert.equal(calls(), 2);
   await back();
@@ -212,11 +216,11 @@ try {
   assert.equal(await under(), "");
 
   send("press shift+z"); send("press shift+z");
-  const invalid = await popupSaying(/not saved/);
-  assert.match(invalid, /The file is not a valid workflow/);
+  const invalid = await refused();
+  assert.match(invalid, /phases must be a nonempty list/);
   await back();
   send("press shift+z"); send("press shift+z");
-  await popupSaying(/not saved/);
+  await refused();
   await back();
   assert.equal(readFileSync(join(flows, "feature.yaml"), "utf8"), before);
 
@@ -269,7 +273,7 @@ try {
   wrong.models.find((m: { id: string }) => m.id === "sol").spec = "openai-codex/gpt-7-sol";
   await write(JSON.stringify(wrong, null, 2));
   send("press shift+z"); send("press shift+z");
-  assert.match(await popupSaying(/not saved/), /Model sol: pi does not list `openai-codex\/gpt-7-sol`\./);
+  assert.match(await refused(), /Model sol: pi does not list `openai-codex\/gpt-7-sol`\./);
   assert.equal(readFileSync(piFile, "utf8"), seeded);
   await back();
   const right = structuredClone(shipped);

@@ -690,10 +690,25 @@ nothing. This history is independent of `keepsHistory`, which controls task arch
 **The settings editor** is a full-window editor for `~/.passe/workflows/*.yaml`,
 `~/.passe/passe.json`, themes, and the settings of any plugin with a schema (see
 [Settings and their schema](#settings-and-their-schema)). It is CodeMirror with vim keys and relay's colours, and it opens over
-whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup says
-"Checking…", then "Saved" and the file closes, or it lists the problems and `↵` or Esc goes
-back to the file. Every save runs every check, and any problem blocks it, including a check
-that could not run (pi failing to list its models, Claude Code not answering). `:q` closes the file without
+whatever is on screen, relay included. The text sits in a narrow column in the middle, like a
+relay document.
+
+It works like relay. Lines you changed since the file opened are green, with your text in
+white, and a red edge marks where lines were deleted. `:res` puts the cursor line back as it
+was, or the visual selection, or a range such as `:12,18res`; `u` undoes that. While you type,
+the file is checked and each problem shows in red under its line, all of them at once. A
+problem without a line shows above the first line. This quick check skips the slow checks,
+such as asking a harness whether a model exists.
+
+The footer's first row shows the mode, the number of edits and the number of problems, with
+**Help**, **Close** and **Save** buttons. The second row explains the field under the cursor
+when the file's owner describes its fields (workflows do), and says what happened last.
+**Help** or `:help` lists the keys and the fields; Esc closes it.
+
+`⌘S`, `:w`, `:wq`, `:x` or `ZZ` saves. Every save runs every check, and any problem blocks it,
+including a check that could not run (pi failing to list its models, Claude Code not answering).
+A blocked save keeps the file open and shows the problems under their lines. A save that works
+shows "Saved" for a moment and closes the file. `:q` or **Close** closes the file without
 saving; Esc does not. Opening a second file puts it on top of the first; saving or closing the
 top one shows the one under it, with its edits.
 
@@ -1389,7 +1404,8 @@ in the worker), `tick` (recovery and advancement on a fresh Line), `endPhase`, `
 `line` (the workflow label on Line rows),
 `activity`, `act` and `dismiss` (the Activity items of blocked runs and their Retry and Resume),
 an optional `reset`, and `settings` (the workflow file in the settings editor, with Rename and
-History). The provider owns its state and its locks. It supplies the inventory shared by Line,
+History, plus optional `lint(body)`, the quick check run while typing, and `hints()`, what each
+field means). The provider owns its state and its locks. It supplies the inventory shared by Line,
 Activity and the tick, checks ownership before wake and recovery, and decides what happens to a
 run when a task is archived or a failed launch is retired.
 
@@ -1453,12 +1469,15 @@ plugin's settings.
 15. **`settingsEditor`**: `{ open(file, passe) }` edits one settings file. Passe calls `open`
    every time a menu item or a picker opens a file, even while an earlier file is still open.
    `file` has `key`, `title`, `path`, `lang` (`json` or `yaml`), `says` (a short note), `body`,
-   any `problems` (`[{ text }]`) found before it opened, `actions` (extra buttons such as
-   `{ id: "rename", label: "Rename" }`) and, for a workflow, its `name`. `passe` offers:
+   any `problems` (`[{ text, line? }]`) found before it opened, `actions` (extra buttons such as
+   `{ id: "rename", label: "Rename" }`), any `hints` (`[{ key, says }]`, what each field
+   means) and, for a workflow, its `name`. `passe` offers:
 
    - `save(key, text)` checks the text with every check for that file and saves it if all pass.
      It returns `{ ok: true }` (with `unchanged: true` when nothing changed) or
-     `{ ok: false, problems }`.
+     `{ ok: false, problems }`. A problem's `line` counts from 1.
+   - `check(key, text)` runs the quick checks only and returns the problems. It saves nothing and
+     never asks a harness, so it is cheap enough to run while the user types.
    - `act(key, action, input)` runs a file's extra action. Workflows offer `rename` (input: the
      new name; returns `{ ok, key, title, path, name }` or `{ ok: false, why }`), `revisions`
      (returns the saved times, newest first) and `revision` (input: one of those times; returns

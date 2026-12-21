@@ -144,7 +144,7 @@ import { atomic } from "./atomic.ts";
 import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
 import { bundledSettings, editablePlugins, folderSettingsProblems, settingsProblems, type EditablePlugin } from "./plugin-settings.ts";
 import { pluginSurfaces } from "./plugin-surface.ts";
-import type { SettingsEditorApi, SettingsFile } from "./plugin-api.ts";
+import type { SettingsEditorApi, SettingsFile, SettingsHint } from "./plugin-api.ts";
 import type { WorkflowSettings } from "./plugin-api.ts";
 import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
 import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";
@@ -2080,7 +2080,8 @@ function main() {
         const read = found.workflows.settings.read(name, flows);
         if ("why" in read) return { drawn: false, why: read.why };
         body = read.text;
-        problems = [{ text: `The file is not a valid workflow: ${entry.why}` }];
+        const linted = found.workflows.settings.lint?.(body, flows) ?? [];
+        problems = linted.length ? linted : [{ text: `The file is not a valid workflow: ${entry.why}` }];
       }
     }
     return openSettings({ kind: "workflow", name }, problems, body);
@@ -3336,12 +3337,14 @@ function main() {
       says: target.kind === "workflow" ? workflowFiles().says : settingsSays[target.kind],
       body: text,
       ...(problems?.length ? { problems } : {}),
+      ...hintsFor(target),
     };
     const found = settingsEditorIn(await loadPlugins());
     if (!found.ok) return noSettingsEditor(found.why);
     const dir = found.plugin.dir;
     const api: SettingsEditorApi = {
       save: (key, saved) => saveSettings(key, saved),
+      check: (key, body) => lintSettings(key, body),
       act: async (key, action, input) => actOnSettings(key, action, input),
       page: (page) => surfaces.page(dir, page),
       terminal: (command, args, options) => surfaces.terminal(command, args, options),
@@ -3352,6 +3355,22 @@ function main() {
       return noSettingsEditor(`plugin ${found.plugin.name} could not open ${file.title}: ${e instanceof Error ? e.message : String(e)}`);
     }
     return { drawn: true };
+  }
+
+  function hintsFor(target: Target): { hints?: SettingsHint[] } {
+    if (target.kind !== "workflow") return {};
+    const hints = workflowFiles().hints?.(flows);
+    return hints?.length ? { hints } : {};
+  }
+
+  async function lintSettings(key: unknown, text: unknown): Promise<Problem[]> {
+    const target = targetOf(key);
+    if (!target || typeof text !== "string" || fromScript(target)) return [];
+    if (target.kind === "passe") return passConfigProblems(text);
+    if (target.kind === "theme") return themeProblems(text);
+    if (target.kind === "workflow") return runner ? workflowFiles().lint?.(text, flows) ?? [] : [];
+    const owner = (await editable()).find((plugin) => plugin.name === target.name);
+    return owner ? (await settingsProblems(text, owner)).map((said) => ({ text: said })) : [];
   }
 
   function workflowFiles(): WorkflowSettings {

@@ -5,7 +5,8 @@ const hooks = [
   "bind", "definition", "lock", "migrate", "inventory", "wake", "woken", "recover", "exited",
   "retire", "choose", "archive", "history", "line", "activity", "act", "dismiss",
 ] satisfies (keyof Omit<PluginWorkflows, "settings" | "reset">)[];
-const settingsHooks = ["path", "read", "blank", "check", "save", "rename", "revisions", "revision"] satisfies (keyof Omit<WorkflowSettings, "says">)[];
+const settingsHooks = ["path", "read", "blank", "check", "save", "rename", "revisions", "revision"] satisfies (keyof Omit<WorkflowSettings, "says" | "lint" | "hints">)[];
+const optionalSettingsHooks = ["lint", "hints"] satisfies (keyof WorkflowSettings)[];
 
 export function workflowsOf(value: unknown): PluginWorkflows | string | undefined {
   if (value === undefined) return undefined;
@@ -20,6 +21,9 @@ export function workflowsOf(value: unknown): PluginWorkflows | string | undefine
   if (typeof settings.says !== "string") return "workflows.settings needs says text.";
   for (const hook of settingsHooks) {
     if (typeof settings[hook] !== "function") return `workflows.settings needs a ${hook} function.`;
+  }
+  for (const hook of optionalSettingsHooks) {
+    if (settings[hook] !== undefined && typeof settings[hook] !== "function") return `workflows.settings.${hook} must be a function.`;
   }
   return value as PluginWorkflows;
 }

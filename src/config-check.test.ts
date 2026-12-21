@@ -73,6 +73,26 @@ check(
 }
 
 {
+  const f = fake(known);
+  const problems = await checkWorkflow(`colour: blue
+phases:
+  - name: build
+    agent: claude
+    model: opus
+    effort: high
+  - name: ship
+    alias: nobody-has-this
+    instruction: Ship it.
+`, null, f.probe);
+  check("every workflow problem is reported, each on its line", problems.map((p) => [p.line, p.text.split(".")[0]]), [
+    [1, "unknown workflow key: colour"],
+    [3, "phase 1 requires instruction"],
+    [8, "unknown model alias \"nobody-has-this\""],
+  ]);
+  check("and nothing is probed while the file has problems", f.asked, []);
+}
+
+{
   const f = fake(known, { "claude-opus-6": "It may not exist" });
   const problems = await checkModels(edit((c) => { c.models[0].spec = "claude-opus-6"; }), saved, f.probe);
   check("a changed Claude model is called once", f.asked, ["claude-opus-6"]);
@@ -113,8 +133,28 @@ const workflow = (model: string, agent = "claude") => `phases:
 {
   const f = fake(known);
   const problems = await checkWorkflow("phases: [", null, f.probe);
-  check("yaml that does not parse is one problem", problems.map((p) => p.text.startsWith("The file is not a valid workflow:")), [true]);
+  check("yaml that does not parse is a problem on its line", [problems.length > 0, problems.every((p) => typeof p.line === "number")], [true, true]);
   check("and nothing is probed", [f.asked.length, f.listings()], [0, 0]);
+}
+
+{
+  const f = fake(known);
+  const problems = await checkWorkflow(`colour: blue
+phases:
+  - name: build
+    agent: claude
+    model: opus
+    effort: high
+  - name: ship
+    alias: nobody-has-this
+    instruction: Ship it.
+`, null, f.probe);
+  check("every workflow problem is reported, each on its line", problems.map((p) => [p.line, p.text.split(".")[0]]), [
+    [1, "unknown workflow key: colour"],
+    [3, "phase 1 requires instruction"],
+    [8, "unknown model alias \"nobody-has-this\""],
+  ]);
+  check("and nothing is probed while the file has problems", f.asked, []);
 }
 
 {

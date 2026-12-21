@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 
 import type { PluginCli, PluginCliApi, PluginWorkflows, WorkflowsApi } from "passe/plugin-api";
 import { dismissBlocked, workflowActivityUpdates, type Block } from "./blocked-workflows.ts";
-import { checkWorkflow } from "./check.ts";
+import { checkWorkflow, lintWorkflow } from "./check.ts";
+import { workflowHints } from "./hints.ts";
 import { bind, host } from "./host.ts";
 import { withWorkflows } from "./line-workflows.ts";
 import { recovery } from "./recovery.ts";
@@ -59,6 +60,14 @@ export const workflows: PluginWorkflows<Run> = {
     check(body, saved, passe) {
       host.reloadModels();
       return checkWorkflow(body, saved, passe.probe);
+    },
+    lint(body) {
+      host.reloadModels();
+      return lintWorkflow(body);
+    },
+    hints() {
+      host.reloadModels();
+      return workflowHints();
     },
     save: (name, body) => files.save(name, body),
     rename: (from, to) => files.rename(from, to),

@@ -1,5 +1,5 @@
 import type { SettingsEditor } from "./plugin-api.ts";
-export type { Saved, SettingsAction, SettingsEditor, SettingsEditorApi, SettingsFile, SettingsProblem } from "./plugin-api.ts";
+export type { Saved, SettingsAction, SettingsEditor, SettingsEditorApi, SettingsFile, SettingsHint, SettingsProblem } from "./plugin-api.ts";
 
 export function settingsEditorOf(value: unknown): SettingsEditor | string | undefined {
   if (value === undefined) return undefined;
