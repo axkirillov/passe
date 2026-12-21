@@ -16,6 +16,7 @@ export async function openCard(file: string, cwd: string, task: string, session?
     text: readFileSync(file, "utf8"),
     framed: true,
     lineNumbers: false,
+    footer: false,
     keymap: cardKeymap(),
     logs() {
       const dir = file + ".assets";
