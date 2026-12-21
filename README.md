@@ -50,6 +50,14 @@ ambiguous bases, and never overwrites. Passe links nothing into the new worktree
 with a `worktreeReady` hook can (see Plugins). Dependency, Docker, and other repository setup belongs to
 the working agent, not passe.
 
+**What a new session is told comes from plugins.** The [handoff plugin](plugins/handoff/README.md)
+writes the first message and the handoff request; the [log plugin](plugins/log/README.md) adds what
+to say about the log and decides what pages a new log starts with. Both are optional. Without a
+handoff plugin, `passe handoff` refuses, a model change that needs a handoff refuses, and there is
+no context-full reminder; a first session gets the request's text, and a wake or reopen gets
+passe's own note. Passe builds the transcript list from the task's history, not from the text of
+an earlier message.
+
 The calling agent is identified through its process ancestors. Passe carries the task,
 log, transcript chain, harness, and selected launch flags. A successor must appear in its
 own pane **and record its initial prompt** before the source pane is closed. Failure leaves the
@@ -1061,6 +1069,9 @@ A plugin is a folder in `~/.task/plugins/<name>/` with an `index.ts`, plus whate
 - `passe plugin list` shows separately installed plugins, what they provide, and their source. A terminal plugin has an `index.ts` and a synchronous `multiplexer.ts` entry exporting `multiplexerPlugin` (`version: 1`, a stable `id`, and `create(context)`). See `MultiplexerPlugin` in [the plugin API](src/plugin-api.ts). Use `<id>/…` addresses; unprefixed addresses belong to tmux. A pane provider lists local panes; a run provider opens, inspects and stops an exact saved address. Two installed providers cannot claim the same ID.
 - An expo plugin has an `index.ts` and an `expo.ts` exporting `expoPlugin` (`version: 1`, an `id`,
   and `plan(task, passe)`). See [the expo plugin](plugins/expo/README.md).
+- A handoff plugin has an `index.ts` and a `handoff.ts` exporting `handoffPlugin`; a log plugin
+  has an `index.ts` and a `log.ts` exporting `logPlugin`. See [the handoff plugin](plugins/handoff/README.md)
+  and [the log plugin](plugins/log/README.md).
 - `passe plugin update [<name>]` refreshes one or all installed plugins without overwriting
   existing `plugin.json` settings. Install and update keep the installed build when the new
   build's `settings.schema.json` rejects the kept `plugin.json`, and say which keys do not fit.
@@ -1077,7 +1088,7 @@ Plugins come in two kinds:
   plugin replaces it. Two installed plugins for the same job are an error that names both. The
   expo is one.
 - **Optional** plugins add something, and passe does not care which of them you use: harnesses,
-  terminals, the Jira inbox, and the capabilities below. Passe needs at least one harness and
+  terminals, the Jira inbox, handoff, the log, and the capabilities below. Passe needs at least one harness and
   one terminal, but none of them in particular.
 
 #### Settings and their schema
@@ -1382,7 +1393,7 @@ shipped with passe, so an editor or `tsc` can check the plugin. It leaves an exi
 and reports every problem the loader finds. Then it calls each export with sample input and
 checks what comes back: the ask card's face and each button, `cli.run(["--help"])`, the Activity
 hooks, the line hooks, `usage`, `inboxSource`, `doneHistory`, and the `worktree-hook.ts`,
-`harness.ts`, `multiplexer.ts`, `expo.ts` and `machine-provider.ts` entries. For a `pane` it
+`harness.ts`, `multiplexer.ts`, `expo.ts`, `machine-provider.ts`, `handoff.ts` and `log.ts` entries. For a `pane` it
 reports where the pane goes, or why the loader refuses it: a page that does not exist or a bad
 `pane` entry in `plugin.json`. For a `panel` it strips `panel.ts` and fails it if anything but
 `import type` is left or `mount` is missing, then sends `serve` a sample message. With a
@@ -1522,6 +1533,12 @@ where every subtask stands. It is not a status line and not a summary written at
 document of the work, kept current while the work happens, and it is the only thing a handoff hands
 over.
 
+**Passe keeps the folder; the [log plugin](plugins/log/README.md) keeps the convention.** Passe makes
+`~/.task/tasks/<id>/log/`, claims it for the worktree and shows its pages. What a new log starts
+with, and what a session is told about it, are the log plugin's settings. Without one, a new log is
+an empty folder and the Tasks list shows the task's `request.md` until a page appears. What follows
+is the plugin's default.
+
 **`SUMMARY.md` is the table of contents, and it is mdbook's.** `~/.task/tasks/<id>/log/` holds it
 and one file per page:
 
@@ -1566,7 +1583,7 @@ sometimes absent is a menu you have to check. A parked row's menu has the same t
 task, in the task list or on its page, opens the log with no session needed at all.
 
 **A blank log is three pages** — *What prompted this*, *The goal*, *Where it stands* — and
-the first is what opens.
+the first is what opens. The log plugin's `pages` setting changes them.
 
 **Close returns to the underlying document.** You can also press `Esc`, use `:q`, or press
 `⌃O` while the log is visible. None of these actions writes to the file or replies to a
@@ -2157,12 +2174,16 @@ Other ask cards (such as pull-request merge cards) are provided by plugins expor
 
 ### Handing off when the context is full
 
-Passe reads context use from both transcript formats. At 150,000 tokens it pastes this
-request directly into the running Claude or pi session by pasting into its pane:
+Passe reads context use from both transcript formats. With a handoff plugin installed, at 150,000
+tokens it pastes the plugin's handoff request directly into the running Claude or pi session by
+pasting into its pane. The default request is:
 
-> Stop the session and hand it over. Bring your log up to date, then write a short message for the
+> Stop the session and hand it over. Bring your log up to date. Write a short message for the
 > next session to a markdown file: where you stopped and what comes next. Then run
 > `passe handoff --message <file.md>` as your last action, and do nothing after it.
+
+"Bring your log up to date." is the log plugin's `beforeLeaving` sentence. Without a handoff
+plugin there is no reminder.
 
 The request repeats at 160k, 170k, and each further 10k until the session hands over, but only
 once the session has ended a turn since the last reminder. A session still working on the

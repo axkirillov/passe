@@ -8,7 +8,8 @@ import type { Agent } from "./agent.ts";
 import { byFile, harnessFor, harnesses, journalDir, savedHarness, resumeFlags, guestHarness } from "./harness-plugins.ts";
 import { conversationFile } from "./conversation.ts";
 import { readProcesses, scan, stale, type Session } from "./line.ts";
-import { handoffPrompt, transcriptList } from "./handoff-context.ts";
+import { openingMessage } from "./handoff-context.ts";
+import { loadHandoff, noHandoffPlugin } from "./handoff-plugins.ts";
 import { defaultModelId, defaultPick, modelFor } from "./models.ts";
 import { preparedMessage } from "./continuation.ts";
 import { claim, dir as logDir, idOf, open as logFor } from "./log.ts";
@@ -367,6 +368,7 @@ export async function handoffSession(
       if (run.status !== "running" && run.status !== "routing") throw new Error(run.why ?? `workflow is ${run.status}.`);
       if (run.owner && !workflows.matches(source, run.owner)) throw new Error("the source is not this workflow's current session.");
     } else run = undefined;
+    if (!run && !options.advance && !options.resume && !loadHandoff()) throw new Error(noHandoffPlugin);
   } catch (e) { release?.(); return { ok: false, why: error(e) }; }
   const left = leftPaneOf(source);
   if (left) {
@@ -413,10 +415,10 @@ export async function handoffSession(
     if (taskId) rememberSession(taskId, source, transcript);
     const roundId = run ? roundIdOf(run.round) : taskId;
     const request = roundId && existsSync(requestOf(roundId)) ? requestOf(roundId) : undefined;
-    let message = handoffPrompt(
-      log, transcriptList(transcript), request,
-      preparedMessage(source), undefined, answersPrompt(source.unread ?? []),
-    );
+    let message = openingMessage({
+      kind: "handoff", log, task: request, transcript,
+      note: preparedMessage(source), unread: answersPrompt(source.unread ?? []),
+    });
     if (run) {
       const pending = workflows.prepare(run, source, cwd, advance, message, chosen);
       const config = workflows.successor(run, pending);
@@ -576,7 +578,7 @@ async function launchFirst(round: string, io: Runtime, prepare: (run?: workflows
     if (!transcript) throw new Error(`the expo's transcript ${expo.sessionId} was not found.`);
     rememberSession(taskId, expo, transcript);
     const request = existsSync(requestOf(id)) ? requestOf(id) : undefined;
-    let message = initialTaskPrompt(cwd, handoffPrompt(log, transcriptList(transcript), request));
+    let message = initialTaskPrompt(cwd, openingMessage({ kind: "start", log, task: request, transcript }));
     let { agent, flags } = first;
     if (run) {
       const pending = run.pending ?? workflows.prepare(run, expo, cwd, false, message);

@@ -3,7 +3,6 @@ import { harnessOf, modelOf, type TaskChoice } from "./agent.ts";
 import { pickFlags } from "./models.ts";
 import { flagsCarried, handoffSession, type Result, type Runtime } from "./lifecycle.ts";
 
-export { transcriptChain } from "./handoff-context.ts";
 export type Moved = Result;
 
 export function movable(session: Session, target: TaskChoice): string | undefined {

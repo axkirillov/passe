@@ -14,7 +14,9 @@ if (process.platform !== "darwin" && !process.env.DISPLAY) {
 }
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-task-history-ui-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-mkdirSync(join(home, "task"));
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
+mkdirSync(join(home, "task"), { recursive: true });
 seedModels(join(home, "task"));
 installPlacesFixture(join(home, "task"), home);
 const { start } = await import("./log.ts");

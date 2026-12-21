@@ -10,6 +10,8 @@ import type { Opened, OpenRequest, Runtime } from "./lifecycle.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-parking-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
 
 const { logOr, park, parkCaller, parkMessage, running, settleParking, unpark, wakeMessage } = await import("./parking.ts");
 const { askToParkOnRelay } = await import("../plugins/waiting/messages.ts");
@@ -55,7 +57,7 @@ const send = async (session: Session, text: string) => {
 const refuse = async () => ({ ok: false as const, why: "the pane is gone" });
 
 try {
-  const message = parkMessage;
+  const message = parkMessage();
   assert.doesNotMatch(message, /\n/);
   assert.doesNotMatch(message, /```/);
   assert.match(message, /passe park --message <file\.md>/);
@@ -89,7 +91,7 @@ try {
   assert.equal(asked.ok, true);
   assert.equal(sent.length, 1);
   assert.equal(sent[0]![0], "passe:@1.%1");
-  assert.equal(sent[0]![1], parkMessage);
+  assert.equal(sent[0]![1], parkMessage());
   assert.equal(read(keyOf(one))?.sessionId, "sid-one");
   assert.equal(read(keyOf(one))?.parkedAt, undefined);
   assert.equal(read(keyOf(one))?.effort, "xhigh", "parking keeps the effort the session ran on");

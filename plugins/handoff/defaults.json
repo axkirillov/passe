@@ -1,0 +1,9 @@
+{
+  "start": ["Read {task} first; it is the task."],
+  "continue": ["passe handoff.", "Read {task} first; it is the original task."],
+  "linkedSlack": "",
+  "done": "When the task is finished, write why it is done into a markdown file and run `passe task done --message <file.md>` in the background.",
+  "transcripts": "Prior sessions transcript list (oldest→newest): {transcripts}.",
+  "note": "Message from the previous session (for context):\n{note}",
+  "request": ["Stop the session and hand it over.", "{before}", "Write a short message for the next session to a markdown file: where you stopped and what comes next.", "Then run `passe handoff --message <file.md>` as your last action, and do nothing after it."]
+}

@@ -9,7 +9,8 @@ process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { settleLayout } = await import("./task-layout.ts");
 const { artifactsDir, conversationsDir, logAtDir, logDir, logsDir, requestFile, roundDir, roundIds, taskRounds, workflowDir } = await import("./paths.ts");
 const { artifacts } = await import("./task-history.ts");
-const { handoffPrompt } = await import("./handoff-context.ts");
+const { openingMessage } = await import("./handoff-context.ts");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 const { idOf } = await import("./log.ts");
 
 const id = "20261001-105757-routed";
@@ -65,7 +66,8 @@ try {
   assert.deepEqual(found, [["report.html", false, 9], ["shots", true, 0]]);
   console.log("ok   a task's artifacts are the files in its artifacts folder");
 
-  const prompt = handoffPrompt(book, "/list.json");
+  installSessionPlugins();
+  const prompt = openingMessage({ kind: "handoff", log: book });
   assert.ok(prompt.includes(`go in ${artifactsDir(id)}.`), prompt);
   console.log("ok   a handoff says where the task's artifacts go");
 } finally {

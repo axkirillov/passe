@@ -4,7 +4,7 @@ import { isAbsolute, join } from "node:path";
 
 import { initialTaskPrompt } from "./machine.ts";
 import { harnessOf } from "./agent.ts";
-import { doneLines, logLines } from "./handoff-context.ts";
+import { openingMessage } from "./handoff-context.ts";
 import { openSession, type Opened, type OpenRequest } from "./lifecycle.ts";
 import { pickFlags, targetPick, type ModelPick } from "./models.ts";
 import { sessionOf } from "./multiplexer.ts";
@@ -35,7 +35,7 @@ function expandHome(path: string): string {
 }
 
 export function startPrompt(request: string, log: string): string {
-  return [`Read ${request} first; it is the task.`, ...logLines(log), ...doneLines(log)].join(" ");
+  return openingMessage({ kind: "start", log, task: request });
 }
 
 export async function startTask(
