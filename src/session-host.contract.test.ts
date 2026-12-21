@@ -22,7 +22,7 @@ import { allRecords, createRecord, guestRestarted, observeGuestBoot, readRecord,
 import { checkRecords } from "./record-check.ts";
 import { start, claim } from "./log.ts";
 import { roundDir, taskHome, workflowsDir } from "./paths.ts";
-import { plantWorkflows } from "./fixture-workflows.ts";
+import { useWorkflowsPlugin, plantWorkflows } from "./fixture-workflows.ts";
 import { installMachineFixture, machineFolders, placesUnder } from "./fixture-machines.ts";
 import { installPlugins } from "./plugin-install.ts";
 import { loadMultiplexers } from "./multiplexer-plugins.ts";
@@ -60,6 +60,7 @@ const io: Runtime = {
 };
 
 if (interrupt) {
+  useWorkflowsPlugin();
   const result = await handoffSession(scan().sessions[0], {}, io);
   assert.fail(`did not interrupt at retirement: ${JSON.stringify(result)}`);
 }
@@ -319,6 +320,7 @@ exec "$0.online" "$@"
   console.log("ok closing a row only detaches; two Passe processes render the same alternate screen, input and child PID");
 
   mkdirSync(workflowsDir(), { recursive: true });
+  installPlugins(resolve("plugins"), ["workflows"]);
   plantWorkflows(workflowsDir());
   mkdirSync(round, { recursive: true });
   writeFileSync(join(round, "worktree"), cwd + "\n");

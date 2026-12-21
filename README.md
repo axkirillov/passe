@@ -1239,6 +1239,8 @@ It gives `list` (the ⌘N choices and **Task ▸ Workflows…**), `start` (a cho
 harness, model and effort, whether it fits the task, and the run it creates), `starting` and
 `firstLaunch` (the run's part in routing a task and launching its first session: its log, whether
 the first launch may go ahead, the first phase's prompt and flags, and what the launch did),
+`handoff` (the launch plan and callbacks for the successor), `canRetire` (a last ownership check
+in the worker), `tick` (recovery and advancement on a fresh Line), `endPhase`, `retry`,
 `line` (the workflow label on Line rows),
 `activity`, `act` and `dismiss` (the Activity items of blocked runs and their Retry and Resume),
 an optional `reset`, and `settings` (the workflow file in the settings editor, with Rename and

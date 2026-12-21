@@ -16,6 +16,11 @@ export const workflows: PluginWorkflows = {
   start: (name, passe) => passe.engine.start(name),
   starting: (round, passe) => passe.engine.starting(round),
   firstLaunch: (round, passe) => passe.engine.firstLaunch(round),
+  handoff: (source, advance, expected, passe) => passe.engine.handoff(source, advance, expected),
+  canRetire: (round, source, target, passe) => passe.engine.canRetire(round, source, target),
+  tick: (input, passe) => passe.engine.tick(input),
+  endPhase: (source, note, next, passe) => passe.engine.endPhase(source, note, next),
+  retry: (round, target, passe) => passe.engine.retry(round, target),
   line: (line, runs, passe) => passe.engine.withWorkflows(line, runs),
   activity: (input, passe) => passe.engine.activityUpdates(input, reported, passe.shown),
   act(id, secondary, record, passe) {

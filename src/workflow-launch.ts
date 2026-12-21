@@ -2,7 +2,8 @@ import { fit } from "./condition.ts";
 import { waitingForFirstLaunch } from "./first-launch.ts";
 import { harness, snapshot } from "./workflow.ts";
 import * as runs from "./workflow-run.ts";
-import type { FirstLaunchRun, StartingRun, WorkflowStart } from "./workflows-api.ts";
+import type { Session } from "./line.ts";
+import type { ExpectedHandoff, HandoffRun, FirstLaunchRun, StartingRun, WorkflowStart } from "./workflows-api.ts";
 
 export function workflowStart(name: string): WorkflowStart {
   const workflow = snapshot(name);
@@ -51,4 +52,46 @@ export function firstLaunchRun(round: string): FirstLaunchRun | undefined {
     settled: () => runs.settled(run),
     ended: () => runs.skipAllPhases(run),
   };
+}
+
+export function handoffRun(source: Session, advance: boolean, expected?: ExpectedHandoff): HandoffRun | undefined {
+  const found = expected ? runs.read(expected.round) : runs.forSession(source);
+  if (expected && (!found || found.status === "completed")) throw new Error("The workflow has already moved on.");
+  if (!found || found.status === "completed") return undefined;
+  const release = runs.lock(found);
+  try {
+    const run = runs.read(found.round)!;
+    if (expected && (run.status !== "running" || run.pending || run.retiring || run.index !== expected.index || !runs.matches(source, run.owner) || !runs.completed(run))) throw new Error("The workflow is no longer ready for that handoff.");
+    if (run.status !== "running" && run.status !== "routing") throw new Error(run.why ?? `workflow is ${run.status}.`);
+    if (run.owner && !runs.matches(source, run.owner)) throw new Error("the source is not this workflow's current session.");
+    const advancing = advance || (run.status === "running" && runs.completed(run));
+    return {
+      round: run.round, log: run.log, advancing, release,
+      agent: () => runs.configuration(run, runs.handoffIndex(run, advancing)).agent,
+      launch(cwd, message, chosen) {
+        const pending = runs.prepare(run, source, cwd, advancing, message, chosen);
+        return { ...runs.successor(run, pending), prompt: pending.prompt, launchId: pending.id };
+      },
+      targeted: pane => runs.targeted(run, pane),
+      ready: session => runs.ready(run, session),
+      failed: (why, beforeLaunch) => {
+        if (run.status !== "completed") runs.block(run, why, beforeLaunch && !run.pending);
+      },
+      settled: afterTurn => runs.settled(run, source, afterTurn),
+      retired: () => forgetRetired(run, source),
+    };
+  } catch (e) {
+    release();
+    throw e;
+  }
+}
+
+export function forgetRetired(run: runs.Run, source: runs.Identity): void {
+  let release: (() => void) | undefined;
+  try {
+    release = runs.lock(run);
+    const current = runs.read(run.round);
+    if (current?.retiring && runs.matches(source, current.retiring)) runs.retired(current);
+  } catch {}
+  finally { release?.(); }
 }

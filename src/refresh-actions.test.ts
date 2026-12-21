@@ -17,7 +17,7 @@ function extract(file: string, name: string): string {
 
 const calls: string[] = [];
 let current = true;
-const workflow = vm.runInNewContext(extract("./lifecycle.ts", "tickWorkflows"), {
+const workflow = vm.runInNewContext(extract("./lifecycle.ts", "tickRuns"), {
   runtime: {},
   workflows: {
     runs: () => ["one", "two"].map(round => ({ round, status: "running", phases: [1, 2] })),
@@ -39,7 +39,7 @@ assert.equal(calls.length, 0, "a snapshot invalidated between queue resolution a
 {
   const locked: string[] = [];
   const parked = (round: string, pending = false) => ({ round, owner: { cwd: round }, status: "parked", phases: [1], pending });
-  const tick = vm.runInNewContext(extract("./lifecycle.ts", "tickWorkflows"), {
+  const tick = vm.runInNewContext(extract("./lifecycle.ts", "tickRuns"), {
     runtime: {}, workflows: {
       woken: (run: { owner: { cwd: string } }, session: { cwd: string }) => run.owner.cwd === session.cwd,
       lockedSince: async (run: { round: string }) => run.round === "already-locked" ? 100 : undefined,
@@ -56,7 +56,7 @@ for (const invalidatedAt of ["lock", "read"] as const) {
   let valid = true;
   let releases = 0;
   const candidate = { round: "one", status: "running", phases: [1, 2] };
-  const tick = vm.runInNewContext(extract("./lifecycle.ts", "tickWorkflows"), {
+  const tick = vm.runInNewContext(extract("./lifecycle.ts", "tickRuns"), {
     runtime: {}, workflows: {
       runs: () => { throw new Error("supplied inventory must not rescan"); },
       lockAsync: async () => { if (invalidatedAt === "lock") valid = false; return async () => { releases++; }; },
@@ -76,7 +76,7 @@ for (const delayedAt of ["lock", "read", "release"] as const) {
   const actions: string[] = [];
   const delay = async (stage: string) => { if (stage === delayedAt) { reached(); await gate; } };
   const run = { round: "one", status: "running", phases: [1, 2], index: 0 };
-  const tick = vm.runInNewContext(extract("./lifecycle.ts", "tickWorkflows"), {
+  const tick = vm.runInNewContext(extract("./lifecycle.ts", "tickRuns"), {
     runtime: {}, workflows: {
       lockAsync: async () => { await delay("lock"); return async () => { actions.push("release"); await delay("release"); }; },
       readAsync: async () => { await delay("read"); return run; },
@@ -163,7 +163,7 @@ console.log("ok   automatic workflows, archive batches and settle stages stop co
 
 for (const [age, reported] of [[5_000, false], [200_000, false], [250_000, true]] as const) {
   const since = Date.now() - age;
-  const tick = vm.runInNewContext(extract("./lifecycle.ts", "tickWorkflows"), {
+  const tick = vm.runInNewContext(extract("./lifecycle.ts", "tickRuns"), {
     runtime: { timeout: 180_000 }, Date, error: (e: Error) => e.message,
     workflows: {
       lockAsync: async () => { throw new Error("a workflow transition is already running."); },

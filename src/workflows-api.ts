@@ -1,3 +1,4 @@
+import type { Ticked, WorkflowTransitions } from "./lifecycle.ts";
 import type { ActivityUpdate } from "./activity.ts";
 import type { Block } from "./blocked-workflows.ts";
 import type { FirstLaunch } from "./first-launch.ts";
@@ -49,7 +50,31 @@ export type FirstLaunchRun = {
   ended(): void;
 };
 
+export type ExpectedHandoff = { round: string; index: number };
+export type HandoffRun = Pick<FirstLaunchRun, "log" | "targeted" | "ready"> & {
+  round: string;
+  advancing: boolean;
+  agent(): Harness;
+  launch(cwd: string, message: string, chosen?: { agent: Harness; flags: string[] }): ReturnType<FirstLaunchRun["launch"]>;
+  settled(afterTurn: boolean): void;
+  failed(why: string, beforeLaunch: boolean): void;
+  retired(): void;
+  release(): void;
+};
+
+export type WorkflowTick = {
+  sessions: Session[];
+  current(): boolean;
+  candidates?: readonly Run[];
+  sessionsReadAt: number;
+  transitions?: WorkflowTransitions;
+};
+
 export type WorkflowEngine = {
+  handoff(source: Session, advance: boolean, expected?: ExpectedHandoff): HandoffRun | undefined;
+  canRetire(round: string, source: Identity, target: Session): boolean;
+  tick(input: WorkflowTick): Promise<Ticked[]>;
+  endPhase(source: Session, note: string, next?: string): Promise<PhaseEnd>;
   start(name: string): WorkflowStart;
   starting(round: string): StartingRun | undefined;
   firstLaunch(round: string): FirstLaunchRun | undefined;
@@ -91,6 +116,11 @@ export type WorkflowSettings = {
 };
 
 export type PluginWorkflows = {
+  handoff(source: Session, advance: boolean, expected: ExpectedHandoff | undefined, passe: WorkflowsApi): HandoffRun | undefined;
+  canRetire(round: string, source: Identity, target: Session, passe: WorkflowsApi): boolean;
+  tick(input: WorkflowTick, passe: WorkflowsApi): Promise<Ticked[]>;
+  endPhase(source: Session, note: string, next: string | undefined, passe: WorkflowsApi): Promise<PhaseEnd>;
+  retry(round: string, target: string | undefined, passe: WorkflowsApi): Outcome;
   list(passe: WorkflowsApi): Entry[];
   start(name: string, passe: WorkflowsApi): WorkflowStart;
   starting(round: string, passe: WorkflowsApi): StartingRun | undefined;
@@ -103,7 +133,7 @@ export type PluginWorkflows = {
   settings: WorkflowSettings;
 };
 
-const hooks = ["list", "start", "starting", "firstLaunch", "line", "activity", "act", "dismiss"] as const;
+const hooks = ["list", "start", "starting", "firstLaunch", "handoff", "canRetire", "tick", "endPhase", "retry", "line", "activity", "act", "dismiss"] as const;
 const settingsHooks = ["path", "read", "blank", "check", "save", "rename", "revisions", "revision"] as const;
 
 export function workflowsOf(value: unknown): PluginWorkflows | string | undefined {
