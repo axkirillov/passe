@@ -57,7 +57,10 @@ export type AskCardFace = {
 };
 export type AskCardResult = { ok: true } | { ok: false; why: string };
 export type AskCardRunResult = { ok: true; note: string } | { ok: false; why: string };
-export type AskCardRelayResult = { edited: true; diff: string } | { edited: false } | { error: string };
+export type DiffReviewResult = { edited: true; diff: string } | { edited: false } | { error: string };
+export type DiffReviewOptions = { content: string; name?: string; cwd?: string };
+export type DiffReviewContext = { env: NodeJS.ProcessEnv; shown(source: string): void };
+export type PluginDiffReview = { open(options: DiffReviewOptions, ctx: DiffReviewContext): Promise<DiffReviewResult> };
 export type AskCardActivity = { title: string; detail: string; doneTitle: string };
 export type AskCardSession = { sessionId: string; cwd: string; worktree: string; named?: string };
 export type EndTarget =
@@ -75,7 +78,7 @@ export type AskCardContext = {
   decline(): Promise<AskCardResult>;
   complete(run: () => Promise<AskCardRunResult>, activity: AskCardActivity): Promise<AskCardResult>;
   openUrl(url: string): void;
-  openRelay(options: { content: string; name?: string; cwd?: string }): Promise<AskCardRelayResult>;
+  reviewDiff?(options: DiffReviewOptions): Promise<DiffReviewResult>;
   replyAndClose(text: string): Promise<AskCardResult>;
   text(): Promise<string | undefined>;
   endTarget(): EndTarget;
@@ -114,6 +117,9 @@ export type IdleSession = { sessionId: string; worktree: string; workflow?: { na
 export type IdleNudge = { after: number; message: string };
 export type IdleCheckApi = { taskHome: string };
 export type PluginIdleCheck = { nudge(session: IdleSession, passe: IdleCheckApi): IdleNudge | undefined };
+
+export type NamedPick = { model: string; effort: string };
+export type PluginNamedPicks = { picks(settings: unknown): Readonly<Record<string, NamedPick>> };
 
 export type Chord = { type: string; key: string; code?: string; meta?: boolean; control?: boolean; shift?: boolean; alt?: boolean };
 export type LineNavigationGroup = { id: string; title: string; count: number; active: boolean };
@@ -339,8 +345,10 @@ export type PluginModule = {
   errorAction?: ErrorAction;
   cli?: PluginCli;
   askCard?: PluginAskCard;
+  diffReview?: PluginDiffReview;
   activity?: PluginActivity;
   idleCheck?: PluginIdleCheck;
+  namedPicks?: PluginNamedPicks;
   line?: PluginLine;
   lineButton?: LineButton;
   usage?: UsageProvider;
@@ -558,4 +566,37 @@ export type HarnessPlugin = {
   apiError?(text: string): string | undefined;
   env?(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
   probe?: { list: string[] } | { args(spec: string): string[]; label: string };
+};
+
+export type NewSessionKind = "start" | "handoff" | "wake" | "reopen";
+
+export type NewSession = {
+  kind: NewSessionKind;
+  task?: string;
+  transcripts?: string;
+  workflow: boolean;
+  note?: string;
+  said?: string;
+  unread?: string;
+};
+
+export type SessionPluginContext = { taskHome: string };
+
+export type HandoffPlugin = {
+  version: 1;
+  id: string;
+  prompt(session: NewSession, passe: SessionPluginContext): string;
+  request(before: string, passe: SessionPluginContext): string;
+};
+
+export type NewLog = { title: string; request?: string };
+
+export type TaskLog = { dir: string; artifacts: string };
+
+export type LogPlugin = {
+  version: 1;
+  id: string;
+  newLog(task: NewLog, passe: SessionPluginContext): Record<string, string>;
+  prompt(log: TaskLog, passe: SessionPluginContext): string;
+  beforeLeaving(passe: SessionPluginContext): string;
 };

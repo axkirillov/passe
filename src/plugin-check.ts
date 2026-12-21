@@ -93,6 +93,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
     const { loadMultiplexers } = await import("./multiplexer-plugins.ts");
     const { loadExpo } = await import("./expo-plugins.ts");
     const { loadMachineProvider } = await import("./machine.ts");
+    const { loadHandoff, loadLog } = await import("./handoff-plugins.ts");
 
     const dir = pluginsDir();
     mkdirSync(dir, { recursive: true });
@@ -165,7 +166,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
           async decline() { note("decline"); return { ok: true }; },
           async complete(_run, activity) { note("complete", activity); return { ok: true }; },
           openUrl(url) { note("openUrl", url); },
-          async openRelay(relay) { note("openRelay", relay); return { edited: false }; },
+          async reviewDiff(review) { note("reviewDiff", review); return { edited: false }; },
           async replyAndClose(text) { note("replyAndClose", text); return { ok: true }; },
           async text() { note("text"); return readFileSync(file, "utf8"); },
           endTarget() { note("endTarget"); return { kind: "ready" }; },
@@ -223,6 +224,20 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
         if (nudge === undefined) return "asks nothing for a plain idle session.";
         if (!isRecord(nudge) || typeof nudge.after !== "number" || nudge.after < 0 || typeof nudge.message !== "string" || !nudge.message.trim()) throw new Error("nudge must return undefined or { after: milliseconds, message }.");
         return `asks after ${nudge.after} ms.`;
+      });
+    }
+
+    if (plugin?.namedPicks) {
+      const picker = plugin.namedPicks;
+      await run("namedPicks.picks", () => {
+        const file = join(source, "plugin.json");
+        const settings: unknown = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
+        const picks: unknown = picker.picks(settings);
+        if (!isRecord(picks)) throw new Error("picks must return an object of names.");
+        for (const [named, pick] of Object.entries(picks)) {
+          if (!isRecord(pick) || typeof pick.model !== "string" || typeof pick.effort !== "string") throw new Error(`${named} needs a model and an effort.`);
+        }
+        return `gives ${Object.keys(picks).length} name(s) from its plugin.json; passe checks them against the models when it loads them.`;
       });
     }
 
@@ -396,6 +411,37 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
         if (typeof plan.prompt !== "string" || !plan.prompt.trim()) throw new Error("plan returned no prompt.");
         if (!Array.isArray(plan.commands) || plan.commands.some(one => typeof one !== "string" || !one.trim() || /[\n\r]/.test(one))) throw new Error("plan's commands must be one-line strings.");
         return `${expo.id} plans ${plan.agent} ${plan.spec} in ${plan.folder}.`;
+      });
+    }
+
+    if (entry("handoff.ts")) {
+      await run("handoff.ts", () => {
+        const handoff = loadHandoff(dir);
+        if (!handoff) throw new Error("handoffPlugin did not load.");
+        const passe = { taskHome: home_ };
+        for (const kind of ["start", "handoff", "wake", "reopen"] as const) {
+          const said = handoff.prompt({ kind, task: join(home_, "tasks", "check", "request.md"), workflow: false, note: kind === "wake" ? join(home, "note.md") : undefined }, passe);
+          if (typeof said !== "string") throw new Error(`prompt must return a string for a ${kind} session.`);
+        }
+        const request = handoff.request("Your context is nearly full.", passe);
+        if (typeof request !== "string" || !request.trim()) throw new Error("request returned no text.");
+        return `${handoff.id} words start, handoff, wake and reopen messages and the handoff request.`;
+      });
+    }
+
+    if (entry("log.ts")) {
+      await run("log.ts", () => {
+        const log = loadLog(dir);
+        if (!log) throw new Error("logPlugin did not load.");
+        const passe = { taskHome: home_ };
+        const pages = log.newLog({ title: "A sample task", request: "A sample request from passe plugin check." }, passe);
+        if (!isRecord(pages) || Object.entries(pages).some(([file, text]) => !/^[^/\\]+\.md$/.test(file) || typeof text !== "string")) {
+          throw new Error("newLog must return markdown file names, with no folder, mapped to their text.");
+        }
+        const dirOf = join(home_, "tasks", "check");
+        if (typeof log.prompt({ dir: join(dirOf, "log"), artifacts: join(dirOf, "artifacts") }, passe) !== "string") throw new Error("prompt must return a string.");
+        if (typeof log.beforeLeaving(passe) !== "string") throw new Error("beforeLeaving must return a string.");
+        return `${log.id} starts a log with ${Object.keys(pages).length} page(s).`;
       });
     }
 

@@ -7,7 +7,6 @@ export type Heading = { ticket?: { key: string }; title: string };
 export type Listed = InboxItem & { onTop?: true };
 export type Source = "jira" | "notes";
 
-export const readSlackConversation = "This task links a Slack message. Before you act, read the whole conversation with ~/.agents/skills/slack/slack: every reply in its thread (replies CHANNEL THREAD_TS, following every page), and the channel messages around it (history CHANNEL --latest TS --inclusive).";
 
 const slackPermalink = /\/archives\/([A-Z0-9]+)\/p(\d{10})(\d{6})/gi;
 

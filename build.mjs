@@ -67,7 +67,7 @@ await build({
   logLevel: "info",
 });
 
-for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "actions", "tracker", "tabs", "log-pages", "workflow", "ask-card"]) {
+for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "actions", "tracker", "tabs", "log-pages", "workflow", "ask-card", "reader", "card"]) {
   await build({
     entryPoints: [`ui/src/${name}.ts`],
     bundle: true,
@@ -92,7 +92,7 @@ await build({
   logLevel: "info",
 });
 
-for (const name of ["file-editor", "terminal", "document", "pane", "plugin-page"]) {
+for (const name of ["file-editor", "terminal", "document", "pane", "plugin-page", "reader"]) {
   await build({
     entryPoints: [`src/${name}-preload.ts`], bundle: true, platform: "node", format: "cjs",
     target: "node22", outfile: `dist/${name}-preload.cjs`, external: ["electron"], minify: !dev,
@@ -114,6 +114,8 @@ for (const page of [
   "log-pages.html",
   "workflow.html",
   "ask-card.html",
+  "reader.html",
+  "card.html",
   "design.css",
 ])
   copyFileSync(`ui/${page}`, `dist/${page}`);

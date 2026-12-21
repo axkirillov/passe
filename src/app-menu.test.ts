@@ -21,7 +21,6 @@ assert.deepEqual(items.map((item) => item.type === "separator" ? "-" : item.labe
   "Workflows…",
   "Themes…",
   "Plugin Settings…",
-  "Aliases…",
   "Prices…",
   "Settings…",
   "Token Usage…",
@@ -52,6 +51,7 @@ assert.equal(unkeyed.filter((item) => item.type === "separator").length, 1);
 console.log("ok   with no plugin commands there is one separator, before upkeep");
 
 for (const removed of [
+  "Aliases…",
   "Pause / Resume All Sessions",
   "Pause Now",
   "Switch Agents on Handoff",

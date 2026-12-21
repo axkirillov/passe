@@ -26,7 +26,7 @@ Everything else ships as a default plugin in `plugins/`. A default plugin is on 
 plugin replaces it, the way the expo is now. That includes relay, which draws the document; the
 line; the Activity, Inbox and Done tabs; the palette; the cards; parking, scheduling and waking;
 workflows; and the settings editor. Some opinions ship as optional plugins instead, off until a user
-installs them, such as the idle check. Parts of passe that are still built in are being
+installs them, such as the idle check and aliases. Parts of passe that are still built in are being
 moved out in this direction. See [Plugins](#plugins) for what a plugin can do today.
 
 A plugin is something an agent session writes for its user. The API lives in one typed module,
@@ -49,6 +49,14 @@ remote has nothing to fetch, so it branches from an unambiguous local main/maste
 ambiguous bases, and never overwrites. Passe links nothing into the new worktree itself; a plugin
 with a `worktreeReady` hook can (see Plugins). Dependency, Docker, and other repository setup belongs to
 the working agent, not passe.
+
+**What a new session is told comes from plugins.** The [handoff plugin](plugins/handoff/README.md)
+writes the first message and the handoff request; the [log plugin](plugins/log/README.md) adds what
+to say about the log and decides what pages a new log starts with. Both are optional. Without a
+handoff plugin, `passe handoff` refuses, a model change that needs a handoff refuses, and there is
+no context-full reminder; a first session gets the request's text, and a wake or reopen gets
+passe's own note. Passe builds the transcript list from the task's history, not from the text of
+an earlier message.
 
 The calling agent is identified through its process ancestors. Passe carries the task,
 log, transcript chain, harness, and selected launch flags. A successor must appear in its
@@ -592,24 +600,16 @@ nothing, and the row menu's **Switch to** and the parked menu say the same in pl
 The model the ⌘N card opens with is the compose plugin's `task` setting (see
 [its README](plugins/compose/README.md)). The expo's model is the expo plugin's setting.
 
-To save a model and effort under one name, add an `aliases` object in **Task ▸ Aliases…**, which
-edits `~/.task/models.json`:
+To save a model and effort under one name, install the optional
+[aliases](plugins/aliases/README.md) plugin (`passe plugin install axkirillov/passe/plugins/aliases`)
+and add the names in **Task ▸ Plugin Settings… ▸ aliases**. Without it, or another plugin that
+exports `namedPicks`, passe knows no alias, and a workflow phase with `alias:` is refused.
 
-```json
-{
-  "aliases": {
-    "deep review": { "model": "sol", "effort": "xhigh" }
-  }
-}
-```
-
-Use a model ID from a harness and one of that model's listed efforts. Alias names start with a
-letter and can contain letters, digits, dashes, underscores and single spaces. Names are case-sensitive.
-
-An older passe kept models, defaults and the expo's pick in `~/.task/models.json`. The first start
-of this passe moves them into the harness plugins', the compose plugin's and the expo plugin's
-`plugin.json`, keeps the old file as `~/.task/models.json.migrated` and leaves only the aliases in
-`~/.task/models.json`.
+An older passe kept models, defaults, aliases and the expo's pick in `~/.task/models.json`. The
+first start of this passe moves the models and defaults into the harness plugins', the compose
+plugin's and the expo plugin's `plugin.json` and keeps the old file as
+`~/.task/models.json.migrated`. It does not move aliases: to keep them, install the aliases plugin
+and copy `aliases` from that file into its settings.
 
 **Writing a harness plugin.** Install a folder containing `index.ts` and a `harness.ts` that
 exports `harnessPlugin` implementing [the version 1 contract](src/plugin-api.ts) (`HarnessPlugin`). Give the
@@ -675,7 +675,7 @@ Renaming a workflow in the editor moves its history with it. Unchanged and rejec
 nothing. This history is independent of `keepsHistory`, which controls task archival.
 
 **The settings editor** is a full-window editor for `~/.task/workflows/*.yaml`,
-`~/.task/models.json`, themes, and the settings of any plugin with a schema (see
+`~/.task/passe.json`, prices, themes, and the settings of any plugin with a schema (see
 [Settings and their schema](#settings-and-their-schema)). It is CodeMirror with vim keys and relay's colours, and it opens over
 whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup says
 "Checking…", then "Saved" and the file closes, or it lists the problems and `↵` or Esc goes
@@ -1091,6 +1091,9 @@ A plugin is a folder in `~/.task/plugins/<name>/` with an `index.ts`, plus whate
 - `passe plugin list` shows separately installed plugins, what they provide, and their source. A terminal plugin has an `index.ts` and a synchronous `multiplexer.ts` entry exporting `multiplexerPlugin` (`version: 1`, a stable `id`, and `create(context)`). See `MultiplexerPlugin` in [the plugin API](src/plugin-api.ts). Use `<id>/…` addresses; unprefixed addresses belong to tmux. A pane provider lists local panes; a run provider opens, inspects and stops an exact saved address. Two installed providers cannot claim the same ID.
 - An expo plugin has an `index.ts` and an `expo.ts` exporting `expoPlugin` (`version: 1`, an `id`,
   and `plan(task, passe)`). See [the expo plugin](plugins/expo/README.md).
+- A handoff plugin has an `index.ts` and a `handoff.ts` exporting `handoffPlugin`; a log plugin
+  has an `index.ts` and a `log.ts` exporting `logPlugin`. See [the handoff plugin](plugins/handoff/README.md)
+  and [the log plugin](plugins/log/README.md).
 - `passe plugin update [<name>]` refreshes one or all installed plugins without overwriting
   existing `plugin.json` settings. Install and update keep the installed build when the new
   build's `settings.schema.json` rejects the kept `plugin.json`, and say which keys do not fit.
@@ -1107,7 +1110,7 @@ Plugins come in two kinds:
   plugin replaces it. Two installed plugins for the same job are an error that names both. The
   expo is one.
 - **Optional** plugins add something, and passe does not care which of them you use: harnesses,
-  terminals, the Jira inbox, and the capabilities below. Passe needs at least one harness and
+  terminals, the Jira inbox, handoff, the log, and the capabilities below. Passe needs at least one harness and
   one terminal, but none of them in particular.
 
 #### Settings and their schema
@@ -1160,8 +1163,8 @@ export const errorAction = {
 
 2. **`cli`**: `{ name, summary, run(args, passe) }` registers a `passe <name>` subcommand. `passe`
    passes `{ taskHome, caller, ask }` where `ask({ kind, message, data?, declinedText? })` writes
-   an ask document to `~/.task/<kind>-asks/`, opens it in relay, and waits for a result, reply, or
-   inline edits.
+   an ask document to `~/.task/<kind>-asks/`, puts a card ticket in `~/.task/cards/`, and waits
+   for a result, reply, or inline edits. Passe shows the card itself; relay is not involved.
 
 3. **`askCard`**: `{ kind, open(ctx) }` renders and handles the card above `~/.task/<kind>-asks/`
    documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
@@ -1169,7 +1172,7 @@ export const errorAction = {
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
    The card shows the prompt in place of the editable document. Use `key` or `clock` for the
    icon. Keep `ask`'s message useful for clients that display the document. `ctx` gives `session()`,
-   `update(face?)`, `decline()`, `complete(run, activity)`, `openUrl(url)`, `openRelay({ content,
+   `update(face?)`, `decline()`, `complete(run, activity)`, `openUrl(url)`, `reviewDiff?({ content,
    name?, cwd? })`, `replyAndClose(text)`, `text()`, `endTarget()` and `endTask(seen)`. `text()`
    resolves to what the document on screen holds now, including unsaved edits, or `undefined` when
    the card is not on screen or Relay is too old to tell. `endTarget()` says which session ending
@@ -1258,9 +1261,21 @@ export const errorAction = {
 
 9. **`usage`**: one plugin may provide Limits and `passe --usage`. `read(ctx)` returns `{ text, hasValues }` for the CLI. `watch(ctx, publish)` sends arrays of `UsageSection` (quotas, facts, groups or an inline summary) to the pane. Return a `dispose()` method to stop watching, and optionally `modelsChanged()` to refresh on model edits. The context provides `taskHome`, `relayHome`, `piSessionsDir` and `models()`. See `UsageProvider` in [the plugin API](src/plugin-api.ts). With no provider the Limits section is hidden and the CLI exits 1.
 
+**`diffReview`**: one plugin can show a document for review and return the user's edits.
+`open({ content, name?, cwd? }, { env, shown })` resolves to `{ edited: true, diff }`,
+`{ edited: false }` or `{ error }`; it calls `shown(file)` once the document is up, so passe can bring
+it to the front. A card's `ctx.reviewDiff` exists only while exactly one installed plugin provides
+`diffReview`, so a card offers a review button only then. The `diff-review` plugin in `plugins/`
+does it with relay: `passe plugin install axkirillov/passe/plugins/diff-review`.
+
 **`idleCheck`**: `{ nudge(session, passe) }` decides what an idle row is asked and after how long.
 One plugin may provide it, such as [idle-check](plugins/idle-check/README.md). Without one, no row
 is asked. Passe still decides which rows can be asked and asks each session once.
+
+**`namedPicks`**: `{ picks(settings) }` gives names for a model and an effort. Passe hands `picks`
+the plugin's parsed `plugin.json` and gets back `{ [name]: { model, effort } }`, which it checks
+against the models. One plugin may provide it, such as [aliases](plugins/aliases/README.md).
+Without one, passe knows no alias.
 
 11. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 
@@ -1430,7 +1445,7 @@ and reports every problem the loader finds. Then it calls each export with sampl
 checks what comes back: the ask card's face and each button, `cli.run(["--help"])`, the Activity
 hooks, the line hooks, `usage`, `inboxSource`, `doneHistory`, `palette.rows` with sample commands (it lists
 `commands` and their keys without running them), and the `worktree-hook.ts`,
-`harness.ts`, `multiplexer.ts`, `expo.ts` and `machine-provider.ts` entries. For a `pane` it
+`harness.ts`, `multiplexer.ts`, `expo.ts`, `machine-provider.ts`, `handoff.ts` and `log.ts` entries. For a `pane` it
 reports where the pane goes, or why the loader refuses it: a page that does not exist or a bad
 `pane` entry in `plugin.json`. For a `panel` it strips `panel.ts` and fails it if anything but
 `import type` is left or `mount` is missing, then sends `serve` a sample message. With a
@@ -1531,8 +1546,8 @@ the file nor sends a reply to the session.
 **An `.html` or `.htm` file opens in Google Chrome**, with its styles and scripts, as the page it
 was written to be. If Chrome cannot open it, the card says why.
 
-**Any other file gets a read-only page.** Passe writes a Markdown page for it in a temporary
-folder and serves it with `relay --read`. An image is shown as an image. Other text is shown in a code block; over
+**Any other file gets a read-only page.** Passe makes a Markdown page for it and shows it in its
+own reader. An image is shown as an image. Other text is shown in a code block; over
 1 MB, only the first 1 MB. A file with a NUL byte in its first 8 KB, and no image extension, gets
 a page that says passe cannot show it. On a task's page, a folder is one row, and `↵` on it
 opens a page that lists its files. `src/artifacts.ts` holds the listing, the page and the check
@@ -1570,6 +1585,12 @@ where every subtask stands. It is not a status line and not a summary written at
 document of the work, kept current while the work happens, and it is the only thing a handoff hands
 over.
 
+**Passe keeps the folder; the [log plugin](plugins/log/README.md) keeps the convention.** Passe makes
+`~/.task/tasks/<id>/log/`, claims it for the worktree and shows its pages. What a new log starts
+with, and what a session is told about it, are the log plugin's settings. Without one, a new log is
+an empty folder and the Tasks list shows the task's `request.md` until a page appears. What follows
+is the plugin's default.
+
 **`SUMMARY.md` is the table of contents, and it is mdbook's.** `~/.task/tasks/<id>/log/` holds it
 and one file per page:
 
@@ -1600,9 +1621,11 @@ rest of the time. The page you are reading carries the blue left edge the on-scr
 does. Click another page to read it. The panel follows changes to the summary, so a page
 the session adds while you are reading appears without a keypress.
 
-**The log is read-only.** Passe opens a snapshot of the page with `relay --read`. Code blocks,
-tables, images and diagrams render as usual. Where a worktree is available, shell blocks
-keep that working directory. Opening a page does not create a request in the reply queue.
+**The log is read-only.** Passe draws the page in its own reader (`ui/reader.html`), with or
+without relay. Headings, lists, tables, code blocks, images and links render; diagrams and runnable
+shell blocks show as code. A link to a file opens it the way a document's file link does, and a web
+link opens in the browser. The reader reads the file each time it opens, so it never keeps a copy.
+Opening a page does not create a request in the reply queue.
 
 **Three ways in.** `Log` in a row's right-click menu is any row's. It sits under **Open**,
 beside `Task`, on live, parked and scheduled rows alike: reading what a session is doing does not cost you the
@@ -1612,7 +1635,7 @@ sometimes absent is a menu you have to check. A parked row's menu has the same t
 task, in the task list or on its page, opens the log with no session needed at all.
 
 **A blank log is three pages** — *What prompted this*, *The goal*, *Where it stands* — and
-the first is what opens.
+the first is what opens. The log plugin's `pages` setting changes them.
 
 **Close returns to the underlying document.** You can also press `Esc`, use `:q`, or press
 `⌃O` while the log is visible. None of these actions writes to the file or replies to a
@@ -1650,7 +1673,7 @@ Everything a task has lives in `~/.task/tasks/<id>/`:
 
 Not artifacts: pages, code in the repository, relay rounds, transcripts and passe's own
 records. Every handoff prompt names the artifacts folder. The task's **Artifacts** section shows the three newest
-artifacts, and `↵` opens a file in relay, as `⌘P → artifacts` does. For longer lists, **Show all N artifacts** expands the
+artifacts, and `↵` opens a file in the reader, as `⌘P → artifacts` does. For longer lists, **Show all N artifacts** expands the
 rest; **Show fewer artifacts** collapses them again. Click the control or select it with `↑↓` and
 press `↵`. Selection stays on the control, so `↓` reaches the first older artifact after expanding
 and `Tab` switches to the next section. Hidden files are skipped by keyboard navigation.
@@ -2181,9 +2204,9 @@ When that document is on screen, it sits in a popup, so it does not pass for any
 card in the middle of the window, like the wake card, with a frame round it, a header that asks *Task done?*,
 and large buttons under it. The card is at most 760 px wide and only as tall as the text, up to
 80 % of the window's height. The rest of the window, side panels too, is dimmed, and nothing
-behind the popup can be clicked. Inside the card, relay's footer and line numbers are hidden, and
-the text stays relay's editable document. The session's row in the sidebar is highlighted, as for
-any relay on screen.
+behind the popup can be clicked. Inside the card, the text is passe's own small markdown editor,
+so a card works without relay. The session's row in the sidebar is highlighted, as for any
+document on screen.
 
 Whether the document is a done ask is read from the shown document itself, so a second done ask
 queued behind the first keeps its card.
@@ -2203,12 +2226,16 @@ Other ask cards (such as pull-request merge cards) are provided by plugins expor
 
 ### Handing off when the context is full
 
-Passe reads context use from both transcript formats. At 150,000 tokens it pastes this
-request directly into the running Claude or pi session by pasting into its pane:
+Passe reads context use from both transcript formats. With a handoff plugin installed, at 150,000
+tokens it pastes the plugin's handoff request directly into the running Claude or pi session by
+pasting into its pane. The default request is:
 
-> Stop the session and hand it over. Bring your log up to date, then write a short message for the
+> Stop the session and hand it over. Bring your log up to date. Write a short message for the
 > next session to a markdown file: where you stopped and what comes next. Then run
 > `passe handoff --message <file.md>` as your last action, and do nothing after it.
+
+"Bring your log up to date." is the log plugin's `beforeLeaving` sentence. Without a handoff
+plugin there is no reminder.
 
 The request repeats at 160k, 170k, and each further 10k until the session hands over, but only
 once the session has ended a turn since the last reminder. A session still working on the
@@ -2806,8 +2833,7 @@ Opening a live row's log also reads fresh process and pane snapshots asynchronou
 An invalidated reading is retried rather than used to choose a log. A newer log,
 page, document or task-history selection cancels the pending lookup, as do closing the
 log and quitting. Failed reads abort their unfinished subprocesses. Other session actions
-keep their synchronous validation. Relay starts a read-only viewer for each page without
-waiting for a queue poll.
+keep their synchronous validation. The reader draws each page without waiting for a queue poll.
 
 Startup, action-triggered display refreshes and scheduled line reads share an asynchronous
 queue. Process and pane commands run in parallel. Same-turn requests coalesce; requests during
@@ -2965,6 +2991,7 @@ per task.
 | `pi auth print-bearer-token` → `https://chatgpt.com/backend-api/wham/usage` | Codex's provider-reported ordinary and additional windows, exact resets, purchased credits, banked resets, and workspace spend control. Pi refreshes and persists its credential; the usage plugin keeps it only in memory for the request |
 | `~/.relay/usage.json` | the usage plugin's latest Claude, Codex and Gemini values, timestamped independently. The earlier Claude-only shape remains readable |
 | `~/.relay/queue/*.json` | the queue: which document is first, and which session each waiting one belongs to. The entry's `session`, the record id, is tried first; then an ask's `source` path, which carries the session id; then the process tree; then the task of a session on another machine. The last two are for sessions without a record |
+| `~/.task/cards/*.json` | the cards waiting for the user: one ticket per `passe <command>` that asks, naming its ask document, the waiting process, the task and the session record. A ticket whose process is gone is dropped. Closing a card writes `<ask>.answer`, the diff of the user's edits, for the waiting command to print. Cards and relay's queue share one order |
 | `<worktree>/.git` | whether a conversation can be opened where it ran: a file means a dedicated worktree, which is the only place passe roots a working session |
 | `<worktree>/.git` → `<gitdir>/HEAD` | which branch a tree is standing on, which is how its PR is found — a worktree's name is not its branch's name in six trees out of ten. `<gitdir>/../../config` says whether the repo has a remote at all, and a repo with none is never asked about |
 | `gh pr list --head <branch> --state all` | the pull request that branch has up, newest first. The one source that is not local, so it is the one source with a cache in front of it: a found number is never asked for twice, a repo with no remote is never asked once, and a branch still waiting for its first PR is asked once a minute. Parked trees are asked the same way. Twelve live trees cost nine calls to fill and two a minute to keep |

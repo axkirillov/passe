@@ -46,7 +46,7 @@ assert.deepEqual(timed, [
   { ok: true, note: `feed is writing its handoff, then it sleeps until ${when(thursday)}.` },
   { ok: true, note: `pace is writing its handoff, then it sleeps until ${when(thursday)}.` },
 ]);
-assert.deepEqual(sent, [["feed", snoozeMessage], ["pace", snoozeMessage]]);
+assert.deepEqual(sent, [["feed", snoozeMessage()], ["pace", snoozeMessage()]]);
 assert.deepEqual(read(keyOf(feed))?.wake, { at: thursday });
 assert.deepEqual(read(keyOf(pace))?.wake, { at: thursday });
 assert.notEqual(read(keyOf(feed))?.recordId, read(keyOf(pace))?.recordId, "the same pid in two worktrees does not identify a shared stop step");

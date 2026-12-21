@@ -7,6 +7,8 @@ import { join } from "node:path";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-bin-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
 process.env.GIT_AUTHOR_NAME = "passe Test";
 process.env.GIT_AUTHOR_EMAIL = "test@passe.invalid";
 process.env.GIT_COMMITTER_NAME = "passe Test";
@@ -130,7 +132,7 @@ try {
   assert.deepEqual(sent, [["sid-one", archiveMessage(true)]]);
   assert.match(sent[0]![1], /being put in the bin/);
   assert.match(sent[0]![1], new RegExp(`bin for ${binDays} days`));
-  assert.match(sent[0]![1], /bring your log up to date/);
+  assert.match(sent[0]![1], /Bring your log up to date\./);
   const request = readRequest(keyOf(one))!;
   assert.equal(request.mode, "archive");
   assert.equal(request.binned, true);

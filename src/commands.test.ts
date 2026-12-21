@@ -11,7 +11,7 @@ const core = coreCommands(describedOnly, [{ id: "pi", label: "Update Pi", run: (
   const { commands, problems } = registryOf(core, [], api);
   assert.deepEqual(problems, []);
   assert.deepEqual(commands.map(c => c.id), [
-    "new-task", "inbox", "tasks", "artifacts", "worktrees", "workflows", "themes", "plugin-settings", "models", "prices", "settings", "usage",
+    "new-task", "inbox", "tasks", "artifacts", "worktrees", "workflows", "themes", "plugin-settings", "prices", "settings", "usage",
     "update-pi", "restart-tmux", "install-update",
   ]);
   assert.deepEqual(commands.filter(c => c.keys).map(c => [c.id, c.keys]), [["new-task", ["Cmd+N"]], ["inbox", ["Cmd+I"]]]);

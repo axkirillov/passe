@@ -13,6 +13,8 @@ import type { Identity } from "./workflow-run.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "workflow-run-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
 const W = await import("./workflow-run.ts");
 const { specIn } = await import("./fixture-pane-command.ts");
 const argvOf = (call: readonly string[]) => specIn(call.at(-1)!)!.argv;

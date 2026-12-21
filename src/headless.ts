@@ -22,7 +22,6 @@ export type Command =
   | { do: "workflows" }
   | { do: "themes" }
   | { do: "plugins" }
-  | { do: "models" }
   | { do: "plugin"; name: string }
   | { do: "run"; id: string }
   | { do: "esc" }
@@ -58,8 +57,6 @@ export function commandOf(line: string): Command | null {
       return { do: "themes" };
     case "plugins":
       return { do: "plugins" };
-    case "models":
-      return { do: "models" };
     case "plugin":
       return rest ? { do: "plugin", name: rest } : { do: "unknown", said };
     case "run":

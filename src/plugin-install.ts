@@ -356,6 +356,7 @@ export async function listInstalledPlugins(dir = pluginsDir()): Promise<{ plugin
     if (plugin.askCard) provides.push(`askCard (${plugin.askCard.kind})`);
     if (plugin.commands) provides.push(`commands (${plugin.commands.map((command) => command.id).join(", ")})`);
     if (plugin.palette) provides.push("palette (replaces the default)");
+    if (plugin.diffReview) provides.push("diffReview");
     if (plugin.activity) provides.push("activity");
     if (plugin.inboxSource) provides.push("inboxSource");
     if (plugin.pane && plugin.paneSettings) provides.push(`pane (${plugin.paneSettings.side}, ${plugin.paneSettings.width}px)`);
