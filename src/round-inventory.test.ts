@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-workflow-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
@@ -10,6 +11,7 @@ import { roundReader } from "./round-reader.ts";
 
 const home = fs.mkdtempSync(join(tmpdir(), "passe-round-inventory-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 const { roundDir, roundIds, tasksHome, workflowsDir } = await import("./paths.ts");
 const { plantWorkflows } = await import("./fixture-workflows.ts");
 fs.mkdirSync(workflowsDir(), { recursive: true });

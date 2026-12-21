@@ -234,14 +234,18 @@ function updatable() {
   return [...harnesses().values()].filter(p => p.updates && models.some(m => m.agent === p.model.id));
 }
 
-function availableCommands(run: typeof describedOnly, runner: Runner | undefined, card: ComposeCard, update: (id: string) => void) {
+function availableCommands(run: typeof describedOnly, loaded: Plugins, runner: Runner | undefined, card: ComposeCard, update: (id: string) => void) {
+  const editing = settingsEditorIn(loaded).ok;
   const updates = updatable().map(p => ({ id: p.model.id, label: p.updates!.label, run: () => update(p.model.id) }));
   return coreCommands({
     ...run,
     "new-task": card.page ? run["new-task"] : undefined,
     inbox: card.page ? run.inbox : undefined,
     "restart-tmux": adapters().has("tmux") ? run["restart-tmux"] : undefined,
-    workflows: runner ? run.workflows : undefined,
+    workflows: runner && editing ? run.workflows : undefined,
+    themes: editing ? run.themes : undefined,
+    "plugin-settings": editing ? run["plugin-settings"] : undefined,
+    settings: editing ? run.settings : undefined,
   }, updates, {
     "new-task": card.keys["open-task"],
     inbox: card.keys["open-inbox"],
@@ -253,11 +257,12 @@ function usageContext() {
 }
 
 moveModelsOnce();
-reloadModels();
+if (["--print", "--usage", "--palette", "--worktrees", "--log", "--time"].some(flag => process.argv.includes(flag))) reloadModels();
 settleTasks();
 
 function moveModelsOnce(): void {
   try {
+    if (!existsSync(oldModelsFile()) || !Array.isArray(JSON.parse(readFileSync(oldModelsFile(), "utf8"))?.models)) return;
     const owners = [...loadHarnesses(pluginsDir()).values()].map((plugin) => harnessSettingsOf(plugin));
     for (const note of migrateModels(oldModelsFile(), pluginsDir(), owners)) process.stderr.write(`passe: ${note}\n`);
   } catch (e) {
@@ -308,7 +313,7 @@ if (process.argv.includes("--print")) {
   }).catch(error => { console.error(`passe: ${error.message}`); process.exitCode = 1; });
 } else if (process.argv.includes("--palette")) {
   void loadPlugins().then(loaded => {
-    const core = availableCommands(describedOnly, workflowsIn(loaded), composeCardIn(loaded), () => {});
+    const core = availableCommands(describedOnly, loaded, workflowsIn(loaded), composeCardIn(loaded), () => {});
     const registry = registryOf(core, commandSourcesIn(loaded), () => { throw new Error("--palette runs nothing."); });
     const shown = paletteRows(registry.commands, paletteProvider(loaded));
     for (const problem of [...loaded.problems, ...registry.problems, ...shown.problems]) console.error(`passe: ${problem}`);
@@ -1861,7 +1866,7 @@ function main() {
   }
 
   function useComposeCard(next: ComposeCard) {
-    const hadTrouble = Boolean(composeCard.trouble);
+    const hadTrouble = Boolean(composeCard.trouble || (!composeCard.page && next.page));
     composeCard = next;
     if (next.trouble) post({ id: "compose-card", title: "New task card", state: "attention", detail: next.trouble });
     else if (hadTrouble) post({ id: "compose-card", state: "attention", title: "", gone: true });
@@ -2693,7 +2698,7 @@ function main() {
       usage: () => browse(null, "usage"),
       "restart-tmux": () => void restartTmux(),
       "install-update": () => void installUpdate(),
-    }, runner, composeCard, id => void runHarnessUpdate(id));
+    }, loadedPlugins, runner, composeCard, id => void runHarnessUpdate(id));
     const built = registryOf(core, commandSourcesIn(loadedPlugins), commandApi);
     registry = built.commands;
     registryProblems = built.problems;

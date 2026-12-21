@@ -218,7 +218,9 @@ export function installPluginDir(
     if (!existsSync(join(staging, "tsconfig.json"))) {
       writeFileSync(join(staging, "tsconfig.json"), pluginTsconfig());
     }
-    for (const plugin of harnesses().values()) plugin.prepareSkills?.(staging, name);
+    if (existsSync(join(staging, "skills"))) {
+      for (const plugin of harnesses().values()) plugin.prepareSkills?.(staging, name);
+    }
     const misfits = preservedSettings === undefined ? [] : folderSettingsProblems(staging);
     if (misfits.length) {
       throw new Error(`the kept plugin.json of "${name}" does not fit the new build: ${misfits.join(" ")} The installed build is unchanged.`);

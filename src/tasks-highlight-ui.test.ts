@@ -1,3 +1,4 @@
+import { fixtureProfiles } from "./fixture-profiles.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -14,7 +15,7 @@ if (process.platform !== "darwin" && !process.env.DISPLAY) {
 const book = (id: string, title: string) => ({ id, title, path: `/logs/${id}`, parts: 1, writtenAt: Date.now(), text: `# ${title}\n\nwords.` });
 const books = [book("only-in-relays", "Beta"), book("first", "Alpha one"), book("second", "Alpha two")];
 const relayed = { "only-in-relays": "alpha in a relay answer" };
-const catalog = JSON.stringify(exampleCatalog);
+const catalog = JSON.stringify({ ...exampleCatalog, profiles: fixtureProfiles });
 
 const home = mkdtempSync(join(tmpdir(), "passe-tasks-highlight-"));
 const preload = join(home, "preload.cjs");

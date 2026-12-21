@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 const home = mkdtempSync(join(tmpdir(), "passe-stranded-race-"));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "tmux");
 process.env.PASSE_TMUX = join(home, "tmux-fixture");
 const originalAsync = cp.execFile;
 const originalSync = cp.execFileSync;

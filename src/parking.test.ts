@@ -322,6 +322,8 @@ try {
   const parked = ask({ cwd, mode: "park", agent: "pi", worktree: "provider-retry", sessionId: "before", pid: 4000 });
   noted(parked.key, "Continue here.");
   settled(parked.key);
+  rmSync(join(home, "task", "init.ts"));
+  useFixturePlugins(process.env.RELAY_QUEUE_DIR!, "claude", "tmux", "session-host");
   const plugin = join(pluginsDir(), "mock");
   mkdirSync(plugin, { recursive: true });
   writeFileSync(join(plugin, "index.ts"), "export {};");

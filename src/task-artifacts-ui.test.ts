@@ -1,3 +1,4 @@
+import { fixtureProfiles } from "./fixture-profiles.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -14,7 +15,7 @@ if (process.platform !== "darwin" && !process.env.DISPLAY) {
 const home = mkdtempSync(join(tmpdir(), "passe-task-artifacts-"));
 const preload = join(home, "preload.cjs");
 const main = join(home, "main.cjs");
-const catalog = JSON.stringify(exampleCatalog);
+const catalog = JSON.stringify({ ...exampleCatalog, profiles: fixtureProfiles });
 const book = { id: "artifacts", title: "A task with many files", path: "/fixture/log", parts: 1, writtenAt: Date.now(), text: "Look at the task's history." };
 const artifacts = Array.from({ length: 78 }, (_, i) => ({ name: i === 3 ? "<b>older</b>.md" : i === 4 ? "screenshots" : `report-${String(i).padStart(2, "0")}.log`, path: `/fixture/${i}`, folder: i === 4, size: 2048, writtenAt: Date.now() - i * 60000 }));
 const sessions = [
