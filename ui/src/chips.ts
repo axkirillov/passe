@@ -3,6 +3,7 @@ export type Chips<T extends string> = {
   label(value: T, words: string, hasMenu: boolean): void;
   offer(values: T[]): void;
   keys(assigned: Partial<Record<T, string>>): void;
+  dispose(): void;
 };
 
 const selectionHint = "Click to select only this one. Shift-click to add or remove it.";
@@ -29,7 +30,7 @@ export function createStateChip() {
 export function createChips<T extends string>(
   host: HTMLElement,
   values: T[],
-  titles: Record<T, string>,
+  titles: Partial<Record<T, string>>,
   picked: (value: T, shift: boolean) => void,
   openMenu: (value: T, at: { x: number; y: number }) => void,
 ): Chips<T> {
@@ -38,7 +39,7 @@ export function createChips<T extends string>(
   for (const value of values) {
     const { chip, text } = createStateChip();
     chip.dataset.state = value;
-    text.textContent = titles[value];
+    text.textContent = titles[value] ?? value;
     chip.addEventListener("click", (event) => {
       event.stopPropagation();
       picked(value, event.shiftKey);
@@ -65,6 +66,10 @@ export function createChips<T extends string>(
     },
     offer(offered) {
       for (const [value, { chip }] of chips) chip.toggleAttribute("data-hidden", !offered.includes(value));
+    },
+    dispose() {
+      for (const { chip } of chips.values()) chip.remove();
+      chips.clear();
     },
     keys(assigned) {
       for (const [value, { chip }] of chips) {

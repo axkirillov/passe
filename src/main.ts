@@ -52,7 +52,7 @@ import { front } from "./front.ts";
 import { waiting, type StopAsk } from "./waiting.ts";
 import { initWaiting } from "./waiting-load.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
-import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
+import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type LineSwitcher, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
 import { answerGap, chromeRestarted, cutOff, due, keep, restarted, sessionResumeCommand } from "./restarts.ts";
 import { allRecords, guestRestarted } from "./session-record.ts";
@@ -162,11 +162,13 @@ import {
   errorActionIn,
   lineNavigationActionOf,
   lineNavigationEventOf,
-  lineNavigationIn,
+  bundledLine,
+  stockLine,
+  lineGroupsOf,
+  lineIn,
   lineNavigationKeysOf,
   lineNavigationStateOf,
-  lineSenderIn,
-  lineSwitcherIn,
+  senderOf,
   loadPlugins,
   commandSourcesIn,
   offeredOf,
@@ -188,6 +190,8 @@ import {
   type LineButtonFace,
   type LineNavigationAction,
   type LineNavigationKeys,
+  type LineGroup,
+  type PluginLine,
   type PluginLineNavigation,
   composeCardIn,
   type ComposeCard,
@@ -554,8 +558,9 @@ function main() {
   let rowMenuUp = false;
   let lineKeyed = false;
   let activeLineNav: PluginLineNavigation | undefined;
-  let lineSender: ReturnType<typeof lineSenderIn>;
-  let lineSwitcher: ReturnType<typeof lineSwitcherIn>;
+  let activeLine: PluginLine = bundledLine.line!;
+  let lineSwitcher: LineSwitcher | string | undefined;
+  let lineTrouble: string | undefined;
   let idleCheck: IdleCheck | undefined;
   let trackerPluginsStamp: string | undefined;
   let loadingTrackerPlugins = false;
@@ -566,7 +571,6 @@ function main() {
   let shownHistory: DoneItem[] = [];
   let lineButtons: LineButtonFace[] = [];
   let lineFilters: LineFilter[] = [];
-  let filterSettings: string | undefined;
   const runningLineButtons = new Set<string>();
   let movedByHandAt = 0;
   let beating = false;
@@ -738,8 +742,7 @@ function main() {
       try {
         const button = (await loadPlugins()).plugins.find(plugin => plugin.name === id)?.lineButton;
         if (!button || button.group !== group) return { ok: false, why: "That group action is no longer available." };
-        const sessions = async () => (await sweepLater()).sessions;
-        return await runLineButton(button, sessions, row => parkCurrentSession(row, sendFromClick));
+        return await runLineButton(button, sweepLater, lineGroups, row => parkCurrentSession(row, sendFromClick));
       } catch (error) {
         return { ok: false, why: `${id}: ${error instanceof Error ? error.message : String(error)}` };
       } finally {
@@ -4200,7 +4203,7 @@ function main() {
     loadingTrackerPlugins = true;
     try {
       const paneSettings = bundledPanes.map(({ name }) => statSync(join(pluginsDir(), name, "plugin.json"), { throwIfNoEntry: false })?.mtimeMs ?? "").join(",");
-      const stamp = `${pluginsStamp()}:${filterSettings ? statSync(filterSettings, { throwIfNoEntry: false })?.mtimeMs : ""}:${statSync(passConfigFile(), { throwIfNoEntry: false })?.mtimeMs ?? ""}:${paneSettings}`;
+      const stamp = `${pluginsStamp()}:${statSync(passConfigFile(), { throwIfNoEntry: false })?.mtimeMs ?? ""}:${paneSettings}`;
       if (stamp === trackerPluginsStamp) return;
       const loaded = await loadPlugins();
       loadedPlugins = loaded;
@@ -4209,20 +4212,9 @@ function main() {
         try { limits.use(usageProviderIn(loaded)); }
         catch (error) { limits.dispose(); console.error(`passe: ${error}`); }
       }
-      const found = lineNavigationIn(loaded);
-      activeLineNav = found.ok ? found.lineNavigation : undefined;
-      lineSender = lineSenderIn(loaded);
-      lineSwitcher = lineSwitcherIn(loaded);
+      useLine(lineIn(loaded).line, loaded.problems.filter(problem => problem.startsWith("more than one plugin provides the line")));
       idleCheck = checkingIdle(idleCheckIn(loaded));
       void initWaiting(loaded);
-      const providers = loaded.plugins.filter(plugin => plugin.lineFilters);
-      const filters = providers.length === 1 ? providers[0] : undefined;
-      filterSettings = filters ? join(filters.dir, "plugin.json") : undefined;
-      try { lineFilters = filters ? readLineFilters(filters.lineFilters!()) : []; }
-      catch (error) {
-        lineFilters = [];
-        post({ id: "line-filters", title: "Line filters unavailable", state: "attention", detail: String(error) });
-      }
       useDoneHistory(doneHistoryIn(loaded));
       useTabs(loaded);
       useComposeCard(composeCardIn(loaded));
@@ -4236,6 +4228,36 @@ function main() {
         keyLine(false);
         keepKeys();
       }
+    }
+  }
+
+  function lineHook<T>(what: string, read: () => T, fallback: T): T {
+    try { return read(); }
+    catch (error) {
+      post({ id: `line-${what}`, title: `Line ${what} unavailable`, state: "attention", detail: error instanceof Error ? error.message : String(error) });
+      return fallback;
+    }
+  }
+
+  function useLine(next: PluginLine, problems: string[]) {
+    activeLine = next;
+    lineTrouble = undefined;
+    for (const problem of problems) post({ id: "line-plugin", title: "Line plugin conflict", state: "attention", detail: problem });
+    activeLineNav = lineHook("navigation", () => next.navigation?.(), undefined);
+    lineSwitcher = lineHook("switcher", () => next.switcher?.(), undefined);
+    lineFilters = lineHook("filters", () => next.filters ? readLineFilters(next.filters()) : [], []);
+  }
+
+  function lineGroups(of: Line): LineGroup[] {
+    try {
+      const groups = lineGroupsOf(activeLine.groups(of));
+      lineTrouble = undefined;
+      return groups;
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      if (why !== lineTrouble) post({ id: "line-groups", title: "Line groups unavailable", state: "attention", detail: `${why} Passe shows its own groups.` });
+      lineTrouble = why;
+      return stockLine.line!.groups(of);
     }
   }
 
@@ -4791,8 +4813,8 @@ function main() {
     const payload: Line = line
       ? { ...line, readAge: age !== undefined && (readProblem || age > readOldMs) ? Math.max(1, age) : undefined, readProblem }
       : { sessions: [], gone: [], parked: [], scheduled: [], scannedAt: Date.now(), loading: true, readProblem };
-    const sender = payload.onScreen && lineSender?.(payload.onScreen);
-    lineView?.webContents.send("line", { ...payload, lineButtons, lineFilters, sender });
+    const sender = payload.onScreen && senderOf(activeLine, payload.onScreen);
+    lineView?.webContents.send("line", { ...payload, groups: lineGroups(payload), lineButtons, lineFilters, sender });
   }
 
   function pushSpend() {

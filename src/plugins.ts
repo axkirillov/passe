@@ -12,7 +12,7 @@ import { pane as activityPane } from "../plugins/activity/index.ts";
 import activitySettings from "../plugins/activity/plugin.json" with { type: "json" };
 import { pane as logShelfPane } from "../plugins/log-shelf/index.ts";
 import logShelfSettings from "../plugins/log-shelf/plugin.json" with { type: "json" };
-import { pane as linePane } from "../plugins/line/index.ts";
+import { lineWith, pane as linePane, type LineSettings } from "../plugins/line/index.ts";
 import lineSettings from "../plugins/line/plugin.json" with { type: "json" };
 
 import { doneHistoryOf } from "./done.ts";
@@ -23,29 +23,28 @@ import { panelFileIn, panelOf, type PluginPanel } from "./panels.ts";
 import { settingsEditorOf } from "./settings-editor-api.ts";
 import { taskHome } from "./paths.ts";
 import { waitingOf, type PluginWaiting } from "./waiting-api.ts";
-import { readSchema, schemaProblems, userSettings } from "./plugin-settings.ts";
+import { readSchema, replaces, schemaProblems, settingsFileOf, userSettings } from "./plugin-settings.ts";
 import { actionKeysOf, type ActionKeys } from "./keymap.ts";
 import {
-  lineButtonGroups,
-  type AskCardFace, type DoneHistory, type ErrorAction, type InboxSource, type Keymap, type LineButton, type LineSender,
-  type LineSwitcher, type LineNavigationAction, type LineNavigationGroup, type LineNavigationKeyEvent, type LineNavigationKeys,
+  type AskCardFace, type DoneHistory, type ErrorAction, type InboxSource, type Keymap, type LineButton, type LineGroup, type LineRowRef, type LineSender,
+  type LineNavigationAction, type LineNavigationGroup, type LineNavigationKeyEvent, type LineNavigationKeys,
   type LineNavigationRow, type LineNavigationState, type OnScreen, type PaneSettings, type PluginActivity, type PluginAskCard,
-  type PluginCli, type PluginCommand, type PluginComposeCard, type PluginIdleCheck, type PluginLineNavigation, type PluginPalette, type PluginPane, type PluginSkillDir,
+  type PluginCli, type PluginCommand, type PluginComposeCard, type PluginIdleCheck, type PluginLine, type PluginPalette, type PluginPane, type PluginSkillDir,
   type SettingsCheck, type SettingsEditor, type UsageProvider,
 } from "./plugin-api.ts";
 export type {
   ActivityUpdate, AskCardActivity, AskCardButton, AskCardContext, AskCardFace, AskCardInstance, AskCardPrompt, AskCardRelayResult,
   AskCardResult, AskCardRunResult, AskCardSession, EndTarget, ErrorAction, HandledErrors, IdleCheckApi, IdleNudge, IdleSession,
-  Keymap, LineButton, LineButtonFace, LineNavigationAction, LineNavigationGroup, LineNavigationKeyEvent, LineNavigationKeys,
-  LineNavigationRow, LineNavigationState, LineSender, PluginActivity, PluginActivityApi, PluginApi, PluginAskCard, PluginAskOptions,
-  PluginCli, PluginCliApi, PluginComposeCard, PluginIdleCheck, PluginLineNavigation, PluginPane, PluginSkillDir,
+  Keymap, LineButton, LineButtonFace, LineGroup, LineNavigationAction, LineNavigationGroup, LineNavigationKeyEvent, LineNavigationKeys,
+  LineNavigationRow, LineNavigationState, LineRowRef, LineSender, PluginActivity, PluginActivityApi, PluginApi, PluginAskCard, PluginAskOptions,
+  PluginCli, PluginCliApi, PluginComposeCard, PluginIdleCheck, PluginLine, PluginLineNavigation, PluginPane, PluginSkillDir,
 } from "./plugin-api.ts";
 
 function lineButtonOf(value: unknown): LineButton | string | undefined {
   if (value === undefined) return undefined;
   if (!value || typeof value !== "object") return "lineButton must be an object.";
   const { group, label, run } = value as Partial<LineButton>;
-  if (!group || !lineButtonGroups.includes(group)) return `lineButton.group must be one of ${lineButtonGroups.join(", ")}.`;
+  if (typeof group !== "string" || !group) return "lineButton.group must name a group of the line.";
   if (typeof label !== "string" || !label.trim()) return "lineButton needs a label.";
   if (typeof run !== "function") return "lineButton needs a run function.";
   return { group, label, run };
@@ -73,10 +72,7 @@ export type Plugin = {
   cli?: PluginCli;
   askCard?: PluginAskCard;
   activity?: PluginActivity;
-  lineFilters?: () => unknown;
-  lineSender?: (onScreen: OnScreen) => unknown;
-  lineNavigation?: PluginLineNavigation;
-  lineSwitcher?: LineSwitcher;
+  line?: PluginLine;
   lineButton?: LineButton;
   usage?: UsageProvider;
   panel?: PluginPanel;
@@ -187,14 +183,18 @@ function idleCheckOf(value: unknown): PluginIdleCheck | string | undefined {
   return value as PluginIdleCheck;
 }
 
-function lineNavigationOf(value: unknown): PluginLineNavigation | string | undefined {
+const lineHooks = ["filters", "sender", "navigation", "switcher"] as const;
+const retired = ["lineFilters", "lineSender", "lineNavigation", "lineSwitcher"] as const;
+
+function lineOf(value: unknown): PluginLine | string | undefined {
   if (value === undefined) return undefined;
-  if (!value || typeof value !== "object") return "lineNavigation must be an object.";
-  const { chord, keys, onKey } = value as Record<string, unknown>;
-  if (typeof chord !== "function") return "lineNavigation needs a chord function.";
-  if (typeof keys !== "function") return "lineNavigation needs a keys function.";
-  if (typeof onKey !== "function") return "lineNavigation needs an onKey function.";
-  return value as PluginLineNavigation;
+  if (!value || typeof value !== "object") return "line must be an object.";
+  const record = value as Record<string, unknown>;
+  if (typeof record.groups !== "function") return "line needs a groups function.";
+  for (const hook of lineHooks) {
+    if (record[hook] !== undefined && typeof record[hook] !== "function") return `line.${hook} must be a function.`;
+  }
+  return value as PluginLine;
 }
 
 export function keymapOf(value: unknown): Keymap | string | undefined {
@@ -373,24 +373,24 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       if (typeof history === "string") problems.push(`plugin ${name}: ${history}`);
       const inboxSource = inboxSourceOf(module.inboxSource);
       if (typeof inboxSource === "string") problems.push(`plugin ${name}: ${inboxSource}`);
-      const lineNavigation = lineNavigationOf(module.lineNavigation);
+      const line = lineOf(module.line);
+      if (typeof line === "string") problems.push(`plugin ${name}: ${line}`);
+      for (const old of retired) {
+        if (module[old] !== undefined) problems.push(`plugin ${name}: ${old} is now a setting of the line plugin; see plugins/line/README.md.`);
+      }
       const idleCheck = idleCheckOf(module.idleCheck);
       if (typeof idleCheck === "string") problems.push(`plugin ${name}: ${idleCheck}`);
       const waiting = waitingOf(module.waiting);
       if (typeof waiting === "string") problems.push(`plugin ${name}: ${waiting}`);
       const lineButton = lineButtonOf(module.lineButton);
       if (typeof lineButton === "string") problems.push(`plugin ${name}: ${lineButton}`);
-      const { lineFilters, lineSender, lineSwitcher, usage } = module;
-      if (lineSender !== undefined && typeof lineSender !== "function") problems.push(`plugin ${name}: lineSender must be a function.`);
-      if (lineFilters !== undefined && typeof lineFilters !== "function") problems.push(`plugin ${name}: lineFilters must be a function.`);
+      const { usage } = module;
       const validUsage = usage !== null && typeof usage === "object" && "read" in usage && typeof usage.read === "function" && "watch" in usage && typeof usage.watch === "function";
       if (usage !== undefined && !validUsage) problems.push(`plugin ${name}: usage needs read and watch functions.`);
-      if (lineSwitcher !== undefined && typeof lineSwitcher !== "function") problems.push(`plugin ${name}: lineSwitcher must be a function.`);
       if (typeof errorAction === "string") problems.push(`plugin ${name}: ${errorAction}`);
       if (typeof cli === "string") problems.push(`plugin ${name}: ${cli}`);
       if (typeof askCard === "string") problems.push(`plugin ${name}: ${askCard}`);
       if (typeof activity === "string") problems.push(`plugin ${name}: ${activity}`);
-      if (typeof lineNavigation === "string") problems.push(`plugin ${name}: ${lineNavigation}`);
       const commands = pluginCommandsOf(module.commands);
       if (typeof commands === "string") problems.push(`plugin ${name}: ${commands}`);
       const palette = paletteOf(module.palette);
@@ -432,10 +432,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(paneTrouble && { paneTrouble }),
         ...(activity && typeof activity !== "string" && { activity }),
         ...(inboxSource && typeof inboxSource !== "string" && { inboxSource }),
-        ...(lineNavigation && typeof lineNavigation !== "string" && { lineNavigation }),
-        ...(typeof lineFilters === "function" && { lineFilters: lineFilters as () => unknown }),
-        ...(typeof lineSender === "function" && { lineSender: lineSender as Plugin["lineSender"] }),
-        ...(typeof lineSwitcher === "function" && { lineSwitcher: lineSwitcher as LineSwitcher }),
+        ...(line && typeof line !== "string" && { line }),
         ...(lineButton && typeof lineButton !== "string" && { lineButton }),
         ...(validUsage && { usage: usage as UsageProvider }),
         ...(panel && typeof panel !== "string" && { panel, panelFile }),
@@ -449,10 +446,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       problems.push(`plugin ${name} did not load: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
-  const filters = plugins.filter(plugin => plugin.lineFilters);
-  if (filters.length > 1) problems.push(`more than one plugin provides lineFilters: ${filters.map(plugin => plugin.name).join(", ")}.`);
-  const senders = plugins.filter(plugin => plugin.lineSender);
-  if (senders.length > 1) problems.push(`more than one plugin provides lineSender: ${senders.map(plugin => plugin.name).join(", ")}.`);
+  const lines = plugins.filter(plugin => plugin.line);
+  if (lines.length > 1) problems.push(`more than one plugin provides the line: ${lines.map(plugin => plugin.name).join(", ")}. Passe uses its own.`);
   const idleChecks = plugins.filter(plugin => plugin.idleCheck);
   if (idleChecks.length > 1) problems.push(`more than one plugin provides idleCheck: ${idleChecks.map(plugin => plugin.name).join(", ")}.`);
   const waitings = plugins.filter(plugin => plugin.waiting);
@@ -628,35 +623,65 @@ export function activityPluginsIn(loaded: Plugins): { plugin: Plugin; activity: 
     .map((plugin) => ({ plugin, activity: plugin.activity }));
 }
 
-export function lineNavigationIn(loaded: Plugins): { ok: true; plugin: Plugin; lineNavigation: PluginLineNavigation } | { ok: false; why: string } {
-  const offering = loaded.plugins.filter((plugin) => plugin.lineNavigation);
-  if (offering.length > 1) return { ok: false, why: `more than one plugin provides line navigation: ${offering.map((plugin) => plugin.name).join(", ")}.` };
-  if (!offering.length) return { ok: false, why: loaded.problems[0] ?? `no plugin in ${pluginsDir()} provides line navigation.` };
-  return { ok: true, plugin: offering[0], lineNavigation: offering[0].lineNavigation! };
-}
+export const stockLine: Plugin = { name: "line", dir: "bundled:line", line: lineWith(() => lineSettings) };
 
-export function lineSenderIn(loaded: Plugins) {
-  const providers = loaded.plugins.filter(plugin => plugin.lineSender);
-  if (providers.length !== 1) return undefined;
-  const provide = providers[0].lineSender!;
-  return (onScreen: OnScreen): LineSender | undefined => {
+let ownLine: { file: string; mtimeMs: number; settings: LineSettings } | undefined;
+
+export function bundledLineSettings(dir = pluginsDir()): LineSettings {
+  const file = settingsFileOf(dir, "line");
+  const mtimeMs = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+  if (mtimeMs === undefined || replaces(dir, "line")) return lineSettings;
+  if (ownLine?.file !== file || ownLine.mtimeMs !== mtimeMs) {
+    let own: unknown;
     try {
-      const value = provide({ ...onScreen });
-      if (!value || typeof value !== "object") return undefined;
-      const { label, inlineGroup } = value as Partial<LineSender>;
-      if (typeof label !== "string" || !label.trim()) return undefined;
-      if (inlineGroup !== undefined && typeof inlineGroup !== "string") return undefined;
-      return { label, inlineGroup };
-    } catch {
-      return undefined;
+      own = JSON.parse(readFileSync(file, "utf8"));
+    } catch (e) {
+      throw new Error(`${file} is not JSON: ${e instanceof Error ? e.message : String(e)}`);
     }
-  };
+    if (!own || typeof own !== "object" || Array.isArray(own)) throw new Error(`${file} must hold an object.`);
+    ownLine = { file, mtimeMs, settings: { ...lineSettings, ...own } };
+  }
+  return ownLine.settings;
 }
 
-export function lineSwitcherIn(loaded: Plugins): LineSwitcher | string | undefined {
-  const providers = loaded.plugins.filter(plugin => plugin.lineSwitcher);
-  if (providers.length > 1) return `More than one plugin provides a line switcher: ${providers.map(plugin => plugin.name).join(", ")}.`;
-  return providers[0]?.lineSwitcher;
+export const bundledLine: Plugin = { name: "line", dir: "bundled:line", line: lineWith(() => bundledLineSettings()) };
+
+export function lineIn(loaded: Plugins, bundled: Plugin = bundledLine): { plugin: Plugin; line: PluginLine } {
+  const offering = loaded.plugins.filter(plugin => plugin.line);
+  const plugin = offering.length === 1 ? offering[0] : bundled;
+  return { plugin, line: plugin.line! };
+}
+
+export function senderOf(line: PluginLine, onScreen: OnScreen): LineSender | undefined {
+  try {
+    const value = line.sender?.({ ...onScreen });
+    if (!value || typeof value !== "object") return undefined;
+    const { label, inlineGroup } = value as Partial<LineSender>;
+    if (typeof label !== "string" || !label.trim()) return undefined;
+    if (inlineGroup !== undefined && typeof inlineGroup !== "string") return undefined;
+    return { label, inlineGroup };
+  } catch {
+    return undefined;
+  }
+}
+
+const rowKinds = new Set<string>(["session", "expo", "scheduled", "parked", "lost"]);
+
+export function lineGroupsOf(value: unknown): LineGroup[] {
+  if (!Array.isArray(value)) throw new Error("line.groups must return a list of groups.");
+  const seen = new Set<string>();
+  return value.map((group: Partial<LineGroup> | null) => {
+    if (!group || typeof group.id !== "string" || !group.id || typeof group.title !== "string" || typeof group.empty !== "string" || !Array.isArray(group.rows)) {
+      throw new Error("Each line group needs an id, a title, an empty message and rows.");
+    }
+    if (seen.has(group.id)) throw new Error(`Repeated line group: ${group.id}.`);
+    seen.add(group.id);
+    const rows = group.rows.map((row: Partial<LineRowRef> | null) => {
+      if (!row || typeof row.kind !== "string" || !rowKinds.has(row.kind) || typeof row.id !== "string") throw new Error(`Group ${group.id} has a row that is not a { kind, id } reference.`);
+      return { kind: row.kind, id: row.id };
+    });
+    return { id: group.id, title: group.title, empty: group.empty, rows, ...(group.leaveWhenEmpty === true && { leaveWhenEmpty: true }) };
+  });
 }
 
 export function pluginSkillDirs(dir = pluginsDir()): PluginSkillDir[] {

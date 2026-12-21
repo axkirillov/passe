@@ -1,3 +1,4 @@
 {
-  "pane": { "side": "right", "order": 10, "width": 380 }
+  "pane": { "side": "right", "order": 10, "width": 380 },
+  "groups": ["relay", "working", "scheduled", "waiting", "parked", "promptUp", "idle", "expos", "noWindow", "lost"]
 }
