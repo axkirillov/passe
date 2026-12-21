@@ -79,11 +79,9 @@ lists them all:
 | `askCard` | `PluginAskCard` | draws and handles the card for `~/.task/<kind>-asks/` documents | one per kind |
 | `activity` | `PluginActivity` | watches and posts Activity items | any number |
 | `idleCheck` | `PluginIdleCheck` | what an idle session is asked, and after how long | one, replaces the default |
-| `lineNavigation` | `PluginLineNavigation` | keyboard control of the session line | one |
-| `lineFilters` | `PluginLineFilters` | the filter chips above the line | one |
-| `lineSender` | `PluginLineSender` | names who sent the document on screen | one |
-| `lineSwitcher` | `LineSwitcher` | the **Switch to** menu on rows | one |
-| `lineButton` | `LineButton` | an action on a live group's right-click menu | any number |
+| `namedPicks` | `PluginNamedPicks` | names for a model and an effort (aliases), from the plugin's settings | one |
+| `line` | `PluginLine` | the session line's groups and rows; optional `filters`, `sender`, `navigation` and `switcher`. Most changes need only settings of the default `line` plugin, in `~/.task/plugins/line/plugin.json` | one, replaces the default |
+| `lineButton` | `LineButton` | an action on a group's right-click menu | any number |
 | `usage` | `UsageProvider` | the Limits section and `passe --usage` | one |
 | `inboxSource` | `InboxSource` | fills and orders the ⌘I inbox | any number |
 | `doneHistory` | `DoneHistory` | records and lists finished work for the Done tab | one |
@@ -114,8 +112,8 @@ Where the table says one, two installed plugins offering it is an error that nam
   `"tabs": [...]` in `~/.task/passe.json`, not the plugin's choice.
 - **`checkSettings` needs a schema.** Without `settings.schema.json` beside `index.ts`, the loader
   refuses it.
-- **Synchronous hooks stay synchronous.** `lineNavigation`, `lineFilters`, `lineSender`,
-  `lineSwitcher`, `idleCheck.nudge`, `doneHistory`, `worktreeReady` and everything in
+- **Synchronous hooks stay synchronous.** `line` and its hooks,
+  `idleCheck.nudge`, `namedPicks.picks`, `doneHistory`, `worktreeReady` and everything in
   `harness.ts`, `multiplexer.ts`, `expo.ts` and `machine-provider.ts` must not return promises.
 - **A card does work through `ctx.complete(run, activity)`.** Passe closes the card, runs `run`
   in the background and shows it under Activity. Use `ctx.decline()` for a no, and `ctx.replyAndClose(text)` to answer the

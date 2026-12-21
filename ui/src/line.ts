@@ -3,7 +3,7 @@ import { createLineMenu } from "./menu.ts";
 import { profile } from "../../src/harness-models.ts";
 import { makerMark, makerOf, harnessMark } from "./maker.ts";
 import { idleDetail, relayDetail } from "../../src/line-detail.ts";
-import { rowWait, stalledCheck, wakeGroup, wakeGroups, type WakeGroup } from "../../plugins/waiting/times.ts";
+import { rowWait, stalledCheck } from "../../plugins/waiting/times.ts";
 import { createChips, selectChip } from "./chips.ts";
 import { createFilterBar } from "./filter-bar.ts";
 
@@ -13,32 +13,9 @@ const colours: Record<Bucket, string> = {
   working: "var(--working)",
   noWindow: "var(--danger)",
 };
-type Shown = "relay" | "working" | WakeGroup | "parked" | "promptUp" | "idle" | "expos" | "noWindow" | "lost";
-const shownOrder: Shown[] = ["relay", "working", ...wakeGroups, "parked", "promptUp", "idle", "expos", "noWindow", "lost"];
-const shownTitle: Record<Shown, string> = {
-  relay: "relay",
-  working: "working",
-  scheduled: "scheduled",
-  waiting: "waiting",
-  parked: "parked",
-  promptUp: "prompt up",
-  idle: "idle",
-  expos: "expos",
-  noWindow: "no window",
-  lost: "lost",
-};
-const nothingShown: Record<Shown, string> = {
-  relay: "nothing on a relay",
-  working: "nothing working",
-  scheduled: "nothing scheduled",
-  waiting: "nothing waiting",
-  parked: "nothing parked",
-  promptUp: "nothing with its prompt up",
-  idle: "nothing idle",
-  expos: "no expos",
-  noWindow: "nothing without a window",
-  lost: "nothing lost",
-};
+type Shown = string;
+type Group = import("../../src/plugins.ts").LineGroup;
+type RowRef = import("../../src/plugins.ts").LineRowRef;
 
 const clock = document.getElementById("clock")!;
 const list = document.getElementById("list")!;
@@ -59,13 +36,14 @@ let reviving: string | null = null;
 let revived: string | null = null;
 let last: Line | null = null;
 let shown = new Set<Shown>(["working"]);
-let offered: Shown[] = shownOrder;
+let groupById = new Map<string, Group>();
+let order: Shown[] = [];
+let offered: Shown[] = [];
 let settled = false;
 const menu = createLineMenu(
   (id) => last?.sessions.find(session => session.sessionId === id) ?? last?.expos?.find(expo => expo.sessionId === id),
   (key) => last?.scheduled.find(one => one.key === key) ?? last?.parked.find(parked => parked.key === key),
   say,
-  () => { if (keyed) passe.releaseKeys(); },
 );
 
 let keyed = false;
@@ -75,10 +53,27 @@ let drawnGroups: ReadonlySet<Shown> | undefined;
 
 const groupHost = document.getElementById("filter")!;
 const filters = createFilterBar(document.getElementById("filter-bar")!, groupHost, refilter);
-const chips = createChips(groupHost, shownOrder, shownTitle, show, (group, at) => {
-  menu.openGroup(shownTitle[group], groupButtons(group), at);
-});
+let chips = createChips<Shown>(groupHost, [], {}, show, openGroupMenu);
 chips.set(shown);
+
+function openGroupMenu(group: Shown, at: { x: number; y: number }) {
+  menu.openGroup(titleOf(group), groupButtons(group), at);
+}
+
+function titleOf(group: Shown): string {
+  return groupById.get(group)?.title ?? group;
+}
+
+function useGroups(next: Group[]) {
+  const ids = next.map(group => group.id);
+  groupById = new Map(next.map(group => [group.id, group]));
+  if (ids.join("\0") === order.join("\0")) return;
+  order = ids;
+  chips.dispose();
+  chips = createChips<Shown>(groupHost, ids, Object.fromEntries(next.map(group => [group.id, group.title])), show, openGroupMenu);
+  shown = new Set([...shown].filter(id => groupById.has(id)));
+  settled = settled && shown.size > 0;
+}
 
 passe.onLine(render);
 passe.onKeys((on) => {
@@ -139,7 +134,7 @@ function menuRows(): HTMLElement[] {
 function navState(): LineNavigationState {
   const groups = (filters.grouped ? offered : []).map((id) => ({
     id,
-    title: shownTitle[id],
+    title: titleOf(id),
     count: last ? countOf(last, id) : 0,
     active: shown.has(id),
   }));
@@ -180,40 +175,33 @@ function redraw() {
 }
 
 type LineRow = Session | Parked | Gone;
-type PlannedRow = { group: Shown; item: LineRow };
+type PlannedRow = { group: Shown; kind: RowRef["kind"]; item: LineRow };
 
-function sessionsIn(line: Line, bucket: Bucket): Session[] {
-  return line.sessions.filter((s) => s.bucket === bucket);
+function itemOf(line: Line, ref: RowRef): LineRow | undefined {
+  if (ref.kind === "session") return line.sessions.find(s => s.sessionId === ref.id);
+  if (ref.kind === "expo") return line.expos?.find(s => s.sessionId === ref.id);
+  if (ref.kind === "scheduled") return line.scheduled.find(one => one.key === ref.id);
+  if (ref.kind === "parked") return line.parked.find(one => one.key === ref.id);
+  return line.gone.find(gone => gone.sessionId === ref.id);
 }
 
-function relaying(line: Line): Session[] {
-  return sessionsIn(line, "needsYou").filter((s) => s.relay !== undefined);
-}
-
-function promptsUp(line: Line): Session[] {
-  return sessionsIn(line, "needsYou").filter((s) => s.relay === undefined);
-}
-
-function wakesIn(line: Line, group: WakeGroup): Parked[] {
-  return line.scheduled.filter((one) => wakeGroup(one.wake) === group);
+function refsIn(which: Shown): RowRef[] {
+  return groupById.get(which)?.rows ?? [];
 }
 
 function members(line: Line, which: Shown): LineRow[] {
-  if (which === "working" || which === "idle" || which === "noWindow") return sessionsIn(line, which);
-  if (which === "relay") return relaying(line);
-  if (which === "promptUp") return promptsUp(line);
-  if (which === "scheduled" || which === "waiting") return wakesIn(line, which);
-  if (which === "parked") return line.parked;
-  if (which === "lost") return line.gone;
-  return line.expos ?? [];
+  return refsIn(which).flatMap(ref => {
+    const item = itemOf(line, ref);
+    return item ? [item] : [];
+  });
 }
 
-function countOf(line: Line, which: Shown): number {
-  return members(line, which).length;
+function countOf(_line: Line, which: Shown): number {
+  return refsIn(which).length;
 }
 
 function visibleGroups(): Shown[] {
-  return filters.grouped && shown.size ? shownOrder.filter(group => shown.has(group)) : shownOrder;
+  return filters.grouped && shown.size ? order.filter(group => shown.has(group)) : order;
 }
 
 function rowKey(item: LineRow): string {
@@ -226,25 +214,32 @@ function planRows(line: Line) {
   const visible = new Set(visibleGroups());
   const ordered = new Map<string, PlannedRow | undefined>();
   for (const key of frozen ?? []) ordered.set(key, undefined);
-  for (const group of frozen ? shownOrder : visible) {
-    for (const item of members(line, group)) {
+  for (const group of frozen ? order : visible) {
+    for (const ref of refsIn(group)) {
+      const item = itemOf(line, ref);
+      if (!item) continue;
       const key = rowKey(item);
-      if (ordered.has(key) || (visible.has(group) && filters.matches(item))) ordered.set(key, { group, item });
+      if (ordered.has(key) || (visible.has(group) && filters.matches(item))) ordered.set(key, { group, kind: ref.kind, item });
     }
   }
   return ordered;
 }
 
-function drawRow({ group, item }: PlannedRow, line: Line): HTMLElement {
-  if ("key" in item) return group === "parked" ? parkedRow(item, line.scannedAt) : wakeRow(item, line.scannedAt, line.checkEveryMs);
-  if ("seenAt" in item) return lostRow(item, line.scannedAt);
-  return group === "expos" ? expoRow(item, line.scannedAt) : row(item, line.scannedAt);
+function drawRow({ kind, item }: PlannedRow, line: Line): HTMLElement {
+  if (kind === "parked") return parkedRow(item as Parked, line.scannedAt);
+  if (kind === "scheduled") return wakeRow(item as Parked, line.scannedAt, line.checkEveryMs);
+  if (kind === "lost") return lostRow(item as Gone, line.scannedAt);
+  if (kind === "expo") return expoRow(item as Session, line.scannedAt);
+  return row(item as Session, line.scannedAt);
 }
 
 function follow(line: Line) {
   if (line.loading || keyed || !filters.grouped) return;
-  const first = shownOrder.find((one) => countOf(line, one) > 0) ?? "working";
-  if (!settled || (shown.size === 1 && shown.has("relay") && !relaying(line).length)) shown = new Set([first]);
+  const first = order.find((one) => countOf(line, one) > 0) ?? order[0];
+  if (first === undefined) return;
+  const [only] = shown;
+  const emptied = shown.size === 1 && groupById.get(only)?.leaveWhenEmpty && !countOf(line, only);
+  if (!settled || emptied) shown = new Set([first]);
   settled = true;
 }
 
@@ -271,6 +266,7 @@ function scrollAnchor(next: Map<string, HTMLElement>) {
 
 function render(line: Line) {
   last = line;
+  useGroups(line.groups ?? []);
   if (filters.configure(line.lineFilters ?? [])) {
     frozen = null;
     settled = false;
@@ -297,8 +293,8 @@ function render(line: Line) {
   const plate = placeSender(line, plans, next);
   screen.toggleAttribute("data-hidden", !plate);
   screen.replaceChildren(...(plate ? [plate] : []));
-  for (const group of shownOrder) {
-    const words = line.loading ? shownTitle[group] : `${shownTitle[group]} ${countOf(line, group)}`;
+  for (const group of order) {
+    const words = line.loading ? titleOf(group) : `${titleOf(group)} ${countOf(line, group)}`;
     chips.label(group, words, groupButtons(group).length > 0);
   }
   offered = filters.grouped ? offeredStates(line) : [];
@@ -332,7 +328,7 @@ function emptyMessage(line: Line): string {
   if (filters.narrowed) return "no sessions match these filters";
   if (!filters.grouped || !shown.size) return "no sessions";
   const [group] = shown;
-  return shown.size === 1 ? nothingShown[group] : "no sessions in these groups";
+  return shown.size === 1 ? groupById.get(group)?.empty ?? "no sessions" : "no sessions in these groups";
 }
 
 function placeSender(line: Line, plans: ReturnType<typeof planRows>, rows: Map<string, HTMLElement>): HTMLElement | undefined {
@@ -364,8 +360,8 @@ function unknownPlate(label: string, task?: string): HTMLElement {
 }
 
 function offeredStates(line: Line): Shown[] {
-  if (line.loading) return shownOrder;
-  return shownOrder.filter((one) => shown.has(one) || countOf(line, one) > 0);
+  if (line.loading) return order;
+  return order.filter((one) => shown.has(one) || countOf(line, one) > 0);
 }
 
 function row(session: Session, now: number, showing?: string): HTMLElement {

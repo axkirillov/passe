@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Aliases",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "aliases": {
+      "description": "Names for a model and an effort. Workflows (alias:), the ⌘N card and Switch to offer them.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+)*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["model", "effort"],
+        "properties": {
+          "model": { "description": "A model ID from a harness plugin's settings.", "type": "string", "minLength": 1 },
+          "effort": { "description": "One of that model's listed efforts.", "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

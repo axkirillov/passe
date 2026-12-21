@@ -26,7 +26,7 @@ Everything else ships as a default plugin in `plugins/`. A default plugin is on 
 plugin replaces it, the way the expo is now. That includes relay, which draws the document; the
 line; the Activity, Inbox and Done tabs; the palette; the cards; parking, scheduling and waking;
 workflows; and the settings editor. Some opinions ship as optional plugins instead, off until a user
-installs them, such as the idle check. Parts of passe that are still built in are being
+installs them, such as the idle check and aliases. Parts of passe that are still built in are being
 moved out in this direction. See [Plugins](#plugins) for what a plugin can do today.
 
 A plugin is something an agent session writes for its user. The API lives in one typed module,
@@ -212,27 +212,33 @@ Click a row to switch tmux to that session and bring Ghostty forward. The menu-b
 needs-you count. The middle column is relay, unchanged and unaware it is in here; passe owns the
 usage and line columns around it.
 
-Install `passe plugin install axkirillov/passe/plugins/line-filters` to show the **Filters** row at the top of the Line. Click a filter name to use only that field. Shift-click another name to add it, or Shift-click a selected name to turn it off. Values work the same way: click *working* to see only working sessions, then Shift-click *idle* to see both. Group starts on in the stock configuration. Without a filter provider the Line shows all rows and no filter bar. Group offers these states: *relay*, *working*, *scheduled*,
-*waiting*, *parked*, *prompt up*, *idle*, *expos*, *no window* or *lost*, each with its dot and its count. They
+The Line is a default plugin, [line](plugins/line/README.md). It decides the groups, their order,
+which sessions go in each, the Filters row, the sender pin, keyboard navigation and **Switch to**.
+To change any of them, write the settings you change in `~/.task/plugins/line/plugin.json`; the
+folder needs no `index.ts`. A plugin that exports `line` replaces it. Passe itself keeps the sessions the
+line reads and the actions on a row.
+
+Set `filters` in the line plugin's settings to show the **Filters** row at the top of the Line. Click a filter name to use only that field. Shift-click another name to add it, or Shift-click a selected name to turn it off. Values work the same way: click *working* to see only working sessions, then Shift-click *idle* to see both. Without `filters` the Line shows all rows and no filter bar. With `group` on, the stock line offers these states: *relay*, *working*, *scheduled*,
+*waiting*, *parked*, *prompt up*, *idle*, *expos*, *no window* or *lost*, each with its dot and its count. `groups` in the settings chooses which of them appear and in what order. They
 wrap to a second line when they do not fit. Empty states have no chip unless they are selected. Clearing the last group shows sessions across all groups.
 Passe opens on the first chip with something in it. Sessions waiting on a relay window are under
 *relay* only, and *working* does not count them. A relay coming on screen leaves the selection alone. If *relay* is the only selected group and the last relay goes, the Line switches to the first nonempty group. It does not switch while keyboard navigation is active. A session stopped at a prompt in its
 pane is under *prompt up* only, and Activity on the left carries a card for it with **go to it**,
 which brings its pane forward; the card goes when the prompt is answered.
 
-For keyboard navigation, install the `line-keys` plugin with `passe plugin install axkirillov/passe-plugins line-keys`.
+For keyboard navigation, set `"navigation": {"focus": "f"}` in the line plugin's settings.
 Press `⌘F` (`Ctrl+Shift+F` off macOS) and type a chip's letter to switch groups. Type a row's key
-to open its menu. **Park it** closes the row menu but leaves the line ready for the next key.
-`Escape` backs out of an open menu first, then releases the line. Without a navigation
-plugin, passe does not bind `⌘F`. While navigation is active, the rows hold still: a session that changes state keeps its place, one that ends stays dimmed so the keys below
+to open its menu. Choosing an action closes the row menu but leaves the line ready for the next key.
+`Escape` backs out of an open menu first, then releases the line. Without `navigation`,
+passe does not bind `⌘F`. While navigation is active, the rows hold still: a session that changes state keeps its place, one that ends stays dimmed so the keys below
 it keep their letters, and a new one joins at the foot. Letting go of the keys sorts and filters
 again.
 
-Install `passe plugin install axkirillov/passe/plugins/line-relay` to see which session sent the
-document or card on screen. The plugin pins the full session row above the list, including its
+Set `"sender": {"group": "relay"}` in the line plugin's settings to see which session sent the
+document or card on screen. The line pins the full session row above the list, including its
 repository, worktree, PR and ticket links, model and workflow details. When you select **Relay**
-alone or alongside other groups, the plugin highlights the sender in place instead of pinning a
-second copy. Without the plugin, there is no pin or highlight. Relay still works normally.
+alone or alongside other groups, it highlights the sender in place instead of pinning a
+second copy. Without `sender`, there is no pin or highlight. Relay still works normally.
 
 Each group shows the newest state changes first. Opening a document does not reorder the group.
 A session that has only just launched has reported no state yet — Claude Code writes
@@ -243,7 +249,7 @@ carry a dim `pi` after the repo; Claude rows keep the established unlabelled for
 ## Right-click — session actions
 
 The menu names its task, repository, agent and state. The items used most come first. **Open**
-holds **Task**, **Log**, the row's PR and its ticket. Then **Switch to** if a switcher plugin is installed, and **Show relay**
+holds **Task**, **Log**, the row's PR and its ticket. Then **Switch to** if the line plugin's settings have `switchTo`, and **Show relay**
 when the session has a relay open that is not on screen. Then **Park it**, **Snooze it…**, **Schedule it…**,
 **Archive it**, **Done** and **Close**, or **Bring it back** for a session with no window. **Copy
 name** and **More** come last; **More** holds **Rename…** and **Relays first**.
@@ -255,7 +261,7 @@ letter is taken it takes `1`–`9`, then `0`; after that it has none. So
 a key can change when an item above it comes or goes, and the same effort can have a different
 letter under two models.
 
-Install `passe plugin install axkirillov/passe-plugins line-switcher` to add **Switch to**. Choose a family, a version and an effort, for example **GPT ▸ Astra ▸ High**. The path is the same whichever harness the row runs on. **Aliases** lets you choose a saved model and effort in one step. Set the family names and model IDs in `~/.task/plugins/line-switcher/plugin.json`; models not assigned to a family appear under **Other models**. This changes neither the parked-row menu nor the new-task picker.
+Set `switchTo` in the line plugin's settings to add **Switch to**. Choose a family, a version and an effort, for example **GPT ▸ Astra ▸ High**. The path is the same whichever harness the row runs on. **Aliases** lets you choose a saved model and effort in one step. Set the family names and model IDs as `"switchTo": {"families": {"GPT": ["astra", "sol"]}}` in `~/.task/plugins/line/plugin.json`; models not assigned to a family appear under **Other models**. This changes neither the parked-row menu nor the new-task picker.
 Changing the model hands off; changing the effort on the model you are already on restarts the
 session at once, or just after you answer its open relay. Every other pick waits for an
 unanswered relay and the handoff message before starting the configured successor. Picking the
@@ -586,24 +592,16 @@ nothing, and the row menu's **Switch to** and the parked menu say the same in pl
 The model the ⌘N card opens with is the compose plugin's `task` setting (see
 [its README](plugins/compose/README.md)). The expo's model is the expo plugin's setting.
 
-To save a model and effort under one name, add an `aliases` object in **Task ▸ Aliases…**, which
-edits `~/.task/models.json`:
+To save a model and effort under one name, install the optional
+[aliases](plugins/aliases/README.md) plugin (`passe plugin install axkirillov/passe/plugins/aliases`)
+and add the names in **Task ▸ Plugin Settings… ▸ aliases**. Without it, or another plugin that
+exports `namedPicks`, passe knows no alias, and a workflow phase with `alias:` is refused.
 
-```json
-{
-  "aliases": {
-    "deep review": { "model": "sol", "effort": "xhigh" }
-  }
-}
-```
-
-Use a model ID from a harness and one of that model's listed efforts. Alias names start with a
-letter and can contain letters, digits, dashes, underscores and single spaces. Names are case-sensitive.
-
-An older passe kept models, defaults and the expo's pick in `~/.task/models.json`. The first start
-of this passe moves them into the harness plugins', the compose plugin's and the expo plugin's
-`plugin.json`, keeps the old file as `~/.task/models.json.migrated` and leaves only the aliases in
-`~/.task/models.json`.
+An older passe kept models, defaults, aliases and the expo's pick in `~/.task/models.json`. The
+first start of this passe moves the models and defaults into the harness plugins', the compose
+plugin's and the expo plugin's `plugin.json` and keeps the old file as
+`~/.task/models.json.migrated`. It does not move aliases: to keep them, install the aliases plugin
+and copy `aliases` from that file into its settings.
 
 **Writing a harness plugin.** Install a folder containing `index.ts` and a `harness.ts` that
 exports `harnessPlugin` implementing [the version 1 contract](src/plugin-api.ts) (`HarnessPlugin`). Give the
@@ -669,7 +667,7 @@ Renaming a workflow in the editor moves its history with it. Unchanged and rejec
 nothing. This history is independent of `keepsHistory`, which controls task archival.
 
 **The settings editor** is a full-window editor for `~/.task/workflows/*.yaml`,
-`~/.task/models.json`, themes, and the settings of any plugin with a schema (see
+`~/.task/passe.json`, prices, themes, and the settings of any plugin with a schema (see
 [Settings and their schema](#settings-and-their-schema)). It is CodeMirror with vim keys and relay's colours, and it opens over
 whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup says
 "Checking…", then "Saved" and the file closes, or it lists the problems and `↵` or Esc goes
@@ -1180,22 +1178,26 @@ export const errorAction = {
    panel without re-entering `onPost`, including quiet `state: "tracked"` items (accent-coloured,
    optional `icon`, not counted in the tab badge, no `×`, supporting `pane` and an `action` button).
 
-5. **`lineNavigation`**: one plugin can supply the keyboard controls for the session line. Its three
-   functions are synchronous:
-   - `chord(press, mac)` returns `true` to focus the line. `press` has `type`, `key`, and the `meta`,
-     `control`, `alt` and `shift` modifiers. Built-in shortcuts take precedence.
-   - `keys({ groups, rows })` returns badges as `{ groups: { [id]: label }, rows: { [key]: label } }`.
-     Visible groups arrive in chip order (`id`, `title`, `count`, `active`); rows arrive in display
-     order (`key`, `ended`). Omit a badge to leave the group or row unlabelled.
-   - `onKey({ key, shift }, state)` returns `{ kind: "group", id }` to switch groups,
-     `{ kind: "row", key }` to open a live row's menu, `{ kind: "release" }` to leave navigation,
-     or `{ kind: "none" }` to ignore the key. An unhandled `Escape` releases the line.
+5. **`line`**: one plugin draws the session line. Passe ships [line](plugins/line/README.md) and
+   uses it unless an installed plugin exports `line`; with two, passe uses its own and says so
+   under Activity. `groups(line)` returns the groups in order as `{ id, title, empty,
+   leaveWhenEmpty?, rows }`, each row a `{ kind, id }` reference to a `session`, `expo`,
+   `scheduled`, `parked` or `lost` entry of the line passe read. Optional `filters()`,
+   `sender(onScreen)`, `navigation()` and `switcher()` supply the Filters row, the sender pin,
+   keyboard navigation and **Switch to**; see `PluginLine` in `src/plugin-api.ts`. A plugin that
+   still exports `lineFilters`, `lineSender`, `lineNavigation` or `lineSwitcher` is told that they
+   are now settings of the line plugin.
 
-6. **`lineSwitcher({ models, aliases })`**: adds **Switch to** to live row menus. The synchronous function receives the catalog models and an array of alias names. It returns an ordered array of groups, each either `{ label, models: [modelId, ...] }` or `{ label, aliases: [aliasName, ...] }`. Passe supplies the model versions’ effort choices, current and pending checkmarks, Chrome variants on pane-backed rows, and restart or handoff actions. Only one plugin may provide this menu. With no provider the menu is absent.
+6. **`lineButton`**: `{ group, label, run(rows) }` adds an action to a group's right-click menu.
+   `group` names one of the line's groups. Right-click a nonempty group's chip to see its actions
+   without switching groups. When you choose the action, Passe reads the line again and passes
+   the group's live sessions. Each row has `worktree` and `park()`, which checks the session is
+   still in the group before requesting its handoff. No open relay is accepted. Return
+   `{ ok: true, note }` or `{ ok: false, why }` for Activity. Install
+   `passe plugin install axkirillov/passe-plugins park-working` to add **Park all** to the
+   **Working** group's menu. This includes working sessions in triage workflows.
 
 7. **`usage`**: one plugin may provide Limits and `passe --usage`. `read(ctx)` returns `{ text, hasValues }` for the CLI. `watch(ctx, publish)` sends arrays of `UsageSection` (quotas, facts, groups or an inline summary) to the pane. Return a `dispose()` method to stop watching, and optionally `modelsChanged()` to refresh on model edits. The context provides `taskHome`, `relayHome`, `piSessionsDir` and `models()`. See `UsageProvider` in [the plugin API](src/plugin-api.ts). With no provider the Limits section is hidden and the CLI exits 1.
-
-8. **`lineButton`**: `{ group, label, run(rows) }` adds an action to a live group’s right-click menu. Right-click a nonempty group’s chip to see its actions without switching groups. Use `working`, `idle`, `relay`, `promptUp`, or `noWindow`. When you choose the action, Passe reads the group again. Each row has `worktree` and `park()`, which checks the session still belongs to the group before requesting its handoff. No open relay is accepted. Return `{ ok: true, note }` or `{ ok: false, why }` for Activity. Install `passe plugin install axkirillov/passe-plugins park-working` to add **Park all** to the **Working** group’s menu. This includes working sessions in triage workflows.
 
 **`diffReview`**: one plugin can show a document for review and return the user's edits.
 `open({ content, name?, cwd? }, { env, shown })` resolves to `{ edited: true, diff }`,
@@ -1204,15 +1206,14 @@ it to the front. A card's `ctx.reviewDiff` exists only while exactly one install
 `diffReview`, so a card offers a review button only then. The `diff-review` plugin in `plugins/`
 does it with relay: `passe plugin install axkirillov/passe/plugins/diff-review`.
 
-**`lineSender(onScreen)`**: one plugin can describe the sender of the current document. The synchronous function receives `sessionId`, `document`, `card` and `task` when known. Return `{ label, inlineGroup? }` to pin the session with a caption, or `undefined` to show nothing. If the named group is selected and contains the visible sender, Passe highlights its row instead. An unknown sender gets the caption without session actions. The `line-relay` plugin uses `inlineGroup: "relay"`.
-
-**`lineFilters()`**: one plugin can supply an ordered list of `{ field, label, foldable }` controls. `group` uses the group chips, keyboard shortcuts and context menus. Other fields are `workflow.phase`, `workflow.name`, `status`, `agent` and `model`. Status is the session’s reported status, not its Line group. The top row has a chip for each configured field. Each enabled field shows its values. At either level, click to select one chip alone; Shift-click to add or remove a chip. A session must match any selected value in each enabled field. A field with no selected values does not restrict the list. Turning a field off remembers its selections. With all fields off, the Line shows every row. Group counts and group actions still cover the whole group.
-
-The `line-filters` plugin reads `~/.task/plugins/line-filters/plugin.json`. List `group`, `phase`, `workflow`, `status`, `harness` and `model` in display order. `always` starts a field on; `foldable` starts it off. Either can be toggled. `inactive` and omitted fields have no chip. For example, `{"group":"always","phase":"foldable"}` shows Group and Phase in the Filters row and initially filters by Group alone. The stock configuration shows Group only. Changes apply on refresh and plugin updates preserve this file.
-
 **`idleCheck`**: `{ nudge(session, passe) }` decides what an idle row is asked and after how long.
 One plugin may provide it, such as [idle-check](plugins/idle-check/README.md). Without one, no row
 is asked. Passe still decides which rows can be asked and asks each session once.
+
+**`namedPicks`**: `{ picks(settings) }` gives names for a model and an effort. Passe hands `picks`
+the plugin's parsed `plugin.json` and gets back `{ [name]: { model, effort } }`, which it checks
+against the models. One plugin may provide it, such as [aliases](plugins/aliases/README.md).
+Without one, passe knows no alias.
 
 9. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 
@@ -2226,7 +2227,7 @@ refuses the move rather than handing Claude a dead path.
 
 ## Changing a pi model or effort
 
-With the `line-switcher` plugin, choose **Switch to ▸ GPT** for **Astra** or **6.2 Sol** in the default family configuration. Each offers the efforts in the catalog. The model and current effort ticks come from the transcript,
+With `switchTo` set in the line plugin's settings, choose **Switch to ▸ GPT** for **Astra** or **6.2 Sol** in the default family configuration. Each offers the efforts in the catalog. The model and current effort ticks come from the transcript,
 so changes made inside pi also appear in passe.
 
 Picking another effort under the current model restarts the row the way a Claude row restarts:
