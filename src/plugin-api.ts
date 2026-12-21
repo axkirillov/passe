@@ -680,3 +680,7 @@ export type LogPlugin = {
   prompt(log: TaskLog, passe: SessionPluginContext): string;
   beforeLeaving(passe: SessionPluginContext): string;
 };
+
+export type PasseInit = {
+  use(folder: string): void;
+};
