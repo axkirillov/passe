@@ -3,7 +3,7 @@ import { logList, logTexts } from "./log-browser.ts";
 import { relays, relaysSliced, type Relay } from "./relays.ts";
 import { relayText, taskHistory } from "./task-history.ts";
 import type { TaskRead } from "./task-reader.ts";
-import { pricesOrDefault, taskUsage } from "./task-usage.ts";
+import { currentPrices, taskUsage } from "./task-usage.ts";
 import { taskTokens, tokenCounter } from "./token-count.ts";
 import { readyWaiting } from "./waiting-load.ts";
 
@@ -46,7 +46,7 @@ parentPort!.on("message", async ({ id, request }: { id: number; request: TaskRea
       case "relays": value = await relayText(request.ids, await rounds(), pause); break;
       case "detail": {
         const history = taskHistory(request.task, request.sessions);
-        history.tokens = taskTokens(history.sessions, pricesOrDefault().prices, counter);
+        history.tokens = taskTokens(history.sessions, (await currentPrices()).prices, counter);
         counter.save();
         value = history;
         break;
