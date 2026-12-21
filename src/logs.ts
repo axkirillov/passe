@@ -6,7 +6,7 @@ import { name, slug } from "./about.ts";
 import { records as archivedRows } from "./archived.ts";
 import { bookTitle, parse } from "./log-pages.ts";
 import { claimed, dir, idOf, roundTreeIndex, summaryPath, treeOf } from "./log.ts";
-import { logDir, tasksHome } from "./paths.ts";
+import { logDir, requestOf, tasksHome } from "./paths.ts";
 import { worktreesRootIfSet } from "./worktree.ts";
 import { workSlice } from "./work-slice.ts";
 
@@ -83,6 +83,7 @@ function* readLogs(live: Iterable<Owner>): Generator<void, Log[]> {
       } catch {}
       parts = yield* readParts(paths, fresh);
     }
+    if (parts.length === 0) parts = yield* readParts([requestOf(id)], fresh);
     if (parts.length === 0) continue;
     const text = parts.map(part => part.text ?? "").join("\n\n");
     const named = bookTitle(summary?.text ?? "");

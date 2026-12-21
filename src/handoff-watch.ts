@@ -2,18 +2,13 @@ import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { heldForAnswer, heldForMove } from "./border.ts";
 import { messagePath } from "./continuation.ts";
+import { handoffRequest, noHandoffPlugin } from "./handoff-plugins.ts";
 import type { Session } from "./line.ts";
 import { defaultConfig } from "./passe-config.ts";
 import type { SendLater } from "./send.ts";
 
 export const firstReminder = defaultConfig.handoffLimit;
 export const reminderInterval = 10_000;
-
-export const handoffRequest = [
-  "Stop the session and hand it over.",
-  "Bring your log up to date, then write a short message for the next session to a markdown file: where you stopped and what comes next.",
-  "Then run `passe handoff --message <file.md>` as your last action, and do nothing after it.",
-].join(" ");
 
 export function betweenTurns(session: Session): boolean {
   return session.status === "idle" || session.backgroundJob === true;
@@ -30,7 +25,9 @@ function endedTurnSince(session: Session, remindedAt: number): boolean {
 
 export async function askToMove(session: Session, asked: Set<string>, send: SendLater): Promise<void> {
   if (!session.address || asked.has(session.sessionId) || heldForMove(session) || settling(session)) return;
-  const sent = await send(session, handoffRequest);
+  const request = handoffRequest();
+  if (!request) throw new Error(noHandoffPlugin);
+  const sent = await send(session, request);
   if (!sent.ok) throw new Error(sent.why ?? "the handoff request could not be pasted.");
   asked.add(session.sessionId);
 }
@@ -38,6 +35,8 @@ export async function askToMove(session: Session, asked: Set<string>, send: Send
 export async function remindToHandOff(session: Session, send: SendLater, limit = firstReminder): Promise<void> {
   if (!session.address || heldForAnswer(session) || session.moving || settling(session)) return;
   if (session.context === undefined || session.context < limit) return;
+  const request = handoffRequest();
+  if (!request) return;
   const state = join(dirname(messagePath(session)), "reminded-at");
   let last = limit - reminderInterval;
   try {
@@ -51,7 +50,7 @@ export async function remindToHandOff(session: Session, send: SendLater, limit =
   const threshold = limit + Math.floor((session.context - limit) / reminderInterval) * reminderInterval;
   if (threshold <= last) return;
   if (last >= limit && !endedTurnSince(session, (await stat(state)).mtimeMs)) return;
-  const sent = await send(session, handoffRequest);
+  const sent = await send(session, request);
   if (!sent.ok) throw new Error(sent.why ?? "the handoff request could not be pasted.");
   await mkdir(dirname(state), { recursive: true });
   await writeFile(`${state}.tmp`, String(threshold) + "\n");

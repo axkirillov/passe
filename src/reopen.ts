@@ -6,7 +6,7 @@ import { unarchive } from "./archive.ts";
 import { read as archivedRecord } from "./archived.ts";
 import { preparedMessage } from "./continuation.ts";
 import { binary, firstLine, run } from "./git.ts";
-import { doneLines, handoffPrompt, logLines, transcriptList } from "./handoff-context.ts";
+import { openingMessage } from "./handoff-context.ts";
 import { flagsCarried, openSession, type Result } from "./lifecycle.ts";
 import { pickFlags, type ModelPick } from "./models.ts";
 import { dir as logDir } from "./log.ts";
@@ -101,22 +101,20 @@ export async function reopenTask(history: TaskHistory, choice: ModelPick, places
   const request = requestOf(history.id);
   const task = existsSync(request) ? request : undefined;
   const transcript = session.transcripts.findLast(path => existsSync(path));
-  let head: string;
-  try {
-    head = transcript
-      ? handoffPrompt(log, transcriptList(transcript), task)
-      : ["passe handoff.", ...(task ? [`Read ${task} first; it is the original task.`] : []), ...logLines(log), ...doneLines(log)].join(" ");
-  } catch (e) { return { ok: false, why: `the handoff could not be written: ${e instanceof Error ? e.message : String(e)}` }; }
   const said = placed.rebuilt
     ? `This task was finished and its worktree removed; it has just been rebuilt at ${cwd}. ${placed.said}`
     : "This task was finished and has just been reopened.";
+  let message: string;
+  try {
+    message = openingMessage({ kind: "reopen", log, task, transcript, said });
+  } catch (e) { return { ok: false, why: `the handoff could not be written: ${e instanceof Error ? e.message : String(e)}` }; }
 
   const result = await launch({
     cwd,
     agent: harnessOf(choice),
     log,
     previous: { agent: session.agent, sessionId: session.sessionId },
-    message: [head, said].join(" "),
+    message,
     flags: pickFlags(choice),
   });
   if (!result.ok) return result;
@@ -146,7 +144,7 @@ export async function reopenConversation(history: TaskHistory, who: Conversation
   const rebuilt = placed.rebuilt ? `This task was finished and its worktree removed; it has just been rebuilt at ${cwd}. ${placed.said}` : undefined;
   let message: string;
   try {
-    message = handoffPrompt(log, transcriptList(transcript), existsSync(request) ? request : undefined, preparedMessage(session), rebuilt);
+    message = openingMessage({ kind: "reopen", log, task: existsSync(request) ? request : undefined, transcript, note: preparedMessage(session), said: rebuilt });
   } catch (e) { return { ok: false, why: `the handoff could not be written: ${e instanceof Error ? e.message : String(e)}` }; }
 
   const result = await launch({

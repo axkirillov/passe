@@ -71,12 +71,13 @@ const close = (s: Session) => {
 };
 
 try {
-  const message = scheduleMessageFor("CI on the fix to go green");
+  const message = scheduleMessageFor(passe, "CI on the fix to go green");
   assert.doesNotMatch(message, /\n/);
   assert.match(message, /"CI on the fix to go green"/);
   assert.match(message, /passe schedule '<command>' --waiting-on '<the user's words>' --message <file\.md>/);
-  assert.doesNotMatch(snoozeMessage, /\n/);
-  assert.match(snoozeMessage, /passe park --message <file\.md>/);
+  assert.doesNotMatch(snoozeMessage(passe), /\n/);
+  assert.match(snoozeMessage(passe), /passe park --message <file\.md>/);
+  for (const text of [message, snoozeMessage(passe), relayParkMessage(passe)]) assert.doesNotMatch(text, /\blog\b/, "without a log plugin nothing mentions a log");
   console.log("ok   the schedule message is one line that carries the user's condition, and snooze asks for a plain park");
 
   const ci = tree("proj-6167-billing-fix");
@@ -86,7 +87,7 @@ try {
   assert.equal(sent.length, 0);
   assert.equal((await askToStop(live, { how: "schedule", condition: "CI on the fix to go green" }, sendLater)).ok, true);
   assert.equal(sent.length, 1);
-  assert.equal(sent[0], scheduleMessageFor("CI on the fix to go green"));
+  assert.equal(sent[0], scheduleMessageFor(passe, "CI on the fix to go green"));
   assert.deepEqual(read(key)?.waitRequest, { condition: "CI on the fix to go green" });
   assert.equal(read(key)?.scheduling, true);
   assert.equal(read(key)?.wake, undefined);
@@ -214,7 +215,7 @@ try {
   const asked = await askToStop(sleepyLive, { how: "snooze", at: until }, sendLater);
   assert.equal(asked.ok, true);
   assert.match(asked.ok ? asked.note : "", /sleeps until/);
-  assert.deepEqual(sent, [snoozeMessage]);
+  assert.deepEqual(sent, [snoozeMessage(passe)]);
   assert.deepEqual(read(sleepyKey)?.wake, { at: until });
   assert.equal(read(sleepyKey)?.scheduling, true);
   assert.deepEqual(scheduled().map((one) => one.key).includes(sleepyKey), false, "not on the line as scheduled until it has parked");
@@ -239,7 +240,7 @@ try {
   sent.length = 0;
   const askedToPark = new Set<string>();
   assert.equal(await parkOnUnansweredRelay(relayHeld, askedToPark, sendLater), true);
-  assert.deepEqual(sent, [relayParkMessage]);
+  assert.deepEqual(sent, [relayParkMessage(passe)]);
   assert.deepEqual(read(askingKey)?.wake, { relay: roundId, document: "which-way" });
   assert.equal(read(askingKey)?.scheduling, true);
   assert.equal(await parkOnUnansweredRelay(relayHeld, askedToPark, sendLater), false, "one round is asked once");

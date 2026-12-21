@@ -31,7 +31,7 @@ export function waiting(passe: WaitingApi): PluginWaiting {
     snooze: (key, at) => snooze(passe, key, at),
     decideWakes: (choices, until, available, wake, snoozeOne) => decideWakes(passe.isHarness, choices, until, available, wake, snoozeOne),
     wakeDetail: (record) => wakeDetail(passe, record),
-    askToScheduleLongWait,
+    askToScheduleLongWait: (session, asked, lastSeen, send) => askToScheduleLongWait(passe, session, asked, lastSeen, send),
     parkOnUnansweredRelay: (session, asked, send) => parkOnUnansweredRelay(passe, session, asked, send),
     cli: scheduleCli(passe),
   };

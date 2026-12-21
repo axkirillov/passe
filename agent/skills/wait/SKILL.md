@@ -12,9 +12,8 @@ Estimate the wait duration before starting:
 
 ## Scheduling this session
 
-1. Update the session log so it reflects current state.
-2. Write a markdown handoff note starting with `Why wake: ` followed by one sentence explaining what happens if the work waits and what to check on resume (shown on the wake card), then the wait condition, next steps, and loose ends.
-3. Run `passe schedule` as your final action and do nothing afterward:
+1. Write a markdown handoff note starting with `Why wake: ` followed by one sentence explaining what happens if the work waits and what to check on resume (shown on the wake card), then the wait condition, next steps, and loose ends.
+2. Run `passe schedule` as your final action and do nothing afterward:
 
 ```sh
 passe schedule '<command>' --waiting-on '<plain words>' [--every <span>] --message <file.md>

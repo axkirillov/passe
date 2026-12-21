@@ -64,6 +64,7 @@ import { recordChecker, wentDown } from "./record-check.ts";
 import { abandonStep, beginStep, restartAnswered, restartRecord, restartedRun, restartsWanted, restartWanted, wantRestart } from "./record-steps.ts";
 import { settleLayout } from "./task-layout.ts";
 import { askToMove, remindToHandOff } from "./handoff-watch.ts";
+import { handoffRequest, noHandoffPlugin } from "./handoff-plugins.ts";
 import { expoSessions, markEnded, markUnrouted, readExpo, stopExpo, verdict, type Ending, type ExpoCandidate, type ObservedExpo } from "./expo.ts";
 import { expoEnder } from "./expo-ender.ts";
 import { roundReader } from "./round-reader.ts";
@@ -3938,6 +3939,13 @@ function main() {
       forgetMove(session);
       refresh();
       return { ok: true as const, note: `${session.worktree} stays on ${agentName(session.agent)}.` };
+    }
+    let handoff: string | undefined;
+    try { handoff = handoffRequest(); }
+    catch (e) { return { ok: false as const, why: String(e) }; }
+    if (!handoff) {
+      refresh();
+      return { ok: false as const, why: noHandoffPlugin };
     }
     abandonStep(session, `a move to ${agentName(target)} replaced the restart`, {}, ["restart"]);
     const begun = beginStep(session, "move", { detail: { target }, cause: `move to ${agentName(target)} asked` });

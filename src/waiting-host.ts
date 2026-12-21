@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 
 import { bodyOf } from "./front-matter.ts";
+import { leaveLines } from "./handoff-plugins.ts";
 import { validHarnessId } from "./harness-models.ts";
 import { scan, type Line, type Session } from "./line.ts";
 import { onMachine, runWords } from "./machine.ts";
@@ -93,6 +94,7 @@ export function waitingApi(overrides: Partial<WaitingApi> = {}): WaitingApi {
     find: findIn(() => scan()),
     send: pasteInto as SendLater,
     readMessage,
+    leaveLines: () => leaveLines(),
     ...overrides,
   };
 }
