@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 
 import { build } from "esbuild";
 
@@ -72,12 +72,13 @@ await build({
   logLevel: "info",
 });
 
+const pagesWithLinkedStyles = new Set(["file-editor", "terminal"]);
 for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "waiting", "tracker", "tabs", "log-pages", "workflow", "ask-card", "reader"]) {
   await build({
     entryPoints: [`ui/src/${name}.ts`],
     bundle: true,
     format: "iife",
-    loader: { ".wasm": "binary", ".css": "text" },
+    loader: { ".wasm": "binary", ".css": pagesWithLinkedStyles.has(name) ? "css" : "text" },
     target: "es2022",
     outfile: `dist/assets/${name}.js`,
     minify: !dev,
@@ -143,5 +144,12 @@ function headCommit() {
     return undefined;
   }
 }
+
+const missingAssets = readdirSync("dist").filter((file) => file.endsWith(".html")).flatMap((page) =>
+  [...readFileSync(`dist/${page}`, "utf8").matchAll(/(?:href|src)="(assets\/[^"]+)"/g)]
+    .map((match) => match[1])
+    .filter((asset) => !existsSync(`dist/${asset}`))
+    .map((asset) => `${page} -> ${asset}`));
+if (missingAssets.length) throw new Error(`Pages reference assets the build did not write:\n${missingAssets.join("\n")}`);
 
 writeFileSync("dist/build.json", `${JSON.stringify({ commit: headCommit() })}\n`);

@@ -14,7 +14,8 @@ export function sourceOwnsWindow(argv: readonly string[]): boolean {
 export function holdScreen(): () => void {
   mkdirSync(taskHome(), { recursive: true });
   const file = windowFile();
-  const identity = JSON.stringify({ pid: process.pid, since: Date.now() });
+  const presence = requestSource()?.presence?.file();
+  const identity = JSON.stringify({ pid: process.pid, since: Date.now(), ...(presence ? { presence } : {}) });
   writeFileSync(file, identity);
   const release = requestSource()?.presence?.hold();
   const beat = setInterval(() => {

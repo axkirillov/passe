@@ -1039,6 +1039,7 @@ export type WorkflowHost = {
   conditionProblem(value: unknown): { why: string; key?: string } | undefined;
   fit(condition: Condition, text: string): Promise<{ at: number; checks: number } | undefined>;
   problems(uses: { who: string; agent: string; spec: string }[], saved: { agent: string; spec: string }[], probe: Probe): Promise<SettingsProblem[]>;
+  preparedMessage(session: Pick<Session, "agent" | "sessionId">): string | undefined;
   saveMessage(session: Pick<Session, "agent" | "sessionId">, message: string): void;
   exitConfirmed(record: WorkflowSessionRecord): boolean;
   firstLaunchUpdates(launches: readonly FirstLaunch[], reported: Map<string, FirstLaunch>): ActivityUpdate[];

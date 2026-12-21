@@ -36,6 +36,7 @@ const launchOrphan = `const w = require("node:child_process").spawn(process.exec
 const oldWindow = Number(execFileSync(process.execPath, ["-e", launchOrphan], { encoding: "utf8" }));
 const marker = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
 let pids: { helper: number; expo: number } | undefined;
+let doomed: ReturnType<typeof spawn> | undefined;
 try {
   assert.ok(oldWindow && marker.pid);
   for (let i = 0; i < 100 && !existsSync(children); i++) await new Promise(resolve => setTimeout(resolve, 50));
@@ -53,8 +54,28 @@ try {
   assert.equal(alive(pids.helper), false);
   assert.equal(alive(pids.expo), true);
   console.log("takeover kills the window and its helpers but spares the children it detached");
+
+  const passeHome = join(home, ".passe");
+  const presence = join(home, ".relay/window.json");
+  const seen = join(root, "seen");
+  doomed = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true });
+  mkdirSync(passeHome, { recursive: true });
+  writeFileSync(join(passeHome, "window.json"), JSON.stringify({ pid: doomed.pid, since: Date.now(), presence }));
+  writeFileSync(presence, JSON.stringify({ pid: doomed.pid }));
+  writeFileSync(join(bin, "launch-window.py"), `import json,os\nfrom pathlib import Path\nPath(${JSON.stringify(seen)}).write_text(Path(${JSON.stringify(presence)}).read_text())\nPath(${JSON.stringify(join(passeHome, "window.json"))}).write_text(json.dumps({'pid':${marker.pid}}))\nprint(${marker.pid})\n`);
+  const withoutQueue: NodeJS.ProcessEnv = { ...env };
+  delete withoutQueue.RELAY_QUEUE_DIR;
+  const run = spawn("/bin/sh", [join(bin, "takeover")], { env: withoutQueue, stdio: ["ignore", "pipe", "inherit"] });
+  let said = "";
+  run.stdout.on("data", chunk => (said += chunk));
+  await new Promise(resolve => run.on("exit", resolve));
+
+  assert.ok(said.includes("Passe holds the window"), said);
+  assert.equal(alive(doomed.pid!), false);
+  assert.equal(JSON.parse(readFileSync(seen, "utf8")).pid, run.pid);
+  console.log("takeover holds the request source's presence file while the new window starts, so the source does not put up its own");
 } finally {
-  for (const pid of [oldWindow, marker.pid, pids?.helper, pids?.expo]) {
+  for (const pid of [oldWindow, marker.pid, pids?.helper, pids?.expo, doomed?.pid]) {
     try {
       if (pid) process.kill(pid, "SIGKILL");
     } catch {}
