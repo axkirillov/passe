@@ -9,19 +9,22 @@ process.env.RELAY_QUEUE_DIR = join(home, "relay", "queue");
 const { passConfigFile, passConfigProblems, defaultConfig, loadPassConfig, parsePassConfig } = await import("./passe-config.ts");
 
 assert.equal(passConfigFile(), join(home, "relay", "task", "passe.json"));
-assert.deepEqual(loadPassConfig(), { schedule: { everySeconds: 60, timeoutSeconds: 30 }, handoffLimit: 200_000, theme: "macchiato" });
+assert.deepEqual(loadPassConfig(), { schedule: { everySeconds: 60, timeoutSeconds: 30 }, handoffLimit: 200_000, theme: "macchiato", cardKeymap: "vim" });
 assert.deepEqual(parsePassConfig({}), defaultConfig);
+assert.equal(parsePassConfig({ cardKeymap: "standard" }).cardKeymap, "standard");
+assert.equal(parsePassConfig({ cardKeymap: "vim" }).cardKeymap, "vim");
+assert.throws(() => parsePassConfig({ cardKeymap: "other" }), /cardKeymap must be/);
 assert.deepEqual(parsePassConfig({ harnesses: [] }).harnesses, []);
 assert.throws(() => parsePassConfig({ harnesses: ["local", "local"] }), /distinct/);
 assert.throws(() => parsePassConfig({ harnesses: ["../path"] }), /distinct/);
-assert.deepEqual(parsePassConfig({ schedule: { everySeconds: 300 } }), { schedule: { everySeconds: 300, timeoutSeconds: 30 }, handoffLimit: 200_000, theme: "macchiato" });
+assert.deepEqual(parsePassConfig({ schedule: { everySeconds: 300 } }), { ...defaultConfig, schedule: { everySeconds: 300, timeoutSeconds: 30 } });
 assert.equal(parsePassConfig({ handoffLimit: 150_000 }).handoffLimit, 150_000);
 assert.equal(parsePassConfig({ handoffLimit: 1 }).handoffLimit, 1);
 assert.deepEqual(parsePassConfig({ mergeMethod: "squash" }), defaultConfig);
 
 mkdirSync(join(home, "relay", "task"), { recursive: true });
 writeFileSync(passConfigFile(), JSON.stringify({ schedule: { everySeconds: 120, timeoutSeconds: 10 }, handoffLimit: 180_000 }));
-assert.deepEqual(loadPassConfig(), { schedule: { everySeconds: 120, timeoutSeconds: 10 }, handoffLimit: 180_000, theme: "macchiato" });
+assert.deepEqual(loadPassConfig(), { ...defaultConfig, schedule: { everySeconds: 120, timeoutSeconds: 10 }, handoffLimit: 180_000 });
 writeFileSync(passConfigFile(), "{ not json");
 assert.throws(() => loadPassConfig(), new RegExp(passConfigFile().replaceAll(".", "\\.")));
 
