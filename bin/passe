@@ -44,10 +44,6 @@ usage: passe                        the window
                                       give other sessions a wake; running ones write their handoff and stop
        passe archive --message <file.md>
                                       archive this session and take its worktree away
-       passe phase done --message <file.md>
-                                      end this workflow phase; passe starts the next one
-       passe workflow retry <task id>
-                                      retry a blocked phase handoff that did not start or become ready
        passe task retry <task id>   retry an interrupted first launch in its original worktree
        passe task done --message <file.md>
                                       ask the user to end this session's task; <file.md> says why it is done
@@ -60,6 +56,7 @@ usage: passe                        the window
                                       for a task's expo: ask the user to end the task with no session; <text> says why
        passe inbox [list]           work saved for later; also add <text>, edit <id> <text>, remove <id>, start <id>
        passe sessions [<state>...]  running, parked, archived and closed sessions, with their tasks
+       passe <command> …            a command an installed plugin provides; passe plugin list shows them
        passe --help
 HELP
 }
@@ -70,7 +67,7 @@ case "$1" in
   pace) printf 'passe: pace is no longer a command\n' >&2; exit 2 ;;
   takeover) printf 'passe: takeover is no longer a command; Task ▸ Install Update installs the newest build from GitHub\n' >&2; exit 2 ;;
   done) printf 'passe: done is no longer a command; use passe task done --message <file.md>\n' >&2; exit 2 ;;
-  handoff|move|open|start|park|unpark|send|schedule|archive|phase|workflow|task|plugin|inbox|sessions|expo) ELECTRON_RUN_AS_NODE=1 exec "$electron" "$dir/dist/session.cjs" "$@" ;;
+  handoff|move|open|start|park|unpark|send|schedule|archive|task|plugin|inbox|sessions|expo) ELECTRON_RUN_AS_NODE=1 exec "$electron" "$dir/dist/session.cjs" "$@" ;;
   --guard) ELECTRON_RUN_AS_NODE=1 exec "$electron" "$dir/dist/guard.cjs" ;;
   --print|--log|--worktrees|--palette|--time|--usage) ELECTRON_RUN_AS_NODE=1 exec "$electron" "$dir/dist/passe.cjs" "$@" ;;
   --capture) exec "$electron" "$dir/dist/passe.cjs" "$@" -ApplePersistenceIgnoreState YES ;;
