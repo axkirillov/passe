@@ -2,12 +2,11 @@ import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import { standInRelay } from "./fixture-relay.ts";
 import { seedModels } from "./fixture-models.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
@@ -157,7 +156,6 @@ W.persist(workflow);
 const closePaste = `\x1b[200~${archiveMessage(true)}\x1b[201~\r`;
 const archivePaste = `\x1b[200~${archiveMessage(false)}\x1b[201~\r`;
 const droppedCount = () => existsSync(dropped) ? readFileSync(dropped, "utf8").trim().split("\n").filter(Boolean).length : 0;
-const relay = standInRelay(home);
 
 const electron = createRequire(import.meta.url)("electron") as string;
 const child = spawn(electron, ["dist/passe.cjs"], {
@@ -188,7 +186,7 @@ const activity = async (state: string) => await ask("tracker", `Array.from(docum
 function asSession(on: { run: string; address: string }, ...args: string[]) {
   const { PASSE_SESSION: _session, PASSE_SESSION_DIR: _dir, RELAY_SESSION: _relay, TMUX: _tmux, TMUX_PANE: _pane, ...inherited } = process.env;
   const cli = spawn("bin/passe", args, {
-    env: { ...inherited, HOME: home, RELAY_QUEUE_DIR: queue, RELAY_BIN: relay, SESSION_HOST_RUN: on.run, PASSE_HOST_ADDRESS: on.address },
+    env: { ...inherited, HOME: home, RELAY_QUEUE_DIR: queue, RELAY_BIN: "/nonexistent/relay", SESSION_HOST_RUN: on.run, PASSE_HOST_ADDRESS: on.address },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let said = "";
@@ -197,10 +195,21 @@ function asSession(on: { run: string; address: string }, ...args: string[]) {
   return once(cli, "close").then(([code]) => ({ code: code as number | null, said }));
 }
 
-async function clickDone(on: { run: string; address: string }) {
+function cardOf(sessionId: string): string | undefined {
+  const dir = join(taskHome(), "cards");
+  if (!existsSync(dir)) return undefined;
+  return readdirSync(dir).find(name => {
+    try { return String(JSON.parse(readFileSync(join(dir, name), "utf8")).file).includes(sessionId); } catch { return false; }
+  });
+}
+async function clickDone(on: { run: string; address: string; session: { sessionId: string } }) {
   const reason = join(home, `done-${on.run}.md`);
   writeFileSync(reason, "The change landed and CI is green.\n");
   const cli = asSession(on, "task", "done", "--message", reason);
+  await wait(async () => {
+    const name = cardOf(on.session.sessionId);
+    return !!name && String(await ask("doc", "location.search")).includes(name);
+  }, "this request's card on screen");
   await wait(async () => await ask("askCard", 'document.getElementById("heading")?.textContent ?? ""') === "Task done?", "the Done card");
   await wait(async () => await ask("askCard", '(() => { const b = document.querySelector("#buttons [data-tone=primary]"); return !!b && !b.disabled; })()') === true, "an enabled Done button");
   const before = droppedCount();

@@ -1130,8 +1130,8 @@ export const errorAction = {
 
 2. **`cli`**: `{ name, summary, run(args, passe) }` registers a `passe <name>` subcommand. `passe`
    passes `{ taskHome, caller, ask }` where `ask({ kind, message, data?, declinedText? })` writes
-   an ask document to `~/.task/<kind>-asks/`, opens it in relay, and waits for a result, reply, or
-   inline edits.
+   an ask document to `~/.task/<kind>-asks/`, puts a card ticket in `~/.task/cards/`, and waits
+   for a result, reply, or inline edits. Passe shows the card itself; relay is not involved.
 
 3. **`askCard`**: `{ kind, open(ctx) }` renders and handles the card above `~/.task/<kind>-asks/`
    documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
@@ -1139,7 +1139,7 @@ export const errorAction = {
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
    The card shows the prompt in place of the editable document. Use `key` or `clock` for the
    icon. Keep `ask`'s message useful for clients that display the document. `ctx` gives `session()`,
-   `update(face?)`, `decline()`, `complete(run, activity)`, `openUrl(url)`, `openRelay({ content,
+   `update(face?)`, `decline()`, `complete(run, activity)`, `openUrl(url)`, `reviewDiff?({ content,
    name?, cwd? })`, `replyAndClose(text)`, `text()`, `endTarget()` and `endTask(seen)`. `text()`
    resolves to what the document on screen holds now, including unsaved edits, or `undefined` when
    the card is not on screen or Relay is too old to tell. `endTarget()` says which session ending
@@ -1198,6 +1198,13 @@ export const errorAction = {
    **Working** group's menu. This includes working sessions in triage workflows.
 
 7. **`usage`**: one plugin may provide Limits and `passe --usage`. `read(ctx)` returns `{ text, hasValues }` for the CLI. `watch(ctx, publish)` sends arrays of `UsageSection` (quotas, facts, groups or an inline summary) to the pane. Return a `dispose()` method to stop watching, and optionally `modelsChanged()` to refresh on model edits. The context provides `taskHome`, `relayHome`, `piSessionsDir` and `models()`. See `UsageProvider` in [the plugin API](src/plugin-api.ts). With no provider the Limits section is hidden and the CLI exits 1.
+
+**`diffReview`**: one plugin can show a document for review and return the user's edits.
+`open({ content, name?, cwd? }, { env, shown })` resolves to `{ edited: true, diff }`,
+`{ edited: false }` or `{ error }`; it calls `shown(file)` once the document is up, so passe can bring
+it to the front. A card's `ctx.reviewDiff` exists only while exactly one installed plugin provides
+`diffReview`, so a card offers a review button only then. The `diff-review` plugin in `plugins/`
+does it with relay: `passe plugin install axkirillov/passe/plugins/diff-review`.
 
 **`idleCheck`**: `{ nudge(session, passe) }` decides what an idle row is asked and after how long.
 One plugin may provide it, such as [idle-check](plugins/idle-check/README.md). Without one, no row
@@ -1476,8 +1483,8 @@ the file nor sends a reply to the session.
 **An `.html` or `.htm` file opens in Google Chrome**, with its styles and scripts, as the page it
 was written to be. If Chrome cannot open it, the card says why.
 
-**Any other file gets a read-only page.** Passe writes a Markdown page for it in a temporary
-folder and serves it with `relay --read`. An image is shown as an image. Other text is shown in a code block; over
+**Any other file gets a read-only page.** Passe makes a Markdown page for it and shows it in its
+own reader. An image is shown as an image. Other text is shown in a code block; over
 1 MB, only the first 1 MB. A file with a NUL byte in its first 8 KB, and no image extension, gets
 a page that says passe cannot show it. On a task's page, a folder is one row, and `↵` on it
 opens a page that lists its files. `src/artifacts.ts` holds the listing, the page and the check
@@ -1545,9 +1552,11 @@ rest of the time. The page you are reading carries the blue left edge the on-scr
 does. Click another page to read it. The panel follows changes to the summary, so a page
 the session adds while you are reading appears without a keypress.
 
-**The log is read-only.** Passe opens a snapshot of the page with `relay --read`. Code blocks,
-tables, images and diagrams render as usual. Where a worktree is available, shell blocks
-keep that working directory. Opening a page does not create a request in the reply queue.
+**The log is read-only.** Passe draws the page in its own reader (`ui/reader.html`), with or
+without relay. Headings, lists, tables, code blocks, images and links render; diagrams and runnable
+shell blocks show as code. A link to a file opens it the way a document's file link does, and a web
+link opens in the browser. The reader reads the file each time it opens, so it never keeps a copy.
+Opening a page does not create a request in the reply queue.
 
 **Three ways in.** `Log` in a row's right-click menu is any row's. It sits under **Open**,
 beside `Task`, on live, parked and scheduled rows alike: reading what a session is doing does not cost you the
@@ -1595,7 +1604,7 @@ Everything a task has lives in `~/.task/tasks/<id>/`:
 
 Not artifacts: pages, code in the repository, relay rounds, transcripts and passe's own
 records. Every handoff prompt names the artifacts folder. The task's **Artifacts** section shows the three newest
-artifacts, and `↵` opens a file in relay, as `⌘P → artifacts` does. For longer lists, **Show all N artifacts** expands the
+artifacts, and `↵` opens a file in the reader, as `⌘P → artifacts` does. For longer lists, **Show all N artifacts** expands the
 rest; **Show fewer artifacts** collapses them again. Click the control or select it with `↑↓` and
 press `↵`. Selection stays on the control, so `↓` reaches the first older artifact after expanding
 and `Tab` switches to the next section. Hidden files are skipped by keyboard navigation.
@@ -2126,9 +2135,9 @@ When that document is on screen, it sits in a popup, so it does not pass for any
 card in the middle of the window, like the wake card, with a frame round it, a header that asks *Task done?*,
 and large buttons under it. The card is at most 760 px wide and only as tall as the text, up to
 80 % of the window's height. The rest of the window, side panels too, is dimmed, and nothing
-behind the popup can be clicked. Inside the card, relay's footer and line numbers are hidden, and
-the text stays relay's editable document. The session's row in the sidebar is highlighted, as for
-any relay on screen.
+behind the popup can be clicked. Inside the card, the text is passe's own small markdown editor,
+so a card works without relay. The session's row in the sidebar is highlighted, as for any
+document on screen.
 
 Whether the document is a done ask is read from the shown document itself, so a second done ask
 queued behind the first keeps its card.
@@ -2759,8 +2768,7 @@ Opening a live row's log also reads fresh process and pane snapshots asynchronou
 An invalidated reading is retried rather than used to choose a log. A newer log,
 page, document or task-history selection cancels the pending lookup, as do closing the
 log and quitting. Failed reads abort their unfinished subprocesses. Other session actions
-keep their synchronous validation. Relay starts a read-only viewer for each page without
-waiting for a queue poll.
+keep their synchronous validation. The reader draws each page without waiting for a queue poll.
 
 Startup, action-triggered display refreshes and scheduled line reads share an asynchronous
 queue. Process and pane commands run in parallel. Same-turn requests coalesce; requests during
@@ -2918,6 +2926,7 @@ per task.
 | `pi auth print-bearer-token` → `https://chatgpt.com/backend-api/wham/usage` | Codex's provider-reported ordinary and additional windows, exact resets, purchased credits, banked resets, and workspace spend control. Pi refreshes and persists its credential; the usage plugin keeps it only in memory for the request |
 | `~/.relay/usage.json` | the usage plugin's latest Claude, Codex and Gemini values, timestamped independently. The earlier Claude-only shape remains readable |
 | `~/.relay/queue/*.json` | the queue: which document is first, and which session each waiting one belongs to. The entry's `session`, the record id, is tried first; then an ask's `source` path, which carries the session id; then the process tree; then the task of a session on another machine. The last two are for sessions without a record |
+| `~/.task/cards/*.json` | the cards waiting for the user: one ticket per `passe <command>` that asks, naming its ask document, the waiting process, the task and the session record. A ticket whose process is gone is dropped. Closing a card writes `<ask>.answer`, the diff of the user's edits, for the waiting command to print. Cards and relay's queue share one order |
 | `<worktree>/.git` | whether a conversation can be opened where it ran: a file means a dedicated worktree, which is the only place passe roots a working session |
 | `<worktree>/.git` → `<gitdir>/HEAD` | which branch a tree is standing on, which is how its PR is found — a worktree's name is not its branch's name in six trees out of ten. `<gitdir>/../../config` says whether the repo has a remote at all, and a repo with none is never asked about |
 | `gh pr list --head <branch> --state all` | the pull request that branch has up, newest first. The one source that is not local, so it is the one source with a cache in front of it: a found number is never asked for twice, a repo with no remote is never asked once, and a branch still waiting for its first PR is asked once a minute. Parked trees are asked the same way. Twelve live trees cost nine calls to fill and two a minute to keep |

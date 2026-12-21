@@ -164,7 +164,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
           async decline() { note("decline"); return { ok: true }; },
           async complete(_run, activity) { note("complete", activity); return { ok: true }; },
           openUrl(url) { note("openUrl", url); },
-          async openRelay(relay) { note("openRelay", relay); return { edited: false }; },
+          async reviewDiff(review) { note("reviewDiff", review); return { edited: false }; },
           async replyAndClose(text) { note("replyAndClose", text); return { ok: true }; },
           async text() { note("text"); return readFileSync(file, "utf8"); },
           endTarget() { note("endTarget"); return { kind: "ready" }; },
