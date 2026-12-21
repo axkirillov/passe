@@ -108,7 +108,7 @@ export type WorkflowSettings = {
 
 export type PluginWorkflows<Run extends WorkflowRow = WorkflowRow> = {
   bind(host: WorkflowHost): void;
-  owns(round: string): boolean;
+  definition(round: string): string | undefined;
   lock(round: string): () => void;
   migrate(): void;
   inventory(names: string[]): WorkflowInventory<Run>;

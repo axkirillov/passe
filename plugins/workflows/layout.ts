@@ -2,8 +2,8 @@ import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { host } from "./host.ts";
 
-export function owns(round: string): boolean {
-  return existsSync(join(round, "workflow-state.json"));
+export function definition(round: string): string | undefined {
+  return existsSync(join(round, "workflow-state.json")) ? join(round, "workflow.yaml") : undefined;
 }
 
 export function migrate(): void {

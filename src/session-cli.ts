@@ -290,7 +290,7 @@ const workflowCommands: WorkflowCommands = {
   },
   async retryTask(id) {
     const round = roundDir(id);
-    if (!existsSync(join(round, "worktree")) && workflowsInUse()?.workflows.owns(round)) return retryFirstLaunch(id);
+    if (!existsSync(join(round, "worktree")) && workflowsInUse()?.workflows.definition(round)) return retryFirstLaunch(id);
     return retryWorkflow(round);
   },
 };

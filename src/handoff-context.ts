@@ -68,5 +68,5 @@ function requestText(task: string | undefined): string | undefined {
 }
 
 function inWorkflow(id: string | undefined): boolean {
-  return !!id && !!workflowsInUse()?.workflows.owns(roundDir(id));
+  return !!id && !!workflowsInUse()?.workflows.definition(roundDir(id));
 }

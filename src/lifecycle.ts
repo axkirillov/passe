@@ -474,7 +474,7 @@ function lockLaunch(round: string): () => void {
   const release = lockFolder(round, "launch.lock", "a task launch");
   try {
     const runner = workflowsInUse()?.workflows;
-    const unlock = runner?.owns(round) ? runner.lock(round) : undefined;
+    const unlock = runner?.definition(round) ? runner.lock(round) : undefined;
     return () => { try { unlock?.(); } finally { release(); } };
   } catch (error) { release(); throw error; }
 }

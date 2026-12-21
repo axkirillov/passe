@@ -9,7 +9,7 @@ import { withWorkflows } from "./line-workflows.ts";
 import { recovery } from "./recovery.ts";
 import { canRetire, finishPhase, retryRun, tickRuns } from "./transitions.ts";
 import { firstLaunchRun, handoffRun, startingRun, workflowStart } from "./workflow-launch.ts";
-import { migrate, owns } from "./layout.ts";
+import { migrate, definition } from "./layout.ts";
 import { lockRound, type Run } from "./workflow-run.ts";
 import * as files from "./workflow.ts";
 
@@ -21,7 +21,7 @@ const resuming = new Set<string>();
 
 export const workflows: PluginWorkflows<Run> = {
   ...recovery,
-  bind, owns, migrate, lock: lockRound,
+  bind, definition, migrate, lock: lockRound,
   list() {
     host.reloadModels();
     return files.entries();
