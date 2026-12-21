@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +10,7 @@ const tmux = join(home, "tmux");
 writeFileSync(tmux, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(calls)}\n`, { mode: 0o755 });
 process.env.PASSE_TMUX = tmux;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 
 const { paneDetails } = await import("./panes.ts");
 
@@ -33,7 +35,7 @@ check("pane scans ask tmux for tabs that a C locale outside tmux would turn into
   { target: "vm:@3.%3", pid: 300, cwd: "/Users/me/OrbStack/linux/home/me/work", startedAt: 30_000 },
 ]);
 
-const { attachCommand, longestInlineCommand, pasteSteps, tmuxMultiplexer } = await import("./tmux.ts");
+const { attachCommand, longestInlineCommand, pasteSteps, tmuxMultiplexer } = await import("./fixture-tmux.ts");
 
 check("a new terminal attaches to exactly the clicked session",
   attachCommand("/opt/homebrew/bin/tmux", "passe-tmux-session-attach"),

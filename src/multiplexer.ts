@@ -19,15 +19,20 @@ export function chosen(file = configFile(), env: NodeJS.ProcessEnv = process.env
     if (typeof value === "string" && entries.has(value)) return value;
     throw new Error(`${source} must be one of ${[...entries.keys()].map(one => JSON.stringify(one)).join(", ")}, not ${JSON.stringify(value)}. Install the matching multiplexer plugin first.`);
   };
+  const first = () => {
+    const id = adapters().keys().next().value;
+    if (!id) throw new Error('No terminal plugin is loaded. Add passe.use("./plugins/session-host") to init.ts and restart Passe.');
+    return id;
+  };
   if (env.PASSE_MULTIPLEXER) return select(env.PASSE_MULTIPLEXER, "PASSE_MULTIPLEXER");
   let text: string;
   try { text = readFileSync(file, "utf8"); }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "tmux";
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return first();
     throw error;
   }
   const picked = (JSON.parse(text) as { multiplexer?: unknown }).multiplexer;
-  return picked === undefined ? "tmux" : select(picked, `${file}: "multiplexer"`);
+  return picked === undefined ? first() : select(picked, `${file}: "multiplexer"`);
 }
 
 export function sessionOf(address: string): string {

@@ -5,6 +5,7 @@
   "additionalProperties": false,
   "properties": {
     "pane": {
+      "default": { "side": "right", "order": 10, "width": 380 },
       "description": "Where the line's pane goes in the window.",
       "type": "object",
       "additionalProperties": false,

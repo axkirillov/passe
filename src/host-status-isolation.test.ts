@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -6,6 +7,7 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-host-status-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "session-host");
 const { workerLine } = await import("./line.ts");
 const { adapterFor } = await import("./multiplexer-plugins.ts");
 const { hostAddress, inspectHosts } = await import("./session-host.ts");

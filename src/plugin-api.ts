@@ -368,6 +368,8 @@ export type PanelApi = {
     act(reports: ErrorReport[]): void;
   };
   inbox: {
+    headingOf(item: InboxItem): { title: string; ticket?: { key: string } };
+    age(ms: number): string;
     onItems(handler: (items: ListedInboxItem[]) => void): Unsubscribe;
     open(id?: string): void;
     openTicket(id: string): void;
@@ -726,6 +728,7 @@ export type RunAdapter = {
 };
 export type Paste = { steps: string[][]; run: Runner; runLater: (args: string[]) => Promise<string> };
 export type PaneAdapter = {
+  run?: Runner;
   kind: "pane";
   guest: boolean;
   panes(run?: Runner): Multiplexer;
@@ -739,6 +742,10 @@ export type PaneAdapter = {
 };
 export type Adapter = PaneAdapter | RunAdapter;
 export type AdapterContext = {
+  hostAddress(id: string, machine?: string): string;
+  hostLocation(address: string): { id: string; machine?: string };
+  hostDetail(state: HostState): string;
+  hostLive(state: HostState): boolean;
   searchPath(path?: string): string;
   taskHome(): string;
   onMachine(path: string): OnMachine | undefined;
@@ -824,7 +831,25 @@ export type HarnessUpdates = {
   check(env: NodeJS.ProcessEnv): Promise<ActivityUpdate | undefined>;
   run(env: NodeJS.ProcessEnv): Promise<{ ok: true; detail: string } | { ok: false; why: string }>;
 };
+export type HarnessHost = {
+  agentDir(): string;
+  recordDir(id: string): string;
+  mainCheckout(repo: string): string;
+  onMachine(path: string): OnMachine | undefined;
+  insidePath(path: string): string;
+  machinePath(key: string, machine: string): string;
+  withoutSessionMarkers(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
+  condense(text: string): string;
+  labelOf(name: string, input: Record<string, unknown>, cwd: string): string;
+  when(stamp: string | undefined): number | undefined;
+  addTo(into: Tokens, more: Tokens): Tokens;
+  lines(text: string): string[];
+  noTokens(): Tokens;
+  number(value: unknown): number;
+};
+
 export type HarnessPlugin = {
+  bind?(api: HarnessHost): void;
   version: 1;
   model: HarnessModel;
   resumeBy: "id" | "transcript";
@@ -1170,5 +1195,6 @@ export type PluginWorkflows<Run extends WorkflowRow = WorkflowRow> = {
 };
 
 export type PasseInit = {
+  readonly home: string;
   use(folder: string): void;
 };

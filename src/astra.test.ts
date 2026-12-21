@@ -8,7 +8,7 @@ import type { Bucket, Session } from "./line.ts";
 const root = mkdtempSync(join(tmpdir(), "passe-astra-"));
 process.env.RELAY_QUEUE_DIR = join(root, "queue");
 
-const { astraSpec, modelFor, modelLine, onAstra, piDefault } = await import("../plugins/pi/astra.ts");
+const { astraSpec, modelFor, modelLine, onAstra, piDefault } = await import("./fixture-pi-astra.ts");
 const astra = astraSpec()!;
 const { piSessionsDir, piSettingsFile } = await import("../plugins/pi/paths.ts");
 

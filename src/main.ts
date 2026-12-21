@@ -105,6 +105,8 @@ import { flip } from "@axkirillov/relay-contract/priority";
 import { repr, usePullRequests } from "./prs.ts";
 import { prLinkReporter } from "./pr-link-report.ts";
 import { harnessSettingsOf, harnesses, loadHarnesses } from "./harness-plugins.ts";
+import { defaultsSource, prepareDefaults } from "./default-plugins.ts";
+import { initFileBeside } from "./init-script.ts";
 import { builtCommit, ghRunner, newerBuild, startInstall, startRestart, updateCheckMs, updateOffer, type Newer } from "./app-update.ts";
 import { fseventsdCheckMs, fseventsdFootprint, watchFseventsd } from "./fseventsd-watch.ts";
 import { pluginCodeCheckMs, pluginCodeStamp, pluginsChangedCardId, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
@@ -147,7 +149,6 @@ import { bundledSettings, editablePlugins, folderSettingsProblems, settingsProbl
 import { pluginSurfaces } from "./plugin-surface.ts";
 import type { SettingsEditorApi, SettingsFile } from "./plugin-api.ts";
 import type { WorkflowSettings } from "./plugin-api.ts";
-import { settingsEditor as bundledSettingsEditor } from "../plugins/settings-editor/index.ts";
 import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
 import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";
 import { closeRelays, removeTree, type Said, type Torn } from "./teardown.ts";
@@ -170,11 +171,9 @@ import {
   errorActionIn,
   lineNavigationActionOf,
   lineNavigationEventOf,
-  bundledLine,
   bundledRowActions,
   rowActionsIn,
   rowMenuOf,
-  stockLine,
   lineGroupsOf,
   lineIn,
   lineNavigationKeysOf,
@@ -236,9 +235,19 @@ function updatable() {
   return [...harnesses().values()].filter(p => p.updates && models.some(m => m.agent === p.model.id));
 }
 
-function availableCommands(run: typeof describedOnly, runner: Runner | undefined, card: ComposeCard, update: (id: string) => void) {
+function availableCommands(run: typeof describedOnly, loaded: Plugins, runner: Runner | undefined, card: ComposeCard, update: (id: string) => void) {
+  const editing = settingsEditorIn(loaded).ok;
   const updates = updatable().map(p => ({ id: p.model.id, label: p.updates!.label, run: () => update(p.model.id) }));
-  return coreCommands({ ...run, workflows: runner ? run.workflows : undefined }, updates, {
+  return coreCommands({
+    ...run,
+    "new-task": card.page ? run["new-task"] : undefined,
+    inbox: card.page ? run.inbox : undefined,
+    "restart-tmux": adapters().has("tmux") ? run["restart-tmux"] : undefined,
+    workflows: runner && editing ? run.workflows : undefined,
+    themes: editing ? run.themes : undefined,
+    "plugin-settings": editing ? run["plugin-settings"] : undefined,
+    settings: editing ? run.settings : undefined,
+  }, updates, {
     "new-task": card.keys["open-task"],
     inbox: card.keys["open-inbox"],
   });
@@ -249,11 +258,12 @@ function usageContext() {
 }
 
 moveModelsOnce();
-reloadModels();
+if (["--print", "--usage", "--palette", "--worktrees", "--log", "--time"].some(flag => process.argv.includes(flag))) reloadModels();
 settleTasks();
 
 function moveModelsOnce(): void {
   try {
+    if (!existsSync(oldModelsFile()) || !Array.isArray(JSON.parse(readFileSync(oldModelsFile(), "utf8"))?.models)) return;
     const owners = [...loadHarnesses(pluginsDir()).values()].map((plugin) => harnessSettingsOf(plugin));
     for (const note of migrateModels(oldModelsFile(), pluginsDir(), owners)) process.stderr.write(`passe: ${note}\n`);
   } catch (e) {
@@ -306,7 +316,7 @@ if (process.argv.includes("--print")) {
   }).catch(error => { console.error(`passe: ${error.message}`); process.exitCode = 1; });
 } else if (process.argv.includes("--palette")) {
   void loadPlugins().then(loaded => {
-    const core = availableCommands(describedOnly, workflowsIn(loaded), composeCardIn(loaded), () => {});
+    const core = availableCommands(describedOnly, loaded, workflowsIn(loaded), composeCardIn(loaded), () => {});
     const registry = registryOf(core, commandSourcesIn(loaded), () => { throw new Error("--palette runs nothing."); });
     const shown = paletteRows(registry.commands, paletteProvider(loaded));
     for (const problem of [...loaded.problems, ...registry.problems, ...shown.problems]) console.error(`passe: ${problem}`);
@@ -430,7 +440,6 @@ function main() {
   const limits = usageMonitor(usageContext(), sections => { usage = sections; pushSpend(); });
   let composeView: WebContentsView | null = null;
   const composeIntake = new ComposeIntake();
-  const composeFile = join(__dirname, "compose.html");
   let composing = false;
   let composeMode: "task" | "inbox" = "task";
   let composeDirty = false;
@@ -591,7 +600,8 @@ function main() {
   let rowMenuUp = false;
   let lineKeyed = false;
   let activeLineNav: PluginLineNavigation | undefined;
-  let activeLine: PluginLine = bundledLine.line!;
+  const emptyLine: PluginLine = { groups: () => [] };
+  let activeLine = emptyLine;
   let activeRowActions: PluginRowActions = bundledRowActions.rowActions!;
   let lineTrouble: string | undefined;
   let linePanel: LinePanelRef = { plugin: "line" };
@@ -679,6 +689,8 @@ function main() {
   }
 
   app.whenReady().then(() => {
+    const defaults = prepareDefaults(pluginsDir(), initFileBeside(pluginsDir()), defaultsSource(__dirname, build));
+    reloadModels();
     protocol.handle(uiScheme, (request) => {
       const file = uiFile(request.url, __dirname);
       return file && existsSync(file) ? net.fetch(pathToFileURL(file).href) : new Response(null, { status: 404 });
@@ -705,6 +717,7 @@ function main() {
     });
     ipcMain.on("models:open", () => void editListing("plugin"));
     create();
+    if (defaults.problems.length) post({ id: "default-plugins", title: "Default plugins need attention", state: "attention", detail: defaults.problems.join("\n") });
     reportTheme();
     createTray();
     setTimeout(() => void startTaskReads().read({ kind: "warm" }).catch(() => {}), 5_000).unref();
@@ -1856,7 +1869,7 @@ function main() {
   }
 
   function useComposeCard(next: ComposeCard) {
-    const hadTrouble = Boolean(composeCard.trouble);
+    const hadTrouble = Boolean(composeCard.trouble || (!composeCard.page && next.page));
     composeCard = next;
     if (next.trouble) post({ id: "compose-card", title: "New task card", state: "attention", detail: next.trouble });
     else if (hadTrouble) post({ id: "compose-card", state: "attention", title: "", gone: true });
@@ -1864,6 +1877,11 @@ function main() {
 
   function compose(mode: "task" | "inbox" = "task", focus?: string) {
     if (!win || quitting) return;
+    const page = composeCard.page;
+    if (!page) {
+      post({ id: "compose-card", title: "New task card unavailable", state: "attention", detail: composeCard.trouble ?? 'Add passe.use("./plugins/compose") to init.ts and restart Passe.' });
+      return;
+    }
     reloadModels();
     const trouble = modelsTrouble();
     const choice = trouble ? null : pickOf();
@@ -1871,7 +1889,6 @@ function main() {
     endWorkflows();
     endBrowse();
     endActions();
-    const page = composeCard.page ?? composeFile;
     if (composeView && composePage !== page) {
       if (composing) {
         try {
@@ -2684,7 +2701,7 @@ function main() {
       usage: () => browse(null, "usage"),
       "restart-tmux": () => void restartTmux(),
       "install-update": () => void installUpdate(),
-    }, runner, composeCard, id => void runHarnessUpdate(id));
+    }, loadedPlugins, runner, composeCard, id => void runHarnessUpdate(id));
     const built = registryOf(core, commandSourcesIn(loadedPlugins), commandApi);
     registry = built.commands;
     registryProblems = built.problems;
@@ -3322,7 +3339,7 @@ function main() {
       body: text,
       ...(problems?.length ? { problems } : {}),
     };
-    const found = settingsEditorIn(await loadPlugins(), { name: "settings-editor", dir: join(__dirname, "plugins", "settings-editor"), settingsEditor: bundledSettingsEditor });
+    const found = settingsEditorIn(await loadPlugins());
     if (!found.ok) return noSettingsEditor(found.why);
     const dir = found.plugin.dir;
     const api: SettingsEditorApi = {
@@ -4174,9 +4191,12 @@ function main() {
         try { limits.use(usageProviderIn(loaded)); }
         catch (error) { limits.dispose(); console.error(`passe: ${error}`); }
       }
+      const problems = loaded.problems.filter(problem => problem.startsWith("init.ts"));
+      if (problems.length) post({ id: "init-script", title: "Check init.ts", state: "attention", detail: problems.join("\n") });
+      else post({ id: "init-script", state: "attention", title: "", gone: true });
       const chosenLine = lineIn(loaded);
-      useLine(chosenLine.line, loaded.problems.filter(problem => problem.startsWith("more than one plugin provides the line")));
-      useLinePanel(chosenLine.plugin);
+      useLine(chosenLine?.line ?? emptyLine, loaded.problems.filter(problem => problem.startsWith("more than one plugin provides the line")));
+      useLinePanel(chosenLine?.plugin);
       activeRowActions = rowActionsIn(loaded).rowActions;
       for (const problem of loaded.problems.filter(problem => problem.startsWith("more than one plugin provides rowActions"))) {
         post({ id: "row-actions-plugin", title: "Row actions plugin conflict", state: "attention", detail: problem });
@@ -4231,10 +4251,10 @@ function main() {
     lineFilters = lineHook("filters", () => next.filters ? readLineFilters(next.filters()) : [], []);
   }
 
-  function useLinePanel(plugin: Plugin) {
-    let next: LinePanelRef = { plugin: plugin.name };
-    const file = linePanelFileIn(plugin.dir);
-    if (file) {
+  function useLinePanel(plugin?: Plugin) {
+    let next: LinePanelRef = { plugin: plugin?.name ?? "" };
+    const file = plugin && linePanelFileIn(plugin.dir);
+    if (plugin && file) {
       try { next = { plugin: plugin.name, module: compilePanel(file) }; }
       catch (e) { post({ id: "line-panel", title: "Line panel unavailable", state: "attention", detail: `plugin ${plugin.name}: its line panel did not load: ${e instanceof Error ? e.message : String(e)}. Passe draws its own line.` }); }
     }
@@ -4250,9 +4270,9 @@ function main() {
       return groups;
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
-      if (why !== lineTrouble) post({ id: "line-groups", title: "Line groups unavailable", state: "attention", detail: `${why} Passe shows its own groups.` });
+      if (why !== lineTrouble) post({ id: "line-groups", title: "Line groups unavailable", state: "attention", detail: why });
       lineTrouble = why;
-      return stockLine.line!.groups(of);
+      return [];
     }
   }
 

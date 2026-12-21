@@ -1,4 +1,4 @@
-import { fixtureCatalog } from "../../src/fixture-catalog.ts";
+import { browserCatalog as fixtureCatalog } from "../../src/fixture-catalog.ts";
 import { lineWith, senderOf } from "../../plugins/line/index.ts";
 
 const stockLine = lineWith(() => ({}));
@@ -255,7 +255,15 @@ const context = createContext({
 runInContext(code, context);
 assert.equal(typeof activity, "undefined");
 const tabsCode = buildSync({
-  entryPoints: [fileURLToPath(new URL("./tabs.ts", import.meta.url))],
+  stdin: {
+    resolveDir: fileURLToPath(new URL(".", import.meta.url)),
+    contents: `
+      import { bundled } from "./tabs.ts";
+      import { mount as inbox } from "../../plugins/inbox-tab/panel.ts";
+      import { mount as done } from "../../plugins/done-tab/panel.ts";
+      Object.assign(bundled, { "inbox-tab": inbox, "done-tab": done });
+    `,
+  },
   bundle: true, write: false, format: "iife", platform: "browser", loader: { ".css": "text" },
 }).outputFiles[0].text;
 runInContext(tabsCode, context);

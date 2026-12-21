@@ -1,3 +1,4 @@
+import "./fixture-session-home.ts";
 import { specIn } from "./fixture-pane-command.ts";
 import { answerGap, chromeRestarted, cutOff, due, keep, restarted, resumeCommand, sessionResumeCommand } from "./restarts.ts";
 

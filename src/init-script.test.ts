@@ -23,6 +23,7 @@ try {
   folder(join(config, "merge"), `export const errorAction = { label: "Merge", run: () => ({ ok: true, note: "" }) };`);
   folder(join(home, "elsewhere", "usage"), `export const usage = { read: async () => ({ text: "", hasValues: false }), watch: () => ({ dispose() {} }) };`);
   writeFileSync(init, `export default function (passe) {
+  if (passe.home !== ${JSON.stringify(join(plugins, ".."))}) throw new Error("Missing home");
   passe.use("./config/merge");
   passe.use(${JSON.stringify(join(home, "elsewhere", "usage"))});
 }
@@ -61,7 +62,7 @@ try {
 }
 `);
   const thrown = await loadPlugins();
-  assert.deepEqual(thrown.plugins.map(plugin => plugin.name).sort(), ["done", "merge"], "what init.ts used before it failed still loads");
+  assert.deepEqual(thrown.plugins.map(plugin => plugin.name).sort(), ["done"], "a failed script cannot leave a partial configuration");
   assert.match(thrown.problems.join("\n"), /init\.ts did not run: typo on line 3/);
   writeFileSync(init, `export const use = 1;\n`);
   const noDefault = await loadPlugins();

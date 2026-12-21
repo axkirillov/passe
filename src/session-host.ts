@@ -2,8 +2,8 @@ import type { HostEvent, HostState } from "./plugin-api.ts";
 import { adapterFor, adapters, addressBackend } from "./multiplexer-plugins.ts";
 
 export type { HostEvent, HostScreen, HostState } from "./plugin-api.ts";
-import { hostDetail } from "../plugins/session-host/multiplexer.ts";
-export { hostAddress, hostDetail, hostLive, hostPhaseDetail } from "../plugins/session-host/multiplexer.ts";
+import { hostDetail } from "./host-state.ts";
+export { hostAddress, hostDetail, hostLive, hostPhaseDetail } from "./host-state.ts";
 
 export function isHost(address?: string): boolean {
   if (!address || !address.includes("/")) return false;

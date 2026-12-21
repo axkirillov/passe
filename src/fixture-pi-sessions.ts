@@ -1,8 +1,9 @@
-import { harnessPlugin } from "./harness.ts";
-import { journalSessions, journalTranscript, releaseInactiveJournals } from "../../src/journal.ts";
-import { piSessionsDir } from "./paths.ts";
+import "./fixture-harness-host.ts";
+import { harnessPlugin } from "../plugins/pi/harness.ts";
+import { journalSessions, journalTranscript, releaseInactiveJournals } from "./journal.ts";
+import { piSessionsDir } from "../plugins/pi/paths.ts";
 
-export { journalTail as piTail, journalLastWords as piLastWords, journalConversationAt as piConversationAt, type JournalSession as PiSession } from "../../src/journal.ts";
+export { journalTail as piTail, journalLastWords as piLastWords, journalConversationAt as piConversationAt, type JournalSession as PiSession } from "./journal.ts";
 
 export function piTranscript(id: string, root = piSessionsDir()) {
   return journalTranscript(id, root);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { buildSync } from "esbuild";
-import { fixtureCatalog } from "../../src/fixture-catalog.ts";
+import { browserCatalog as fixtureCatalog } from "../../src/fixture-catalog.ts";
 
 type Listener = (event: Record<string, unknown>) => void;
 

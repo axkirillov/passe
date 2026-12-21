@@ -1,3 +1,5 @@
+import "./fixture-harness-host.ts";
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-workflow-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
@@ -14,6 +16,7 @@ import type { Identity } from "../plugins/workflows/workflow-run.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "workflow-run-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux", "session-host");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 const W = await import("../plugins/workflows/workflow-run.ts");

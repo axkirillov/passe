@@ -8,7 +8,6 @@ import type { Agent } from "./agent.ts";
 import { defaultModelId, modelFor, pinnedOf, type ExpoPick as ModelsExpoPick, type Pinned } from "./models.ts";
 import type { ExpoPick, ExpoPlan, ExpoPlugin, ExpoTask } from "./plugin-api.ts";
 import { loadExpo } from "./expo-plugins.ts";
-import { expoPrompt as bundledExpoPrompt, routingFile as bundledRoutingFile } from "../plugins/expo/expo.ts";
 import { backendOf, chosen, multiplexer, sessionOf } from "./multiplexer.ts";
 import { roundDir, roundIdOf, roundIds, searchPath, taskHome } from "./paths.ts";
 import { briefSessions } from "./sessions-cli.ts";
@@ -68,10 +67,6 @@ export function withoutTmux(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return rest;
 }
 
-export function routingFile(): string {
-  return bundledRoutingFile(taskHome());
-}
-
 function readText(file: string): string | undefined {
   try { return readFileSync(file, "utf8").trim() || undefined; } catch { return undefined; }
 }
@@ -92,13 +87,9 @@ export function passeCommands(workflowOnly = false): string[] {
   return ["passe sessions", "passe start", ...(workflowOnly ? [] : ["passe expo done"])];
 }
 
-function expoTask(dir: string, sessions: readonly string[]): ExpoTask {
+export function expoTask(dir: string, sessions: readonly string[]): ExpoTask {
   const workflowFile = workflowsInUse()?.workflows.definition(dir) ?? "";
   return { dir, request: readText(join(dir, "accepted.md")) ?? "", workflowOnly: isWorkflowOnly(dir, workflowFile), workflowFile, sessions };
-}
-
-export function expoPrompt(dir: string, sessions: readonly string[] = []): string {
-  return bundledExpoPrompt(expoTask(dir, sessions), { taskHome: taskHome(), doneCardGuide: expoFeedbackGuide });
 }
 
 function fallbackPick(): ExpoPick {

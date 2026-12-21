@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -95,6 +96,7 @@ try {
 const home = mkdtempSync(join(tmpdir(), "passe-line-reader-"));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 const real = lineReader(new URL("./line-worker.ts", import.meta.url).pathname);
 const line = await real.scan(input);
 assert.deepEqual(line.sessions, [], "the real worker scans in its own thread and sends the line back");

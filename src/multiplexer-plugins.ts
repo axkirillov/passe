@@ -1,10 +1,8 @@
 import { existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { multiplexerPlugin as tmux } from "../plugins/tmux/multiplexer.ts";
-import { multiplexerPlugin as zellij } from "../plugins/zellij/multiplexer.ts";
-import { multiplexerPlugin as sessionHost } from "../plugins/session-host/multiplexer.ts";
 import type { Adapter, AdapterContext, MultiplexerPlugin, PaneAdapter } from "./plugin-api.ts";
+import { hostAddress, hostDetail, hostLive, hostLocation } from "./host-state.ts";
 import { quote } from "./agent-launch.ts";
 import { launchPrefix, machineStateEnv, onMachine, runWords, sessionEnv } from "./machine.ts";
 import { forgetPanes } from "./panes.ts";
@@ -13,14 +11,12 @@ import { pluginsDir } from "./plugins.ts";
 import { initFileBeside, pluginFolders } from "./init-script.ts";
 import { unsettingSessionMarkers, withoutSessionMarkers } from "./session-markers.ts";
 
-const bundled: readonly MultiplexerPlugin[] = [tmux, zellij, sessionHost];
-
 function context(): AdapterContext {
-  return { quote, launchPrefix, machineStateEnv, onMachine, runWords, sessionEnv, forgetPanes, searchPath, taskHome, unsettingSessionMarkers, withoutSessionMarkers };
+  return { hostAddress, hostDetail, hostLive, hostLocation, quote, launchPrefix, machineStateEnv, onMachine, runWords, sessionEnv, forgetPanes, searchPath, taskHome, unsettingSessionMarkers, withoutSessionMarkers };
 }
 
-export function loadMultiplexers(dir: string, defaults = bundled): Map<string, Adapter> {
-  const plugins = new Map(defaults.map(p => [p.id, p]));
+export function loadMultiplexers(dir: string): Map<string, Adapter> {
+  const plugins = new Map<string, MultiplexerPlugin>();
   const owners = new Map<string, string>();
   for (const { name, dir: folder } of pluginFolders(dir).folders) {
     const file = join(folder, "multiplexer.ts");

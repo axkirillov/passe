@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +7,7 @@ import type { Session } from "./line.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-parking-handoff-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 const { askToStop: parkAsk } = await import("./parking.ts");
 const { askToWait } = await import("../plugins/waiting/messages.ts");
 const { waitingApi, waitingSend } = await import("./waiting-host.ts");

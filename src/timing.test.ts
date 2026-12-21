@@ -1,9 +1,11 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import { mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-timing-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 
 const { capped, inHours, plainTiming, queue, timing } = await import("./timing.ts");
 const { slug } = await import("./about.ts");

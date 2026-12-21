@@ -1,3 +1,5 @@
+import { fixtureProfiles } from "./fixture-profiles.ts";
+import { installHarnessFixtures } from "./fixture-models.ts";
 import "./fixture-workflow-host.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -7,7 +9,7 @@ import { runInNewContext } from "node:vm";
 import { buildSync } from "esbuild";
 
 import { modelOf, pickOf, taskAgentOf } from "./agent.ts";
-import { astraSpec, modelFor as switchToAstra, onAstra } from "../plugins/pi/astra.ts";
+import { astraSpec, modelFor as switchToAstra, onAstra } from "./fixture-pi-astra.ts";
 import { currentPick, editedCatalog, loadModels, modelsTrouble, noModels, useNamedPicks, type NamedPicksSource } from "./model-config.ts";
 import { harnessSettings } from "./harness-plugins.ts";
 import { fixtureCatalog } from "./fixture-catalog.ts";
@@ -18,7 +20,7 @@ import { parkedItems } from "../plugins/row-actions/menus.ts";
 import { blank, parse } from "../plugins/workflows/workflow.ts";
 import type { Session } from "./line.ts";
 
-const original = fixtureCatalog;
+const original = { ...fixtureCatalog, profiles: fixtureProfiles };
 const root = mkdtempSync(join(tmpdir(), "passe-models-"));
 const previous = process.env.RELAY_QUEUE_DIR;
 process.env.RELAY_QUEUE_DIR = join(root, "queue");
@@ -41,7 +43,8 @@ const custom = {
   defaults: { claude: "verse", pi: "swift" },
 };
 
-const parsedCustom = custom;
+const parsedCustom = { ...custom, profiles: fixtureProfiles };
+installHarnessFixtures(join(root, "task"));
 
 try {
   assert.equal(loadModels(), noModels);
@@ -136,7 +139,7 @@ try {
   loadModels();
 
   const browser = buildSync({ entryPoints: [new URL("./models.ts", import.meta.url).pathname], bundle: true, platform: "browser", format: "iife", globalName: "TestModels", write: false });
-  const scope: { passe: { modelCatalog: unknown }; TestModels?: typeof import("./models.ts") } = { passe: { modelCatalog: custom } };
+  const scope: { passe: { modelCatalog: unknown }; TestModels?: typeof import("./models.ts") } = { passe: { modelCatalog: parsedCustom } };
   runInNewContext(browser.outputFiles[0].text, scope);
   assert.deepEqual(JSON.parse(JSON.stringify(scope.TestModels!.models)), custom.models);
   assert.deepEqual(JSON.parse(JSON.stringify(scope.TestModels!.defaultPick("swift"))), { model: "swift", effort: "off" });

@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-workflow-host.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -15,6 +16,7 @@ import type { Run } from "../plugins/workflows/workflow-run.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-host-exit-notices-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "session-host");
 const host = adapterFor("session-host");
 assert.ok(host.kind === "run");
 const inspect = host.inspect;

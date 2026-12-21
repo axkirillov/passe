@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -10,6 +11,7 @@ import type { Opened, OpenRequest, Runtime } from "./lifecycle.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-parking-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux", "session-host");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 
@@ -320,6 +322,8 @@ try {
   const parked = ask({ cwd, mode: "park", agent: "pi", worktree: "provider-retry", sessionId: "before", pid: 4000 });
   noted(parked.key, "Continue here.");
   settled(parked.key);
+  rmSync(join(home, "task", "init.ts"));
+  useFixturePlugins(process.env.RELAY_QUEUE_DIR!, "claude", "tmux", "session-host");
   const plugin = join(pluginsDir(), "mock");
   mkdirSync(plugin, { recursive: true });
   writeFileSync(join(plugin, "index.ts"), "export {};");

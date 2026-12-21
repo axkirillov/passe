@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { startOf, within } from "./done-item.ts";
+import { startOf, within } from "../plugins/done-tab/panel.ts";
 import { doneHistoryOf, doneItems } from "./done.ts";
 import { doneHistoryIn, type Plugins } from "./plugins.ts";
 

@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync, appendFileSync } from "node:fs";
@@ -11,6 +12,7 @@ const queue = join(home, "queue");
 const relayFile = join(home, "relay", "dist", "relay.js");
 for (const dir of [project, sessions, queue, join(home, "relay", "dist")]) mkdirSync(dir, { recursive: true });
 process.env.RELAY_QUEUE_DIR = queue;
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 
 const tmux = join(home, "tmux");
 const pane = `fixture:@1.%1\t${process.pid}\t${project}\t${Math.floor(Date.now() / 1000)}`;

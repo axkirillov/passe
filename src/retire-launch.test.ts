@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-workflow-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
@@ -24,6 +25,7 @@ import { createWorktree, git, requireWorktree } from "./worktree.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-retire-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "session-host");
 const host = adapterFor("session-host");
 assert.ok(host.kind === "run");
 const original = { ...host };

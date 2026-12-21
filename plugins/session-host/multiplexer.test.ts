@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { hostPhaseDetail, runnerExitDetail } from "./multiplexer.ts";
+import { hostPhaseDetail } from "../../src/host-state.ts";
+import { runnerExitDetail } from "./multiplexer.ts";
 
 assert.equal(
   hostPhaseDetail({ phase: "launch-error", reason: "Launch interrupted before the worker started", launch: { stage: "worker-spawned", exitCode: 1 } }),

@@ -1,3 +1,4 @@
+import { fixtureProfiles } from "./fixture-profiles.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
@@ -102,7 +103,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ["tasks:reopen", "a-t
 supplied = { models: [
   { id: "verse", label: "Verse", agent: "claude", spec: "claude-verse-6", efforts: ["low"] },
   { id: "swift", label: "Swift", agent: "pi", spec: "another/swift-3", efforts: ["off"] },
-], defaults: { claude: "verse", pi: "swift" } };
+], profiles: fixtureProfiles, defaults: { claude: "verse", pi: "swift" } };
 runInNewContext(compiled.outputFiles[0].text, sandbox);
 assert.deepEqual(JSON.parse(JSON.stringify(bridge!.modelCatalog)), supplied);
 bridge!.task.onOpen(value => { opened = JSON.parse(JSON.stringify(value)); });
@@ -114,7 +115,7 @@ assert.deepEqual(opened, { choice: { model: "verse", effort: "low" }, workflows:
 const edited = { models: [
   { id: "verse", label: "Verse", agent: "claude", spec: "claude-verse-6", efforts: ["medium", "low"] },
   { id: "swift", label: "Swift", agent: "pi", spec: "another/swift-3", efforts: ["off"] },
-], defaults: { claude: "verse", pi: "swift" } };
+], profiles: fixtureProfiles, defaults: { claude: "verse", pi: "swift" } };
 handlers.get("compose:open")!(null, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: edited, trouble: null });
 assert.deepEqual(opened, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: edited, trouble: null, inbox: null, keys: {}, mac: false });
 let tasksWith: unknown;

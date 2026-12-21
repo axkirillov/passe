@@ -33,7 +33,7 @@ installPlugins("./plugins", ["tmux", "zellij"]);
 const { backendOf, multiplexer, respawn, sessionOf } = await import("./multiplexer.ts");
 const { paste } = await import("./send.ts");
 const { forgetPanes, paneDetails, readPaneSnapshot } = await import("./panes.ts");
-const { tmux } = await import("./tmux.ts");
+const { tmux } = await import("./fixture-tmux.ts");
 
 async function eventually(what: string, check: () => boolean, ms = 8_000): Promise<void> {
   const until = Date.now() + ms;
@@ -59,8 +59,8 @@ try {
     const first = mux.launch({ session: name, window: name, cwd: work, env: { MARK: "m1" }, command: waiting, alongside: false, sized: false });
     assert.equal(backendOf(first), backend);
     assert.equal(sessionOf(first), name);
-    assert.equal(mux.hasSession(name), true);
-    assert.equal(mux.paneExists(first), true);
+    await eventually(`${backend}: the new session is listed`, () => mux.hasSession(name));
+    await eventually(`${backend}: the new pane is listed`, () => mux.paneExists(first));
     const pid = mux.panePid(first);
     assert.ok(pid, `${backend} names the pane's process`);
     assert.equal(processName(pid!), "sleep", `${backend}: the pane's process is the command itself`);

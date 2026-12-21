@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,6 +6,7 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-claude-background-job-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 const sessions = join(home, "sessions");
 mkdirSync(sessions, { recursive: true });
 mkdirSync(process.env.RELAY_QUEUE_DIR, { recursive: true });

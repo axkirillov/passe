@@ -48,7 +48,7 @@ try {
     mutableFs[name] = (...args) => { counts[name] = (counts[name] ?? 0) + 1; return originals[name](...args); };
   }
   syncBuiltinESMExports();
-  const { piSessions } = await import(pathToFileURL(resolve('plugins/pi/sessions.ts')));
+  const { piSessions } = await import(pathToFileURL(resolve('src/fixture-pi-sessions.ts')));
   const heap = () => { global.gc?.(); return process.memoryUsage().heapUsed; };
   const heapBefore = heap();
   const run = () => piSessions(processes, panes, root);

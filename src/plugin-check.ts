@@ -400,7 +400,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
 
     if (entry("harness.ts")) {
       await run("harness.ts", () => {
-        const found = loadHarnesses(dir, []);
+        const found = loadHarnesses(dir);
         const harness = [...found.values()][0];
         if (!harness) throw new Error("no harness loaded.");
         const request: Launch = {
@@ -416,7 +416,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
 
     if (entry("multiplexer.ts")) {
       await run("multiplexer.ts", () => {
-        const adapters = loadMultiplexers(dir, []);
+        const adapters = loadMultiplexers(dir);
         return [...adapters].map(([id, adapter]) => `${id} (${adapter.kind})`).join(", ") + " has every method passe needs.";
       });
     }

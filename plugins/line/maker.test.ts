@@ -1,3 +1,4 @@
+import "../../src/fixture-profiles.ts";
 import assert from "node:assert/strict";
 import { makerOf } from "./maker.ts";
 

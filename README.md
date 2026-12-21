@@ -118,7 +118,8 @@ Fresh launches get a new path even while the old session is still running.
 New-task routing, GUI moves, context handoffs, and archived-session restores use the same
 lifecycle. There is no external task hook or retired session-manager dependency.
 
-**Harness plugins.** Passe bundles [Claude Code](plugins/claude/harness.ts) and [pi](plugins/pi/harness.ts).
+**Harness plugins.** The starter selects [pi](plugins/pi/harness.ts). To add [Claude Code](plugins/claude/harness.ts),
+put `passe.use("./plugins/claude")` in `init.ts` and restart.
 Install the [Codex plugin](https://github.com/axkirillov/passe-plugins#provider) with
 `passe plugin install axkirillov/passe-plugins provider`. Each plugin supplies its own launch
 commands, supported models and effort levels, process detection and resume behavior.
@@ -133,20 +134,19 @@ By default all installed harnesses are available. To run only Codex, set `"harne
 in `~/.task/passe.json` and use `"agent": "codex"` in your models and in the expo's `plugin.json`. Any subset works.
 With an empty array Passe can still display history, but cannot start sessions. Remove catalog
 references to disabled plugins before switching. Restart Passe after changing plugins.
-An external plugin can replace a bundled harness by using the same ID. Duplicate external IDs
-are rejected. Install the original plugin again to resume a conversation whose harness is missing.
+To replace a harness, change its path. Each harness ID must be unique. Install the original plugin again to resume a conversation whose harness is missing.
 
-**Terminal plugins.** Passe includes [tmux](plugins/tmux/README.md) (the default),
-[Zellij](plugins/zellij/README.md) and [Passe’s session host](plugins/session-host/README.md).
-Each link explains what to install on macOS and Linux. The app includes the adapters.
-Install the terminal executables separately. `passe plugin install axkirillov/passe/plugins/<name>`
-installs a separate copy of an adapter. Restart Passe after updating a plugin.
+**Terminal plugins.** The starter selects [Passe’s session host](plugins/session-host/README.md).
+To add [tmux](plugins/tmux/README.md) or [Zellij](plugins/zellij/README.md), add
+`passe.use("./plugins/tmux")` or `passe.use("./plugins/zellij")` to `init.ts` and restart.
+Install each terminal executable separately. The first loaded adapter handles new sessions
+unless you select one in `~/.task/config.json` or with `PASSE_MULTIPLEXER`.
 When plugin code changes while Passe runs, Activity offers a **Restart**, because Passe keeps
 the plugin code it loaded at start. When a new build is offered at the same time, the build card
 takes the restart in with **Install and restart**, since installing replaces the window anyway.
-Removing a separate copy restores the included adapter. Existing terminals stay where they are.
+Keep the adapter for an existing terminal loaded until that session ends.
 
-Set `"multiplexer": "session-host"` in `~/.task/config.json`, or set `PASSE_MULTIPLEXER=session-host` for one launcher. The default is still tmux. The pinned host keeps the screen in libghostty-vt even when no viewer is attached. Existing workers keep their original engine until their runs end. The same setting selects new runs on the Mac and on configured machines. An existing row uses its saved address even after the setting changes. A guest needs its own host executable and a machine runner that forwards stdin and stdout without allocating a terminal. The agent's Passe record and plugins must be visible to the guest, as for other machine launches.
+Set `"multiplexer": "session-host"` in `~/.task/config.json`, or set `PASSE_MULTIPLEXER=session-host` for one launcher. The pinned host keeps the screen in libghostty-vt even when no viewer is attached. Existing workers keep their original engine until their runs end. The same setting selects new runs on the Mac and on configured machines. An existing row uses its saved address even after the setting changes. A guest needs its own host executable and a machine runner that forwards stdin and stdout without allocating a terminal. The agent's Passe record and plugins must be visible to the guest, as for other machine launches.
 
 Passe saves `session-host/local/<UUID>` or `session-host/machine/<encoded-machine-name>/<UUID>` before sending the executable, arguments and environment directly to that host. Keep the installed host and its state while any run may be live: `~/.task/host-runs` on the Mac, `~/.local/state/passe-session-host` in the guest. Keep the configured machine name bound to the same guest. Click a row to attach to that exact terminal. Passe's session-host viewer draws its screen with a packaged libghostty-vt WebAssembly engine, including screens from older host workers. It does not open the Ghostty app. Closing the terminal window detaches; it does not stop or replace the child. `started` means the PTY child exists, not that the agent is ready. `ready` comes from the session-start report. `stopping` is not exit: the host reports the exit code and signal separately. A disconnected host has an unknown outcome. Line actions such as Close send their instruction to that run alone. Passe uses its open viewer or temporarily attaches if the viewer is closed. If another client controls the terminal, the action is refused. A host write is not an agent receipt: Close still waits for the agent’s handoff note before binning a worktree. In-place respawn is not supported on this backend.
 
@@ -162,7 +162,7 @@ replaces the pane's process with the same command line built again: tmux runs `r
 and zellij opens a new pane in the session with the old pane's window name and tags, then closes
 the old one.
 
-The bundled harness plugins load Relay and the Passe skills when Passe launches a session.
+The Pi and Claude Code harness plugins load Relay and the Passe skills when Passe launches a session.
 
 | Folder | Claude | pi |
 | --- | --- | --- |
@@ -220,8 +220,8 @@ usage and line columns around it.
 
 The Line is a default plugin, [line](plugins/line/README.md). It decides the groups, their order,
 which sessions go in each, the Filters row, the sender pin and keyboard navigation.
-To change any of them, write the settings you change in `~/.task/plugins/line/plugin.json`; the
-folder needs no `index.ts`. A plugin that exports `line` replaces it. What a row's right-click menu
+Edit `~/.task/plugins/line/plugin.json` to change those settings. To replace the line,
+change its path in `init.ts`. What a row's right-click menu
 offers comes from another default plugin, [row-actions](plugins/row-actions/README.md). Passe itself
 keeps the sessions the line reads and carries out the operations a menu item names.
 
@@ -696,8 +696,8 @@ that could not run (pi failing to list its models, Claude Code not answering). `
 saving; Esc does not. Opening a second file puts it on top of the first; saving or closing the
 top one shows the one under it, with its edits.
 
-The editor is a default plugin, [settings-editor](plugins/settings-editor/index.ts), and an
-installed plugin that exports `settingsEditor` replaces it (see `settingsEditor` under
+The starter loads [settings-editor](plugins/settings-editor/index.ts). Change the path
+in `init.ts` to use another plugin that exports `settingsEditor` (see `settingsEditor` under
 [Plugins](#plugins)). Passe keeps the list of settings files, reads them, checks them and saves
 them; the plugin only draws the editing screen. With no editor, the menu items that open a file
 say so under Activity.
@@ -912,8 +912,8 @@ is gone says `forgotten` and is never in the lot. `src/worktrees.ts` decides all
 
 ## Activity — status without taking focus
 
-The left column has **ACTIVITY** and **INBOX** at the top, with Limits below. Installing the `done` plugin adds the **DONE** tab.
-Each tab is a default plugin (`plugins/activity-tab`, `plugins/inbox-tab`, `plugins/done-tab`), so a plugin can
+The left column starts with **ACTIVITY**, with Limits below. Add `passe.use("./plugins/inbox-tab")` or `passe.use("./plugins/done-tab")` in `init.ts` to show the optional tabs. The Done tab needs a history provider.
+Activity is built in. A plugin can
 replace, drop or add tabs; see **`panel`** under [Plugins](#plugins). Activity itself, the stream of updates that
 `activity` plugins post to and watch, stays in passe.
 Click a tab to switch; there is no key. Each section scrolls independently; the tabs use at most half
@@ -1056,7 +1056,7 @@ Upgrading from built-in sync: install the plugin to resume. It reuses the three 
 
 ## Done — what you finished
 
-Install `passe plugin install axkirillov/passe-plugins done` to show the **DONE** tab. It lists sessions finished with **Done** that have a ticket, newest first. Without the plugin, Done still closes or archives the session, but there is no tab and no ticket history is written. The plugin does not read or change Jira.
+Load `./plugins/done-tab` and install the history provider with `passe plugin install axkirillov/passe-plugins done` to show the **DONE** tab. It lists sessions finished with **Done** that have a ticket, newest first. Without the plugin, Done still closes or archives the session, but there is no tab and no ticket history is written. The plugin does not read or change Jira.
 Clicking the name opens the task's page, as
 `⌘P → tasks` does; clicking the key opens the ticket in the browser.
 
@@ -1100,7 +1100,8 @@ Passe loads two kinds of folder: the ones `~/.task/init.ts` names, and the ones 
 
 `~/.task/init.ts` is your passe config, the way `init.lua` is for neovim. Passe runs it when it
 loads plugins. Its default export receives `passe`, and `passe.use(folder)` loads a folder as a
-plugin, named after the folder. A relative path is relative to `init.ts`:
+plugin, named after the folder. A relative path is relative to `init.ts`, and `~/` is your home
+folder:
 
 ```ts
 import type { PasseInit } from "passe/plugin-api";
@@ -1111,11 +1112,40 @@ export default function (passe: PasseInit) {
 }
 ```
 
-The function must not be async. Passe reads `init.ts` again when it changes. A folder `init.ts`
+The function runs synchronously. `passe.home` gives the absolute path of the folder containing
+`init.ts`. Passe reads the file again when it changes. A folder `init.ts`
 uses wins over a folder of the same name in `~/.task/plugins/`. A missing folder, a repeated
-name or an error in `init.ts` shows as a plugin problem, and the rest still loads. Every entry
+name or an error in `init.ts` appears in Activity. If the script fails to run, Passe loads the
+starter defaults and leaves the script in place for repair. Every entry
 file a plugin can have (`harness.ts`, `expo.ts`, `worktree-hook.ts` and the others below) works
 the same in a folder from `init.ts`.
+
+#### The starter `init.ts` and passe's defaults
+
+When passe starts and `~/.task/init.ts` does not exist, it writes the starter:
+
+```ts
+export default function (passe) {
+  passe.use("./plugins/pi");
+  passe.use("./plugins/session-host");
+  passe.use("./plugins/line");
+  passe.use("./plugins/expo");
+  passe.use("./plugins/settings-editor");
+  passe.use("./plugins/compose");
+}
+```
+
+When passe starts, it installs every folder `init.ts` names in `~/.task/plugins/` that is missing
+and that passe ships in its own `plugins/` folder, such as `./plugins/tmux`. The Mac app
+downloads them from the passe repository at the commit it was built from; a checkout copies them
+from its own `plugins/` folder. After an update, passe brings the folders it installed to the new
+build's commit and keeps their `plugin.json`. Local Markdown documents beside the settings
+before installation also survive updates. If a new build would overwrite one of those documents
+or replace code you edited, Passe leaves the folder alone and reports the conflict in Activity.
+
+Remove a path from `init.ts` to stop loading a folder Passe installed for you. Its files stay
+in place so you can restore the path later. Plugins you install with `passe plugin install`
+load independently and follow `passe plugin update`.
 
 #### Installed plugins
 
@@ -1287,9 +1317,9 @@ export const errorAction = {
    panel without re-entering `onPost`, including quiet `state: "tracked"` items (accent-coloured,
    optional `icon`, not counted in the tab badge, no `×`, supporting `pane` and an `action` button).
 
-7. **`line`**: one plugin draws the session line. Passe ships [line](plugins/line/README.md) and
-   uses it unless an installed plugin exports `line`; with two, passe uses its own and says so
-   under Activity. `groups(line)` returns the groups in order as `{ id, title, empty,
+7. **`line`**: one plugin draws the session line. The starter loads [line](plugins/line/README.md).
+   Without its path, the pane disappears. When two plugins export `line`, Passe leaves
+   the groups empty and reports the conflict under Activity. `groups(line)` returns the groups in order as `{ id, title, empty,
    leaveWhenEmpty?, rows }`, each row a `{ kind, id }` reference to a `session`, `expo`,
    `scheduled`, `parked` or `lost` entry of the line passe read. Optional `filters()`,
    `sender(onScreen)` and `navigation()` supply the Filters row, the sender pin and keyboard
@@ -1390,14 +1420,13 @@ plugin's settings.
    `keys` and `mac` with each open. Passe does not build the page: ship ready-to-run HTML and
    JavaScript. The page may load passe's own UI files from `passe-ui://app/`, such as
    `passe-ui://app/design.css` and the built card script `passe-ui://app/assets/compose.js`.
-   Passe ships [compose](plugins/compose/README.md), the built-in card, and uses it when no
-   installed plugin offers one. With two, passe shows its own card and says so under Activity.
+   The starter loads [compose](plugins/compose/README.md). With no card the new task and
+   inbox commands are unavailable. With two, Activity reports the conflict.
 
    **Its keys are settings too.** `keys` in the plugin's `plugin.json` maps each action to a list
    of keys, such as `"start": ["Enter", "Ctrl+J"]`. This includes `open-task` (⌘N) and
    `open-inbox` (⌘I), which open the card from anywhere in passe. An action with no entry has no
-   key. To change the built-in card's keys, install it with
-   `passe plugin install axkirillov/passe/plugins/compose` and edit its `plugin.json`.
+   key. Edit `~/.task/plugins/compose/plugin.json` to change the starter card's keys.
 
 14. **`pane`**: `{ page }` puts a page in the window beside the document. See [Panes](#panes).
 
@@ -1426,9 +1455,8 @@ plugin's settings.
      program exits. Edit a copy of the file, not `file.path`, then pass its text to `save`, so
      passe checks it before it reaches the real file.
 
-   Passe ships [settings-editor](plugins/settings-editor/index.ts), CodeMirror with vim keys,
-   and uses it when no installed plugin offers an editor. With two, no file opens and Activity
-   names both.
+   The starter loads [settings-editor](plugins/settings-editor/index.ts), CodeMirror with vim keys.
+   If two editors are active, Activity names both and no file opens.
 
 16. **`panel`**: a tab in the left column. `index.ts` exports `panel = { id, title, serve? }`, and a
    `panel.ts` or `panel.js` beside it exports `mount(element, api)`. Passe gives `mount` the tab's empty
@@ -1440,16 +1468,15 @@ plugin's settings.
    - `send(message)`, which resolves to what `serve`'s `receive(message)` returns in passe, and
      `onMessage(handler)` for what `serve`'s `send` posts back;
    - `openUrl(url)` for an http or https link and `focus(pane)` to show a session's pane;
-   - `activity` (`onUpdate`, `onSay`, `take`, `dismiss`, `errorAction`, `act`), `inbox` (`onItems`,
+   - `activity` (`onUpdate`, `onSay`, `take`, `dismiss`, `errorAction`, `act`), `inbox` (`headingOf`, `age`, `onItems`,
      `open`, `openTicket`, `refresh`) and `done` (`onItems`, `open`, `openLink`), the same events and
      actions the default tabs use. Each `on…` returns a function that stops it.
 
    `serve({ taskHome, send, openUrl })` runs in passe when the tab is chosen and returns
    `{ receive?(message), dispose?() }`.
 
-   Passe ships three tabs, with the IDs `activity`, `inbox` and `done`. An installed plugin with one of
-   those IDs replaces that default in its place. A new ID adds a tab after the defaults, in plugin name
-   order. Two installed plugins with one ID are an error under Activity that names both; the default, if
+   An installed tab with ID `activity` replaces the built-in Activity tab. New IDs appear
+   after Activity in plugin load order. Two installed plugins with one ID are an error under Activity that names both; the default, if
    there is one, stays. To choose and order the tabs, list their IDs in `~/.task/passe.json`:
 
    ```json
@@ -1507,12 +1534,12 @@ A plugin that exports `pane` without a valid `pane` entry is refused, and Activi
 
 The window can be no narrower than the shown panes' widths plus 400 pixels for the document.
 
-Passe ships three panes as default plugins, which together give the usual layout:
-[activity](plugins/activity/README.md) on the left at the edge, [log-shelf](plugins/log-shelf/README.md)
-next to it while a log page is open, and [line](plugins/line/README.md) on the right.
+The starter places [activity](plugins/activity/README.md) on the left and
+[line](plugins/line/README.md) on the right. To list log pages beside Activity while a log
+is open, add `passe.use("./plugins/log-shelf")` to `init.ts`.
 
 - **Move or resize a default pane:** write `~/.task/plugins/<name>/plugin.json` with a `pane` entry.
-  The folder needs no `index.ts`. For example, `{"pane": {"side": "left", "order": 30, "width": 300}}`
+  For example, `{"pane": {"side": "left", "order": 30, "width": 300}}`
   in `~/.task/plugins/line/plugin.json` puts the line on the left, after the shelf.
 - **Remove one:** set its `width` to `0`.
 - **Replace one:** install a plugin with the same name that exports its own `pane`.

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 
 import { actionKeysOf, actionOf, type Press } from "../../src/keymap.ts";
 import { composeActions } from "../../src/plugins.ts";
-import settings from "./plugin.json" with { type: "json" };
+import schema from "./settings.schema.json" with { type: "json" };
 
-const keys = settings.keys;
+const keys = schema.properties.keys.default;
 assert.deepEqual(actionKeysOf(keys, composeActions), keys, "the shipped keymap is valid");
 
 let fails = 0;

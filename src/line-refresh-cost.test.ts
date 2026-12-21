@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import fs, { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -9,12 +10,13 @@ import { setImmediate as pause } from "node:timers/promises";
 import { workerLine, withLinks, type LineScan } from "./line.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
 import { parkedDir } from "./paths.ts";
-import { piLastWords } from "../plugins/pi/sessions.ts";
+import { piLastWords } from "./fixture-pi-sessions.ts";
 import { hostAddress, inspectHosts } from "./session-host.ts";
 import { changeState, createRecord } from "./session-record.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-line-cost-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "session-host");
 const host = adapterFor("session-host");
 assert.ok(host.kind === "run");
 const { inspect, inspectAsync } = host;

@@ -1,3 +1,4 @@
+import { fixtureProfiles } from "./fixture-profiles.ts";
 import { configureModels, parseCatalog, type Catalog } from "./models.ts";
 
 export const fixtureCatalog: Catalog = parseCatalog({
@@ -11,3 +12,5 @@ export const fixtureCatalog: Catalog = parseCatalog({
 });
 
 configureModels(fixtureCatalog);
+
+export const browserCatalog = { ...fixtureCatalog, profiles: fixtureProfiles };

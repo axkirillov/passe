@@ -23,7 +23,7 @@ class Element {
 }
 
 Object.assign(globalThis, { document: { createElement: (tag: string) => new Element(tag) } });
-const { createDoneList } = await import("./done-list.ts");
+const { createDoneList } = await import("./panel.ts");
 
 function check(name: string, actual: unknown, expected: unknown): void {
   assert.deepEqual(actual, expected, name);

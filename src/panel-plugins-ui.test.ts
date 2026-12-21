@@ -62,8 +62,13 @@ async function tabsBecome(expected: string) {
 const text = (selector: string) => ask(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`);
 
 try {
+  await tabsBecome("activity-tab");
+  const { installPlugins, removePlugin } = await import("./plugin-install.ts");
+  installPlugins("./plugins", ["inbox-tab"]);
   await tabsBecome("activity-tab,inbox-tab");
-  console.log("ok   without plugins the left column has the default Activity and Inbox tabs, and Done stays hidden");
+  removePlugin("inbox-tab");
+  await tabsBecome("activity-tab");
+  console.log("ok   the Inbox tab appears only while its plugin is installed");
 
   install("hello", `
 export const panel = {
@@ -87,7 +92,7 @@ export function mount(element: HTMLElement, api: Api): void {
   void api.send("ping").then((reply: unknown) => { element.dataset.reply = String(reply); });
 }
 `);
-  await tabsBecome("activity-tab,inbox-tab,hello-tab");
+  await tabsBecome("activity-tab,hello-tab");
   assert.equal(await text("#hello-panel"), "hello from a plugin");
   assert.equal(await text("#hello-tab .count"), "2");
   await wait(async () => await ask("document.getElementById('hello-panel').dataset.reply ?? null") === "pong:ping" ? true : undefined);
@@ -97,8 +102,8 @@ export function mount(element: HTMLElement, api: Api): void {
   install("my-inbox", `export const panel = { id: "inbox", title: "later" };\n`, `export function mount(element: HTMLElement): void { element.textContent = "my own inbox"; }\n`);
   await wait(async () => await text("#inbox-panel") === "my own inbox" ? true : undefined);
   assert.equal(await text("#inbox-tab"), "later");
-  assert.equal(await tabIds(), "activity-tab,inbox-tab,hello-tab", "the replacement keeps the default's place");
-  console.log("ok   a plugin whose tab ID is inbox replaces the default Inbox tab in its place");
+  assert.equal(await tabIds(), "activity-tab,hello-tab,inbox-tab", "the new inbox follows hello");
+  console.log("ok   a plugin can supply a different Inbox tab");
 
   writeFileSync(join(taskHome(), "passe.json"), JSON.stringify({ tabs: ["hello", "activity"] }));
   await tabsBecome("hello-tab,activity-tab");

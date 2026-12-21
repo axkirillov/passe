@@ -1,3 +1,4 @@
+import "./fixture-session-home.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { choiceOf, harnessOf, modelOf, pickOf } from "./agent.ts";

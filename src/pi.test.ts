@@ -1,9 +1,10 @@
+import "./fixture-session-home.ts";
 import { appendFileSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Processes } from "./line.ts";
-import { piSessions, piTranscript } from "../plugins/pi/sessions.ts";
+import { piSessions, piTranscript } from "./fixture-pi-sessions.ts";
 import type { Pane } from "./tmux.ts";
 
 const root = mkdtempSync(join(tmpdir(), "passe-pi-"));

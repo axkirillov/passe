@@ -29,15 +29,17 @@ export const multiplexerPlugin = { id: ${JSON.stringify(id)}, version: 1, create
 }) };`);
 }
 try {
+  assert.equal(loadMultiplexers(dir).size, 0);
+  assert.throws(() => chosen(undefined, {}), /No terminal plugin/);
   installPlugins(resolve("plugins"), ["tmux", "zellij", "session-host"]);
-  const installed = loadMultiplexers(dir, []);
+  const installed = loadMultiplexers(dir);
   assert.deepEqual([...installed].map(([id, a]) => [id, a.kind]), [["session-host", "run"], ["tmux", "pane"], ["zellij", "pane"]]);
   const listing = await listInstalledPlugins(dir);
   assert.deepEqual(listing.problems, []);
   assert.ok(listing.plugins.every(p => p.provides.includes("multiplexer")));
+  assert.equal(chosen(undefined, {}), "session-host");
   fixture("extra", "sample");
   assert.equal(chosen(undefined, { PASSE_MULTIPLEXER: "sample" }), "sample");
-  assert.equal(chosen(undefined, {}), "tmux");
   assert.equal(sessionOf(address), "project");
   assert.ok(killSession(address));
   for (const reading of [paneSnapshot(), (await readPaneSnapshot()).reading]) {

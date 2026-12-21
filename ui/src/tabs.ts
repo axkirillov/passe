@@ -1,10 +1,10 @@
 import type { PanelApi, PanelMount, Unsubscribe } from "../../src/plugin-api.ts";
 import type { Tab } from "../../src/panels.ts";
 import { mount as activityTab } from "../../plugins/activity-tab/panel.ts";
-import { mount as doneTab } from "../../plugins/done-tab/panel.ts";
-import { mount as inboxTab } from "../../plugins/inbox-tab/panel.ts";
+import { headingOf } from "../../src/inbox-item.ts";
+import { ago } from "./say.ts";
 
-const bundled: Record<string, PanelMount> = { "activity-tab": activityTab, "inbox-tab": inboxTab, "done-tab": doneTab };
+export const bundled: Record<string, PanelMount> = { "activity-tab": activityTab };
 
 type Listener<T> = (value: T) => void;
 
@@ -92,6 +92,8 @@ function apiFor(id: string, at: Mounted): PanelApi {
       act: (reports) => passe.errors.act(reports),
     },
     inbox: {
+      headingOf,
+      age: ago,
       onItems: (handler) => track(inboxItems.listen(handler)),
       open: (item) => passe.inbox.open(item),
       openTicket: (item) => passe.inbox.openTicket(item),

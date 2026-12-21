@@ -28,7 +28,7 @@ process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = queue;
 mkdirSync(queue);
 const { installPlugins } = await import("./plugin-install.ts");
-installPlugins(join(process.cwd(), "plugins"), ["workflows"]);
+installPlugins(join(process.cwd(), "plugins"), ["workflows", "session-host"]);
 const { scan } = await import("./line.ts");
 const { openSession } = await import("./lifecycle.ts");
 const { archiveMessage } = await import("./archive.ts");

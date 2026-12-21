@@ -1,3 +1,5 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
+import "./fixture-harness-host.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +8,7 @@ import { join } from "node:path";
 const home = mkdtempSync(join(tmpdir(), "passe-received-"));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 
 try {
   const { receivedPrompt } = await import("./lifecycle.ts");

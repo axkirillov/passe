@@ -71,19 +71,14 @@ test("the editor lists installed plugins and the defaults they do not replace", 
     mkdirSync(join(dir, "login"));
     const installed = [{ name: "login", dir: join(dir, "login"), schema, defaults: {} }];
     assert.deepEqual(editablePlugins(dir, installed).map(p => [p.name, p.installed, p.file]), [
-      ["claude", false, join(dir, "claude", "plugin.json")],
-      ["compose", false, join(dir, "compose", "plugin.json")],
       ["done-card", false, join(dir, "done-card", "plugin.json")],
-      ["expo", false, join(dir, "expo", "plugin.json")],
-      ["line", false, join(dir, "line", "plugin.json")],
       ["login", true, join(dir, "login", "plugin.json")],
-      ["pi", false, join(dir, "pi", "plugin.json")],
       ["row-actions", false, join(dir, "row-actions", "plugin.json")],
       ["waiting", false, join(dir, "waiting", "plugin.json")],
     ]);
-    mkdirSync(join(dir, "expo"));
-    writeFileSync(join(dir, "expo", "index.ts"), "");
-    assert.deepEqual(editablePlugins(dir, installed).map(p => p.name), ["claude", "compose", "done-card", "line", "login", "pi", "row-actions", "waiting"], "an installed expo replaces the default one");
+    mkdirSync(join(dir, "row-actions"));
+    writeFileSync(join(dir, "row-actions", "index.ts"), "");
+    assert.deepEqual(editablePlugins(dir, installed).map(p => p.name), ["done-card", "login", "waiting"], "installed row actions replace the default one");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

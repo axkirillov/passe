@@ -1,3 +1,5 @@
+import "./fixture-session-home.ts";
+import "./fixture-harness-host.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { sessionMarkers, unsettingSessionMarkers, withoutSessionMarkers } from "./session-markers.ts";

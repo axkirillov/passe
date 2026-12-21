@@ -1,6 +1,6 @@
 # tmux
 
-Passe includes the tmux adapter and uses it by default. To install the adapter separately, run `passe plugin install axkirillov/passe/plugins/tmux` on the machine running Passe.
+Add `passe.use("./plugins/tmux")` to `init.ts` and restart Passe to install the adapter.
 
 Install **tmux on the Passe machine**. On macOS with Homebrew, run `brew install tmux`. On Debian or Ubuntu, run `sudo apt-get install tmux`. Verify with `tmux -V`. If tmux is outside `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`, set `PASSE_TMUX` to its absolute executable path in Passe’s environment.
 

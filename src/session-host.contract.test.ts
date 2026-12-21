@@ -66,8 +66,8 @@ if (interrupt) {
   assert.fail(`did not interrupt at retirement: ${JSON.stringify(result)}`);
 }
 
+installPlugins(resolve("plugins"), ["session-host", "tmux"]);
 if (guest) {
-  installPlugins(resolve("plugins"), ["session-host"]);
   mkdirSync(inside);
   const guestPath = [dirname(process.execPath), "/usr/bin", "/bin"].join(":");
   writeFileSync(guestRunner, `#!/bin/sh\nexport HOME=${JSON.stringify(guestHome)} PATH=${JSON.stringify(guestPath)}\nexec "$@"\n`, { mode: 0o755 });

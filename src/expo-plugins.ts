@@ -2,14 +2,13 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
-import { expoPlugin as bundled } from "../plugins/expo/expo.ts";
 import type { ExpoPlugin } from "./plugin-api.ts";
 import { pluginsDir } from "./plugins.ts";
 import { pluginFolders } from "./init-script.ts";
 
-export type LoadedExpo = { plugin: ExpoPlugin; from?: string };
+export type LoadedExpo = { plugin: ExpoPlugin; from: string };
 
-export function loadExpo(dir = pluginsDir(), fallback: ExpoPlugin = bundled): LoadedExpo {
+export function loadExpo(dir = pluginsDir()): LoadedExpo {
   let found: { name: string; plugin: ExpoPlugin } | undefined;
   for (const { name, dir: folder } of pluginFolders(dir).folders) {
     const file = join(folder, "expo.ts");
@@ -19,5 +18,6 @@ export function loadExpo(dir = pluginsDir(), fallback: ExpoPlugin = bundled): Lo
     if (found) throw new Error(`Both ${found.name} and ${name} provide the expo; remove one of them.`);
     found = { name, plugin };
   }
-  return found ? { plugin: found.plugin, from: found.name } : { plugin: fallback };
+  if (!found) throw new Error('No Expo plugin is loaded. Add passe.use("./plugins/expo") to init.ts and restart Passe to route tasks.');
+  return { plugin: found.plugin, from: found.name };
 }

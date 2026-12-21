@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,6 +6,7 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-stray-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 const sessions = join(home, "sessions");
 mkdirSync(sessions, { recursive: true });
 mkdirSync(process.env.RELAY_QUEUE_DIR, { recursive: true });
@@ -24,7 +26,7 @@ process.env.PASSE_TMUX = onePane;
 
 const { scan } = await import("./line.ts");
 const { endStray, reviveStray } = await import("./stray.ts");
-const { focus, killSession } = await import("./tmux.ts");
+const { focus, killSession } = await import("./fixture-tmux.ts");
 const { launchedInPane } = await import("./fixture-records.ts");
 for (const pane of ["alive:@1.%1", "alive:@531.%531", "alive:@99.%99", "alive:@98.%98", "alive:@97.%97"]) launchedInPane(pane);
 

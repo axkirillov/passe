@@ -1,6 +1,9 @@
+import { useProfiles } from "../../src/harness-models.ts";
 import type { LinePanelApi, LinePanelMount, LinePayload, Unsubscribe } from "../../src/plugin-api.ts";
 import type { LinePanelRef } from "../../src/panels.ts";
 import { mount as bundledMount } from "../../plugins/line/panel.ts";
+
+useProfiles(passe.modelCatalog?.profiles ?? []);
 
 type Listener<T> = (value: T) => void;
 

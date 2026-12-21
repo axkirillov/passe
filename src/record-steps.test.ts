@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -6,6 +7,7 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-record-steps-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 
 const { advanceLeaving, beginLeaving, changeState, createRecord, readJournal, readRecord, recordDir, recordsThatMayLeave, startRun } = await import("./session-record.ts");
 const steps = await import("./record-steps.ts");

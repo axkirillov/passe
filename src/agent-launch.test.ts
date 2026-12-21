@@ -1,3 +1,4 @@
+import "./fixture-session-home.ts";
 import assert from "node:assert/strict";
 import { delimiter } from "node:path";
 

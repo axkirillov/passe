@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { pluginsDir } from "./plugins.ts";
 
-export function installSessionPlugin(name: "handoff" | "log", settings?: unknown, dir = pluginsDir()): string {
+export function installSessionPlugin(name: "handoff" | "log" | "expo", settings?: unknown, dir = pluginsDir()): string {
   const target = join(dir, name);
   mkdirSync(target, { recursive: true });
   cpSync(fileURLToPath(new URL(`../plugins/${name}/`, import.meta.url)), target, { recursive: true });

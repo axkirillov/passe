@@ -1,3 +1,5 @@
+import "./fixture-harness-host.ts";
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -6,6 +8,9 @@ import { dirname, join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "expo-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
+const { installSessionPlugin } = await import("./fixture-session-plugins.ts");
+installSessionPlugin("expo");
 const O = await import("./expo.ts");
 const { roundDir, taskHome } = await import("./paths.ts");
 const expoSettingsFile = join(taskHome(), "plugins", "expo", "plugin.json");

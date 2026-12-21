@@ -1,3 +1,4 @@
+import { bind, host } from "./host.ts";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 
@@ -5,10 +6,9 @@ import { offerOf, piBehind, piCheckMs, piDevLatest, piRunner, updatePi } from ".
 import { model } from "./model.ts";
 import type { HarnessPlugin } from "passe/plugin-api";
 import { piSessionsDir, piSettingsFile, piStateDir, piTrustFile } from "./paths.ts";
-import { insidePath, onMachine } from "../../src/machine.ts";
 
 export function trustPi(cwd: string, store = piTrustFile()): string | undefined {
-  const target = onMachine(cwd) ? insidePath(cwd) : realpathSync(cwd);
+  const target = host.onMachine(cwd) ? host.insidePath(cwd) : realpathSync(cwd);
   return locked(store, () => {
     const data = read(store);
     for (let dir = target; ; ) {
@@ -70,7 +70,7 @@ function resumed(args?: string): string | undefined {
 }
 
 export const harnessPlugin: HarnessPlugin = {
-  version: 1, model, resumeBy: "transcript",
+  bind, version: 1, model, resumeBy: "transcript",
   resumeArgument: resumed, sessionsDir: piSessionsDir, stateDir: piStateDir,
   trust: cwd => trustPi(cwd), defaultModel: piDefaults,
   usageContext: () => ({ piSessionsDir: piSessionsDir() }),

@@ -1,3 +1,5 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
+import "./fixture-harness-host.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -89,6 +91,7 @@ writeFileSync(store, JSON.stringify({ [tree]: "yes" }));
 assert.throws(() => trustPi(tree, store), /true, false or null/, "an unexpected value is reported");
 
 process.env.RELAY_QUEUE_DIR = join(root, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 const { claudeConfigFile } = await import("../plugins/claude/paths.ts");
 const { piTrustFile } = await import("../plugins/pi/paths.ts");
 writeFileSync(claudeConfigFile(), JSON.stringify({ projects: {} }, null, 2));

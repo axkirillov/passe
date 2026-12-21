@@ -1,10 +1,11 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Session } from "./line.ts";
-import { binary } from "./tmux.ts";
+import { binary } from "./fixture-tmux.ts";
 import { landed, leftTheLine, paste, pasteLater, receipt, receiptMark, sizeOf, stillWorking } from "./send.ts";
 
 let fails = 0;
@@ -18,6 +19,8 @@ function check(label: string, got: unknown, want: unknown) {
 }
 
 const home = mkdtempSync(join(tmpdir(), "passe-send-"));
+process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 check("the receipt looks for the first line, JSON-escaped", receiptMark('\n  say "hi"\nsecond line'), 'say \\"hi\\"');
 
 const transcript = join(home, "transcript.jsonl");

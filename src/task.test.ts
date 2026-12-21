@@ -1,3 +1,4 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-workflow-host.ts";
 import { fixtureCatalog } from "./fixture-catalog.ts";
 import assert from "node:assert/strict";
@@ -11,10 +12,15 @@ import { roundFlags } from "./session-cli.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-task-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 const { installSessionPlugin } = await import("./fixture-session-plugins.ts");
 installSessionPlugin("log");
+installSessionPlugin("expo");
 const { acceptComposition, acceptTask, runTask } = await import("./task.ts");
-const { expoPrompt, readExpo, saveExpoReason } = await import("./expo.ts");
+const { expoTask, expoFeedbackGuide, readExpo, saveExpoReason } = await import("./expo.ts");
+const { expoPrompt: prompt, routingFile } = await import("../plugins/expo/expo.ts");
+const { taskHome } = await import("./paths.ts");
+const expoPrompt = (dir: string, sessions: string[] = []) => prompt(expoTask(dir, sessions), { taskHome: taskHome(), doneCardGuide: expoFeedbackGuide });
 const { first } = await import("./log.ts");
 const { agentDir, artifactsDir, requestFile, roundIdOf, workflowsDir } = await import("./paths.ts");
 const { piStateDir } = await import("../plugins/pi/paths.ts");
@@ -299,8 +305,7 @@ phases:
   assert.deepEqual(JSON.parse(piLaunch.options.env.PASSE_EXPO_COMMANDS!), ["passe sessions", "passe start", "passe expo done"]);
   assert.equal(piLaunch.options.env.PASSE_TASK_ROUND, onPi.dir);
   assert.equal(piLaunch.options.env.PASSE_PI_STATE_DIR, piStateDir());
-  const { routingFile } = await import("./expo.ts");
-  writeFileSync(routingFile(), "- feed work goes to admin-service\n");
+  writeFileSync(routingFile(taskHome()), "- feed work goes to admin-service\n");
   assert.match(expoPrompt(onPi.dir, ["parked  passe/later  1d ago"]), /<routing>\n- feed work goes to admin-service\n<\/routing>\n\n<sessions>\nparked  passe\/later  1d ago\n<\/sessions>$/, "the routing rules and the sessions follow the task");
   assert.match(expoPrompt(onPi.dir), /by the user's routing rules/);
 } finally { rmSync(home, { recursive: true, force: true }); }

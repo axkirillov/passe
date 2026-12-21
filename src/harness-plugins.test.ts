@@ -1,6 +1,7 @@
+import { installHarnessFixtures } from "./fixture-models.ts";
 import "./fixture-workflow-host.ts";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { rmSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentSpec } from "./agent-launch.ts";
@@ -33,11 +34,13 @@ function add(folder: string, id: string) {
   `);
 }
 
+assert.equal(loadHarnesses(dir).size, 0);
+installHarnessFixtures(join(root, "task"));
 add("provider", "codex");
 const ids = ["claude", "pi", "codex"];
 for (let mask = 0; mask < 8; mask++) {
   const enabled = ids.filter((_, index) => mask & (1 << index));
-  const entries = loadHarnesses(dir, undefined, parsePassConfig({ harnesses: enabled }).harnesses);
+  const entries = loadHarnesses(dir, parsePassConfig({ harnesses: enabled }).harnesses);
   assert.deepEqual([...entries.keys()], enabled);
   const profiles = [...entries.values()].map(plugin => plugin.model);
   if (!enabled.length) {
@@ -93,6 +96,7 @@ assert.throws(() => savedHarness("pi", transcript), /Install the missing/);
 assert.equal(harnesses().has("pi"), false);
 add("fourth", "local");
 assert.equal(loadHarnesses(dir).size, 4);
+rmSync(join(dir, "pi"), { recursive: true });
 add("replacement", "pi");
 assert.equal(loadHarnesses(dir).get("pi")?.model.label, "Mock");
 add("duplicate", "pi");

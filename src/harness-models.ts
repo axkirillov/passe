@@ -1,9 +1,5 @@
-import { bundledModels } from "../plugins/profiles.ts";
 import type { HarnessModel } from "./plugin-api.ts";
 export type { HarnessModel };
-
-export { bundledModels };
-
 
 export function validHarnessId(id: unknown): id is string {
   return typeof id === "string" && /^[a-z][a-z0-9-]*$/.test(id) && !["task", "fixer", "constructor"].includes(id);
@@ -13,7 +9,11 @@ export function profileMap(entries: HarnessModel[]) {
   return new Map(entries.map(entry => [entry.id, entry]));
 }
 
-let profiles = profileMap(bundledModels);
+let profiles = new Map<string, HarnessModel>();
+export function currentProfiles() {
+  return [...profiles.values()];
+}
+
 export function useProfiles(entries: HarnessModel[]) {
   profiles = profileMap(entries);
 }

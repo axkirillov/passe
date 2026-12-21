@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fixtureCatalog } from "../../src/fixture-catalog.ts";
 import { models, effortLabel, defaultPick } from "../../src/models.ts";
-import composeSettings from "./plugin.json" with { type: "json" };
+import composeSchema from "./settings.schema.json" with { type: "json" };
 
 class Element {
   children: Element[] = [];
@@ -49,7 +49,7 @@ const hint = (keys: string) => {
 const hints = { start: hint("start"), move: hint("up down"), cancel: hint("cancel") };
 const calls: unknown[][] = [];
 let open: (value: unknown) => void;
-let openKeys: Record<string, string[]> = composeSettings.keys;
+let openKeys: Record<string, string[]> = composeSchema.properties.keys.default;
 let warned: (value: boolean) => void;
 let cancel = 0;
 let openedModels = 0;
@@ -618,6 +618,6 @@ press("j", { ctrlKey: true, code: "KeyJ" });
 await flush();
 assert.equal(calls.length, beforeRemapped + 1);
 assert.equal((calls.at(-1) as unknown[])[0], "remapped");
-openKeys = composeSettings.keys;
+openKeys = composeSchema.properties.keys.default;
 reset();
 console.log("ok   the card's keys and hints come from the keymap passe sends");

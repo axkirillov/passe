@@ -1,13 +1,13 @@
+import type { Step, Tail } from "passe/plugin-api";
+import { host } from "./host.ts";
 import { closeSync, openSync, readSync, statSync } from "node:fs";
-import { condense, labelOf, when, type Step, type Tail } from "../../src/transcript.ts";
 import { join } from "node:path";
 
 import { projectsDir } from "./paths.ts";
-import { insidePath } from "../../src/machine.ts";
 
 
 export function transcriptFile(sessionId: string, cwd: string): string {
-  return join(projectsDir(), insidePath(cwd).replace(/[^A-Za-z0-9-]/g, "-"), `${sessionId}.jsonl`);
+  return join(projectsDir(), host.insidePath(cwd).replace(/[^A-Za-z0-9-]/g, "-"), `${sessionId}.jsonl`);
 }
 
 const minute = 60_000;
@@ -143,7 +143,7 @@ function readTail(chunk: string, partialFirstLine: boolean, cwd: string): Read {
     } catch {
       continue;
     }
-    if (spokeAt === undefined && entry.type === "assistant") spokeAt = when(entry.timestamp);
+    if (spokeAt === undefined && entry.type === "assistant") spokeAt = host.when(entry.timestamp);
     if (context === undefined && !compacted && entry.type === "assistant") {
       context = fullness(entry.message?.usage);
     }
@@ -173,11 +173,11 @@ function readTail(chunk: string, partialFirstLine: boolean, cwd: string): Read {
         .map((block) => block.text as string)
         .join("\n")
         .trim();
-      if (text) lastWords = condense(text);
+      if (text) lastWords = host.condense(text);
     }
 
     if (steps.length < depth) {
-      const at = when(entry.timestamp);
+      const at = host.when(entry.timestamp);
       let called = false;
       for (let j = content.length - 1; j >= 0; j--) {
         const block = content[j];
@@ -186,7 +186,7 @@ function readTail(chunk: string, partialFirstLine: boolean, cwd: string): Read {
         if (steps.length >= depth) continue;
         const id = typeof block.id === "string" ? block.id : "";
         steps.push({
-          label: labelOf(block.name, block.input ?? {}, cwd),
+          label: host.labelOf(block.name, block.input ?? {}, cwd),
           at,
           running: newest && !answered.has(id),
         });
@@ -271,7 +271,7 @@ function readWhole(chunk: string, partialLastLine: boolean, cwd: string): Conver
       continue;
     }
     if (entry.isSidechain) continue;
-    const at = when(entry.timestamp);
+    const at = host.when(entry.timestamp);
 
     if (entry.type === "user") {
       const said = typed(entry.message?.content);
@@ -285,7 +285,7 @@ function readWhole(chunk: string, partialLastLine: boolean, cwd: string): Conver
       if (block.type === "text" && typeof block.text === "string" && block.text.trim()) {
         turns.push({ who: "it", text: paragraph(block.text), at });
       } else if (block.type === "tool_use" && typeof block.name === "string") {
-        turns.push({ who: "did", text: labelOf(block.name, block.input ?? {}, cwd), at });
+        turns.push({ who: "did", text: host.labelOf(block.name, block.input ?? {}, cwd), at });
       }
     }
   }

@@ -1,9 +1,12 @@
+import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
+import "./fixture-harness-host.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-transcript-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 
 const { read, tail, transcriptFile } = await import("../plugins/claude/transcript.ts");
 
