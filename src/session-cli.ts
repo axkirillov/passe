@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -26,7 +26,7 @@ import { byFile, harnesses } from "./harness-plugins.ts";
 import { requireProfile } from "./harness-models.ts";
 import { defaultHarness } from "./models.ts";
 import { conversationFile } from "./conversation.ts";
-import { relayBin, relayPath } from "./relay-bin.ts";
+import { enterCard, takeAnswer } from "./cards.ts";
 import { sessionsFromCli } from "./sessions-cli.ts";
 import { framed, liveTransport, parseSend, sendTo } from "./send-cli.ts";
 import { createRoutedWorktree, requireWorktree } from "./worktree.ts";
@@ -403,6 +403,8 @@ export function askOwner(kind: AskKind, session: Session): Session {
   return session.recordId ? session : { ...session, recordId: ensureRecord(session).id };
 }
 
+const cardPollMs = 250;
+
 async function ask(
   kind: AskKind,
   message: string,
@@ -411,30 +413,36 @@ async function ask(
   declinedText?: string,
 ): Promise<number> {
   const source = asker ?? askOwner(kind, caller());
-  const bin = relayBin();
-  if ("why" in bin) throw new Error(bin.why);
   const file = writeAsk(kind, source, message, new Date(), data);
-  return new Promise((done, fail) => {
-    const child = spawn(bin.path, [file], { cwd: askCwd(source.cwd, file), stdio: ["inherit", "pipe", "inherit"], env: { ...process.env, PATH: relayPath() } });
-    let said = "";
-    child.stdout!.setEncoding("utf8").on("data", (chunk: string) => { said += chunk; });
-    child.once("error", (e) => fail(new Error(`\`${bin.path} ${file}\` would not start: ${e.message}`)));
-    child.once("close", async (code, signal) => {
-      const result = await awaitResult(file);
-      if (result) {
-        takeDeclined(file);
-        takeReply(file);
-        process.stdout.write(`passe: ${result.ok ? result.note : result.why}\n`);
-        return done(result.ok ? 0 : 1);
+  const leave = enterCard(file, taskOf(askCwd(source.cwd, file)), process.env.PASSE_SESSION);
+  const stop = () => {
+    leave();
+    process.stdout.write("passe: the card was closed without an answer.\n");
+    process.exit(1);
+  };
+  process.once("SIGTERM", stop);
+  process.once("SIGINT", stop);
+  try {
+    for (;;) {
+      const answer = takeAnswer(file);
+      if (answer !== undefined) {
+        const result = await awaitResult(file);
+        if (result) {
+          takeDeclined(file);
+          takeReply(file);
+          process.stdout.write(`passe: ${result.ok ? result.note : result.why}\n`);
+          return result.ok ? 0 : 1;
+        }
+        const reply = takeReply(file);
+        const declined = takeDeclined(file);
+        process.stdout.write(reply ?? reportAnswer(answer, declined, declinedText));
+        return 0;
       }
-      const reply = takeReply(file);
-      if (reply !== undefined) {
-        takeDeclined(file);
-        process.stdout.write(reply);
-        return done(0);
-      }
-      process.stdout.write(reportAnswer(said, takeDeclined(file), declinedText));
-      done(code ?? (signal ? 1 : 0));
-    });
-  });
+      await new Promise((wake) => setTimeout(wake, cardPollMs));
+    }
+  } finally {
+    process.off("SIGTERM", stop);
+    process.off("SIGINT", stop);
+    leave();
+  }
 }
