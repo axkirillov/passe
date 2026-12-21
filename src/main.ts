@@ -4188,6 +4188,9 @@ function main() {
         try { limits.use(usageProviderIn(loaded)); }
         catch (error) { limits.dispose(); console.error(`passe: ${error}`); }
       }
+      const problems = loaded.problems.filter(problem => problem.startsWith("init.ts"));
+      if (problems.length) post({ id: "init-script", title: "Check init.ts", state: "attention", detail: problems.join("\n") });
+      else post({ id: "init-script", state: "attention", title: "", gone: true });
       const chosenLine = lineIn(loaded);
       useLine(chosenLine?.line ?? emptyLine, loaded.problems.filter(problem => problem.startsWith("more than one plugin provides the line")));
       useLinePanel(chosenLine?.plugin);

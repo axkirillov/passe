@@ -33,6 +33,12 @@ try {
   assert.deepEqual(pluginFolders(plugins, init).folders.map(folder => folder.name), [...starterDefaults], "the starter loads what it installed");
   console.log("ok a missing init.ts gets the starter, and its defaults are installed");
 
+  writeFileSync(init, 'export default function () { throw new Error("broken"); }');
+  const recovered = pluginFolders(plugins, init);
+  assert.deepEqual(recovered.folders.map(folder => folder.name), starterDefaults);
+  assert.match(recovered.problems.join(" "), /broken.*starter defaults/);
+  assert.match(readFileSync(init, "utf8"), /broken/, "a broken script stays available for repair");
+  writeFileSync(init, starterInit());
   const again = prepareDefaults(plugins, init, { kind: "local", dir: local });
   assert.deepEqual(again, { wroteStarter: false, installed: [], updated: [], problems: [] }, "nothing happens when all is there");
   console.log("ok a second launch changes nothing");

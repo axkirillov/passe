@@ -3,19 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { buildRepository } from "./app-update.ts";
-import { readInit } from "./init-script.ts";
+import { readInit, starterInit } from "./init-script.ts";
 import { installPluginDir, readInstallMeta } from "./plugin-install.ts";
 
-export const starterDefaults: readonly string[] = ["pi", "session-host", "line", "expo", "settings-editor", "compose"];
-
-export function starterInit(names: readonly string[] = starterDefaults): string {
-  return [
-    "export default function (passe) {",
-    ...names.map(name => `  passe.use("./plugins/${name}");`),
-    "}",
-    "",
-  ].join("\n");
-}
+export { starterDefaults, starterInit } from "./init-script.ts";
 
 export type DefaultsSource = { kind: "local"; dir: string } | { kind: "git"; url: string; commit?: string };
 

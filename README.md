@@ -1108,7 +1108,8 @@ export default function (passe: PasseInit) {
 The function runs synchronously. `passe.home` gives the absolute path of the folder containing
 `init.ts`. Passe reads the file again when it changes. A folder `init.ts`
 uses wins over a folder of the same name in `~/.task/plugins/`. A missing folder, a repeated
-name or an error in `init.ts` shows as a plugin problem, and the rest still loads. Every entry
+name or an error in `init.ts` appears in Activity. If the script fails to run, Passe loads the
+starter defaults and leaves the script in place for repair. Every entry
 file a plugin can have (`harness.ts`, `expo.ts`, `worktree-hook.ts` and the others below) works
 the same in a folder from `init.ts`.
 

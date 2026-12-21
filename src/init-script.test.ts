@@ -62,7 +62,7 @@ try {
 }
 `);
   const thrown = await loadPlugins();
-  assert.deepEqual(thrown.plugins.map(plugin => plugin.name).sort(), ["done", "merge"], "what init.ts used before it failed still loads");
+  assert.deepEqual(thrown.plugins.map(plugin => plugin.name).sort(), ["done"], "a failed script cannot leave a partial configuration");
   assert.match(thrown.problems.join("\n"), /init\.ts did not run: typo on line 3/);
   writeFileSync(init, `export const use = 1;\n`);
   const noDefault = await loadPlugins();

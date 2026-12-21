@@ -3,7 +3,19 @@ import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync } from "nod
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { threadId } from "node:worker_threads";
 import type { PasseInit } from "./plugin-api.ts";
+
+export const starterDefaults: readonly string[] = ["pi", "session-host", "line", "expo", "settings-editor", "compose"];
+
+export function starterInit(names: readonly string[] = starterDefaults): string {
+  return [
+    "export default function (passe) {",
+    ...names.map(name => `  passe.use("./plugins/${name}");`),
+    "}",
+    "",
+  ].join("\n");
+}
 
 export type PluginFolder = { name: string; dir: string };
 export type PluginFolders = { folders: PluginFolder[]; problems: string[] };
@@ -15,7 +27,7 @@ export function initFileBeside(pluginsDir: string): string {
 
 function freshRequire(file: string): Record<string, unknown> {
   const version = createHash("sha1").update(readFileSync(file)).digest("hex").slice(0, 12);
-  const copy = join(dirname(file), `.${basename(file, ".ts")}-${process.pid}-${version}.ts`);
+  const copy = join(dirname(file), `.${basename(file, ".ts")}-${process.pid}-${threadId}-${version}.ts`);
   copyFileSync(file, copy);
   try {
     return createRequire(copy)(copy);
@@ -30,6 +42,11 @@ export function readInit(file: string): UsedFolders {
   const requested: string[] = [];
   const problems: string[] = [];
   const name = basename(file);
+  const fallback = (reason: string): UsedFolders => {
+    const requested = starterDefaults.map(part => resolve(dirname(file), "plugins", part));
+    const folders = requested.filter(dir => existsSync(join(dir, "index.ts"))).map(dir => ({ name: basename(dir), dir }));
+    return { requested, folders, problems: [`${reason} Passe is using the starter defaults.`] };
+  };
   const passe: PasseInit = {
     home: resolve(dirname(file)),
     use(folder) {
@@ -48,13 +65,16 @@ export function readInit(file: string): UsedFolders {
   };
   try {
     const module = freshRequire(file);
-    if (typeof module.default !== "function") problems.push(`${name} must export a default function that takes passe.`);
-    else {
-      const ran: unknown = module.default(passe);
-      if (ran instanceof Promise) problems.push(`${name}'s default function must not be async; passe reads it synchronously.`);
+    if (typeof module.default !== "function") return fallback(`${name} must export a default function that takes passe.`);
+    const synchronous = `${name}'s default function must not be async.`;
+    if (module.default.constructor.name === "AsyncFunction") return fallback(synchronous);
+    const ran: unknown = module.default(passe);
+    if (ran instanceof Promise) {
+      void ran.catch(() => {});
+      return fallback(synchronous);
     }
   } catch (e) {
-    problems.push(`${name} did not run: ${e instanceof Error ? e.message : String(e)}`);
+    return fallback(`${name} did not run: ${e instanceof Error ? e.message : String(e)}`);
   }
   return { folders, problems, requested };
 }
