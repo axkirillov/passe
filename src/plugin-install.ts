@@ -354,6 +354,7 @@ export async function listInstalledPlugins(dir = pluginsDir()): Promise<{ plugin
     if (plugin.errorAction) provides.push(`errorAction (${plugin.errorAction.label})`);
     for (const command of plugin.cli ?? []) provides.push(`cli (passe ${command.name})`);
     if (plugin.askCard) provides.push(`askCard (${plugin.askCard.kind})`);
+    if (plugin.diffReview) provides.push("diffReview");
     if (plugin.activity) provides.push("activity");
     if (plugin.inboxSource) provides.push("inboxSource");
     if (plugin.workflows) provides.push("workflows");

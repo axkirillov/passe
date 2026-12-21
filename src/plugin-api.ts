@@ -63,7 +63,10 @@ export type AskCardFace = {
 };
 export type AskCardResult = { ok: true } | { ok: false; why: string };
 export type AskCardRunResult = { ok: true; note: string } | { ok: false; why: string };
-export type AskCardRelayResult = { edited: true; diff: string } | { edited: false } | { error: string };
+export type DiffReviewResult = { edited: true; diff: string } | { edited: false } | { error: string };
+export type DiffReviewOptions = { content: string; name?: string; cwd?: string };
+export type DiffReviewContext = { env: NodeJS.ProcessEnv; shown(source: string): void };
+export type PluginDiffReview = { open(options: DiffReviewOptions, ctx: DiffReviewContext): Promise<DiffReviewResult> };
 export type AskCardActivity = { title: string; detail: string; doneTitle: string };
 export type AskCardSession = { sessionId: string; cwd: string; worktree: string; named?: string };
 export type EndTarget =
@@ -81,7 +84,7 @@ export type AskCardContext = {
   decline(): Promise<AskCardResult>;
   complete(run: () => Promise<AskCardRunResult>, activity: AskCardActivity): Promise<AskCardResult>;
   openUrl(url: string): void;
-  openRelay(options: { content: string; name?: string; cwd?: string }): Promise<AskCardRelayResult>;
+  reviewDiff?(options: DiffReviewOptions): Promise<DiffReviewResult>;
   replyAndClose(text: string): Promise<AskCardResult>;
   text(): Promise<string | undefined>;
   endTarget(): EndTarget;
@@ -330,6 +333,7 @@ export type PluginModule = {
   errorAction?: ErrorAction;
   cli?: PluginCli;
   askCard?: PluginAskCard;
+  diffReview?: PluginDiffReview;
   activity?: PluginActivity;
   idleCheck?: PluginIdleCheck;
   namedPicks?: PluginNamedPicks;
