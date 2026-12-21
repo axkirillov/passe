@@ -104,15 +104,19 @@ function parsedDefinition(text: string) {
   if (!known) {
     if (parsedDefinitions.size >= parsedDefinitionsKept) parsedDefinitions.clear();
     const definition = parse(text, true);
-    known = { definition, phases: "why" in definition ? "" : JSON.stringify(definition.phases) };
+    known = { definition, phases: "why" in definition ? "" : phasesKey(definition.phases) };
     parsedDefinitions.set(text, known);
   }
   return known;
 }
 
+function phasesKey(phases: Phase[]): string {
+  return JSON.stringify(phases.map(({ name, agent, model, effort, instruction }) => ({ name, agent, model, effort, instruction })));
+}
+
 function validateDefinition(run: Run, round: string, text: string) {
   const { definition, phases } = parsedDefinition(text);
-  if ("why" in definition || definition.usesAliases || phases !== JSON.stringify(run.phases)) throw new Error(`workflow snapshot and state disagree: ${join(round, "workflow-state.json")}`);
+  if ("why" in definition || definition.usesAliases || phases !== phasesKey(run.phases)) throw new Error(`workflow snapshot and state disagree: ${join(round, "workflow-state.json")}`);
   return { run, settings: structuredClone(definition.settings) };
 }
 
