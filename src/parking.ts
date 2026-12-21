@@ -4,7 +4,8 @@ import { linked, taskOf } from "./about.ts";
 import { harnessOf } from "./agent.ts";
 import { heldByRelay } from "./border.ts";
 import type { Session } from "./line.ts";
-import { doneLines, handoffPrompt, logLines, transcriptList } from "./handoff-context.ts";
+import { openingMessage } from "./handoff-context.ts";
+import { leaveLines } from "./handoff-plugins.ts";
 import { openSession, runtime, transcriptOf, type Result, type Runtime } from "./lifecycle.ts";
 import { modelFor, modelPick, pickFlags, type ModelPick } from "./models.ts";
 import { claimed, dir as logDir, idOf, open as logFor, roundFor } from "./log.ts";
@@ -27,14 +28,16 @@ import { beginStep, currentStop, discardStop, finishStep, noteStep, pendingProce
 
 const wakeNote = 'Start the note with “Why wake: ” and one sentence on what happens if the work waits and what needs checking when it resumes.';
 
-export const parkMessage = [
-  "This session is being parked.",
-  "First bring your log up to date, so it says where the work really stands.",
-  "Then write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
-  wakeNote,
-  "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run, and the note is what the next session is handed.",
-  "Do not open a relay window and do not reply.",
-].join(" ");
+export function parkMessage(): string {
+  return [
+    "This session is being parked.",
+    ...leaveLines(),
+    "Write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
+    wakeNote,
+    "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run, and the note is what the next session is handed.",
+    "Do not open a relay window and do not reply.",
+  ].join(" ");
+}
 
 export type WaitStep = { label: string; doing: string; menu: string };
 
@@ -90,7 +93,7 @@ async function askSelectedToStop(session: Session, stop: Stop, send: SendLater, 
     ...(scheduling ? { scheduling: true } : {}),
     ...(stop.how === "wait" && stop.condition ? { condition: stop.condition } : {}),
   }, begun);
-  const sent: Sent = await send(session, stop.how === "park" ? parkMessage : stop.message).catch(error => ({ ok: false as const, why: String(error) }));
+  const sent: Sent = await send(session, stop.how === "park" ? parkMessage() : stop.message).catch(error => ({ ok: false as const, why: String(error) }));
   if (!sent.ok) {
     if (sent.uncertain) return { ok: false, uncertain: true, why: `${sent.why} The ${verb} request is still waiting for its handoff note.` };
     discardStop(request, `the ${verb} message was not sent: ${sent.why}`);
@@ -207,16 +210,9 @@ function finishParking(key: string): string | undefined {
 
 export function wakeMessage(record: Parked): string {
   const note = notePath(record.key);
-  const chain = record.transcript && existsSync(record.transcript) ? transcriptList(record.transcript) : undefined;
-  const head = chain
-    ? handoffPrompt(record.log, chain, record.task)
-    : [
-        "passe handoff.",
-        ...(record.task ? [`Read ${record.task} first; it is the original task.`] : []),
-        ...logLines(record.log),
-        ...doneLines(record.log),
-      ].join(" ");
-  return `${head} ${note} is the instruction the parked session left for whoever picks it up — start there.${waiting()?.wokenBecause(record) ?? ""}`;
+  const transcript = record.transcript && existsSync(record.transcript) ? record.transcript : undefined;
+  const head = openingMessage({ kind: "wake", log: record.log, task: record.task, transcript });
+  return `${head ? `${head}\n\n` : ""}${note} is the instruction the parked session left for whoever picks it up — start there.${waiting()?.wokenBecause(record) ?? ""}`;
 }
 
 function samePark(selected: Parked, current: Parked | undefined): current is Parked {

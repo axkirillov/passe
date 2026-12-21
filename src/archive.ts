@@ -9,7 +9,7 @@ import { heldByRelay } from "./border.ts";
 import { binary, runGit } from "./git.ts";
 import { announceWorktree } from "./worktree-hooks.ts";
 import type { Session } from "./line.ts";
-import { doneLines, handoffPrompt, logLines, transcriptList } from "./handoff-context.ts";
+import { openingMessage } from "./handoff-context.ts";
 import { openSession, type Result } from "./lifecycle.ts";
 import { pickFlags, type ModelPick } from "./models.ts";
 import { idOf } from "./log.ts";
@@ -22,14 +22,15 @@ import { landed, sizeOf, type SendLater, type Sent } from "./send.ts";
 import { abandonStep, beginStep, currentStop, discardStop, finishStep, noteStep, pendingProcessAlive, requestStop, type HostFacts } from "./record-steps.ts";
 import { advanceLeaving } from "./session-record.ts";
 import { launcher } from "./launch-record.ts";
+import { leaveLines } from "./handoff-plugins.ts";
 
 export function archiveMessage(binned = false): string {
   return [
     binned
       ? `This session is being put in the bin for ${binDays} days: its worktree is taken away as soon as you are done; if it is restored within that time, the work comes back in a fresh tree.`
       : "This session is being archived: its worktree is taken away as soon as you are done, and the work comes back in a fresh tree when it is restored.",
-    "First bring your log up to date, so it says where the work really stands.",
-    "Then write a note to a markdown file outside the worktree: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
+    ...leaveLines(),
+    "Write a note to a markdown file outside the worktree: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
     "Then run `passe archive --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run, and the note is what the next session is handed.",
     "Do not open a relay window and do not reply.",
   ].join(" ");
@@ -452,19 +453,12 @@ export async function emptyBin(now: number = Date.now(), trash?: (path: string) 
 }
 
 export function wakeMessage(record: Archived, applied: string): string {
-  const chain = record.transcript && existsSync(record.transcript) ? transcriptList(record.transcript) : undefined;
-  const head = chain
-    ? handoffPrompt(record.log, chain, record.task)
-    : [
-        "passe handoff.",
-        ...(record.task ? [`Read ${record.task} first; it is the original task.`] : []),
-        ...logLines(record.log),
-        ...doneLines(record.log),
-      ].join(" ");
+  const transcript = record.transcript && existsSync(record.transcript) ? record.transcript : undefined;
+  const head = openingMessage({ kind: "reopen", log: record.log, task: record.task, transcript });
   if (record.binned) {
-    return [head, `This worktree was closed into the bin and has just been restored. ${applied}`, ...(record.note === undefined ? [] : [handoffLine(record.key)])].join(" ");
+    return [head, [`This worktree was closed into the bin and has just been restored. ${applied}`, ...(record.note === undefined ? [] : [handoffLine(record.key)])].join(" ")].filter(Boolean).join("\n\n");
   }
-  return [head, `This worktree was archived and has just been restored. ${applied}`, handoffLine(record.key)].join(" ");
+  return [head, [`This worktree was archived and has just been restored. ${applied}`, handoffLine(record.key)].join(" ")].filter(Boolean).join("\n\n");
 }
 
 function handoffLine(key: string): string {

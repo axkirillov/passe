@@ -9,7 +9,10 @@ import type { Runtime } from "./lifecycle.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "continuation-lifecycle-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-const { handoffRequest, remindToHandOff } = await import("./handoff-watch.ts");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
+const { remindToHandOff } = await import("./handoff-watch.ts");
+const { handoffRequest } = await import("./handoff-plugins.ts");
 const { messagePath, saveMessage } = await import("./continuation.ts");
 const { handoffSession, receivedPrompt } = await import("./lifecycle.ts");
 const other = (agent: Agent): Agent => agent === "claude" ? "pi" : "claude";
@@ -63,7 +66,7 @@ try {
         const requests: string[] = [];
         const send = async (_session: Session, text: string) => { requests.push(text); return { ok: true as const }; };
         await remindToHandOff(source, send);
-        assert.deepEqual(requests, [handoffRequest]);
+        assert.deepEqual(requests, [handoffRequest()]);
         assert.deepEqual(calls, []);
         const message = `Continue the work for ${id}.\n`;
         saveMessage(source, message);
@@ -72,8 +75,8 @@ try {
         assert.equal(calls.some((args) => args[0] === "kill-pane"), ready);
         assert.equal(calls.filter((args) => args[0] === "new-session").length, 1);
         assert.equal(requests.length, 1);
-        assert.ok(prompt.endsWith(message));
-        assert.match(prompt, /Your log is/);
+        assert.ok(prompt.includes(message.trim()));
+        assert.match(prompt, /Your log is .*$/);
         assert.doesNotMatch(prompt, /Last agent turn|DO NOT CARRY THIS TURN/);
         const list = JSON.parse(prompt.match(/Prior sessions transcript list \(oldest→newest\): ("(?:\\.|[^"\\])*")/)![1]);
         assert.deepEqual(JSON.parse(readFileSync(list, "utf8")), [original]);

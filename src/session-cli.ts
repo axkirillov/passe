@@ -20,7 +20,7 @@ import { expoEndAsk, expoFeedbackGuide, expoIdentity, recordExpoFeedback, saveEx
 import { passEnv } from "./pass-env.ts";
 import { roundDir, roundIdOf, taskHome } from "./paths.ts";
 import { runPluginCli } from "./plugin-install.ts";
-import { cliCommandIn, workflowsIn, type PluginAskOptions } from "./plugins.ts";
+import { cliCommandIn, workflowsIn, type PluginAskOptions, type Plugins } from "./plugins.ts";
 import { initWaiting, waitingCliIn } from "./waiting-load.ts";
 import { byFile, harnesses } from "./harness-plugins.ts";
 import { requireProfile } from "./harness-models.ts";
@@ -174,10 +174,10 @@ export function roundFlags(agent: string, model: unknown, effort: unknown, expli
   return explicit ? [...(model ? ["--model", model as string] : []), ...(effort ? [plugin.effortFlag, effort as string] : [])] : undefined;
 }
 
-export async function runSessionCli(args: string[]): Promise<number> {
+export async function runSessionCli(args: string[], plugins?: Plugins): Promise<number> {
   let round: string | undefined;
   try {
-    const starting = initWaiting();
+    const starting = initWaiting(plugins);
     const loaded = starting instanceof Promise ? await starting : starting;
     const pluginApi = {
       taskHome: taskHome(),

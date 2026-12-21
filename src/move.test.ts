@@ -11,6 +11,8 @@ import { models, pickFlags } from "./models.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "continuation-move-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
 const { movable, moveTo } = await import("./move.ts");
 const { saveMessage } = await import("./continuation.ts");
 const { transcriptFile } = await import("../plugins/claude/transcript.ts");

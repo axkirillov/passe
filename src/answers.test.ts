@@ -8,9 +8,12 @@ const home = mkdtempSync(join(tmpdir(), "answers-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { answersPrompt, unreadAnswers } = await import("./answers.ts");
 const { heldForAnswer } = await import("./border.ts");
-const { handoffRequest, remindToHandOff } = await import("./handoff-watch.ts");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
+const { remindToHandOff } = await import("./handoff-watch.ts");
+const { handoffRequest } = await import("./handoff-plugins.ts");
 const { messagePath } = await import("./continuation.ts");
-const { handoffPrompt } = await import("./handoff-context.ts");
+const { openingMessage } = await import("./handoff-context.ts");
 
 const accepted = Date.parse("2026-10-27T10:00:43.443Z");
 const relay = (id: string, meta: Record<string, string>, diff?: string) => {
@@ -41,7 +44,7 @@ try {
   relay("20261027-110109-ok", { accepted: "2026-10-27T10:05:00.000Z" });
   assert.match(answersPrompt(["20261027-110109-ok"])!, /accepted it without edits/);
   assert.equal(answersPrompt([]), undefined);
-  assert.equal(handoffPrompt(undefined, "/l.json", undefined, "Carry on.", undefined, prompt).endsWith(`Carry on.\n\n${prompt}`), true);
+  assert.equal(openingMessage({ kind: "handoff", note: "Carry on.", unread: prompt }).endsWith(`Carry on.\n\n${prompt}`), true);
 
   const row = {
     agent: "claude", sessionId: "936b5521", context: 210_000, address: "source:@1.%1", status: "idle",
@@ -54,7 +57,7 @@ try {
   await remindToHandOff(row, send);
   assert.deepEqual(sent, [], "no handoff reminder while the session has not read its answer");
   await remindToHandOff({ ...row, unread: undefined }, send);
-  assert.deepEqual(sent, [handoffRequest]);
+  assert.deepEqual(sent, [handoffRequest()]);
 } finally {
   rmSync(home, { recursive: true, force: true });
 }

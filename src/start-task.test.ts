@@ -10,6 +10,8 @@ import { configureModels } from "./models.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-start-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
+installSessionPlugins();
 const { startTask, taskStartOf } = await import("./start-task.ts");
 const { roundIdOf } = await import("./paths.ts");
 const { claimed } = await import("./log.ts");

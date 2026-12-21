@@ -3,7 +3,8 @@ import { basename, dirname, join } from "node:path";
 
 import { linked, name, slug, stamped, taskOf } from "./about.ts";
 import { bodyOf } from "./front-matter.ts";
-import { bookTitle, parse, summary, type LogPage } from "./log-pages.ts";
+import { loadLog, sessionPluginContext } from "./handoff-plugins.ts";
+import { bookTitle, parse, type LogPage } from "./log-pages.ts";
 import { passEnv } from "./pass-env.ts";
 import { logAtDir, logDir, logsDir, roundDir, roundIdOf, roundIds, tasksHome } from "./paths.ts";
 
@@ -71,7 +72,7 @@ export function expoLog(round = passEnv("TASK_ROUND")): string | undefined {
     const actual = realpathSync(round);
     const id = roundIdOf(actual);
     if (actual !== realpathSync(roundDir(id)) || !there(join(actual, "accepted.md"))) return undefined;
-    return there(summaryPath(id)) ? dir(id) : undefined;
+    return there(dir(id)) ? dir(id) : undefined;
   } catch { return undefined; }
 }
 
@@ -82,7 +83,7 @@ export function sessionLog(session: { cwd: string }): string {
 export function open(task: string): string {
   if (!linked(task)) throw new Error(`${name(task)} is not a worktree, and a log belongs to a worktree.`);
   const id = claimed(task) ?? roundFor(task) ?? slug(task);
-  if (!there(summaryPath(id))) blank(id, name(task));
+  if (!there(dir(id))) blank(id, name(task));
   claim(task, id);
   return dir(id);
 }
@@ -95,7 +96,7 @@ export function start(roundId: string, prompt: string): string {
 export function claimed(task: string): string | undefined {
   try {
     const id = readFileSync(join(logAtDir(), slug(task)), "utf8").trim();
-    return id && there(summaryPath(id)) ? id : undefined;
+    return id && there(dir(id)) ? id : undefined;
   } catch {
     return undefined;
   }
@@ -109,7 +110,7 @@ export function claim(task: string, id: string): void {
 export function roundFor(task: string): string | undefined {
   const ids = roundIds().filter(stamped).sort().reverse();
   for (const id of ids) {
-    if (physical(treeOf(id)) === task && there(summaryPath(id))) return id;
+    if (physical(treeOf(id)) === task && there(dir(id))) return id;
   }
   return undefined;
 }
@@ -133,7 +134,7 @@ export function* roundTreeIndex(): Generator<void, Map<string, string>> {
   for (const id of ids) {
     yield;
     const tree = physical(treeOf(id));
-    if (tree && !index.has(tree) && there(summaryPath(id))) index.set(tree, id);
+    if (tree && !index.has(tree) && there(dir(id))) index.set(tree, id);
   }
   return index;
 }
@@ -170,15 +171,14 @@ function write(path: string, text: string): void {
 }
 
 function blank(id: string, heading: string, prompt?: string): void {
-  const parts: LogPage[] = [
-    { title: "What prompted this", href: "prompted.md", depth: 0 },
-    { title: "The goal", href: "goal.md", depth: 0 },
-    { title: "Where it stands", href: "where-it-stands.md", depth: 0 },
-  ];
-  write(summaryPath(id), summary(heading, parts));
-  write(logPagePath(id, "prompted.md"), `# What prompted this\n\n${prompt ? prompt.trim() + "\n" : ""}`);
-  write(logPagePath(id, "goal.md"), "# The goal\n");
-  write(logPagePath(id, "where-it-stands.md"), "# Where it stands\n");
+  mkdirSync(dir(id), { recursive: true });
+  const log = loadLog();
+  if (!log) return;
+  const files = log.newLog({ title: heading, ...(prompt?.trim() && { request: prompt.trim() }) }, sessionPluginContext());
+  for (const [file, text] of Object.entries(files)) {
+    if (!/^[^/\\]+$/.test(file) || file === "." || file === "..") throw new Error(`the log plugin named a file outside the log: ${file}`);
+    write(logPagePath(id, file), text);
+  }
 }
 
 function heading(prompt: string): string {

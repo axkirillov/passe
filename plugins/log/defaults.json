@@ -1,0 +1,10 @@
+{
+  "summary": "SUMMARY.md",
+  "pages": [
+    { "title": "What prompted this", "file": "prompted.md", "text": "{request}" },
+    { "title": "The goal", "file": "goal.md" },
+    { "title": "Where it stands", "file": "where-it-stands.md" }
+  ],
+  "prompt": ["Your log is {log}. Read it and keep it current.", "Files you make that the log points to, or that a later session needs, go in {artifacts}."],
+  "beforeLeaving": "Bring your log up to date."
+}

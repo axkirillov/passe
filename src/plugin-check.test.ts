@@ -94,6 +94,13 @@ export const checkSettings: SettingsCheck = value => (value as { limit: number }
   assert.match(loader, /plugin\.json: /, formatReport(lost));
   console.log("ok checkSettings, a missing pane page and settings that break the schema fail");
 
+  for (const bundled of ["handoff", "log"]) {
+    const report = await checkPlugin(new URL(`../plugins/${bundled}`, import.meta.url).pathname);
+    assert.equal(report.clean, true, formatReport(report));
+    assert.ok(report.findings.some(one => one.what === `${bundled}.ts` && one.ok), formatReport(report));
+  }
+  console.log("ok the handoff and log plugins pass their checks");
+
   const tabbed = write("tickets", {
     "package.json": `{"type":"module"}\n`,
     "index.ts": `
