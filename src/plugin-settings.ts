@@ -13,6 +13,7 @@ import waitingSchema from "../plugins/waiting/settings.schema.json" with { type:
 import type { SettingsCheck } from "./plugin-api.ts";
 export type { SettingsCheck };
 export type SettingsOwner = {
+  configured?: boolean;
   name: string;
   schema: object;
   defaults: unknown;
@@ -133,7 +134,7 @@ export function editablePlugins(
 ): EditablePlugin[] {
   const found: EditablePlugin[] = installed.map(owner => ({ ...owner, file: join(owner.dir, "plugin.json"), installed: true }));
   for (const owner of bundled) {
-    if (replaces(pluginsDir, owner.name)) continue;
+    if (installed.some(item => item.name === owner.name) || replaces(pluginsDir, owner.name)) continue;
     found.push({ ...owner, file: settingsFileOf(pluginsDir, owner.name), installed: false });
   }
   return found.sort((a, b) => a.name.localeCompare(b.name));

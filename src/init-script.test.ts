@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -34,12 +34,36 @@ try {
   assert.ok(loaded.plugins[0].errorAction, "a folder from init.ts loads like an installed plugin");
   console.log("ok init.ts loads folders by relative or absolute path, named after the folder");
 
+  const original = readFileSync(init, "utf8");
+  folder(join(config, "actions"), `export function configure(settings) {
+    return { errorAction: { label: settings.name, run: () => ({ ok: true, note: "" }) } };
+  }`);
+  writeFileSync(join(config, "actions", "settings.schema.json"), JSON.stringify({ type: "object", properties: { name: { type: "string" } } }));
+  writeFileSync(init, 'export default passe => passe.use("./config/actions", { name: "Retry" });');
+  const configured = await loadPlugins();
+  assert.deepEqual(configured.problems, []);
+  assert.equal(configured.plugins[0].errorAction?.label, "Retry");
+  assert.equal(configured.plugins[0].settings?.configured, true);
+  assert.deepEqual(configured.plugins[0].values, { name: "Retry" });
+  writeFileSync(init, 'export default passe => passe.use("./config/actions", { name: 7 });');
+  assert.match((await loadPlugins()).problems.join(" "), /init.ts: name/);
+  writeFileSync(init, 'export default passe => passe.use("./config/merge", {});');
+  assert.deepEqual((await loadPlugins()).plugins[0].values, {});
+  folder(join(config, "invalid"), "export const configure = true;");
+  writeFileSync(init, 'export default passe => passe.use("./config/invalid", {});');
+  assert.match((await loadPlugins()).problems.join(" "), /configure/);
+  writeFileSync(init, original);
+
   folder(join(plugins, "done"), `export const activity = { onReady() {} };`);
   folder(join(plugins, "merge"), `export const errorAction = { label: "Old", run: () => ({ ok: true, note: "" }) };`);
   const both = await loadPlugins();
   assert.deepEqual(both.plugins.map(plugin => plugin.name).sort(), ["done", "merge", "usage"], "the plugins folder still loads beside init.ts");
   assert.equal(both.plugins.find(plugin => plugin.name === "merge")?.errorAction?.label, "Merge", "init.ts wins over a plugins folder of the same name");
   assert.match(both.problems.join("\n"), /is also named merge; passe loads the one in init\.ts/);
+  writeFileSync(join(plugins, "merge", ".passe-plugin.json"), JSON.stringify({ kind: "local", source: "/src/merge" }));
+  const overridden = await loadPlugins();
+  assert.deepEqual(overridden.problems, []);
+  assert.equal(overridden.plugins.find(plugin => plugin.name === "merge")?.errorAction?.label, "Merge");
   rmSync(join(plugins, "merge"), { recursive: true });
   console.log("ok the plugins folder still loads, and init.ts wins a name clash");
 

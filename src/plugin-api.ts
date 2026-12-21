@@ -1196,5 +1196,5 @@ export type PluginWorkflows<Run extends WorkflowRow = WorkflowRow> = {
 
 export type PasseInit = {
   readonly home: string;
-  use(folder: string): void;
+  use(folder: string, settings?: unknown): void;
 };

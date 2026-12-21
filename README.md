@@ -1120,6 +1120,14 @@ starter defaults and leaves the script in place for repair. Every entry
 file a plugin can have (`harness.ts`, `expo.ts`, `worktree-hook.ts` and the others below) works
 the same in a folder from `init.ts`.
 
+To keep settings in TypeScript, pass them to the script as a second argument, for example
+`passe.use("./config/merge", { keys: { approve: "a" } })`. Passe uses these
+values for keys, commands and other settings it handles. To use the values in your own code,
+export `configure(settings)` from `index.ts` and return the capabilities for that instance.
+Code which reads files directly will still read those files. Passe checks the values
+against the folder's schema if it has one. The settings editor directs you to `init.ts` for
+those values. With just a path the editor uses the selected folder's `plugin.json`.
+
 #### Moving from `~/.task`
 
 Passe keeps configuration, plugins and task data under `~/.passe`. When it finds an existing

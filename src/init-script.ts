@@ -17,7 +17,7 @@ export function starterInit(names: readonly string[] = starterDefaults): string 
   ].join("\n");
 }
 
-export type PluginFolder = { name: string; dir: string };
+export type PluginFolder = { name: string; dir: string; settings?: unknown };
 export type PluginFolders = { folders: PluginFolder[]; problems: string[] };
 export type UsedFolders = PluginFolders & { requested: string[] };
 
@@ -49,7 +49,7 @@ export function readInit(file: string): UsedFolders {
   };
   const passe: PasseInit = {
     home: resolve(dirname(file)),
-    use(folder) {
+    use(folder, settings) {
       if (typeof folder !== "string" || !folder.trim()) {
         problems.push(`${name}: use() needs a folder path.`);
         return;
@@ -60,7 +60,7 @@ export function readInit(file: string): UsedFolders {
       requested.push(dir);
       if (!existsSync(join(dir, "index.ts"))) problems.push(`${name}: use("${folder}") has no index.ts in ${dir}.`);
       else if (folders.some(one => one.name === used)) problems.push(`${name}: use("${folder}") repeats the name ${used}; passe loads the first.`);
-      else folders.push({ name: used, dir });
+      else folders.push({ name: used, dir, ...(settings !== undefined && { settings }) });
     },
   };
   try {
@@ -100,7 +100,7 @@ export function pluginFolders(dir: string, init = initFileBeside(dir)): PluginFo
       }
       folders.push(folder);
     }
-    else if (resolve(same.dir) !== resolve(folder.dir)) problems.push(`${basename(init)} uses ${same.dir} and ${folder.dir} is also named ${name}; passe loads the one in ${basename(init)}.`);
+    else if (resolve(same.dir) !== resolve(folder.dir) && !existsSync(join(folder.dir, ".passe-plugin.json"))) problems.push(`${basename(init)} uses ${same.dir} and ${folder.dir} is also named ${name}; passe loads the one in ${basename(init)}.`);
   }
   return { folders, problems };
 }

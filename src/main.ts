@@ -33,7 +33,7 @@ import { inServer, serverRestarted, stopServer } from "./tmux-restart.ts";
 import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
 import { currentPick, editedCatalog, harnessOwning, modelsTrouble, namedPicksPlugin, oldModelsFile, reloadModels, useNamedPicks, type CatalogEdit } from "./model-config.ts";
 import { migrateModels } from "./model-migration.ts";
-import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
+import { configFile, fromScript, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, probeWith, run, type Probe } from "./config-check.ts";
 import { uiFile, uiScheme } from "./ui-scheme.ts";
 import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
@@ -2043,7 +2043,7 @@ function main() {
   }
 
   async function listed(kind: Kind) {
-    if (kind === "plugin") return (await editable()).map((p) => ({ name: p.name, says: p.installed ? "installed" : "ships with passe" }));
+    if (kind === "plugin") return (await editable()).map((p) => ({ name: p.name, says: p.configured ? "Edit in init.ts" : p.installed ? "installed" : "ships with passe" }));
     if (kind === "workflow") return listedWorkflows(guarded(await currentRunner(), "list", [], workflows => workflows.list(flows)));
     try { sowThemes(); } catch {}
     return themeEntries().map((e) => ({
@@ -3321,6 +3321,7 @@ function main() {
 
   async function openSettings(target: Target, problems?: Problem[], body?: string): Promise<Read> {
     if (!win || quitting) return { drawn: false, why: "the window is closing." };
+    if (fromScript(target)) return { drawn: false, why: "Edit these settings in init.ts." };
     if (target.kind === "workflow" && !runner) return { drawn: false, why: noWorkflows };
     let text: string;
     try {
@@ -3431,6 +3432,7 @@ function main() {
     const target = targetOf(key);
     if (!target || typeof text !== "string") return { ok: false, problems: [{ text: "Passe does not know this file." }] };
     if (target.kind === "workflow" && !runner) return { ok: false, problems: [{ text: noWorkflows }] };
+    if (fromScript(target)) return { ok: false, problems: [{ text: "Edit these settings in init.ts." }] };
     let saved: string | null;
     try {
       saved = savedConfig(target);

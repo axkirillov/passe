@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-config-page-"));
 process.env.RELAY_QUEUE_DIR = join(home, "relay", "queue");
 
-const { configFile, keyOf, langOf, targetOf, titleOf } = await import("./config-page.ts");
+const { configFile, fromScript, keyOf, langOf, targetOf, titleOf } = await import("./config-page.ts");
 
 let fails = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -45,6 +45,16 @@ check("a plugin's settings are its plugin.json, json, titled by name, and read b
   [configFile(plugin), langOf(plugin), titleOf(plugin), keyOf(plugin), targetOf("plugin:done-card")],
   [join(home, "relay", "task", "plugins", "done-card", "plugin.json"), "json", "Plugin done-card", "plugin:done-card", plugin]);
 check("a plugin key with a path in it is no target", targetOf("plugin:../x"), null);
+
+const path = join(home, "relay", "task", "custom", "save");
+const save = { kind: "plugin", name: "save" } as const;
+mkdirSync(path, { recursive: true });
+writeFileSync(join(path, "index.ts"), "");
+writeFileSync(join(home, "relay", "task", "init.ts"), 'export default passe => passe.use("./custom/save");');
+check("settings belong to the folder selected in init.ts", configFile(save), join(path, "plugin.json"));
+check("a path alone leaves JSON editable", fromScript(save), false);
+writeFileSync(join(home, "relay", "task", "init.ts"), 'export default passe => passe.use("./custom/save", {});');
+check("explicit settings belong to init.ts", fromScript(save), true);
 
 rmSync(home, { recursive: true, force: true });
 console.log(fails === 0 ? "\nall ok" : `\n${fails} failed`);

@@ -85,7 +85,7 @@ export type Plugin = {
   namedPicks?: PluginNamedPicks;
   prices?: PluginPrices;
   waiting?: WaitingPlugin;
-  settings?: { schema: object; check?: SettingsCheck };
+  settings?: { configured?: boolean; schema: object; check?: SettingsCheck };
   settingsEditor?: SettingsEditor;
   skillsDir?: string;
 };
@@ -161,8 +161,8 @@ function paneOf(value: unknown, dir: string): PluginPane | string | undefined {
   return { page };
 }
 
-function settingsPane(dir: string): PaneSettings | string {
-  const own = ownPaneSettings(dir);
+function settingsPane(dir: string, configured?: unknown): PaneSettings | string {
+  const own = ownPaneSettings(dir, configured);
   if (own !== undefined) return own;
   const schema = readSchema(dir);
   const fields = typeof schema === "object" ? (schema as { properties?: { pane?: { default?: unknown } } }).properties : undefined;
@@ -266,8 +266,8 @@ export function pluginSettings(dir: string): unknown {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
-function settingsComposeKeys(dir: string): ActionKeys | string {
-  const { values, problem } = valuesOf(dir);
+function settingsComposeKeys(dir: string, configured?: unknown): ActionKeys | string {
+  const { values, problem } = valuesOf(dir, configured);
   if (problem) return problem;
   const schema = readSchema(dir);
   const fields = typeof schema === "object" ? (schema as { properties?: { keys?: { default?: unknown } } }).properties : undefined;
@@ -277,7 +277,8 @@ function settingsComposeKeys(dir: string): ActionKeys | string {
   return typeof own === "string" ? own : { ...defaults, ...own };
 }
 
-function valuesOf(dir: string): { values?: unknown; problem?: string } {
+function valuesOf(dir: string, configured?: unknown): { values?: unknown; problem?: string } {
+  if (configured !== undefined) return { values: configured };
   try {
     return { values: pluginSettings(dir) };
   } catch (e) {
@@ -290,22 +291,22 @@ function settingsField(settings: unknown, field: string): unknown {
   return (settings as Record<string, unknown>)[field];
 }
 
-function settingsOf(dir: string, check: unknown): Plugin["settings"] | string | undefined {
+function settingsOf(dir: string, check: unknown, configured?: unknown): Plugin["settings"] | string | undefined {
   if (check !== undefined && typeof check !== "function") return "checkSettings must be a function.";
   const schema = readSchema(dir);
   if (schema === undefined) return check ? "checkSettings needs a settings.schema.json beside index.ts." : undefined;
   if (typeof schema === "string") return schema;
   let value: unknown;
   try {
-    value = pluginSettings(dir);
+    value = configured === undefined ? pluginSettings(dir) : configured;
   } catch (e) {
     return `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`;
   }
   if (value !== undefined) {
     const problems = schemaProblems(schema, value);
-    if (problems.length) return `plugin.json: ${problems.join(" ")}`;
+    if (problems.length) return `${configured === undefined ? "plugin.json" : "init.ts"}: ${problems.join(" ")}`;
   }
-  return { schema, ...(check ? { check: check as SettingsCheck } : {}) };
+  return { schema, ...(configured !== undefined && { configured: true }), ...(check ? { check: check as SettingsCheck } : {}) };
 }
 
 export function keyed(face: AskCardFace, keys: Keymap | undefined): AskCardFace {
@@ -406,8 +407,8 @@ type ModuleLoad = (url: string) => Promise<Record<string, unknown>>;
 export async function loadPlugins(dir = pluginsDir(), load: ModuleLoad = (url) => import(url), init = initFileBeside(dir)): Promise<Plugins> {
   const plugins: Plugin[] = [];
   const { folders, problems } = pluginFolders(dir, init);
-  for (const { name, dir: pluginDir } of folders) {
-    const plugin = await loadFolder(name, pluginDir, load, problems);
+  for (const { name, dir: pluginDir, settings } of folders) {
+    const plugin = await loadFolder(name, pluginDir, load, problems, settings);
     if (plugin) plugins.push(plugin);
   }
   const lines = plugins.filter(plugin => plugin.line);
@@ -433,10 +434,16 @@ export async function loadPlugins(dir = pluginsDir(), load: ModuleLoad = (url) =
   return { plugins, problems };
 }
 
-async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, problems: string[]): Promise<Plugin | undefined> {
+async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, problems: string[], configured?: unknown): Promise<Plugin | undefined> {
   const entry = join(pluginDir, "index.ts");
   try {
-    const module = await load(`${pathToFileURL(entry).href}?version=${statSync(entry).mtimeMs}`);
+    let module = await load(`${pathToFileURL(entry).href}?version=${statSync(entry).mtimeMs}`);
+    if (configured !== undefined && module.configure !== undefined) {
+      if (typeof module.configure !== "function") throw new Error("configure must be a function.");
+      const provided = await module.configure(configured);
+      if (!provided || typeof provided !== "object" || Array.isArray(provided)) throw new Error("configure(settings) must return the plugin exports.");
+      module = provided;
+    }
     const errorAction = errorActionOf(module.errorAction);
     const cli = cliOf(module.cli);
     const pullRequests = module.pullRequests;
@@ -446,10 +453,10 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     if (typeof diffReview === "string") problems.push(`plugin ${name}: ${diffReview}`);
     const composeCard = composeCardOf(module.composeCard, pluginDir);
     if (typeof composeCard === "string") problems.push(`plugin ${name}: ${composeCard}`);
-    const composeKeys = composeCard && typeof composeCard !== "string" ? settingsComposeKeys(pluginDir) : undefined;
+    const composeKeys = composeCard && typeof composeCard !== "string" ? settingsComposeKeys(pluginDir, configured) : undefined;
     if (typeof composeKeys === "string") problems.push(`plugin ${name}: ${composeKeys}`);
     const pane = paneOf(module.pane, pluginDir);
-    const paneSettings = pane && typeof pane !== "string" ? settingsPane(pluginDir) : undefined;
+    const paneSettings = pane && typeof pane !== "string" ? settingsPane(pluginDir, configured) : undefined;
     const paneTrouble = typeof pane === "string" ? pane : typeof paneSettings === "string" ? paneSettings : undefined;
     if (paneTrouble) problems.push(`plugin ${name}: ${paneTrouble}`);
     const activity = activityOf(module.activity);
@@ -491,7 +498,7 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     const palette = paletteOf(module.palette);
     if (typeof palette === "string") problems.push(`plugin ${name}: ${palette}`);
     const wantsValues = (askCard && typeof askCard !== "string") || (commands && typeof commands !== "string") || (palette && typeof palette !== "string");
-    const { values, problem } = wantsValues ? valuesOf(pluginDir) : {};
+    const { values, problem } = wantsValues || configured !== undefined ? valuesOf(pluginDir, configured) : {};
     if (problem) problems.push(`plugin ${name}: ${problem}`);
     let panel = panelOf(module.panel);
     const panelFile = panelFileIn(pluginDir);
@@ -500,7 +507,7 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
       problems.push(`plugin ${name}: panel needs a panel.ts or panel.js beside index.ts.`);
       panel = undefined;
     }
-    const settings = settingsOf(pluginDir, module.checkSettings);
+    const settings = settingsOf(pluginDir, module.checkSettings, configured);
     const settingsEditor = settingsEditorOf(module.settingsEditor);
     if (typeof settingsEditor === "string") problems.push(`plugin ${name}: ${settingsEditor}`);
     if (typeof settings === "string") problems.push(`plugin ${name}: ${settings}`);
@@ -678,8 +685,8 @@ export function composeCardIn(loaded: Plugins): ComposeCard {
   if (offering.length > 1) return { ...empty, trouble: `more than one plugin offers the new task card: ${offering.map((plugin) => plugin.name).join(", ")}.` };
   const one = offering[0];
   if (!one) return empty;
-  let own: unknown;
-  try { own = pluginSettings(one.dir); } catch { own = undefined; }
+  let own: unknown = one.values;
+  if (own === undefined) try { own = pluginSettings(one.dir); } catch { own = undefined; }
   return { plugin: one.name, page: join(one.dir, one.composeCard!.page), keys: one.composeKeys ?? {}, ...composeTask(own) };
 }
 
@@ -687,10 +694,10 @@ export const bundledPanes: Plugin[] = [
   { name: "activity", dir: "bundled:activity", pane: activityPane, paneSettings: paneSettingsOf(activitySettings.pane) as PaneSettings },
 ];
 
-function ownPaneSettings(dir: string): PaneSettings | string | undefined {
+function ownPaneSettings(dir: string, configured?: unknown): PaneSettings | string | undefined {
   let settings: unknown;
   try {
-    settings = pluginSettings(dir);
+    settings = configured === undefined ? pluginSettings(dir) : configured;
   } catch (e) {
     return `plugin.json is not JSON: ${e instanceof Error ? e.message : String(e)}`;
   }
