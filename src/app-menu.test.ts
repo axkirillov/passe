@@ -10,7 +10,6 @@ const actions: TaskMenuActions = {
   workflows: () => called.push("workflows"),
   themes: () => called.push("themes"),
   plugins: () => called.push("plugins"),
-  prices: () => called.push("prices"),
   usage: () => called.push("usage"),
   settings: () => called.push("settings"),
   updates: [{ label: "Update Pi", click: () => called.push("update pi") }],
@@ -26,7 +25,6 @@ assert.deepEqual(items.map((item) => item.type === "separator" ? "-" : item.labe
   "Workflows…",
   "Themes…",
   "Plugin Settings…",
-  "Prices…",
   "Settings…",
   "Token Usage…",
   "-",
@@ -39,7 +37,7 @@ console.log("ok   Update Pi and Restart tmux Server sit above Install Update at 
 for (const item of items) {
   if (typeof item.click === "function") (item.click as () => void)();
 }
-assert.deepEqual(called, ["new task", "inbox", "palette", "workflows", "themes", "plugins", "prices", "settings", "usage", "update pi", "restart tmux", "install update"]);
+assert.deepEqual(called, ["new task", "inbox", "palette", "workflows", "themes", "plugins", "settings", "usage", "update pi", "restart tmux", "install update"]);
 console.log("ok   every Task item runs its assigned action");
 
 for (const removed of [

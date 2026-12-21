@@ -127,6 +127,9 @@ export type PluginIdleCheck = { nudge(session: IdleSession, passe: IdleCheckApi)
 export type NamedPick = { model: string; effort: string };
 export type PluginNamedPicks = { picks(settings: unknown): Readonly<Record<string, NamedPick>> };
 
+export type ModelPrice = { input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number };
+export type PluginPrices = { prices(settings: unknown): Readonly<Record<string, ModelPrice>> };
+
 export type Chord = { type: string; key: string; code?: string; meta?: boolean; control?: boolean; shift?: boolean; alt?: boolean };
 export type LineNavigationGroup = { id: string; title: string; count: number; active: boolean };
 export type LineNavigationRow = { key: string; ended: boolean };
@@ -395,6 +398,7 @@ export type PluginModule = {
   activity?: PluginActivity;
   idleCheck?: PluginIdleCheck;
   namedPicks?: PluginNamedPicks;
+  prices?: PluginPrices;
   line?: PluginLine;
   rowActions?: PluginRowActions;
   lineButton?: LineButton;
