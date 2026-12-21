@@ -161,7 +161,17 @@ export type PluginLine = {
   filters?(): readonly LineFilter[];
   sender?(onScreen: OnScreen): LineSender | undefined;
   navigation?(): PluginLineNavigation | undefined;
-  switcher?(): LineSwitcher | undefined;
+};
+
+export type RowMenuItem =
+  | { kind: "separator" }
+  | { kind: "note"; label: string }
+  | { kind: "act"; label: string; act: string; key?: string; checked?: boolean }
+  | { kind: "submenu"; label: string; key?: string; checked?: boolean; items: RowMenuItem[] };
+export type PluginRowActions = {
+  session(row: import("./line.ts").Session): RowMenuItem[];
+  parked(row: import("./line.ts").ParkedRow): RowMenuItem[];
+  expo?(row: import("./line.ts").Session): RowMenuItem[];
 };
 
 export type LineButtonFace = { id: string; label: string; group: string };
@@ -271,8 +281,10 @@ export type LinePanelApi = {
     keys(state: LineNavigationState): LineNavigationKeys;
     press(event: LineNavigationKeyEvent, state: LineNavigationState): LineNavigationAction;
   };
-  menu(sessionId: string): Promise<import("./rowmenu.ts").Item[]>;
-  act(sessionId: string, act: import("./rowmenu.ts").Act): Promise<{ ok: true; note?: string } | { ok: false; why: string } | undefined>;
+  menu(sessionId: string): Promise<RowMenuItem[]>;
+  parkedMenu(key: string): Promise<RowMenuItem[]>;
+  openUrl(url: string): void;
+  act(sessionId: string, act: string): Promise<{ ok: true; note?: string } | { ok: false; why: string } | undefined>;
   rename(sessionId: string, name: string): Promise<{ ok: true; named?: string } | { ok: false; why: string }>;
   groupMenuOpened(): void;
   menuClosed(): void;
@@ -284,8 +296,6 @@ export type LinePanelApi = {
   reviveStray(sessionId: string): Promise<Said>;
   restore(sessionId: string): void;
   forget(sessionId: string): void;
-  openPr(sessionId: string): void;
-  openTicket(sessionId: string): void;
   unpark(key: string, choice: import("./models.ts").ModelPick): Promise<Said>;
   forgetParked(key: string): void;
   archiveParked(key: string): Promise<Said>;
@@ -294,8 +304,6 @@ export type LinePanelApi = {
   askWake(): void;
   parkedTask(key: string): Promise<Said>;
   parkedLog(key: string): Promise<Said>;
-  openParkedPr(key: string): void;
-  openParkedTicket(key: string): void;
 };
 export type LinePanelMount = (element: HTMLElement, api: LinePanelApi) => void | (() => void);
 
@@ -374,6 +382,7 @@ export type PluginModule = {
   activity?: PluginActivity;
   idleCheck?: PluginIdleCheck;
   line?: PluginLine;
+  rowActions?: PluginRowActions;
   lineButton?: LineButton;
   usage?: UsageProvider;
   doneHistory?: DoneHistory;

@@ -79,7 +79,8 @@ lists them all:
 | `askCard` | `PluginAskCard` | draws and handles the card for `~/.task/<kind>-asks/` documents | one per kind |
 | `activity` | `PluginActivity` | watches and posts Activity items | any number |
 | `idleCheck` | `PluginIdleCheck` | what an idle session is asked, and after how long | one, replaces the default |
-| `line` | `PluginLine` | the session line's groups and rows; optional `filters`, `sender`, `navigation` and `switcher`. A `line-panel.ts` beside `index.ts` exporting `mount(element, api)` (`LinePanelMount`) draws the line itself. Most changes need only settings of the default `line` plugin, in `~/.task/plugins/line/plugin.json` | one, replaces the default |
+| `line` | `PluginLine` | the session line's groups and rows; optional `filters`, `sender` and `navigation`. A `line-panel.ts` beside `index.ts` exporting `mount(element, api)` (`LinePanelMount`) draws the line itself. Most changes need only settings of the default `line` plugin, in `~/.task/plugins/line/plugin.json` | one, replaces the default |
+| `rowActions` | `PluginRowActions` | the items of a row's right-click menu: `session(row)`, `parked(row)`, optional `expo(row)`; each item's `act` names an operation passe carries out, such as `park` or `url:<address>`. **Switch to** is the `switchTo` setting of the default `row-actions` plugin, in `~/.task/plugins/row-actions/plugin.json` | one, replaces the default |
 | `lineButton` | `LineButton` | an action on a group's right-click menu | any number |
 | `usage` | `UsageProvider` | the Limits section and `passe --usage` | one |
 | `inboxSource` | `InboxSource` | fills and orders the ⌘I inbox | any number |

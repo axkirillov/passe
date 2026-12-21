@@ -43,6 +43,8 @@ function apiFor(at: Mounted): LinePanelApi {
     releaseKeys: () => passe.releaseKeys(),
     ...(passe.lineNav && { lineNav: passe.lineNav }),
     menu: (sessionId) => passe.menu(sessionId),
+    parkedMenu: (key) => passe.parkedMenu(key),
+    openUrl: (url) => passe.openUrl(url),
     act: (sessionId, act) => passe.act(sessionId, act),
     rename: (sessionId, name) => passe.rename(sessionId, name),
     groupMenuOpened: () => passe.groupMenuOpened(),
@@ -55,8 +57,6 @@ function apiFor(at: Mounted): LinePanelApi {
     reviveStray: (sessionId) => passe.reviveStray(sessionId),
     restore: (sessionId) => passe.restore(sessionId),
     forget: (sessionId) => passe.forget(sessionId),
-    openPr: (sessionId) => passe.openPr(sessionId),
-    openTicket: (sessionId) => passe.openTicket(sessionId),
     unpark: (key, choice) => passe.unpark(key, choice),
     forgetParked: (key) => passe.forgetParked(key),
     archiveParked: (key) => passe.archiveParked(key),
@@ -65,8 +65,6 @@ function apiFor(at: Mounted): LinePanelApi {
     askWake: () => passe.askWake(),
     parkedTask: (key) => passe.parkedTask(key),
     parkedLog: (key) => passe.parkedLog(key),
-    openParkedPr: (key) => passe.openParkedPr(key),
-    openParkedTicket: (key) => passe.openParkedTicket(key),
   };
 }
 

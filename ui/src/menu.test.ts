@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { buildSync } from "esbuild";
 import ts from "typescript";
-import type { Item } from "../../src/rowmenu.ts";
+import type { RowMenuItem as Item } from "../../src/plugin-api.ts";
+import { rowActionsWith } from "../../plugins/row-actions/index.ts";
 import { switcherRowItems as rowItems } from "../../src/fixture-line-switcher.ts";
 import type { Session } from "../../src/line.ts";
 
@@ -130,8 +131,8 @@ function fixture() {
     archiveParked: async (key: string) => { archived.push(key); return result; },
     parkedTask: async (key: string) => { opened.push(["task", key]); return result; },
     parkedLog: async (key: string) => { opened.push(["log", key]); return result; },
-    openParkedPr: (key: string) => { opened.push(["pr", key]); },
-    openParkedTicket: (key: string) => { opened.push(["ticket", key]); },
+    parkedMenu: async (key: string) => rowActions.parked((key === parked.key ? parked : withPr) as never),
+    openUrl: (url: string) => { opened.push(["url", url]); },
     rename: async (...args: unknown[]) => { renames.push(args); if (failRename) throw Error("fixture failure"); return renamed; },
   };
   const context = createContext({ document, window, setInterval, clearInterval, passe });
@@ -144,7 +145,7 @@ function fixture() {
     passe,
   ) as {
     open(id: string, point: { x: number; y: number }): Promise<void>;
-    openParked(key: string, point: { x: number; y: number }): void;
+    openParked(key: string, point: { x: number; y: number }): Promise<void>;
     close(): void;
   };
   const panel = nodes.find(node => node.id === "menu")!;
@@ -175,6 +176,7 @@ function fixture() {
     setUnder: (id: string) => { under = new Element(); under.dataset.session = id; },
   };
 }
+const rowActions = rowActionsWith(() => ({}));
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
 
 let f = fixture();
@@ -222,7 +224,7 @@ assert.deepEqual(f.actions.map(action => action.slice(0, 2)), [["a", "log"]]);
 assert.ok(f.scrim.hasAttribute("data-hidden"));
 assert.equal(f.closed(), 1);
 f = fixture();
-f.menu.openParked("parked-pr", { x: 120, y: 120 });
+await f.menu.openParked("parked-pr", { x: 120, y: 120 });
 f.press("f");
 assert.equal(f.named("XHigh").getAttribute("aria-checked"), "true");
 f.press("m");
@@ -256,7 +258,7 @@ await f.resolve();
 f.named("Copy name").click();
 assert.deepEqual(f.copied, ["the flaky test hunt"]);
 f = fixture();
-f.menu.openParked("parked-a", { x: 120, y: 120 });
+await f.menu.openParked("parked-a", { x: 120, y: 120 });
 f.press("c");
 assert.deepEqual(f.copied, ["parked-task"]);
 assert.deepEqual(f.forgotten, []);
@@ -264,7 +266,7 @@ console.log("ok   Copy name puts the title the row shows on the clipboard, for l
 
 
 f = fixture();
-f.menu.openParked("parked-a", { x: 120, y: 120 });
+await f.menu.openParked("parked-a", { x: 120, y: 120 });
 assert.match(f.panel.textContent, /parked-taskpasse · claude · parked/);
 assert.deepEqual(f.buttons().map(button => f.plain(button.children[1])), ["Wake now", "Open", "Opus 5.5", "Fable 5.2", "Astra", "6.2 Sol", "Archive it", "Forget", "Copy name"]);
 f.named("Astra").click();
@@ -273,11 +275,11 @@ await settle();
 assert.deepEqual(JSON.parse(JSON.stringify(f.unparks)), [["parked-a", { model: "astra", effort: "xhigh" }]]);
 assert.deepEqual(f.notices, [["done"]]);
 f = fixture();
-f.menu.openParked("parked-a", { x: 120, y: 120 });
+await f.menu.openParked("parked-a", { x: 120, y: 120 });
 f.named("Forget").click();
 assert.deepEqual(f.forgotten, ["parked-a"]);
 f = fixture();
-f.menu.openParked("parked-a", { x: 120, y: 120 });
+await f.menu.openParked("parked-a", { x: 120, y: 120 });
 f.named("Archive it").click();
 await settle();
 assert.deepEqual(f.archived, ["parked-a"]);
@@ -285,7 +287,7 @@ assert.deepEqual(f.notices, [["done"]]);
 for (const wake of [{ command: "false" }, { at: 99 }]) {
   f = fixture();
   f.parked.wake = wake;
-  f.menu.openParked("parked-a", { x: 120, y: 120 });
+  await f.menu.openParked("parked-a", { x: 120, y: 120 });
   f.press("p");
   await settle();
   assert.deepEqual(f.actions, [["parkScheduled", "parked-a", "claude", "old"]]);
@@ -294,37 +296,37 @@ for (const wake of [{ command: "false" }, { at: 99 }]) {
 }
 for (const [label, kind] of [["Task", "task"], ["Log", "log"]]) {
   f = fixture();
-  f.menu.openParked("parked-a", { x: 120, y: 120 });
+  await f.menu.openParked("parked-a", { x: 120, y: 120 });
   f.named("Open").click();
   f.named(label).click();
   await settle();
   assert.deepEqual(f.opened, [[kind, "parked-a"]]);
 }
 f = fixture();
-f.menu.openParked("parked-pr", { x: 120, y: 120 });
+await f.menu.openParked("parked-pr", { x: 120, y: 120 });
 assert.deepEqual(f.buttons().map(button => f.plain(button.children[1])).slice(0, 2), ["Wake now", "Open"]);
 f.named("Open").click();
 assert.deepEqual(f.buttons().map(button => f.plain(button.children[1])).slice(1), ["Task", "Log", "PR #3586", "PROJ-6378"]);
 f.named("PR #3586").click();
-assert.deepEqual(f.opened, [["pr", "parked-pr"]]);
+assert.deepEqual(f.opened, [["url", "https://example.test/pull/3586"]]);
 assert.ok(f.scrim.hasAttribute("data-hidden"));
 f = fixture();
-f.menu.openParked("parked-pr", { x: 120, y: 120 });
+await f.menu.openParked("parked-pr", { x: 120, y: 120 });
 assert.equal(f.named("Fable 5.2").getAttribute("aria-label"), "Fable 5.2 (selected)");
 assert.equal(f.named("Opus 5.5").getAttribute("aria-label"), "Opus 5.5");
 f.named("Fable 5.2").click();
 assert.equal(f.named("XHigh").getAttribute("aria-checked"), "true");
 assert.equal(f.named("Max").getAttribute("aria-checked"), "false");
 f = fixture();
-f.menu.openParked("parked-pr", { x: 120, y: 120 });
+await f.menu.openParked("parked-pr", { x: 120, y: 120 });
 f.named("Wake now").click();
 await settle();
 assert.deepEqual(JSON.parse(JSON.stringify(f.unparks)), [["parked-pr", { model: "fable", effort: "xhigh" }]]);
 f = fixture();
-f.menu.openParked("parked-pr", { x: 120, y: 120 });
+await f.menu.openParked("parked-pr", { x: 120, y: 120 });
 f.named("Open").click();
 f.named("PROJ-6378").click();
-assert.deepEqual(f.opened, [["ticket", "parked-pr"]]);
+assert.deepEqual(f.opened, [["url", "https://example.atlassian.net/browse/PROJ-6378"]]);
 console.log("ok   parked rows choose a complete revival configuration or are forgotten from their menu");
 
 f = fixture();

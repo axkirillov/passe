@@ -10,7 +10,7 @@ import { createContext, runInContext } from "node:vm";
 import { buildSync } from "esbuild";
 import type { Line, ParkedRow, Session } from "../../src/line.ts";
 import type { Parked } from "../../src/parked.ts";
-import { rowItems } from "../../src/rowmenu.ts";
+import { rowItems, scheduledItems } from "../../plugins/row-actions/menus.ts";
 import type { ActivityUpdate } from "../../src/activity.ts";
 import type { DoneItem } from "../../src/done-item.ts";
 import type { InboxItem } from "../../src/inbox-item.ts";
@@ -236,10 +236,8 @@ const context = createContext({
       openLink: (id: string) => actions.push(`doneLink:${id}`),
     },
     focus: (id: string) => actions.push(`focus:${id}`),
-    openPr: (id: string) => actions.push(`pr:${id}`),
-    openParkedPr: (key: string) => actions.push(`parkedPr:${key}`),
-    openTicket: (id: string) => actions.push(`ticket:${id}`),
-    openParkedTicket: (key: string) => actions.push(`parkedTicket:${key}`),
+    openUrl: (url: string) => actions.push(`url:${url}`),
+    parkedMenu: () => Promise.resolve(scheduledItems()),
     restore: (id: string) => actions.push(`restore:${id}`),
     forget: (id: string) => actions.push(`forget:${id}`),
     askWake: () => actions.push("askWake"),
@@ -329,10 +327,10 @@ assert.match(row.find("rig")!.textContent, /high/i);
 assert.equal(row.find("detail")!.textContent, "in a shell call");
 assert.equal(row.hasAttribute("data-screen"), false, "the relay flag alone does not highlight a row");
 row.find("pr")!.click();
-assert.deepEqual(actions.splice(0), ["pr:fixture"]);
+assert.deepEqual(actions.splice(0), ["url:https://example.test/pull/123"]);
 assert.equal(row.find("ticket")!.textContent, "PROJ-6378");
 row.find("ticket")!.click();
-assert.deepEqual(actions.splice(0), ["ticket:fixture"]);
+assert.deepEqual(actions.splice(0), ["url:https://example.atlassian.net/browse/PROJ-6378"]);
 row.find("what")!.click();
 assert.deepEqual(actions.splice(0), ["focus:fixture-pane"]);
 console.log("ok   crowded rows protect identity, preserve metadata and retain click targets");
@@ -436,9 +434,9 @@ assert.equal(parkedWithPr.find("words")!.textContent, "Review the changes");
 assert.equal(parkedWithPr.find("detail"), undefined, "the note replaces its announcement");
 assert.equal(parkedWithPr.find("pr")!.textContent, "#3586");
 parkedWithPr.find("pr")!.click();
-assert.deepEqual(actions.splice(0), ["parkedPr:p"]);
+assert.deepEqual(actions.splice(0), ["url:https://example.test/pull/3586"]);
 parkedWithPr.find("ticket")!.click();
-assert.deepEqual(actions.splice(0), ["parkedTicket:p"]);
+assert.deepEqual(actions.splice(0), ["url:https://example.atlassian.net/browse/PROJ-6378"]);
 console.log("ok   every live row names itself in one colour; parked rows open their model menu only on right-click");
 
 [row] = draw(session({ address: undefined, bucket: "noWindow", detail: "window gone — still running" }));
@@ -542,6 +540,7 @@ for (const [state, key, detail] of [
   assert.deepEqual(actions.splice(0), ["askWake"], "a click on a ready row opens the wake card");
   keys(true);
   press("1");
+  await new Promise(resolve => setImmediate(resolve));
   assert.match(body.textContent, /wWake now/);
   assert.match(body.find("panel")!.getAttribute("aria-label")!, new RegExp(` · ${state}: session actions$`));
   press("Escape");
@@ -839,7 +838,7 @@ assert.deepEqual(listed(), ["rests"], "the filter still applies to the rows belo
 plate()!.find("pr")!.click();
 plate()!.find("ticket")!.click();
 plate()!.click();
-assert.deepEqual(actions.splice(0), ["pr:asks", "ticket:asks", "focus:fixture-pane"]);
+assert.deepEqual(actions.splice(0), ["url:https://example.test/pull/123", "url:https://example.atlassian.net/browse/PROJ-6378", "focus:fixture-pane"]);
 pick("relay");
 assert.deepEqual(listed(), ["asks-too", "asks"], "showing an older relay doesn't promote it");
 assert.equal(strip().hasAttribute("data-hidden"), true);
@@ -968,6 +967,7 @@ assert.equal(element("line").hasAttribute("data-keyed"), true, "switching groups
 assert.deepEqual(listed(), ["p"]);
 assert.deepEqual(digits(), ["1"]);
 press("1");
+await new Promise(resolve => setImmediate(resolve));
 assert.match(body.textContent, /wWake now/, "row 1 is the parked one, and its menu wears letters");
 press("Escape");
 assert.deepEqual(actions.splice(0), ["menuClosed"], "the first Escape only closes the menu");

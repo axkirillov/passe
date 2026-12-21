@@ -211,8 +211,8 @@ type ListedFile = { name: string; says?: string; why?: string };
 
 type WorkflowPage = { kind: "workflow" | "theme" | "plugin"; entries: ListedFile[] };
 
-type Item = import("../../src/rowmenu.ts").Item;
-type Act = import("../../src/rowmenu.ts").Act;
+type Item = import("../../src/plugin-api.ts").RowMenuItem;
+type Act = string;
 
 type Torn = { ok: true; note?: string } | { ok: false; why: string };
 
@@ -266,9 +266,8 @@ declare const passe: {
   parkedTask(key: string): Promise<Woken>;
   parkedLog(key: string): Promise<Woken>;
   openPr(sessionId: string): void;
-  openParkedPr(key: string): void;
-  openTicket(sessionId: string): void;
-  openParkedTicket(key: string): void;
+  openUrl(url: string): void;
+  parkedMenu(key: string): Promise<Item[]>;
   endStray(sessionId: string): Promise<Ended>;
   reviveStray(sessionId: string): Promise<Brought>;
   palette: {

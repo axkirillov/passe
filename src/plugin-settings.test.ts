@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { bundledSettings, editablePlugins, schemaProblem, schemaProblems, settingsProblems, settingsText, userSettings } from "./plugin-settings.ts";
 
-const shipped = ["claude", "compose", "done-card", "expo", "jira-inbox", "line", "login", "pi", "waiting"];
+const shipped = ["claude", "compose", "done-card", "expo", "jira-inbox", "line", "login", "pi", "row-actions", "waiting"];
 const json = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
 
 test("every schema that ships with passe is valid and accepts the plugin's own settings", () => {
@@ -68,11 +68,12 @@ test("the editor lists installed plugins and the defaults they do not replace", 
       ["line", false, join(dir, "line", "plugin.json")],
       ["login", true, join(dir, "login", "plugin.json")],
       ["pi", false, join(dir, "pi", "plugin.json")],
+      ["row-actions", false, join(dir, "row-actions", "plugin.json")],
       ["waiting", false, join(dir, "waiting", "plugin.json")],
     ]);
     mkdirSync(join(dir, "expo"));
     writeFileSync(join(dir, "expo", "index.ts"), "");
-    assert.deepEqual(editablePlugins(dir, installed).map(p => p.name), ["claude", "compose", "done-card", "line", "login", "pi", "waiting"], "an installed expo replaces the default one");
+    assert.deepEqual(editablePlugins(dir, installed).map(p => p.name), ["claude", "compose", "done-card", "line", "login", "pi", "row-actions", "waiting"], "an installed expo replaces the default one");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

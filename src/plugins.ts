@@ -12,6 +12,8 @@ import { pane as logShelfPane } from "../plugins/log-shelf/index.ts";
 import logShelfSettings from "../plugins/log-shelf/plugin.json" with { type: "json" };
 import { lineWith, pane as linePane, type LineSettings } from "../plugins/line/index.ts";
 import lineSettings from "../plugins/line/plugin.json" with { type: "json" };
+import { rowActionsWith, type RowActionsSettings } from "../plugins/row-actions/index.ts";
+import rowActionsSettings from "../plugins/row-actions/plugin.json" with { type: "json" };
 
 import { doneHistoryOf } from "./done.ts";
 import { paneSettingsOf, type FramePane } from "./frame.ts";
@@ -25,7 +27,7 @@ import {
   type AskCardFace, type DoneHistory, type ErrorAction, type InboxSource, type Keymap, type LineButton, type LineGroup, type LineRowRef, type LineSender,
   type LineNavigationAction, type LineNavigationGroup, type LineNavigationKeyEvent, type LineNavigationKeys,
   type LineNavigationRow, type LineNavigationState, type OnScreen, type PaneSettings, type PluginActivity, type PluginAskCard,
-  type PluginCli, type PluginComposeCard, type PluginIdleCheck, type PluginLine, type PluginPane, type PluginSkillDir,
+  type PluginCli, type PluginComposeCard, type PluginIdleCheck, type PluginLine, type PluginPane, type PluginRowActions, type PluginSkillDir,
   type SettingsCheck, type SettingsEditor, type UsageProvider,
 } from "./plugin-api.ts";
 export type {
@@ -33,7 +35,8 @@ export type {
   AskCardResult, AskCardRunResult, AskCardSession, EndTarget, ErrorAction, HandledErrors, IdleCheckApi, IdleNudge, IdleSession,
   Keymap, LineButton, LineButtonFace, LineGroup, LineNavigationAction, LineNavigationGroup, LineNavigationKeyEvent, LineNavigationKeys,
   LineNavigationRow, LineNavigationState, LineRowRef, LineSender, PluginActivity, PluginActivityApi, PluginApi, PluginAskCard, PluginAskOptions,
-  PluginCli, PluginCliApi, PluginComposeCard, PluginIdleCheck, PluginLine, PluginLineNavigation, PluginPane, PluginSkillDir,
+  PluginCli, PluginCliApi, PluginComposeCard, PluginIdleCheck, PluginLine, PluginLineNavigation, PluginPane, PluginRowActions, PluginSkillDir,
+  RowMenuItem,
 } from "./plugin-api.ts";
 
 function lineButtonOf(value: unknown): LineButton | string | undefined {
@@ -65,6 +68,7 @@ export type Plugin = {
   askCard?: PluginAskCard;
   activity?: PluginActivity;
   line?: PluginLine;
+  rowActions?: PluginRowActions;
   lineButton?: LineButton;
   usage?: UsageProvider;
   panel?: PluginPanel;
@@ -175,8 +179,8 @@ function idleCheckOf(value: unknown): PluginIdleCheck | string | undefined {
   return value as PluginIdleCheck;
 }
 
-const lineHooks = ["filters", "sender", "navigation", "switcher"] as const;
-const retired = ["lineFilters", "lineSender", "lineNavigation", "lineSwitcher"] as const;
+const lineHooks = ["filters", "sender", "navigation"] as const;
+const retired = ["lineFilters", "lineSender", "lineNavigation"] as const;
 
 function lineOf(value: unknown): PluginLine | string | undefined {
   if (value === undefined) return undefined;
@@ -187,6 +191,15 @@ function lineOf(value: unknown): PluginLine | string | undefined {
     if (record[hook] !== undefined && typeof record[hook] !== "function") return `line.${hook} must be a function.`;
   }
   return value as PluginLine;
+}
+
+function rowActionsOf(value: unknown): PluginRowActions | string | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object") return "rowActions must be an object.";
+  const record = value as Record<string, unknown>;
+  if (typeof record.session !== "function" || typeof record.parked !== "function") return "rowActions needs session and parked functions.";
+  if (record.expo !== undefined && typeof record.expo !== "function") return "rowActions.expo must be a function.";
+  return value as PluginRowActions;
 }
 
 export function keymapOf(value: unknown): Keymap | string | undefined {
@@ -372,6 +385,11 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
       for (const old of retired) {
         if (module[old] !== undefined) problems.push(`plugin ${name}: ${old} is now a setting of the line plugin; see plugins/line/README.md.`);
       }
+      if (module.lineSwitcher !== undefined || (module.line as { switcher?: unknown } | undefined)?.switcher !== undefined) {
+        problems.push(`plugin ${name}: Switch to is now the switchTo setting of the row-actions plugin; see plugins/row-actions/README.md.`);
+      }
+      const rowActions = rowActionsOf(module.rowActions);
+      if (typeof rowActions === "string") problems.push(`plugin ${name}: ${rowActions}`);
       const idleCheck = idleCheckOf(module.idleCheck);
       if (typeof idleCheck === "string") problems.push(`plugin ${name}: ${idleCheck}`);
       const waiting = waitingOf(module.waiting);
@@ -414,6 +432,7 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
         ...(activity && typeof activity !== "string" && { activity }),
         ...(inboxSource && typeof inboxSource !== "string" && { inboxSource }),
         ...(line && typeof line !== "string" && { line }),
+        ...(rowActions && typeof rowActions !== "string" && { rowActions }),
         ...(lineButton && typeof lineButton !== "string" && { lineButton }),
         ...(validUsage && { usage: usage as UsageProvider }),
         ...(panel && typeof panel !== "string" && { panel, panelFile }),
@@ -429,6 +448,8 @@ export async function loadPlugins(dir = pluginsDir(), load: (url: string) => Pro
   }
   const lines = plugins.filter(plugin => plugin.line);
   if (lines.length > 1) problems.push(`more than one plugin provides the line: ${lines.map(plugin => plugin.name).join(", ")}. Passe uses its own.`);
+  const rowActionPlugins = plugins.filter(plugin => plugin.rowActions);
+  if (rowActionPlugins.length > 1) problems.push(`more than one plugin provides rowActions: ${rowActionPlugins.map(plugin => plugin.name).join(", ")}. Passe uses its own.`);
   const idleChecks = plugins.filter(plugin => plugin.idleCheck);
   if (idleChecks.length > 1) problems.push(`more than one plugin provides idleCheck: ${idleChecks.map(plugin => plugin.name).join(", ")}.`);
   const waitings = plugins.filter(plugin => plugin.waiting);
@@ -579,23 +600,28 @@ export function activityPluginsIn(loaded: Plugins): { plugin: Plugin; activity: 
 
 export const stockLine: Plugin = { name: "line", dir: "bundled:line", line: lineWith(() => lineSettings) };
 
-let ownLine: { file: string; mtimeMs: number; settings: LineSettings } | undefined;
+const ownSettings = new Map<string, { file: string; mtimeMs: number; settings: object }>();
+
+function bundledSettingsOf<T extends object>(dir: string, name: string, defaults: T): T {
+  const file = settingsFileOf(dir, name);
+  const mtimeMs = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+  if (mtimeMs === undefined || replaces(dir, name)) return defaults;
+  const known = ownSettings.get(name);
+  if (known?.file === file && known.mtimeMs === mtimeMs) return known.settings as T;
+  let own: unknown;
+  try {
+    own = JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    throw new Error(`${file} is not JSON: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (!own || typeof own !== "object" || Array.isArray(own)) throw new Error(`${file} must hold an object.`);
+  const settings = { ...defaults, ...own };
+  ownSettings.set(name, { file, mtimeMs, settings });
+  return settings;
+}
 
 export function bundledLineSettings(dir = pluginsDir()): LineSettings {
-  const file = settingsFileOf(dir, "line");
-  const mtimeMs = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
-  if (mtimeMs === undefined || replaces(dir, "line")) return lineSettings;
-  if (ownLine?.file !== file || ownLine.mtimeMs !== mtimeMs) {
-    let own: unknown;
-    try {
-      own = JSON.parse(readFileSync(file, "utf8"));
-    } catch (e) {
-      throw new Error(`${file} is not JSON: ${e instanceof Error ? e.message : String(e)}`);
-    }
-    if (!own || typeof own !== "object" || Array.isArray(own)) throw new Error(`${file} must hold an object.`);
-    ownLine = { file, mtimeMs, settings: { ...lineSettings, ...own } };
-  }
-  return ownLine.settings;
+  return bundledSettingsOf<LineSettings>(dir, "line", lineSettings);
 }
 
 export const bundledLine: Plugin = { name: "line", dir: "bundled:line", line: lineWith(() => bundledLineSettings()) };
@@ -604,6 +630,37 @@ export function lineIn(loaded: Plugins, bundled: Plugin = bundledLine): { plugin
   const offering = loaded.plugins.filter(plugin => plugin.line);
   const plugin = offering.length === 1 ? offering[0] : bundled;
   return { plugin, line: plugin.line! };
+}
+
+export function bundledRowActionsSettings(dir = pluginsDir()): RowActionsSettings {
+  return bundledSettingsOf<RowActionsSettings>(dir, "row-actions", rowActionsSettings);
+}
+
+export const bundledRowActions: Plugin = { name: "row-actions", dir: "bundled:row-actions", rowActions: rowActionsWith(() => bundledRowActionsSettings()) };
+
+export function rowActionsIn(loaded: Plugins, bundled: Plugin = bundledRowActions): { plugin: Plugin; rowActions: PluginRowActions } {
+  const offering = loaded.plugins.filter(plugin => plugin.rowActions);
+  const plugin = offering.length === 1 ? offering[0] : bundled;
+  return { plugin, rowActions: plugin.rowActions! };
+}
+
+const menuKinds = new Set<string>(["separator", "note", "act", "submenu"]);
+
+export function rowMenuOf(value: unknown): RowMenuItem[] {
+  if (!Array.isArray(value)) throw new Error("a row menu must be a list of items.");
+  return value.map((item: Partial<RowMenuItem> | null): RowMenuItem => {
+    if (!item || typeof item.kind !== "string" || !menuKinds.has(item.kind)) throw new Error("Each row menu item needs a kind: separator, note, act or submenu.");
+    if (item.kind === "separator") return { kind: "separator" };
+    const { label } = item as { label?: unknown };
+    if (typeof label !== "string") throw new Error(`A ${item.kind} item needs a label.`);
+    if (item.kind === "note") return { kind: "note", label };
+    const { key, checked } = item as { key?: unknown; checked?: unknown };
+    const extra = { ...(typeof key === "string" && { key }), ...(typeof checked === "boolean" && { checked }) };
+    if (item.kind === "submenu") return { kind: "submenu", label, items: rowMenuOf((item as { items?: unknown }).items), ...extra };
+    const { act } = item as { act?: unknown };
+    if (typeof act !== "string" || !act) throw new Error(`The item ${label} needs an act.`);
+    return { kind: "act", label, act, ...extra };
+  });
 }
 
 export function senderOf(line: PluginLine, onScreen: OnScreen): LineSender | undefined {

@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 
 import type {
   ActivityUpdate, AskCardContext, Completion, ErrorReport, ExpoContext, ExpoTask, InboxContext, Launch,
-  LineNavigationState, LineSwitcher, LineView, Model, OnScreen, PluginActivityApi, PluginLineNavigation, PluginApi, PluginCliApi, PluginSession, Started, UsageContext,
+  LineNavigationState, LineView, Model, OnScreen, PluginActivityApi, PluginLineNavigation, PluginApi, PluginCliApi, PluginRowActions, PluginSession, Started, UsageContext,
 } from "./plugin-api.ts";
 import { folderSettingsProblems } from "./plugin-settings.ts";
 
@@ -84,7 +84,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
   process.env.RELAY_QUEUE_DIR = join(home, "queue");
   try {
     const { taskHome, inboxDir } = await import("./paths.ts");
-    const { loadPlugins, pluginsDir, keyed, lineGroupsOf, lineNavigationKeysOf, lineNavigationStateOf } = await import("./plugins.ts");
+    const { loadPlugins, pluginsDir, keyed, lineGroupsOf, lineNavigationKeysOf, lineNavigationStateOf, rowMenuOf } = await import("./plugins.ts");
     const { readLineFilters } = await import("./line-filters.ts");
     const { inboxContext } = await import("./inbox-sources.ts");
     const { worktreeHooks } = await import("./worktree-hooks.ts");
@@ -262,21 +262,15 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
           return `answers 1 with ${action.kind}.`;
         });
       }
-      let switcher = undefined as LineSwitcher | undefined;
-      if (line.switcher) await run("line.switcher", () => {
-        switcher = line.switcher!();
-        return switcher === undefined ? "offers no Switch to menu." : "offers a Switch to menu.";
-      });
-      const switchTo = switcher;
-      if (switchTo) await run("line.switcher groups", () => {
-        const groups: unknown = switchTo({ models: sampleModels, aliases: ["opus"] });
-        if (!Array.isArray(groups)) throw new Error("the switcher must return an array of groups.");
-        for (const group of groups) {
-          const ok = isRecord(group) && typeof group.label === "string" && (Array.isArray(group.models) || Array.isArray(group.aliases));
-          if (!ok) throw new Error("every group needs a label and either models or aliases.");
-        }
-        return `offers ${groups.length} group(s).`;
-      });
+    }
+
+    if (plugin?.rowActions) {
+      const actions = plugin.rowActions;
+      const live = { agent: "claude", pid: 1, sessionId: sampleSession.sessionId, cwd: home_, name: "check", worktree: "check", status: "idle", first: false, steps: [], tooFull: false, bucket: "idle", detail: "check" } as unknown as Parameters<PluginRowActions["session"]>[0];
+      const parked = { key: "check", cwd: home_, mode: "park", agent: "claude", worktree: "check", sessionId: "check", pid: 1, askedAt: 0 } as unknown as Parameters<PluginRowActions["parked"]>[0];
+      await run("rowActions.session", () => `offers ${rowMenuOf(actions.session(live)).length} item(s).`);
+      await run("rowActions.parked", () => `offers ${rowMenuOf(actions.parked(parked)).length} item(s).`);
+      if (actions.expo) await run("rowActions.expo", () => `offers ${rowMenuOf(actions.expo!(live)).length} item(s).`);
     }
 
     if (plugin?.lineButton) {

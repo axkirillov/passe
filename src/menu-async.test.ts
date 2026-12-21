@@ -12,9 +12,7 @@ function visit(node: ts.Node): void {
 visit(source);
 assert.ok(body, "exercise the actual main-process menu reader");
 const js = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-const pendingRestart = { label: "High", flag: "--thinking high" };
-const session = { sessionId: "live", pendingRestart };
-const switcher = () => [];
+const session = { sessionId: "live" };
 const expo = [{ kind: "act", act: "closeExpo" }];
 let keys = 0;
 const context = vm.createContext({
@@ -22,13 +20,12 @@ const context = vm.createContext({
   rowMenuUp: false,
   menuSource: undefined,
   keepKeys: () => keys++,
-  lineSwitcher: switcher,
   reloadModels() {},
-  rowItems: (...args: unknown[]) => args,
-  expoItems: () => expo,
+  activeRowActions: { session: (row: unknown) => [row], expo: () => expo },
+  rowMenu: (build: () => unknown) => build(),
 });
 const open = vm.runInContext(`${js}\nmenuItems`, context);
-assert.deepEqual(open("live"), [session, pendingRestart, switcher], "the drawn row supplies its actions without a scan or plugin discovery");
+assert.deepEqual(open("live"), [session], "the drawn row supplies its actions without a scan or plugin discovery");
 assert.equal(context.rowMenuUp, true);
 assert.equal(keys, 1);
 assert.equal(context.menuSource, session, "parking keeps the identity of the row whose menu opened");

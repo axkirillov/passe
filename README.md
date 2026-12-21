@@ -213,10 +213,11 @@ needs-you count. The middle column is relay, unchanged and unaware it is in here
 usage and line columns around it.
 
 The Line is a default plugin, [line](plugins/line/README.md). It decides the groups, their order,
-which sessions go in each, the Filters row, the sender pin, keyboard navigation and **Switch to**.
+which sessions go in each, the Filters row, the sender pin and keyboard navigation.
 To change any of them, write the settings you change in `~/.task/plugins/line/plugin.json`; the
-folder needs no `index.ts`. A plugin that exports `line` replaces it. Passe itself keeps the sessions the
-line reads and the actions on a row.
+folder needs no `index.ts`. A plugin that exports `line` replaces it. What a row's right-click menu
+offers comes from another default plugin, [row-actions](plugins/row-actions/README.md). Passe itself
+keeps the sessions the line reads and carries out the operations a menu item names.
 
 Set `filters` in the line plugin's settings to show the **Filters** row at the top of the Line. Click a filter name to use only that field. Shift-click another name to add it, or Shift-click a selected name to turn it off. Values work the same way: click *working* to see only working sessions, then Shift-click *idle* to see both. Without `filters` the Line shows all rows and no filter bar. With `group` on, the stock line offers these states: *relay*, *working*, *scheduled*,
 *waiting*, *parked*, *prompt up*, *idle*, *expos*, *no window* or *lost*, each with its dot and its count. `groups` in the settings chooses which of them appear and in what order. They
@@ -249,19 +250,19 @@ carry a dim `pi` after the repo; Claude rows keep the established unlabelled for
 ## Right-click — session actions
 
 The menu names its task, repository, agent and state. The items used most come first. **Open**
-holds **Task**, **Log**, the row's PR and its ticket. Then **Switch to** if the line plugin's settings have `switchTo`, and **Show relay**
+holds **Task**, **Log**, the row's PR and its ticket. Then **Switch to** if the row-actions plugin's settings have `switchTo`, and **Show relay**
 when the session has a relay open that is not on screen. Then **Park it**, **Snooze it…**, **Schedule it…**,
 **Archive it**, **Done** and **Close**, or **Bring it back** for a session with no window. **Copy
 name** and **More** come last; **More** holds **Rename…** and **Relays first**.
 Available actions still depend on the session.
 
-Every item has a key, drawn in front of its label, and passe assigns them in menu order: an item
+Every item has a key, drawn in front of its label, and the row-actions plugin assigns them in menu order: an item
 takes the first letter of its label that no item above it on the same page has taken. When every
 letter is taken it takes `1`–`9`, then `0`; after that it has none. So
 a key can change when an item above it comes or goes, and the same effort can have a different
 letter under two models.
 
-Set `switchTo` in the line plugin's settings to add **Switch to**. Choose a family, a version and an effort, for example **GPT ▸ Astra ▸ High**. The path is the same whichever harness the row runs on. **Aliases** lets you choose a saved model and effort in one step. Set the family names and model IDs as `"switchTo": {"families": {"GPT": ["astra", "sol"]}}` in `~/.task/plugins/line/plugin.json`; models not assigned to a family appear under **Other models**. This changes neither the parked-row menu nor the new-task picker.
+Set `switchTo` in the row-actions plugin's settings to add **Switch to**. Choose a family, a version and an effort, for example **GPT ▸ Astra ▸ High**. The path is the same whichever harness the row runs on. **Aliases** lets you choose a saved model and effort in one step. Set the family names and model IDs as `"switchTo": {"families": {"GPT": ["astra", "sol"]}}` in `~/.task/plugins/row-actions/plugin.json`; models not assigned to a family appear under **Other models**. This changes neither the parked-row menu nor the new-task picker.
 Changing the model hands off; changing the effort on the model you are already on restarts the
 session at once, or just after you answer its open relay. Every other pick waits for an
 unanswered relay and the handoff message before starting the configured successor. Picking the
@@ -1191,13 +1192,20 @@ export const errorAction = {
    under Activity. `groups(line)` returns the groups in order as `{ id, title, empty,
    leaveWhenEmpty?, rows }`, each row a `{ kind, id }` reference to a `session`, `expo`,
    `scheduled`, `parked` or `lost` entry of the line passe read. Optional `filters()`,
-   `sender(onScreen)`, `navigation()` and `switcher()` supply the Filters row, the sender pin,
-   keyboard navigation and **Switch to**; see `PluginLine` in `src/plugin-api.ts`. A plugin that
-   still exports `lineFilters`, `lineSender`, `lineNavigation` or `lineSwitcher` is told that they
-   are now settings of the line plugin. The line plugin also draws the line: a `line-panel.ts` beside
-   its `index.ts` exports `mount(element, api)`, which passe calls in the line's pane with a
-   `LinePanelApi`. Without that file, passe draws the plugin's groups with the default line's
-   `panel.ts`.
+   `sender(onScreen)` and `navigation()` supply the Filters row, the sender pin and keyboard
+   navigation; see `PluginLine` in `src/plugin-api.ts`. A plugin that still exports
+   `lineFilters`, `lineSender` or `lineNavigation` is told that they are now settings of the line
+   plugin. The line plugin also draws the line: a `line-panel.ts` beside its `index.ts` exports
+   `mount(element, api)`, which passe calls in the line's pane with a `LinePanelApi`. Without that
+   file, passe draws the plugin's groups with the default line's `panel.ts`.
+
+   **`rowActions`** builds the right-click menus of rows. Passe ships
+   [row-actions](plugins/row-actions/README.md) and uses it unless one installed plugin exports
+   `rowActions`. `session(row)`, `parked(row)` and the optional `expo(row)` return menu items;
+   an item's `act` names an operation passe carries out, such as `park`, `log`, `wake:<model>:<effort>`
+   or `url:<address>`. See `PluginRowActions` in `src/plugin-api.ts`. `switchTo`, which used to be
+   a setting of the line plugin, is now a setting of row-actions; a plugin that still exports
+   `lineSwitcher` or `line.switcher` is told so.
 
 6. **`lineButton`**: `{ group, label, run(rows) }` adds an action to a group's right-click menu.
    `group` names one of the line's groups. Right-click a nonempty group's chip to see its actions
@@ -2224,7 +2232,7 @@ refuses the move rather than handing Claude a dead path.
 
 ## Changing a pi model or effort
 
-With `switchTo` set in the line plugin's settings, choose **Switch to ▸ GPT** for **Astra** or **6.2 Sol** in the default family configuration. Each offers the efforts in the catalog. The model and current effort ticks come from the transcript,
+With `switchTo` set in the row-actions plugin's settings, choose **Switch to ▸ GPT** for **Astra** or **6.2 Sol** in the default family configuration. Each offers the efforts in the catalog. The model and current effort ticks come from the transcript,
 so changes made inside pi also appear in passe.
 
 Picking another effort under the current model restarts the row the way a Claude row restarts:

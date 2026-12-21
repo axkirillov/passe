@@ -1,6 +1,5 @@
 import type { LineButtonFace, LinePanelApi } from "passe/plugin-api";
-import { configureModels, type ModelPick } from "../../src/models.ts";
-import { parkedItems, scheduledItems } from "../../src/rowmenu.ts";
+import type { ModelPick } from "../../src/models.ts";
 import { wakeGroup } from "../../plugins/waiting/times.ts";
 import { moveOf } from "../../ui/src/keys.ts";
 import { spot } from "../../ui/src/spot.ts";
@@ -45,7 +44,7 @@ export function createLineMenu(
     if (event.button !== 2) return;
     const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-session], [data-parked]");
     if (row?.dataset.session) void open(row.dataset.session, { x: event.clientX, y: event.clientY });
-    else if (row?.dataset.parked) openParked(row.dataset.parked, { x: event.clientX, y: event.clientY });
+    else if (row?.dataset.parked) void openParked(row.dataset.parked, { x: event.clientX, y: event.clientY });
   });
   scrim.addEventListener("wheel", (event) => {
     if (!panel.contains(event.target as Node)) close();
@@ -84,18 +83,30 @@ export function createLineMenu(
     }
   }
 
-  function openParked(key: string, at: { x: number; y: number }) {
+  async function openParked(key: string, at: { x: number; y: number }) {
     const parked = findParked(key);
     if (!parked) return close();
-    configureModels(api.models());
-    generation++;
+    const mine = ++generation;
     target = { kind: "parked", value: parked };
     point = at;
-    pages = parked.wake
-      ? [{ label: "session actions", items: scheduledItems(parked.pr, parked.ticket), selected: 0 }]
-      : [{ label: "choose how to bring it back", items: parkedItems(parked.pr, parked, parked.ticket), selected: 0 }];
+    pages = [];
     renaming = false;
-    draw();
+    begin();
+    const loading = text("Reading actions…", "menu-note");
+    loading.setAttribute("role", "status");
+    panel.append(loading);
+    position();
+    try {
+      const items = await api.parkedMenu(key);
+      if (mine !== generation) return;
+      if (items.length === 0) return close();
+      pages = [{ label: parked.wake ? "session actions" : "choose how to bring it back", items, selected: 0 }];
+      draw();
+    } catch {
+      if (mine !== generation) return;
+      close();
+      say(`Could not open actions for ${parked.worktree}. Try again.`, true);
+    }
   }
 
   function openGroup(title: string, buttons: LineButtonFace[], at: { x: number; y: number }) {
@@ -205,6 +216,7 @@ export function createLineMenu(
       } else {
         panel.append(button(item.label, () => {
           if (item.act === "copyName") copyName();
+          else if (item.act.startsWith("url:")) openUrl(item.act.slice("url:".length));
           else if (target?.kind === "parked") void actParked(item.act);
           else if (item.act === "rename") ask();
           else void act(item.act);
@@ -249,6 +261,11 @@ export function createLineMenu(
     position();
     entry.focus();
     entry.select();
+  }
+
+  function openUrl(url: string) {
+    closeAfterAction();
+    api.openUrl(url);
   }
 
   function copyName() {
@@ -319,14 +336,6 @@ export function createLineMenu(
     }
     if (action === "models") {
       api.openModels();
-      return;
-    }
-    if (action === "parkedPr") {
-      api.openParkedPr(parked.key);
-      return;
-    }
-    if (action === "parkedTicket") {
-      api.openParkedTicket(parked.key);
       return;
     }
     if (action === "parkedTask" || action === "parkedLog") {

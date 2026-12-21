@@ -40,18 +40,6 @@
       "additionalProperties": false,
       "required": ["focus"],
       "properties": { "focus": { "type": "string", "pattern": "^[a-z]$" } }
-    },
-    "switchTo": {
-      "description": "Adds Switch to to live row menus, with models grouped into families.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["families"],
-      "properties": {
-        "families": {
-          "type": "object",
-          "additionalProperties": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" } }
-        }
-      }
     }
   }
 }

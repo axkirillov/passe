@@ -133,7 +133,7 @@ export const mount: LinePanelMount = (element, api) => {
     const box = row.getBoundingClientRect();
     const at = { x: box.left + 12, y: box.top + Math.min(box.height, 24) };
     if (row.dataset.session) void menu.open(row.dataset.session, at);
-    else if (row.dataset.parked) menu.openParked(row.dataset.parked, at);
+    else if (row.dataset.parked) void menu.openParked(row.dataset.parked, at);
     if (action.release) api.releaseKeys();
   };
   document.addEventListener("keydown", onKeydown);
@@ -411,8 +411,8 @@ export const mount: LinePanelMount = (element, api) => {
     meta.className = "meta";
     if (session.repo) meta.append(span(session.repo, "repo"));
     if (session.named || session.expo?.task) meta.append(span(session.worktree, "tree"));
-    if (session.pr) meta.append(pr(session));
-    if (session.ticket) meta.append(ticket(session));
+    if (session.pr) meta.append(link(`#${session.pr.number}`, "pr", session.pr.url));
+    if (session.ticket) meta.append(link(session.ticket.key, "ticket", session.ticket.url));
     if (session.context !== undefined) {
       const full = span(`${Math.round(session.context / 1000)}k`, "full");
       if (session.tooFull) full.classList.add("brim");
@@ -448,42 +448,12 @@ export const mount: LinePanelMount = (element, api) => {
     return el;
   }
 
-  function pr(session: Session): HTMLElement {
-    const el = span(`#${session.pr!.number}`, "pr ref link");
-    el.title = session.pr!.url;
+  function link(label: string, kind: "pr" | "ticket", url: string): HTMLElement {
+    const el = span(label, `${kind} ref link`);
+    el.title = url;
     el.addEventListener("click", (e) => {
       e.stopPropagation();
-      api.openPr(session.sessionId);
-    });
-    return el;
-  }
-
-  function parkedPr(one: Parked): HTMLElement {
-    const el = span(`#${one.pr!.number}`, "pr ref link");
-    el.title = one.pr!.url;
-    el.addEventListener("click", (e) => {
-      e.stopPropagation();
-      api.openParkedPr(one.key);
-    });
-    return el;
-  }
-
-  function ticket(session: Session): HTMLElement {
-    const el = span(session.ticket!.key, "ticket ref link");
-    el.title = session.ticket!.url;
-    el.addEventListener("click", (e) => {
-      e.stopPropagation();
-      api.openTicket(session.sessionId);
-    });
-    return el;
-  }
-
-  function parkedTicket(one: Parked): HTMLElement {
-    const el = span(one.ticket!.key, "ticket ref link");
-    el.title = one.ticket!.url;
-    el.addEventListener("click", (e) => {
-      e.stopPropagation();
-      api.openParkedTicket(one.key);
+      api.openUrl(url);
     });
     return el;
   }
@@ -581,8 +551,8 @@ export const mount: LinePanelMount = (element, api) => {
     meta.className = "meta";
     if (one.repo) meta.append(span(one.repo, "repo"));
     if (labelParked) meta.append(span("parked", "parked-state"));
-    if (one.pr) meta.append(parkedPr(one));
-    if (one.ticket) meta.append(parkedTicket(one));
+    if (one.pr) meta.append(link(`#${one.pr.number}`, "pr", one.pr.url));
+    if (one.ticket) meta.append(link(one.ticket.key, "ticket", one.ticket.url));
     if (one.workflowPhase) meta.append(span(one.workflowPhase, "workflow-phase"));
     if (meta.children.length > 0) body.append(meta);
     return body;
@@ -601,7 +571,7 @@ export const mount: LinePanelMount = (element, api) => {
     el.append(body);
     el.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      menu.openParked(one.key, { x: event.clientX, y: event.clientY });
+      void menu.openParked(one.key, { x: event.clientX, y: event.clientY });
     });
     return el;
   }
@@ -625,7 +595,7 @@ export const mount: LinePanelMount = (element, api) => {
     el.append(body);
     el.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      menu.openParked(one.key, { x: event.clientX, y: event.clientY });
+      void menu.openParked(one.key, { x: event.clientX, y: event.clientY });
     });
     return el;
   }

@@ -122,14 +122,11 @@ contextBridge.exposeInMainWorld("passe", {
   openPr(sessionId: string) {
     ipcRenderer.send("line:openPr", sessionId);
   },
-  openParkedPr(key: string) {
-    ipcRenderer.send("parked:openPr", key);
+  openUrl(url: string) {
+    ipcRenderer.send("line:openUrl", url);
   },
-  openTicket(sessionId: string) {
-    ipcRenderer.send("line:openTicket", sessionId);
-  },
-  openParkedTicket(key: string) {
-    ipcRenderer.send("parked:openTicket", key);
+  parkedMenu(key: string) {
+    return ipcRenderer.invoke("line:parkedMenu", key);
   },
   endStray(sessionId: string) {
     return ipcRenderer.invoke("stray:end", sessionId);

@@ -18,10 +18,8 @@ import type {
   PluginLine,
   PluginLineNavigation,
   PluginPane,
-  SwitchGroup,
 } from "passe/plugin-api";
 
-type Catalog = { models: readonly { id: string }[]; aliases: readonly string[] };
 type Rule = { title: string; empty: string; leaveWhenEmpty?: boolean; rows(line: LineView): LineRowRef[] };
 
 const sessions = (line: LineView, keep: (session: LineSessionView) => boolean): LineRowRef[] =>
@@ -52,7 +50,6 @@ export type LineSettings = {
   filters?: unknown;
   sender?: unknown;
   navigation?: unknown;
-  switchTo?: unknown;
 };
 
 function object(value: unknown, what: string): Record<string, unknown> {
@@ -127,29 +124,6 @@ export function navigationOf(settings: LineSettings): PluginLineNavigation | und
   };
 }
 
-export function switchGroups({ models, aliases }: Catalog, settings: LineSettings): SwitchGroup[] {
-  const { families } = object(settings.switchTo, "switchTo");
-  const named = object(families, "switchTo.families");
-  const available = new Set(models.map(model => model.id));
-  const assigned = new Set<string>();
-  const groups: SwitchGroup[] = [];
-  for (const [label, ids] of Object.entries(named)) {
-    if (!label.trim() || label !== label.trim() || ["aliases", "other models"].includes(label.toLowerCase())) throw new Error(`Invalid family name in switchTo: ${JSON.stringify(label)}.`);
-    if (!Array.isArray(ids)) throw new Error(`Family ${label} needs a list of model IDs.`);
-    const present: string[] = [];
-    for (const id of ids) {
-      if (typeof id !== "string" || !/^[a-z][a-z0-9_-]*$/.test(id) || assigned.has(id)) throw new Error(`Invalid or repeated model ID in family ${label}.`);
-      assigned.add(id);
-      if (available.has(id)) present.push(id);
-    }
-    if (present.length) groups.push({ label, models: present });
-  }
-  const other = [...available].filter(id => !assigned.has(id));
-  if (other.length) groups.push({ label: "Other models", models: other });
-  if (aliases.length) groups.push({ label: "Aliases", aliases });
-  return groups;
-}
-
 export function lineWith(read: () => LineSettings): PluginLine {
   return {
     groups(line: LineView): LineGroup[] {
@@ -161,10 +135,6 @@ export function lineWith(read: () => LineSettings): PluginLine {
     filters: () => filtersOf(read()),
     sender: (onScreen: OnScreen) => senderOf(read(), onScreen),
     navigation: () => navigationOf(read()),
-    switcher: () => {
-      const settings = read();
-      return settings.switchTo === undefined ? undefined : (catalog: Catalog) => switchGroups(catalog, settings);
-    },
   };
 }
 
