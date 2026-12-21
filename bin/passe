@@ -27,7 +27,7 @@ usage: passe                        the window
        passe --worktrees            every worktree on disk, as text
        passe --palette              the ⌘P commands, as text
        passe --time [<path>]        working and idle time for this tree, or for <path>
-       passe --guard                watch the window; start passe or take it over from relay
+       passe --guard                watch the window; start passe or take it over from a request provider
        passe handoff --message <file.md> [<worktree>]
                                       hand this session over, in place or to <worktree>; <file.md> says where to pick up
        passe move <worktree>        move this session to <worktree>

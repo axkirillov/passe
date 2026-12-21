@@ -2,7 +2,7 @@ import { ago, rig } from "../../ui/src/say.ts";
 import { createLineMenu } from "./menu.ts";
 import { profile } from "../../src/harness-models.ts";
 import { makerMark, makerOf, harnessMark } from "./maker.ts";
-import { idleDetail, relayDetail } from "../../src/line-detail.ts";
+import { idleDetail, requestDetail } from "../../src/line-detail.ts";
 import { createChips, selectChip } from "./chips.ts";
 import { createFilterBar } from "./filter-bar.ts";
 import type { LineBucket as Bucket, LineGone as Gone, LineGroup as Group, LineNavigationState, LinePanelMount, LineParked as Parked, LinePayload as Line, LineRowRef as RowRef, LineSession as Session } from "passe/plugin-api";
@@ -427,7 +427,7 @@ export const mount: LinePanelMount = (element, api) => {
       if (w.why) body.append(span(w.why, "words"));
     }
     const idle = session.bucket === "idle" && session.detail === idleDetail;
-    const repeated = showing && session.relay && session.detail === relayDetail(session.relay.document);
+    const repeated = showing && session.request && session.detail === requestDetail(session.request.document);
     if (!idle && !repeated) body.append(span(session.detail, "detail"));
     if (showing) body.append(span(showing, "showing"));
     if (session.bucket === "noWindow") body.append(stray(session));

@@ -127,7 +127,7 @@ try {
   writeFileSync(ticket, JSON.stringify({ source: doneFile, task: first }));
   assert.ok(beginLeaving(owner.recordId!, { intent: "move", by: "window", within: 60_000 }, { cause: "move", by: "window" }).ok);
   const moving = io.sessions().find(s => s.pid === owner.pid)!;
-  assert.ok(moving.relay?.onlyDoneAsk);
+  assert.ok(moving.request?.onlyDoneAsk);
   const handed = await handoffSession(moving, { cwd: second, agent: "pi" }, io);
   if (!handed.ok) throw new Error(handed.why);
   assert.equal(nameOf(second), "the flaky test hunt", "a move to another worktree carries the name");

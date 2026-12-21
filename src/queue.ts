@@ -1,4 +1,4 @@
-import type { Waiting } from "@axkirillov/relay-contract/queue";
+import type { QueuedRequest as Waiting } from "./plugin-api.ts";
 
 export type QueueReads = {
   latest(): Waiting[];

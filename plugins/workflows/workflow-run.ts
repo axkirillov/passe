@@ -322,7 +322,7 @@ export function completed(run: Run): boolean {
 export function instruction(run: Run, index: number): string {
   const ending = isFinal(run, index)
     ? [
-      "When this phase's stated goal is met, record the result and verification in the log, write why the task is done into a markdown file, then run `passe phase done --message <file.md>` in the background, as you would run relay, as your final action.",
+      "When this phase's stated goal is met, record the result and verification in the log, write why the task is done into a markdown file, then run `passe phase done --message <file.md>` in the background, as your final action.",
       "Do not run it while blocked or while required work remains. It asks the user to confirm the task is done. If they press Done, passe finishes the workflow; if they answer Not yet, their reply comes back to you, so carry on.",
     ]
     : [

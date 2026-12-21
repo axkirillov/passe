@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.RELAY_QUEUE_DIR = join(mkdtempSync(join(tmpdir(), "passe-presence-")), "queue");
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 
-const { relaysOwnWindow } = await import("./presence.ts");
+const { sourceOwnsWindow } = await import("./presence.ts");
 
 let fails = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -19,13 +21,13 @@ const electron = "/Users/x/repos/axkirillov/relay/node_modules/.pnpm/electron@43
 
 check(
   "relay putting a window of its own up",
-  relaysOwnWindow([electron, "--allow-file-access-from-files", "--enable-avfoundation", "/Users/x/repos/axkirillov/relay/dist/shell.cjs"]),
+  sourceOwnsWindow([electron, "--allow-file-access-from-files", "--enable-avfoundation", "/Users/x/repos/axkirillov/relay/dist/shell.cjs"]),
   true,
 );
 
-check("a second pass is a person", relaysOwnWindow([electron, "/Users/x/repos/axkirillov/passe/dist/passe.cjs"]), false);
-check("a second pass with a flag", relaysOwnWindow([electron, "/Users/x/repos/axkirillov/passe/dist/passe.cjs", "--capture", "/tmp/passe.png"]), false);
-check("nothing at all", relaysOwnWindow([]), false);
-check("a directory of that name", relaysOwnWindow([electron, "/Users/x/shell.cjs.bak"]), false);
+check("a second pass is a person", sourceOwnsWindow([electron, "/Users/x/repos/axkirillov/passe/dist/passe.cjs"]), false);
+check("a second pass with a flag", sourceOwnsWindow([electron, "/Users/x/repos/axkirillov/passe/dist/passe.cjs", "--capture", "/tmp/passe.png"]), false);
+check("nothing at all", sourceOwnsWindow([]), false);
+check("a directory of that name", sourceOwnsWindow([electron, "/Users/x/shell.cjs.bak"]), false);
 
 process.exit(fails ? 1 : 0);

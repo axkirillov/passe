@@ -10,13 +10,13 @@ export type TaskRead =
   | { kind: "list"; owners: Owner[]; only?: string }
   | { kind: "texts"; ids: string[] }
   | { kind: "detail"; task: string; sessions: Session[] }
-  | { kind: "relays"; ids: string[] }
+  | { kind: "requests"; ids: string[] }
   | { kind: "usage" }
   | { kind: "warm" };
 export type TaskReads = {
   list: Log[];
   texts: LogText[];
-  relays: Record<string, string>;
+  requests: Record<string, string>;
   detail: TaskHistory;
   usage: Usage;
   warm: null;

@@ -21,7 +21,7 @@ assert.deepEqual(promptUpUpdates([session({ bucket: "working", status: "busy" })
   { id: "prompt-up:s", state: "attention", title: "", gone: true },
 ], "an answered prompt takes its card away");
 assert.deepEqual(promptUpUpdates([
-  session({ relay: { onScreen: true } }),
+  session({ request: { onScreen: true } }),
   session({ sessionId: "stray", address: undefined }),
   session({ sessionId: "busy", bucket: "working" }),
 ], reported), [], "a relay, a session with no pane, and a working session post nothing");

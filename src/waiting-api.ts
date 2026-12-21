@@ -6,11 +6,11 @@ import type { PluginWaiting, WaitAsk, WaitGroup } from "./plugin-api.ts";
 export type { PendingStart, PluginWaiting, SendLater, WaitAsk, WaitCheck, WaitGroup, WaitingApi, WaitingPlugin, WaitingSession, WaitStop, WaitTarget, WakeDetail } from "./plugin-api.ts";
 export type StopAsk = { how: "park" } | WaitAsk;
 
-export const coreLineGroups = ["relay", "working", "parked", "promptUp", "idle", "expos", "noWindow", "lost"] as const;
+export const coreLineGroups = ["working", "parked", "promptUp", "idle", "expos", "noWindow", "lost"] as const;
 
 export const waitingMembers = [
   "groupOf", "printLine", "rowText", "stalledText", "historyLabel", "stopped", "wokenBecause", "abandoned", "startsAtOnce", "askToWait",
-  "check", "snooze", "decideWakes", "wakeDetail", "askToScheduleLongWait", "parkOnUnansweredRelay",
+  "check", "snooze", "decideWakes", "wakeDetail", "askToScheduleLongWait", "offerPark",
 ] as const satisfies readonly (keyof PluginWaiting)[];
 
 export function waitingOf(value: unknown, dir?: string): PluginWaiting | string | undefined {

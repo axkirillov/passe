@@ -1,11 +1,10 @@
 import { passeHome } from "./passe-home.ts";
-import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { rehearsing } from "@axkirillov/relay-contract/paths";
+
 
 export function agentDir(): string {
   const here = typeof __dirname === "string" ? __dirname : dirname(fileURLToPath(import.meta.url));
@@ -16,22 +15,8 @@ export function pluginApiFile(): string {
   return join(agentDir(), "..", "src", "plugin-api.ts");
 }
 
-let relayPlugin: string | undefined;
-
-export function relayPluginDir(): string {
-  if (relayPlugin) return relayPlugin;
-  if (rehearsing()) return "";
-  try {
-    const printed = execFileSync("relay", ["--plugin-dir"], {
-      cwd: tmpdir(),
-      env: { ...process.env, PATH: searchPath(), RELAY_NO_OPEN: "1" },
-      encoding: "utf8",
-      timeout: 5_000,
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    if (printed && statSync(printed, { throwIfNoEntry: false })?.isDirectory()) relayPlugin = printed;
-  } catch {}
-  return relayPlugin ?? "";
+export function rehearsing(): boolean {
+  return !!process.env.RELAY_QUEUE_DIR;
 }
 
 export function searchPath(path = process.env.PATH): string {

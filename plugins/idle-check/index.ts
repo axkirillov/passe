@@ -9,13 +9,13 @@ export const defaults: IdleCheckSettings = {
   after: 20,
   message: [
     "You are idle, and a session should not be idle until its task is finished.",
-    "If it is finished, write why into a markdown file and run passe task done --message <file.md> in the background, as you would run relay.",
-    "If it is not finished, carry on. If you need the user, ask through relay.",
+    "If it is finished, write why into a markdown file and run passe task done --message <file.md> in the background.",
+    "If it is not finished, carry on. If you need the user, use the available communication tools.",
   ].join(" "),
   phaseMessage: [
     "You are idle in the middle of the {phase} phase of the {workflow} workflow, and a session should not be idle until its phase is finished.",
     "If the phase is finished, update the log, write a short message for the next phase to a markdown file, and run `passe phase done --message <file.md>`. Do not ask the user whether to close the phase; that decision is yours.",
-    "If it is not finished, carry on. If you need the user, ask through relay.",
+    "If it is not finished, carry on. If you need the user, use the available communication tools.",
   ].join(" "),
 };
 

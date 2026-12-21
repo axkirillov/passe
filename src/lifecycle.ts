@@ -26,7 +26,7 @@ import { reapOnceGone, snapshotPane } from "./reap.ts";
 import { endSession, rememberSession, type Conversation } from "./task-history.ts";
 import { requireWorktree } from "./worktree.ts";
 import { answersPrompt } from "./answers.ts";
-import { heldByRelay, heldForAnswer, heldForHandoff } from "./border.ts";
+import { heldByRequest, heldForAnswer, heldForHandoff } from "./border.ts";
 import { betweenTurns } from "./handoff-watch.ts";
 import { matches, type Identity } from "./session-identity.ts";
 import { lockFolder } from "./folder-lock.ts";
@@ -356,7 +356,7 @@ export async function handoffSession(
   io: Runtime = runtime,
 ): Promise<Result> {
   if (!source.address) return { ok: false, why: "the source session has no tmux pane." };
-  if (heldForHandoff(source)) return { ok: false, why: "the session has an unanswered relay; handoff is held." };
+  if (heldForHandoff(source)) return { ok: false, why: "the session has an unanswered request; handoff is held." };
   let run: HandoffRun | undefined;
   let release: (() => void) | undefined;
   try {
@@ -585,7 +585,7 @@ function retire(source: Identity, target: Session, io: Runtime, forward = true, 
   if (isHost(source.address)) {
     if (source.address === target.address) return { ok: false, why: "The source and successor have the same run address." };
     const live = (observed ?? io.sessions()).find(s => s.address === source.address);
-    if (live && heldForHandoff(live)) return { ok: false, why: "The source has an unanswered relay; cleanup is held." };
+    if (live && heldForHandoff(live)) return { ok: false, why: "The source has an unanswered request; cleanup is held." };
     try {
       if (!stopHost(source.address)) return { ok: false, why: `The source run ${source.address} has not confirmed exit.` };
     } catch (e) { return { ok: false, why: error(e) }; }
@@ -604,7 +604,7 @@ function retire(source: Identity, target: Session, io: Runtime, forward = true, 
     }
     return { ok: false, why: "the successor is ready, but the source identity could not be verified again. The source was not closed." };
   }
-  if (heldForHandoff(live)) return { ok: false, why: "the source has an unanswered relay; cleanup is held." };
+  if (heldForHandoff(live)) return { ok: false, why: "the source has an unanswered request; cleanup is held." };
   if (!live.address) {
     advanceStep(source, "successor-ready", "successor ready; the source has no window to close");
     return { ok: true, note: `${target.worktree} handed off to ${target.agent}. The previous session (pid ${live.pid}) has no window and is still running; close it yourself.` };

@@ -205,10 +205,10 @@ export function wantRestart(session: Session, want: Restart): void {
 }
 
 export function restartAnswered(id: string, answered: number): void {
-  quietly("note the relay answer", () => {
+  quietly("note the request answer", () => {
     const record = readRecord(id);
     if (record?.state !== "leaving" || record.leaving?.intent !== "restart") return;
-    advanceLeaving(id, "asked", { cause: "relay answered", by: launcher() }, { detail: { answered } });
+    advanceLeaving(id, "asked", { cause: "request answered", by: launcher() }, { detail: { answered } });
   });
 }
 

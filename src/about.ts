@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
 
-import { relayHome, tasksDir } from "@axkirillov/relay-contract/paths";
+import { requestSource } from "./request-source.ts";
+
 
 export function taskOf(cwd: string): string {
   for (let dir = physical(cwd); ; ) {
@@ -49,14 +50,7 @@ export function slug(task: string): string {
 export type Round = { id: string; at: Date };
 
 export function rounds(task: string): Round[] {
-  try {
-    return readdirSync(join(tasksDir(), slug(task)))
-      .filter(stamped)
-      .sort()
-      .map((id) => ({ id, at: opened(id) }));
-  } catch {
-    return [];
-  }
+  return requestSource()?.history?.rounds(task) ?? [];
 }
 
 export function stamped(name: string): boolean {
@@ -75,13 +69,8 @@ export function opened(id: string): Date {
   return new Date(y, m - 1, d, hh, mm, ss);
 }
 
-export function relayedFrom(roundId: string): string | null {
-  try {
-    const meta = JSON.parse(readFileSync(join(relayHome(), roundId, "meta.json"), "utf8")) as { cwd?: string };
-    return typeof meta.cwd === "string" && meta.cwd ? meta.cwd : null;
-  } catch {
-    return null;
-  }
+export function requestedFrom(roundId: string): string | null {
+  return requestSource()?.history?.from(roundId) ?? null;
 }
 
 export function tilde(path: string): string {

@@ -6,6 +6,8 @@ import type { Session } from "./line.ts";
 
 const home = mkdtempSync(join(tmpdir(), "answers-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 const { answersPrompt, unreadAnswers } = await import("./answers.ts");
 const { heldForAnswer } = await import("./border.ts");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");

@@ -91,7 +91,7 @@ export const harnessPlugin: HarnessPlugin = {
       "--tools", "read,grep,find,ls,bash", "--no-mcp", "--no-skills",
       "-e", join(dirs.agent, "pi", "index.ts"), "-e", join(dirs.agent, "pi", "expo.ts"), message!,
     ], env: { ...env, PASSE_EXPO_COMMANDS: JSON.stringify(commands) } };
-    const loaded = [dirs.relay, dirs.agent].filter(Boolean).flatMap(dir => ["-e", join(dir, "pi", "index.ts")]);
+    const loaded = [...dirs.extensions ?? [], dirs.agent].filter(Boolean).flatMap(dir => ["-e", join(dir, "pi", "index.ts")]);
     if (dirs.extra?.length) env.PASSE_PLUGIN_SKILLS = dirs.extra.map(entry => entry.skillsDir).join(delimiter);
     return { argv: ["pi", ...(resume ? ["--session", resume] : []), ...loaded, ...flags, ...(message ? [message] : [])], env };
   },

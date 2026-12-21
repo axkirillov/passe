@@ -197,7 +197,7 @@ assert.equal(f.onButton(), "More");
 assert.equal(f.named("More").getAttribute("aria-haspopup"), "menu");
 assert.equal(f.named("Close").getAttribute("aria-haspopup"), null);
 f.press("m");
-assert.equal(f.named("Relays first").getAttribute("aria-checked"), "true");
+assert.equal(f.named("Requests first").getAttribute("aria-checked"), "true");
 f.press("Escape");
 assert.equal(f.onButton(), "More");
 f.named("Switch to").dispatch("focus");

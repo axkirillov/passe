@@ -14,16 +14,16 @@ export const answerGap = 1_000;
 
 export type Kept = { want: Restart; answered?: number };
 
-export function keep(kept: Kept, relay: boolean, now: number): Kept {
-  return relay ? { want: kept.want } : { want: kept.want, answered: kept.answered ?? now };
+export function keep(kept: Kept, request: boolean, now: number): Kept {
+  return request ? { want: kept.want } : { want: kept.want, answered: kept.answered ?? now };
 }
 
 export function due(kept: Kept, now: number): boolean {
   return kept.answered !== undefined && now - kept.answered >= answerGap;
 }
 
-export function cutOff(session: Pick<Session, "agent" | "status" | "childProcess">, afterRelay: boolean): boolean {
-  return afterRelay || session.status !== "idle" || (byFile(session.agent) && session.childProcess === true);
+export function cutOff(session: Pick<Session, "agent" | "status" | "childProcess">, afterRequest: boolean): boolean {
+  return afterRequest || session.status !== "idle" || (byFile(session.agent) && session.childProcess === true);
 }
 
 export function resumeCommand(agent: string, target: string, flag: string, message?: string, dirs?: Plugins, cwd?: string, record?: string): string {

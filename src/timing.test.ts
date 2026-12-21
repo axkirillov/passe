@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-timing-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 
 const { capped, inHours, plainTiming, queue, timing } = await import("./timing.ts");

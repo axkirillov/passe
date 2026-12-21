@@ -12,6 +12,8 @@ const queue = join(home, "queue");
 const relayFile = join(home, "relay", "dist", "relay.js");
 for (const dir of [project, sessions, queue, join(home, "relay", "dist")]) mkdirSync(dir, { recursive: true });
 process.env.RELAY_QUEUE_DIR = queue;
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 
 const tmux = join(home, "tmux");
@@ -87,7 +89,7 @@ try {
   childPid = Number(await send({ file: relayFile }));
   assert.deepEqual([row().found.bucket, row().found.detail], ["working", "waiting on background job"], "a relay process with no queued document is not a relay");
   writeFileSync(join(queue, `${Date.now()}-${childPid}.json`), JSON.stringify({ pid: childPid, since: Date.now() }));
-  assert.deepEqual([row().found.bucket, row().found.detail], ["needsYou", "relay window waiting"]);
+  assert.deepEqual([row().found.bucket, row().found.detail], ["needsYou", "request window waiting"]);
   assert.equal(await send({ stop: true }), "stopped");
   childPid = undefined;
   assert.deepEqual([row().found.bucket, row().found.detail], ["idle", "turn ended, nothing running"]);

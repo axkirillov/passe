@@ -1,12 +1,12 @@
-import type { PendingStart, RelayOutcome, Result, WaitingApi } from "passe/plugin-api";
+import type { PendingStart, Result, WaitingApi } from "passe/plugin-api";
 import { when } from "./when.ts";
 import { wakeOf } from "./wake.ts";
 
 export type Run = (command: string, cwd: string, timeoutMs: number) => Promise<boolean>;
 
-export type Checking = { now: number; everyMs?: number; timeoutMs?: number; run?: Run; answer?: (round: string) => RelayOutcome; busy?: Set<string>; records?: PendingStart[] };
+export type Checking = { now: number; everyMs?: number; timeoutMs?: number; run?: Run; busy?: Set<string>; records?: PendingStart[] };
 
-export async function checkSchedules(passe: WaitingApi, { now, everyMs, timeoutMs, run = passe.run, answer = passe.relayOutcome, busy = new Set(), records = passe.pending.waiting() }: Checking): Promise<PendingStart[]> {
+export async function checkSchedules(passe: WaitingApi, { now, everyMs, timeoutMs, run = passe.run, busy = new Set(), records = passe.pending.waiting() }: Checking): Promise<PendingStart[]> {
   const settings = everyMs === undefined || timeoutMs === undefined ? passe.settings() : undefined;
   const every = everyMs ?? settings!.everySeconds * 1000;
   const timeout = timeoutMs ?? settings!.timeoutSeconds * 1000;
@@ -15,11 +15,6 @@ export async function checkSchedules(passe: WaitingApi, { now, everyMs, timeoutM
     busy.add(one.key);
     try {
       const wake = wakeOf(one.wake)!;
-      if ("relay" in wake) {
-        const outcome = answer(wake.relay).kind;
-        if (outcome === "closed") { passe.pending.clearWake(one.key); return undefined; }
-        return passe.pending.checked(one.key, Date.now(), outcome === "answered");
-      }
       const ready = "command" in wake ? await run(wake.command, one.cwd, timeout) : now >= wake.at;
       return passe.pending.checked(one.key, Date.now(), ready);
     } finally { busy.delete(one.key); }
@@ -29,7 +24,6 @@ export async function checkSchedules(passe: WaitingApi, { now, everyMs, timeoutM
 
 function dueToCheck(one: PendingStart, now: number, everyMs: number): boolean {
   const wake = wakeOf(one.wake)!;
-  if ("relay" in wake) return true;
   if (!("command" in wake)) return now >= wake.at;
   return one.checkedAt === undefined || now - one.checkedAt >= (wake.everyMs ?? everyMs);
 }

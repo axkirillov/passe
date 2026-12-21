@@ -7,6 +7,8 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-restart-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 const sessions = join(home, "sessions");
 mkdirSync(sessions, { recursive: true });
@@ -170,17 +172,17 @@ try {
   check(
     "and a restart kept behind it waits for the answer",
     held("Max")?.detail,
-    "relay window waiting · restarting at Max once you answer",
+    "request window waiting · restarting at Max once you answer",
   );
-  check("a Chrome restart waits for the answer", held("Chrome")?.detail, "relay window waiting · restarting with Chrome once you answer");
+  check("a Chrome restart waits for the answer", held("Chrome")?.detail, "request window waiting · restarting with Chrome once you answer");
 
   const going = (target: "pi" | "claude" | "astra") =>
     leaving(border, "document-up", "move", { target }, () => row("document-up"));
-  check("a move waiting on that relay says so on the row", going("pi")?.detail, "relay window waiting · moving to pi once you answer");
+  check("a move waiting on that request says so on the row", going("pi")?.detail, "request window waiting · moving to pi once you answer");
   check("and the target rides on the row itself", going("pi")?.moving, "pi");
-  check("Astra is named while a relay holds its move", going("astra")?.detail, "relay window waiting · moving to Astra once you answer");
+  check("Astra is named while a relay holds its move", going("astra")?.detail, "request window waiting · moving to Astra once you answer");
   check("the Astra choice rides on the row itself", going("astra")?.moving, "astra");
-  check("the other direction reads the same way", going("claude")?.detail, "relay window waiting · moving to Claude once you answer");
+  check("the other direction reads the same way", going("claude")?.detail, "request window waiting · moving to Claude once you answer");
   check(
     "a row with no move pending carries none",
     leaving(border, "document-up", "move", { target: "pi" }, () => row("between-turns")?.moving),

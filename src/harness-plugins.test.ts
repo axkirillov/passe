@@ -82,7 +82,7 @@ const header = (owner: string) => writeFileSync(transcript, JSON.stringify({ typ
 header("provider");
 assert.equal(savedHarness("pi", transcript), "codex");
 assert.throws(() => savedHarness("other", transcript), /different harness/);
-const dirs = { agent: "/agent", relay: "/relay" };
+const dirs = { agent: "/agent", extensions: ["/relay"] };
 assert.deepEqual(agentSpec({ agent: "codex", resume: transcript, flags: ["--thinking", "high"] }, dirs).argv, ["mock", "session", "--level", "high"]);
 writeFileSync(join(root, ".git"), "gitdir: /fixture");
 const restored = await reopen({ cwd: root, sessionId: "sid", agent: "pi", transcript }, async request => {

@@ -54,10 +54,10 @@ const session = (extra: Partial<Session> = {}): Session =>
     now += 1;
     return due.length;
   };
-  assert.equal(stretch({ relay: {} as Session["relay"] }), 0, "no nudge while its relay window is open");
+  assert.equal(stretch({ request: {} as Session["request"] }), 0, "no nudge while its request window is open");
   assert.equal(stretch(), 1);
   assert.equal(stretch(), 0, "a session is nudged once, not once per stretch");
-  dueNudges([session({ bucket: "needsYou", relay: {} as Session["relay"] })], nudging, now);
+  dueNudges([session({ bucket: "needsYou", request: {} as Session["request"] })], nudging, now);
   assert.equal(stretch(), 0, "a relay in between does not earn another nudge");
 }
 

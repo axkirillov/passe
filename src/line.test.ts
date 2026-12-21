@@ -30,10 +30,10 @@ console.log("ok   a session reads as full from 180k up (or 20k below a custom ha
 
 const lineOf = (sessions: Partial<Session>[]): Line =>
   ({ sessions: sessions as Session[], gone: [], parked: [], scheduled: [], scannedAt: 0 });
-const relay = { onScreen: false };
+const request = { onScreen: false };
 assert.equal(menuBarTitle(lineOf([])), "");
 assert.equal(menuBarTitle(lineOf([{ bucket: "needsYou", status: "waiting" }])), "");
-assert.equal(menuBarTitle(lineOf([{ bucket: "needsYou", relay }, { bucket: "needsYou", relay }, { bucket: "idle" }])), " 2");
+assert.equal(menuBarTitle(lineOf([{ bucket: "needsYou", request }, { bucket: "needsYou", request }, { bucket: "idle" }])), " 2");
 console.log("ok   the menu bar counts open relays, not sessions waiting for a prompt, and shows nothing at zero");
 
 const parked: ParkedRow = { key: "manual", mode: "park", agent: "pi", cwd: "/fixture", worktree: "manual", sessionId: "session", pid: 1, askedAt: 0, parkedAt: 0 };

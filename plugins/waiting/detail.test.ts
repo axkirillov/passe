@@ -27,7 +27,7 @@ try {
   assert.equal(ready.meta, "backend · PR #7 · verify · model · high");
   assert.equal(ready.why, "its snooze ended", "the plugin says why the session is ready");
   assert.equal(wakeDetail({ ...record, wake: { command: "gh pr checks 7", waitingOn: "CI on #7" } }).why, "CI on #7");
-  assert.equal(wakeDetail({ ...record, wake: { relay: "r1" } }).why, "you answered its relay window");
+  assert.equal(wakeDetail({ ...record, wake: { relay: "r1" } }).why, "");
   assert.equal(wakeDetail({ ...record, wake: { unknown: true } }).why, "", "a wake the plugin does not know gives no reason");
   writeFileSync(notePath("tree"), "Older handoff without a summary.");
   assert.equal(wakeDetail(record).impact, undefined);

@@ -16,6 +16,8 @@ const jailFiles = join(home, "OrbStack", "jail");
 mkdirSync(join(jailFiles, "etc"), { recursive: true });
 writeFileSync(join(jailFiles, "etc", "machine-id"), "def\n");
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi");
 mkdirSync(process.env.RELAY_QUEUE_DIR);
 const box = join(home, "box");
@@ -164,7 +166,7 @@ try {
   const relayEntry = join(process.env.RELAY_QUEUE_DIR!, `${Date.now()}-${process.pid}.json`);
   writeFileSync(relayEntry, JSON.stringify({ pid: process.pid, task: inBox("/home/me/w5"), since: Date.now() }));
   const onRelay = scanBoxPi();
-  assert.deepEqual([onRelay?.bucket, onRelay?.detail], ["needsYou", "relay window waiting"], "an open relay takes precedence over a background job on a machine pi");
+  assert.deepEqual([onRelay?.bucket, onRelay?.detail], ["needsYou", "request window waiting"], "an open relay takes precedence over a background job on a machine pi");
   unlinkSync(relayEntry);
 
   writeBoxPiState({ pid: 4242, sessionFile: piFile, status: "idle", childProcess: false, updatedAt: Date.now() });

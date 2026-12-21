@@ -277,10 +277,10 @@ try {
       await full.tick();
       assert.equal(full.spawns().length, n, "a session still in its turn keeps its phase");
       full.current().status = "idle";
-      full.current().relay = { onScreen: true };
+      full.current().request = { onScreen: true };
       await full.tick();
       assert.equal(full.spawns().length, n);
-      delete full.current().relay;
+      delete full.current().request;
       full.current().unread = ["20261027-110109-questions"];
       await full.tick();
       assert.equal(full.spawns().length, n, "an answer it has not read keeps its phase");
@@ -383,13 +383,13 @@ try {
     assert.equal(stuck.state().next, 2);
     const kept = W.phaseDone(stuck.current(), "Research was done.");
     assert.ok(kept.ok && /skips to phase implement/.test(kept.note), "a repeat without --next keeps the chosen next phase");
-    stuck.current().relay = { onScreen: true };
+    stuck.current().request = { onScreen: true };
     const held = await endPhase(stuck.current(), "Research was done.", "architect", stuck.io);
     assert.ok(held.ok && /relay window is open/.test(held.note), JSON.stringify(held));
     assert.equal(stuck.state().next, undefined, "naming the following phase clears an earlier skip");
     assert.equal(stuck.state().index, 0, "an open relay holds the next phase");
     assert.equal(stuck.spawns().length, 1);
-    delete stuck.current().relay;
+    delete stuck.current().request;
     const researching = stuck.current();
     const moved = await endPhase(researching, "Research was done.", undefined, stuck.io);
     assert.ok(moved.ok && /closes this session once it ends its turn/.test(moved.note), JSON.stringify(moved));

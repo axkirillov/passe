@@ -1,4 +1,5 @@
-import { line as relayLine, readLine as readRelayLine, type Waiting } from "@axkirillov/relay-contract/queue";
+import { requestSource } from "./request-source.ts";
+import type { QueuedRequest as Waiting } from "./plugin-api.ts";
 
 import { cards, readCards } from "./cards.ts";
 
@@ -11,10 +12,10 @@ function inOrder(waiting: Waiting[]): Waiting[] {
 }
 
 export function userQueue(): Waiting[] {
-  return inOrder([...relayLine(), ...cards()]);
+  return inOrder([...requestSource()?.queue.list() ?? [], ...cards()]);
 }
 
 export async function readUserQueue(): Promise<Waiting[]> {
-  const [relays, waitingCards] = await Promise.all([readRelayLine(), readCards()]);
-  return inOrder([...relays, ...waitingCards]);
+  const [requests, waitingCards] = await Promise.all([requestSource()?.queue.read() ?? [], readCards()]);
+  return inOrder([...requests, ...waitingCards]);
 }

@@ -7,6 +7,8 @@ import { buildSync } from "esbuild";
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-task-worker-")));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 
@@ -29,19 +31,19 @@ const began = opened("20261001-110000-first-session").getTime();
 rememberSession(id, { agent: "claude", sessionId: "first", cwd: tree, startedAt: began, model: "opus" }, "/first.jsonl", undefined, began + 1000);
 endSession(id, { agent: "claude", sessionId: "first" }, opened("20261002-120000-first-session-end").getTime());
 
-function relay(name: string, ledger: string, answer = "# A task relay\n") {
+function relay(name: string, ledger: string, answer = "# A task request\n") {
   const folder = join(home, name);
   const dir = join(tasksDir(), ledger);
   mkdirSync(folder, { recursive: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "task"), tree);
   writeFileSync(join(dir, name), "");
-  writeFileSync(join(folder, "sent.md"), "# A task relay\n");
+  writeFileSync(join(folder, "sent.md"), "# A task request\n");
   writeFileSync(join(folder, "accepted.md"), answer);
   writeFileSync(join(folder, "meta.json"), JSON.stringify({ cwd: tree }));
 }
 relay("20261002-100000-first-relay", "continuity");
-relay("20261002-110000-answered-relay", "continuity", "# A task relay\n\nThe human wrote this back.\n");
+relay("20261002-110000-answered-relay", "continuity", "# A task request\n\nThe human wrote this back.\n");
 
 const live = {
   agent: "claude", pid: 1, sessionId: "live", cwd: tree, name: "tree", worktree: tree, status: "working",
@@ -70,16 +72,16 @@ try {
   await assert.rejects(reader.read({ kind: "texts", ids: ["../x"] }), /Invalid log text request/, "a bad request fails inside the worker, not the worker");
   console.log("ok   task worker: page text reads");
 
-  const relays = await reader.read({ kind: "relays", ids: [id] });
-  assert.deepEqual(relays, { [id]: "A task relay\nThe human wrote this back.\nA task relay" }, "relay titles and replies filed under the task are joined");
-  assert.deepEqual(await reader.read({ kind: "relays", ids: [] }), {});
+  const requests = await reader.read({ kind: "requests", ids: [id] });
+  assert.deepEqual(requests, { [id]: "A task request\nThe human wrote this back.\nA task request" }, "relay titles and replies filed under the task are joined");
+  assert.deepEqual(await reader.read({ kind: "requests", ids: [] }), {});
   console.log("ok   task worker: relay text reads");
 
   const detail = await reader.read({ kind: "detail", task: id, sessions: [live] });
   assert.equal(detail.id, id);
   assert.match(detail.original ?? "", /The request as the human wrote it/);
-  assert.equal(detail.relays.length, 2);
-  assert.equal(detail.relays.find(relay => relay.id === "20261002-110000-answered-relay")?.answer.said, "The human wrote this back.");
+  assert.equal(detail.requests.length, 2);
+  assert.equal(detail.requests.find(relay => relay.id === "20261002-110000-answered-relay")?.answer.said, "The human wrote this back.");
   assert.ok(detail.sessions.some(session => session.sessionId === "first"), "the recorded conversation is on the page");
   assert.ok(detail.sessions.some(session => session.sessionId === "live"), "a live session posted to the worker is on the page");
   console.log("ok   task worker: task detail with a live session crosses the worker boundary");
@@ -92,14 +94,14 @@ try {
     writeFileSync(join(locked, "task"), tree);
     chmodSync(locked, 0o000);
     try {
-      await assert.rejects(reader.read({ kind: "relays", ids: [id] }), /EACCES/, "an unreadable Relay ledger makes the search read fail");
+      await assert.rejects(reader.read({ kind: "requests", ids: [id] }), /EACCES/, "an unreadable Relay ledger makes the search read fail");
       const still = await reader.read({ kind: "detail", task: id, sessions: [] });
-      assert.equal(still.relays.length, 2, "the task page still reads what it can");
+      assert.equal(still.requests.length, 2, "the task page still reads what it can");
       assert.deepEqual(await reader.read({ kind: "texts", ids: [id] }), texts, "and the worker survives the failure");
     } finally {
       chmodSync(locked, 0o755);
     }
-    assert.deepEqual(await reader.read({ kind: "relays", ids: [id] }), relays, "a readable ledger reads again");
+    assert.deepEqual(await reader.read({ kind: "requests", ids: [id] }), requests, "a readable ledger reads again");
     console.log("ok   task worker: strict Relay reads fail loudly");
   }
 
@@ -108,28 +110,28 @@ try {
   const after = reader.read({ kind: "detail", task: id, sessions: [] });
   assert.equal((await listing).length, 1);
   assert.deepEqual(await during, texts, "a page read is served while the relay scan warms after a listing");
-  assert.equal((await after).relays.length, 2, "and a page read waits for the warm scan");
+  assert.equal((await after).requests.length, 2, "and a page read waits for the warm scan");
   console.log("ok   task worker: reads interleave with the relay scan a listing starts");
 
-  writeFileSync(join(home, "20261002-110000-answered-relay", "accepted.md"), "# A task relay\n\nThe human changed the answer later.\n");
-  assert.deepEqual(await reader.read({ kind: "relays", ids: [id] }), { [id]: "A task relay\nThe human changed the answer later.\nA task relay" },
+  writeFileSync(join(home, "20261002-110000-answered-relay", "accepted.md"), "# A task request\n\nThe human changed the answer later.\n");
+  assert.deepEqual(await reader.read({ kind: "requests", ids: [id] }), { [id]: "A task request\nThe human changed the answer later.\nA task request" },
     "an answer rewritten since the last search is read again");
   const changed = await reader.read({ kind: "detail", task: id, sessions: [] });
-  assert.equal(changed.relays.find(relay => relay.id === "20261002-110000-answered-relay")?.answer.said, "The human changed the answer later.");
+  assert.equal(changed.requests.find(relay => relay.id === "20261002-110000-answered-relay")?.answer.said, "The human changed the answer later.");
   console.log("ok   task worker: cached answers follow the files");
 
   const cold = taskReader(bundle);
   try {
-    assert.equal((await cold.read({ kind: "detail", task: id, sessions: [] })).relays.length, 2, "a page read before any scan finds its relays");
+    assert.equal((await cold.read({ kind: "detail", task: id, sessions: [] })).requests.length, 2, "a page read before any scan finds its requests");
   } finally {
     cold.stop();
   }
-  console.log("ok   task worker: a page read before any scan finds its relays");
+  console.log("ok   task worker: a page read before any scan finds its requests");
 
   const warmed = taskReader(bundle);
   try {
     assert.equal(await warmed.read({ kind: "warm" }), null, "a warm request answers at once");
-    assert.equal((await warmed.read({ kind: "detail", task: id, sessions: [] })).relays.length, 2, "and the page read after it sees the scan it started");
+    assert.equal((await warmed.read({ kind: "detail", task: id, sessions: [] })).requests.length, 2, "and the page read after it sees the scan it started");
   } finally {
     warmed.stop();
   }

@@ -3,10 +3,10 @@ import { promisify } from "node:util";
 
 import { agentName, type Agent, type TaskChoice } from "./agent.ts";
 import { unreadAnswers } from "./answers.ts";
-import { askerOf, documentName } from "@axkirillov/relay-contract/queue";
+import { requestSource, requestTitle } from "./request-source.ts";
 import { userQueue as queue, type Waiting } from "./user-queue.ts";
 import { askOf } from "./ask.ts";
-import { idleDetail, relayDetail } from "./line-detail.ts";
+import { idleDetail, requestDetail } from "./line-detail.ts";
 import { settledParks, type Parked, type Stalled } from "./parked.ts";
 import { ago, when } from "./when.ts";
 import { waiting as waitingPlugin, type PluginWaiting } from "./waiting.ts";
@@ -15,7 +15,7 @@ import { defaultConfig, loadPassConfig } from "./passe-config.ts";
 
 export { ago };
 import { slug, taskOf } from "./about.ts";
-import { marked } from "@axkirillov/relay-contract/priority";
+
 import { linksFor, type Pr } from "./prs.ts";
 import { ticketOf, type Ticket } from "./tickets.ts";
 import { nameOf } from "./rename.ts";
@@ -32,8 +32,8 @@ import { firstLaunchNotice, type FirstLaunch } from "./first-launch.ts";
 import { hostPhaseDetail, inspectHosts, isHost, type HostState, type SlowHost } from "./session-host.ts";
 import { allRecords, expectsHostExit, harnessOfRecord, type SessionRecord } from "./session-record.ts";
 import { lostToBringBack, matchRecords, passeLineage, stepOf, unseenRecords, wentWords } from "./record-rows.ts";
-import type { LineBucket as Bucket, LineGone as Gone, LineRelay as Relay, LineSession as Session, OnScreen, Pane, SessionRecord as Record_ } from "./plugin-api.ts";
-export type { Bucket, Gone, Relay, Session, OnScreen, Record_ };
+import type { LineBucket as Bucket, LineGone as Gone, LineRequest as RequestDetails, LineSession as Session, OnScreen, Pane, SessionRecord as Record_ } from "./plugin-api.ts";
+export type { Bucket, Gone, RequestDetails, Session, OnScreen, Record_ };
 
 const exec = promisify(execFile);
 
@@ -219,9 +219,9 @@ function readRows(
   const machineTasks = machineOwners([...live, ...liveExpos, ...activeJournals, ...journalExpos], taskFor);
   const known = new Set([...live, ...liveExpos, ...activeJournals, ...journalExpos].map((record) => record.sessionId));
   const tagged = taggedSenders(known);
-  const senderOf = (entry: Waiting) => tagged(entry.session) ?? askOf(entry.source)?.sessionId ?? ownerOf(processes.parents, owners, askerOf(entry)) ?? machineOwner(machineTasks, entry.task);
+  const senderOf = (entry: Waiting) => tagged(entry.session) ?? askOf(entry.source)?.sessionId ?? ownerOf(processes.parents, owners, (entry.client ?? entry.pid)) ?? machineOwner(machineTasks, entry.task);
   const queued = bySession(waiting, senderOf);
-  const openRelays = relaysBySession(waiting, senderOf);
+  const openRequests = requestsBySession(waiting, senderOf);
   const parents = new Set(processes.parents.values());
   const head = showing ? waiting.find((t) => t.url === showing) : undefined;
   const shown = head ? senderOf(head) : undefined;
@@ -256,27 +256,27 @@ function readRows(
     const childProcess = journal ? (driver || record.machine ? record.childProcess === true : parents.has(record.pid)) : undefined;
     const backgroundJob = journal ? status === "idle" && childProcess === true : status === "shell";
 
-    const relay: Relay | undefined = inQueue
+    const request: RequestDetails | undefined = inQueue
       ? {
           ...(inQueue.hasDoneAsk && { hasDoneAsk: true }),
           ...(inQueue.onlyDoneAsk && { onlyDoneAsk: true }),
           queued: inQueue.name,
           round: inQueue.id,
-          document: inQueue.id ? documentName(inQueue.id) : undefined,
+          document: inQueue.id ? requestTitle(inQueue.id) : undefined,
           source: inQueue.source,
           since: inQueue.since,
           onScreen: shown === record.sessionId,
         }
       : undefined;
 
-    const unread = answersUnread(agent, record.sessionId, openRelays.get(record.sessionId) ?? [], said.spokeAt);
+    const unread = answersUnread(agent, record.sessionId, openRequests.get(record.sessionId) ?? [], said.spokeAt);
 
     const sessionRecord = hostRecord || matched.of({ agent, sessionId: record.sessionId, pid: record.pid, cwd: record.cwd });
     const step = stepOf(sessionRecord, agent);
     const relaunching = step.restarting;
     const leaving = step.moving;
     const started = step.handingOff;
-    const settled = bucketOf(status, relay !== undefined, stranded, backgroundJob || !!started || !!leaving);
+    const settled = bucketOf(status, request !== undefined, stranded, backgroundJob || !!started || !!leaving);
     const stalled = settled === "idle" ? step.stalled : undefined;
     const bucket = stalled ? "needsYou" : settled;
     const parking = step.parking ?? false;
@@ -300,9 +300,9 @@ function readRows(
       address: stranded ? undefined : pane,
       pane,
       waitingFor,
-      relay,
+      request,
       ...(unread.length ? { unread } : {}),
-      first: marked(task),
+      first: requestSource()?.queue.marked?.(task) ?? false,
       lastWords: said.lastWords,
       steps: said.steps,
       context: said.context,
@@ -324,9 +324,9 @@ function readRows(
       ...(closing ? { closing } : {}),
       ...(stalled ? { stalled } : {}),
       bucket,
-      since: relay?.since ?? record.statusUpdatedAt,
+      since: request?.since ?? record.statusUpdatedAt,
       ...(host ? { host } : {}),
-      detail: stalled ? stalledDetail(stalled, closing) : detailOf(bucket, status, relay, waitingFor, relaunching, leaving, started, waitStep ?? (scheduling ? "schedule" : parking ? "park" : undefined), closing ? "close" : archiving ? "archive" : undefined, backgroundJob),
+      detail: stalled ? stalledDetail(stalled, closing) : detailOf(bucket, status, request, waitingFor, relaunching, leaving, started, waitStep ?? (scheduling ? "schedule" : parking ? "park" : undefined), closing ? "close" : archiving ? "archive" : undefined, backgroundJob),
       ...expoOf(expoRounds.get(record.sessionId), record.sessionId),
       ...(record.machine ? { machine: record.machine, ...(!journal ? { record: record.file } : {}) } : {}),
       ...(sessionRecord ? { recordId: sessionRecord.id, taskId: sessionRecord.task, origin: sessionRecord.origin } : {}),
@@ -412,8 +412,8 @@ function newestFirst(a: number | undefined, b: number | undefined): number {
 function unseenRow(record: SessionRecord, task: string, inQueue: (Waiting & { since?: number }) | undefined): Session {
   const starting = record.state === "starting";
   const notSeenSince = record.differences?.["not-in-scan"] ?? record.since;
-  const relay: Relay | undefined = inQueue
-    ? { queued: inQueue.name, round: inQueue.id, document: inQueue.id ? documentName(inQueue.id) : undefined, source: inQueue.source, since: inQueue.since, onScreen: false }
+  const request: RequestDetails | undefined = inQueue
+    ? { queued: inQueue.name, round: inQueue.id, document: inQueue.id ? requestTitle(inQueue.id) : undefined, source: inQueue.source, since: inQueue.since, onScreen: false }
     : undefined;
   return {
     agent: record.agent,
@@ -426,8 +426,8 @@ function unseenRow(record: SessionRecord, task: string, inQueue: (Waiting & { si
     status: starting ? "starting" : "unseen",
     startedAt: record.run.startedAt,
     ...(record.run.pane ? { pane: record.run.pane } : {}),
-    ...(relay ? { relay } : {}),
-    first: marked(task),
+    ...(request ? { request } : {}),
+    first: requestSource()?.queue.marked?.(task) ?? false,
     steps: [],
     ...(record.model ? { model: record.model } : {}),
     ...(record.effort ? { effort: record.effort } : {}),
@@ -492,9 +492,9 @@ function stalledDetail(stalled: Stalled, closing: boolean): string {
     : "stopped without running passe archive — ask again from its menu";
 }
 
-function bucketOf(status: string, hasRelay: boolean, stranded: boolean, stillGoing: boolean): Bucket {
+function bucketOf(status: string, hasRequest: boolean, stranded: boolean, stillGoing: boolean): Bucket {
   if (stranded) return "noWindow";
-  if (hasRelay) return "needsYou";
+  if (hasRequest) return "needsYou";
   if (status === "waiting") return "needsYou";
   return status === "idle" && !stillGoing ? "idle" : "working";
 }
@@ -502,7 +502,7 @@ function bucketOf(status: string, hasRelay: boolean, stranded: boolean, stillGoi
 function detailOf(
   bucket: Bucket,
   status: string,
-  relay: Relay | undefined,
+  request: RequestDetails | undefined,
   waitingFor: string | undefined,
   restarting: string | undefined,
   moving: TaskChoice | undefined,
@@ -512,22 +512,22 @@ function detailOf(
   backgroundJob: boolean,
 ): string {
   if (handingOff) return `handing off to ${agentName(handingOff)}`;
-  if (leavingTree === "close") return relay ? "closing — answer its relay first" : "writing its handoff, then it goes to the bin";
-  if (leavingTree === "archive") return relay ? "archiving — answer its relay first" : "writing its handoff, then its worktree goes";
-  if (typeof stopping === "object") return relay ? `${stopping.label.toLowerCase()} — answer its relay first` : stopping.doing;
-  if (stopping === "schedule") return relay ? "scheduling — answer its relay first" : "writing its handoff and wake condition, then it stops";
-  if (stopping === "park") return relay ? "parking — answer its relay first" : "writing its handoff, then it stops";
+  if (leavingTree === "close") return request ? "closing — answer its request first" : "writing its handoff, then it goes to the bin";
+  if (leavingTree === "archive") return request ? "archiving — answer its request first" : "writing its handoff, then its worktree goes";
+  if (typeof stopping === "object") return request ? `${stopping.label.toLowerCase()} — answer its request first` : stopping.doing;
+  if (stopping === "schedule") return request ? "scheduling — answer its request first" : "writing its handoff and wake condition, then it stops";
+  if (stopping === "park") return request ? "parking — answer its request first" : "writing its handoff, then it stops";
   const soon = moving
     ? ` · moving to ${agentName(moving)} once you answer`
     : restarting
-      ? ` · restarting ${restarting === "Chrome" ? "with" : "at"} ${restarting}${relay ? " once you answer" : ""}`
+      ? ` · restarting ${restarting === "Chrome" ? "with" : "at"} ${restarting}${request ? " once you answer" : ""}`
       : "";
   if (bucket === "noWindow") {
-    if (relay) return "window gone — relay still waiting";
+    if (request) return "window gone — request still waiting";
     return "window gone — still running";
   }
   if (bucket === "needsYou") {
-    if (relay) return `${relayDetail(relay.document)}${soon}`;
+    if (request) return `${requestDetail(request.document)}${soon}`;
     return waitingFor ? `prompt up — ${waitingFor}${soon}` : `prompt up in its pane${soon}`;
   }
   if (moving) return `handing off to ${agentName(moving)}`;
@@ -633,7 +633,7 @@ function expoOf(round: ExpoRound | undefined, sessionId: string): Pick<Session, 
 function onScreenOf(head: Waiting, sessionId: string | undefined): OnScreen {
   const card = askOf(head.source)?.kind;
   return {
-    document: head.id ? documentName(head.id) : head.name,
+    document: head.id ? requestTitle(head.id) : head.name,
     task: head.task,
     ...(sessionId ? { sessionId } : {}),
     ...(card ? { card } : {}),
@@ -653,7 +653,7 @@ function bySession(waiting: Waiting[], senderOf: (entry: Waiting) => string | un
   return out;
 }
 
-function relaysBySession(waiting: Waiting[], senderOf: (entry: Waiting) => string | undefined): Map<string, string[]> {
+function requestsBySession(waiting: Waiting[], senderOf: (entry: Waiting) => string | undefined): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const entry of waiting) {
     const session = senderOf(entry);
@@ -837,8 +837,8 @@ export function inBucket(line: Line, bucket: Bucket): Session[] {
 }
 
 export function menuBarTitle(line: Line): string {
-  const relays = line.sessions.filter((s) => s.relay !== undefined).length;
-  return relays === 0 ? "" : ` ${relays}`;
+  const requests = line.sessions.filter((s) => s.request !== undefined).length;
+  return requests === 0 ? "" : ` ${requests}`;
 }
 
 export function groups(line: Line): { bucket: Bucket; sessions: Session[] }[] {

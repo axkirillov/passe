@@ -73,7 +73,7 @@ console.log("ok   a message from a session says which session wrote it");
   await assert.rejects(sendTo("nowhere", "x", line([session("/w/shop/rotate-key")]), io), /no running session is nowhere; passe sessions lists them\./);
   assert.deepEqual(await sendTo("rotate-key", "x", line([session("/w/shop/rotate-key", { parking: true })]), io), { ok: false, why: "rotate-key is being parked; nothing was sent." });
   assert.deepEqual(await sendTo("rotate-key", "x", line([session("/w/shop/rotate-key", { address: undefined })]), io), { ok: false, why: "rotate-key has no pane to send to; nothing was sent." });
-  assert.deepEqual(await sendTo("rotate-key", "x", line([session("/w/shop/rotate-key", { relay: {} as Session["relay"] })]), io), { ok: false, why: "rotate-key has an unanswered relay; answer it first. Nothing was sent." });
+  assert.deepEqual(await sendTo("rotate-key", "x", line([session("/w/shop/rotate-key", { request: {} as Session["request"] })]), io), { ok: false, why: "rotate-key has an unanswered request; answer it first. Nothing was sent." });
   assert.deepEqual(seen.pasted, []);
   console.log("ok   a parked, scheduled, missing, stopping, paneless or relay-held session gets nothing");
 }

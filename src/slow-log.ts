@@ -6,7 +6,7 @@ import { performance } from "node:perf_hooks";
 import { stamp } from "./guard.ts";
 import { CommandWindow, commandSourceMap, observeSyncCommands } from "./sync-commands.ts";
 import type { LifecycleTiming } from "./window-lifecycle.ts";
-import { relayHome } from "@axkirillov/relay-contract/paths";
+import { taskHome } from "./paths.ts";
 import type { SlowHost } from "./session-host.ts";
 
 export type Slow =
@@ -30,7 +30,7 @@ const logCapBytes = 5 * 1024 * 1024;
 const hogCount = 5;
 
 export function slowLog(): string {
-  return join(relayHome(), "slow.log");
+  return join(taskHome(), "slow.log");
 }
 
 export function pressureName(level: string): string | undefined {

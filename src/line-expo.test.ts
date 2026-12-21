@@ -54,7 +54,7 @@ try {
   assert.equal(recordExpoFeedback(round, "expo"), true);
   const row = idleExpo();
   assert.equal(row.expo?.feedback, true);
-  assert.deepEqual(dueNudges([{ ...row, relay: { queued: "ask", onScreen: true } }], nudging, idleBeforeNudge), []);
+  assert.deepEqual(dueNudges([{ ...row, request: { queued: "ask", onScreen: true } }], nudging, idleBeforeNudge), []);
   assert.deepEqual(dueNudges([row], nudging, 2 * idleBeforeNudge), [row]);
   assert.match(nudgeMessage(row), /passe start.*passe expo done --reason/);
   assert.doesNotMatch(nudgeMessage(row), /passe task done/);

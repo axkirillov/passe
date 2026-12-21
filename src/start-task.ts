@@ -10,7 +10,7 @@ import { pickFlags, targetPick, type ModelPick } from "./models.ts";
 import { sessionOf } from "./multiplexer.ts";
 import { claim, dir as logDir } from "./log.ts";
 import { requestOf, roundIdOf } from "./paths.ts";
-import { rehearsing } from "@axkirillov/relay-contract/paths";
+import { rehearsing } from "./paths.ts";
 import { acceptTask } from "./task.ts";
 import { createRoutedWorktree } from "./worktree.ts";
 import type { TaskStart, Started } from "./plugin-api.ts";

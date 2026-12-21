@@ -17,7 +17,7 @@ const source = { pid: 5, sessionId: "source" } as Session;
 const unrelated = { pid: 12, sessionId: "other" } as Session;
 const ready = { ...source, recordId: "20261124-120000-src1" };
 for (const onScreen of [true, false]) {
-  const waiting = { ...ready, relay: { queued: "ticket", onScreen } };
+  const waiting = { ...ready, request: { queued: "ticket", onScreen } };
   assert.equal(askOwner("done", waiting), waiting);
   assert.equal(askOwner("merge", waiting), waiting);
 }

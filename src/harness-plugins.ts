@@ -136,7 +136,7 @@ export function launchHarness(agent: string, request: Omit<Launch, "taskHome" | 
   const plugin = harnessFor(agent);
   const spec = plugin.launch({
     ...request, taskHome: taskHome(), sessionsDir: journalDir(plugin), stateDir: stateDir(plugin),
-    dirs: request.dirs ?? { agent: agentDir(), relay: "" },
+    dirs: request.dirs ?? { agent: agentDir() },
   });
   if (!spec.argv?.length || !spec.argv.every(arg => typeof arg === "string") || !spec.env) throw new Error(`Invalid launch from ${agent}.`);
   return spec;

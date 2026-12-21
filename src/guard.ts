@@ -2,25 +2,27 @@ import { execFileSync, spawn } from "node:child_process";
 import { closeSync, openSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { beatMs, fresh } from "@axkirillov/relay-contract/live";
 import { searchPath } from "./paths.ts";
-import { windowFile } from "@axkirillov/relay-contract/paths";
-import { relaysOwnWindow } from "./presence.ts";
+import { windowFile, sourceOwnsWindow } from "./presence.ts";
+import { requestSource } from "./request-source.ts";
 
-export type Held = "passe" | "relay" | "nobody" | "unknown";
+const beatMs = 2000;
+const fresh = (mtime: number, now: number) => now - mtime < 10_000;
+
+export type Held = "passe" | "source" | "nobody" | "unknown";
 
 export type Move = "start" | "takeover" | null;
 
 export function moveFor(held: Held): Move {
   if (held === "nobody") return "start";
-  if (held === "relay") return "takeover";
+  if (held === "source") return "takeover";
   return null;
 }
 
 export function heldBy(pid: number | null, live: boolean, cmd: string | null): Held {
   if (pid === null || !live || cmd === null) return "nobody";
   const argv = cmd.split(/\s+/);
-  if (relaysOwnWindow(argv)) return "relay";
+  if (sourceOwnsWindow(argv)) return "source";
   if (argv.some((a) => a.endsWith("passe.cjs")) || argv[0]?.endsWith("/Passe.app/Contents/MacOS/Electron")) return "passe";
   return "unknown";
 }
@@ -67,7 +69,11 @@ function commandOf(pid: number): string | null {
 }
 
 export function read(): Look {
-  const holder = holderOf(windowFile());
+  let holder = holderOf(windowFile());
+  if ("why" in holder) {
+    const file = requestSource()?.presence?.file();
+    if (file) holder = holderOf(file);
+  }
   if ("why" in holder) return { held: "nobody", why: holder.why };
   const cmd = commandOf(holder.pid);
   if (cmd === null) return { held: "nobody", why: `ps does not know pid ${holder.pid}` };

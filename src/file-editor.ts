@@ -76,7 +76,7 @@ export function fileEditor(home: string, host: Host) {
         entry.process = undefined;
         if (exitCode === 0) finish(entry);
         else {
-          entry.error = `Neovim exited (${exitCode}). Your Relay document is unchanged. Use Back to return.`;
+          entry.error = `Neovim exited (${exitCode}). Your document is unchanged. Use Back to return.`;
           send(entry);
         }
       });

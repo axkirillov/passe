@@ -24,7 +24,7 @@ export function dueNudges(sessions: readonly Session[], nudging: Nudging, now: n
   for (const session of sessions) {
     present.add(session.sessionId);
     const was = nudging.get(session.sessionId) ?? { idleSince: now, nudged: false };
-    if (session.bucket !== "idle" || session.relay) {
+    if (session.bucket !== "idle" || session.request) {
       nudging.set(session.sessionId, { idleSince: now, nudged: was.nudged });
       continue;
     }

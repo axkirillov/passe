@@ -254,8 +254,8 @@ contextBridge.exposeInMainWorld("passe", {
     texts(ids: string[]) {
       return ipcRenderer.invoke("logs:texts", ids);
     },
-    relays() {
-      return ipcRenderer.invoke("logs:relays");
+    requests() {
+      return ipcRenderer.invoke("logs:requests");
     },
     open(id: string) {
       return ipcRenderer.invoke("logs:show", id);

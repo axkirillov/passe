@@ -377,7 +377,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
 
     if (plugin?.usage) {
       const usage = plugin.usage;
-      const ctx: UsageContext = { taskHome: home_, relayHome: join(home, "relay"), models: () => sampleModels.map(({ agent, spec }) => ({ agent, spec })) };
+      const ctx: UsageContext = { taskHome: home_, models: () => sampleModels.map(({ agent, spec }) => ({ agent, spec })) };
       await run("usage.read", async () => {
         const read = await usage.read(ctx);
         if (!isRecord(read) || typeof read.text !== "string" || typeof read.hasValues !== "boolean") throw new Error("read must resolve to { text, hasValues }.");
@@ -449,7 +449,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
         const harness = [...found.values()][0];
         if (!harness) throw new Error("no harness loaded.");
         const request: Launch = {
-          role: "session", flags: [], interactive: true, message: "hello", dirs: { relay: "", agent: join(home, "agent") },
+          role: "session", flags: [], interactive: true, message: "hello", dirs: { agent: join(home, "agent") },
           taskHome: home_, sessionsDir: join(home, "sessions"), stateDir: join(home, "state"),
         };
         const spec = harness.launch(request);

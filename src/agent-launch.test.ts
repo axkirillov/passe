@@ -4,7 +4,7 @@ import { delimiter } from "node:path";
 
 import { agentSpec } from "./agent-launch.ts";
 
-const base = { relay: "/relay", agent: "/agent" };
+const base = { extensions: ["/relay"], agent: "/agent" };
 const extra = [
   { name: "merge", pluginDir: "/plugins/merge", skillsDir: "/plugins/merge/skills", manifest: true },
   { name: "plain", pluginDir: "/plugins/plain", skillsDir: "/plugins/plain/skills", manifest: false },

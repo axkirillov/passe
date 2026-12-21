@@ -23,7 +23,6 @@
     "capture": "node build.mjs && bin/passe --capture /tmp/passe.png"
   },
   "dependencies": {
-    "@axkirillov/relay-contract": "^0.1.0",
     "@axkirillov/relay-document": "https://github.com/axkirillov/relay/releases/download/relay-document-v0.1.1/axkirillov-relay-document-0.1.1.tgz",
     "@codemirror/commands": "^6.10.4",
     "@codemirror/lang-json": "^6.0.2",
@@ -44,6 +43,7 @@
     "yaml": "^2.9.1"
   },
   "devDependencies": {
+    "@axkirillov/relay-contract": "^0.1.0",
     "@electron/rebuild": "^4.2.0",
     "@types/node": "^24.3.0",
     "esbuild": "^0.28.2",

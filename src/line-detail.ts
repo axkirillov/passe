@@ -1,5 +1,5 @@
 export const idleDetail = "turn ended, nothing running";
 
-export function relayDetail(document?: string): string {
-  return document ? `relay · ${document}` : "relay window waiting";
+export function requestDetail(document?: string): string {
+  return document ? `request · ${document}` : "request window waiting";
 }

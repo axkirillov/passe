@@ -53,7 +53,7 @@ assert.equal(rowWait({}), "");
 assert.equal(rowWait({ wake }), "CI on the fix to go green");
 assert.equal(rowWait({ wake: { command: "gh pr checks 3586" } }), "gh pr checks 3586");
 assert.equal(rowWait({ wake, readyAt: now }), "ready to wake: CI on the fix to go green");
-assert.equal(rowWait({ wake: { relay: "20261124-120000-which-way" } }), "waits for your answer in the relay window 20261124-120000-which-way");
+assert.equal(rowWait({ wake: { relay: "20261124-120000-which-way" } }), "");
 assert.equal(rowWait({ wake: { at } }), `wake at ${when(at)}`);
 assert.equal(rowWait({ wake: { at }, readyAt: at }), `ready to wake: scheduled for ${when(at)}`);
 console.log("ok   the row says only what the session waits for");

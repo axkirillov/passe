@@ -1,17 +1,17 @@
-export type TaskExcerpt = { source: "log" | "relay"; text: string };
+export type TaskExcerpt = { source: "log" | "request"; text: string };
 
 const excerptLimit = 3;
 const previewLength = 160;
 const leadingContext = 24;
 
-export function taskExcerpts(log: string, relay: string, terms: string[]): TaskExcerpt[] {
+export function taskExcerpts(log: string, request: string, terms: string[]): TaskExcerpt[] {
   const notes = rows(log).filter(line => !line.startsWith("#"));
   const fallback = (count: number): TaskExcerpt[] => notes.slice(0, count).map(text => ({ source: "log", text }));
   if (terms.length === 0) return fallback(1);
 
   const candidates = ([
     ...notes.map(text => ({ source: "log" as const, text })),
-    ...rows(relay).map(text => ({ source: "relay" as const, text })),
+    ...rows(request).map(text => ({ source: "request" as const, text })),
   ]).flatMap(({ source, text }) => {
     const hits = terms.filter(term => text.toLowerCase().includes(term));
     if (hits.length === 0) return [];

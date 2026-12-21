@@ -8,7 +8,7 @@ inside="Contents/Resources/passe"
 label=com.axkirillov.passe
 plist="$HOME/Library/LaunchAgents/$label.plist"
 home="${RELAY_QUEUE_DIR:+$(dirname "$RELAY_QUEUE_DIR")}"
-home="${home:-$HOME/.relay}"
+home="${home:-$HOME/.passe}"
 tag="${1:-}"
 stage=""
 
@@ -19,9 +19,6 @@ giveUp() {
   mkdir -p "$home"
   doc="$home/install-failed.md"
   printf '# the passe build was not installed\n\n%s\n\nThe passe you have is untouched.\n' "$1" > "$doc"
-  relay_bin=$(command -v relay || true)
-  [ -n "$relay_bin" ] || relay_bin="$HOME/.local/bin/relay"
-  [ -x "$relay_bin" ] && exec "$relay_bin" "$doc"
   exit 1
 }
 

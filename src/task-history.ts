@@ -1,3 +1,4 @@
+import type { PastRequest, RequestAnswer } from "./plugin-api.ts";
 import { validHarnessId } from "./harness-models.ts";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -10,7 +11,7 @@ import { all as parkedRows, keyOf as parkKeyOf } from "./parked.ts";
 import { waiting } from "./waiting.ts";
 import { claimed, dir, idOf, read, roundFor, roundsByTree, treeOf } from "./log.ts";
 import { artifactsDir, conversationsDir, requestOf, roundDir } from "./paths.ts";
-import { answerOf, relaysFiledUnder, type Answer, type Relay } from "./relays.ts";
+import { answerOf, historyUnder } from "./request-history.ts";
 import { workflowsInUse } from "./workflows-use.ts";
 type Progress = NonNullable<import("./line.ts").Session["workflow"]>;
 import type { TaskTokens } from "./token-count.ts";
@@ -45,7 +46,7 @@ export type TaskHistory = {
   original?: string;
   workflow?: Progress;
   sessions: HistorySession[];
-  relays: (Relay & { answer: Answer })[];
+  requests: (PastRequest & { answer: RequestAnswer })[];
   tokens?: TaskTokens;
   warnings: string[];
 };
@@ -125,7 +126,7 @@ export function memberships(id: string): { sessions: Membership[]; warnings: str
   return { sessions, warnings };
 }
 
-export function taskHistory(id: string, live: Session[], rounds: Relay[] | typeof relaysFiledUnder = relaysFiledUnder, now = Date.now()): TaskHistory {
+export function taskHistory(id: string, live: Session[], rounds: PastRequest[] | typeof historyUnder = historyUnder, now = Date.now()): TaskHistory {
   fileFor(id, { agent: "validate", sessionId: "validate" });
   const stored = memberships(id);
   const sessions: HistorySession[] = stored.sessions.map(session => ({ ...session, state: "earlier session" }));
@@ -199,7 +200,7 @@ export function taskHistory(id: string, live: Session[], rounds: Relay[] | typeo
     return intervals.every(session => session.inferred) && !!taskTree && real(taskTree) === path &&
       taskFor(path) === id && (!stamped(id) || round.openedAt >= opened(id).getTime());
   });
-  return { id, original, workflow, artifacts: artifacts(id), sessions, relays: relevant.map(round => ({ ...round, answer: answerOf(round.id) })), warnings };
+  return { id, original, workflow, artifacts: artifacts(id), sessions, requests: relevant.map(round => ({ ...round, answer: answerOf(round.id) })), warnings };
 }
 
 export function artifacts(id: string): Artifact[] {
@@ -215,7 +216,7 @@ export function artifacts(id: string): Artifact[] {
   }).sort((a, b) => b.writtenAt - a.writtenAt);
 }
 
-export async function relayText(ids: string[], rounds: Relay[], pause: () => Promise<void>): Promise<Record<string, string>> {
+export async function requestText(ids: string[], rounds: PastRequest[], pause: () => Promise<void>): Promise<Record<string, string>> {
   const wanted = new Set(ids);
   const taskAt = new Map<string, string | undefined>();
   const roundOf = roundsByTree();

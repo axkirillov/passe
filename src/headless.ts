@@ -1,5 +1,5 @@
 import { passEnv } from "./pass-env.ts";
-import { rehearsing } from "@axkirillov/relay-contract/paths";
+import { rehearsing } from "./paths.ts";
 
 export type Headless = "on" | "off" | "refused";
 

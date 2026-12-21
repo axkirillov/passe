@@ -76,8 +76,8 @@ import { read as archivedRecord } from "./archived.ts";
 import { queueReads } from "./queue.ts";
 import { readUserQueue as readQueue, userQueue as queue, type Waiting } from "./user-queue.ts";
 import { heldForHandoff, movesWaiting, wantMove } from "./border.ts";
-import { inboxDir, taskHome, themesDir } from "./paths.ts";
-import { rehearsing, relayHome } from "@axkirillov/relay-contract/paths";
+import { rehearsing, searchPath, inboxDir, taskHome, themesDir } from "./paths.ts";
+import { requestSource } from "./request-source.ts";
 import { openSessionRequests } from "./sessions-cli.ts";
 import { loginPath } from "./login-path.ts";
 import { documentOverMs, phase, recordSlow, slowHostChanges, stallOverMs, timed, watchStalls } from "./slow-log.ts";
@@ -101,7 +101,6 @@ import { sameParkingSession } from "./parking-target.ts";
 import { pricesPlugin, pricesProblems, usePrices } from "./prices.ts";
 import { passConfigFile, passConfigProblems, defaultConfig, loadPassConfig, type PassConfig } from "./passe-config.ts";
 import { chooseTabs, compilePanel, linePanelFileIn, type LinePanelRef, type PanelServer, type Tab } from "./panels.ts";
-import { flip } from "@axkirillov/relay-contract/priority";
 import { repr, usePullRequests } from "./prs.ts";
 import { prLinkReporter } from "./pr-link-report.ts";
 import { harnessSettingsOf, harnesses, loadHarnesses } from "./harness-plugins.ts";
@@ -112,8 +111,7 @@ import { fseventsdCheckMs, fseventsdFootprint, watchFseventsd } from "./fsevents
 import { pluginCodeCheckMs, pluginCodeStamp, pluginsChangedCardId, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
 import { configuredJiraSite, reticket } from "./tickets.ts";
 import { rename as renameTask, type Renamed } from "./rename.ts";
-import { holdScreen, noteClosed, stillHere } from "@axkirillov/relay-contract/presence";
-import { relaysOwnWindow } from "./presence.ts";
+import { holdScreen, noteClosed, stillHere, sourceOwnsWindow } from "./presence.ts";
 import type { Log, Owner } from "./logs.ts";
 import { logId as validLogId } from "./log-browser.ts";
 import { taskReader } from "./task-reader.ts";
@@ -124,8 +122,7 @@ import { taskIdFor, type Conversation, type TaskHistory } from "./task-history.t
 import { artifactPage, everyArtifact, markdownFile, opensInChrome, taskOfArtifact } from "./artifacts.ts";
 import { requireWorktree } from "./worktree.ts";
 import { confirmLanded, moved, plainWorktrees, treeAt, worktrees, type Pruned, type Tree } from "./worktrees.ts";
-import type { Relay } from "./relays.ts";
-import { relayBin, relayPath } from "./relay-bin.ts";
+import type { PastRequest } from "./plugin-api.ts";
 import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
@@ -151,7 +148,7 @@ import type { SettingsEditorApi, SettingsFile } from "./plugin-api.ts";
 import type { WorkflowSettings } from "./plugin-api.ts";
 import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
 import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";
-import { closeRelays, removeTree, type Said, type Torn } from "./teardown.ts";
+import { closeRequests, removeTree, type Said, type Torn } from "./teardown.ts";
 import { randomUUID } from "node:crypto";
 import { stableError, type ActivityUpdate } from "./activity.ts";
 import { errorOf, reportsOf, type ErrorReport } from "./error-report.ts";
@@ -254,7 +251,7 @@ function availableCommands(run: typeof describedOnly, loaded: Plugins, runner: R
 }
 
 function usageContext() {
-  return { taskHome: taskHome(), relayHome: relayHome(), ...Object.assign({}, ...[...harnesses().values()].map(p => p.usageContext?.())), models: () => models };
+  return { taskHome: taskHome(), ...requestSource()?.session?.usage?.(), ...Object.assign({}, ...[...harnesses().values()].map(p => p.usageContext?.())), models: () => models };
 }
 
 moveModelsOnce();
@@ -288,7 +285,6 @@ const wakeCheckMs = 5_000;
 const inboxCheckMs = 5_000;
 
 const binCheckMs = 60 * 60 * 1000;
-const readWaitMs = 10_000;
 const acceptWaitMs = 5_000;
 const acceptPollMs = 200;
 const redrawMs = 50;
@@ -393,7 +389,7 @@ if (process.argv.includes("--print")) {
       app.commandLine.appendSwitch(off);
   }
 
-  app.setPath("userData", join(relayHome(), "window"));
+  app.setPath("userData", join(taskHome(), "window"));
 
   for (const event of ["unhandledRejection", "uncaughtException"] as const) {
     process.on(event, (e: unknown) => {
@@ -554,11 +550,11 @@ function main() {
   let historyRequest = 0;
   let booksRequest = 0;
   let readView: WebContentsView | null = null;
-  let readingRound: Relay | null = null;
+  let readingRound: PastRequest | null = null;
   let readingUrl: string | null = null;
   let readingPage: PreviewPage | null = null;
   let readRequest = 0;
-  let readRelay: ChildProcess | null = null;
+  let readerChild: ChildProcess | null = null;
   let tray: Tray | null = null;
   let logPagesView: WebContentsView | null = null;
   let shelved: string | null = null;
@@ -580,8 +576,8 @@ function main() {
   let restartWake: ReturnType<typeof setTimeout> | undefined;
   const continuationErrors = new Map<string, string>();
   const askedToScheduleLongWait = new Map<string, number>();
-  const lastSeenOnRelay = new Map<string, number>();
-  const askedToParkOnRelay = new Set<string>();
+  const lastSeenOnRequest = new Map<string, number>();
+  const askedToParkOnRequest = new Set<string>();
   const longWaitErrors = new Map<string, string>();
   const askedForMove = new Set<string>();
   const moveErrors = new Map<string, string>();
@@ -975,9 +971,9 @@ function main() {
       return { drawn: true };
     });
     ipcMain.handle("tasks:read", async (_event, id: unknown) => {
-      if (!browsingTask || typeof id !== "string") return { drawn: false, why: "no task relay was named." };
-      const round = (await historyFor(browsingTask))?.relays.find(round => round.id === id);
-      if (!round) return { drawn: false, why: "that relay does not belong to this task." };
+      if (!browsingTask || typeof id !== "string") return { drawn: false, why: "no task request was named." };
+      const round = (await historyFor(browsingTask))?.requests.find(round => round.id === id);
+      if (!round) return { drawn: false, why: "that request does not belong to this task." };
       const result = await drawRound(round);
       if (result.drawn) endBrowse();
       return result;
@@ -1037,7 +1033,7 @@ function main() {
       }
       return forgetArchived(key);
     });
-    ipcMain.handle("logs:relays", async () => relayTextFor());
+    ipcMain.handle("logs:requests", async () => requestTextFor());
     ipcMain.handle("parked:task", async (_event, key: unknown) => openParkedTask(key));
     ipcMain.handle("parked:log", async (_event, key: unknown) => openParkedLog(key));
     ipcMain.on("askCard:headerHeight", (event, height: unknown) => {
@@ -1138,10 +1134,10 @@ function main() {
 
   app.on("activate", () => surface());
   app.on("second-instance", (_event, argv) => {
-    if (relaysOwnWindow(argv)) {
+    if (sourceOwnsWindow(argv)) {
       stillHere();
       process.stderr.write(
-        "passe: relay went to put a window of its own up — this window's heartbeat had gone quiet for ten seconds. Touched the presence file rather than coming forward.\n",
+        "passe: a request source tried to open a second window — this window's heartbeat had gone quiet for ten seconds. Touched the presence file rather than coming forward.\n",
       );
       return;
     }
@@ -1339,7 +1335,7 @@ function main() {
     const expo = !recordId && expoSessions().get(ask.sessionId);
     const target = (sessions: readonly Session[]) => {
       if (!recordId) {
-        const owners = sessions.filter(row => row.sessionId === ask.sessionId && row.relay?.source === ask.file);
+        const owners = sessions.filter(row => row.sessionId === ask.sessionId && row.request?.source === ask.file);
         if (owners.length === 1) recordId = owners[0]!.recordId;
       }
       return doneTarget(ask.sessionId, recordId, sessions);
@@ -2968,9 +2964,9 @@ function main() {
     return (record.log ? logId(record.log) : null) ?? taskIdFor(record);
   }
 
-  async function relayTextFor(): Promise<Record<string, string>> {
+  async function requestTextFor(): Promise<Record<string, string>> {
     if (!browsing || !books || !taskReads) throw new Error("The task browser is closed.");
-    return taskReads.read({ kind: "relays", ids: books.map(book => book.id) });
+    return taskReads.read({ kind: "requests", ids: books.map(book => book.id) });
   }
 
   async function loadHistoryFor(id: unknown): Promise<(TaskHistory & { log: Log }) | null> {
@@ -3015,7 +3011,7 @@ function main() {
   }
 
 
-  async function drawRound(one: Relay): Promise<Read> {
+  async function drawRound(one: PastRequest): Promise<Read> {
     if (linkedEditor.active()) return { drawn: false, why: "Return from Neovim before opening another document." };
     if (!win || quitting) return { drawn: false, why: "there is no window to draw it in." };
     const request = ++readRequest;
@@ -3067,14 +3063,14 @@ function main() {
     });
   }
 
-  function drawServed(served: Served, request: number, one: Relay): Read {
+  function drawServed(served: Served, request: number, one: PastRequest): Read {
     if ("why" in served) return { drawn: false, why: served.why };
     if (request !== readRequest || !win || quitting || linkedEditor.active()) {
-      stopRelay(served.child);
+      stopReader(served.child);
       return { drawn: false, why: "The document is no longer selected." };
     }
     endRead();
-    readRelay = served.child;
+    readerChild = served.child;
     readingRound = one;
     readingUrl = served.url;
     readOnTop = true;
@@ -3112,13 +3108,13 @@ function main() {
     if (linkedEditor.active() && !quitting) return;
     readRequest++;
     const view = readView;
-    const child = readRelay;
+    const child = readerChild;
     if (!view && !child) return;
     readView = null;
     readingRound = null;
     readingUrl = null;
-    readRelay = null;
-    if (child) stopRelay(child);
+    readerChild = null;
+    if (child) stopReader(child);
     readingPage = null;
     if (view) {
       if (win && !win.isDestroyed()) {
@@ -3848,7 +3844,7 @@ function main() {
         process.stderr.write(`passe: ${session.worktree} lost its pane before it could restart at ${wanted.want.label}.\n`);
         continue;
       }
-      const next = keep(wanted, session.relay !== undefined, now);
+      const next = keep(wanted, session.request !== undefined, now);
       if (!due(next, now)) {
         if (next.answered !== undefined && wanted.answered === undefined) restartAnswered(wanted.id, next.answered);
         if (next.answered !== undefined) wakeForRestart(next.answered + answerGap - now);
@@ -3941,8 +3937,8 @@ function main() {
     if (!wait) return;
     for (const session of seen.sessions) {
       sendFromRedraw(session, longWaitErrors, (why) => `asking ${session.worktree} to schedule its wait: ${why}`, async (send) => {
-        await wait.askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRelay, waitingSend(send));
-        await wait.parkOnUnansweredRelay(session, askedToParkOnRelay, waitingSend(send));
+        await wait.askToScheduleLongWait(session, askedToScheduleLongWait, lastSeenOnRequest, waitingSend(send));
+        await wait.offerPark(session, askedToParkOnRequest, waitingSend(send));
       });
     }
   }
@@ -4047,7 +4043,7 @@ function main() {
     return {
       ok: true as const,
       note: heldForHandoff(session)
-        ? `${session.worktree} moves to ${agentName(target)} once you answer its relay.`
+        ? `${session.worktree} moves to ${agentName(target)} once you answer its request.`
         : `${session.worktree} moves to ${agentName(target)} once it runs passe handoff.`,
     };
   }
@@ -4071,13 +4067,13 @@ function main() {
       return refresh();
     }
     forgetMove(session);
-    if (session.relay) wantRestart(session, next);
+    if (session.request) wantRestart(session, next);
     else restartNow(session, next, false);
     refresh();
   }
 
-  function restartNow(session: Session, want: Restart, afterRelay: boolean): boolean {
-    const message = cutOff(session, afterRelay) ? (want.chrome ? chromeRestarted : restarted) : undefined;
+  function restartNow(session: Session, want: Restart, afterRequest: boolean): boolean {
+    const message = cutOff(session, afterRequest) ? (want.chrome ? chromeRestarted : restarted) : undefined;
     if (!relaunch(session, want, message)) return false;
     if (session.workflow && want.choice) keepChoice(session, want.choice);
     return true;
@@ -4115,7 +4111,7 @@ function main() {
 
   async function showDocument(sessionId: string) {
     const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
-    const queued = session?.relay?.queued;
+    const queued = session?.request?.queued;
     if (!queued) {
       process.stderr.write(
         "passe: that document was answered while the menu was open — nothing to bring forward.\n",
@@ -4348,7 +4344,7 @@ function main() {
     const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
     if (!session) return refresh();
     try {
-      flip(taskOf(session.cwd));
+      requestSource()?.queue.flip?.(taskOf(session.cwd));
     } catch (e) {
       process.stderr.write(`passe: ${session.worktree} could not be marked: ${String(e)}\n`);
     }
@@ -4472,14 +4468,14 @@ function main() {
       refresh();
       return { ok: false as const, why: "that session is not there any more." };
     }
-    if (found.relay) said("accepting its relay");
+    if (found.request) said("accepting its request");
     let session = await acceptOnScreen(found);
-    if (session.relay) {
-      said("closing its relay without a reply");
-      if (!closeRelays(session.cwd, taskOf(session.cwd), session)) return { ok: false as const, why: `${found.worktree}'s relay would not close, so the session was left open.` };
-      session = await relayEnded(session);
+    if (session.request) {
+      said("closing its request without a reply");
+      if (!closeRequests(session.cwd, taskOf(session.cwd), session)) return { ok: false as const, why: `${found.worktree}'s request would not close, so the session was left open.` };
+      session = await requestEnded(session);
     }
-    if (session.relay) return { ok: false as const, why: `${found.worktree}'s relay did not close, so the session was left open.` };
+    if (session.request) return { ok: false as const, why: `${found.worktree}'s request did not close, so the session was left open.` };
     let keepsHistory: boolean;
     try {
       keepsHistory = runner?.workflows.archive(found, true) ?? false;
@@ -4539,7 +4535,7 @@ function main() {
   }
 
   async function endFromDoneCard(found: Session, ask: Ask & { url: string }, moved: () => boolean): Promise<AskCardResult> {
-    const session = { ...found, relay: undefined };
+    const session = { ...found, request: undefined };
     const task = taskIdFor(found);
     const keepsHistory = runner?.workflows.archive(found, false) ?? false;
     const id = randomUUID();
@@ -4550,7 +4546,7 @@ function main() {
       if (askCardFor?.url !== ask.url || showing !== ask.url || !docView) throw new Error("That card is no longer on screen.");
       const answered = await answerCard(ask.file, false);
       if (!answered.ok) throw new Error(`The Done card could not be accepted: ${answered.why}`);
-      closeRelays(found.cwd, taskOf(found.cwd), found, ask.file);
+      closeRequests(found.cwd, taskOf(found.cwd), found, ask.file);
       if (!await askLeftQueue(ask.file)) throw new Error("The Done card is still open; the session was left running.");
       runner?.workflows.archive(found, true);
       post({ id, state: "running", title: underway.done, target, detail: keepsHistory ? "archiving" : "closing" });
@@ -4579,17 +4575,17 @@ function main() {
   }
 
   async function acceptOnScreen(session: Session): Promise<Session> {
-    if (readView || linkedEditor.active() || !session.relay?.onScreen || !docView || docView.webContents.isDestroyed()) return session;
+    if (readView || linkedEditor.active() || !session.request?.onScreen || !docView || docView.webContents.isDestroyed()) return session;
     if (cardName(showing) && askCardFor) {
       if (!(await answerCard(askCardFor.file)).ok) return session;
-      return relayEnded(session);
+      return requestEnded(session);
     }
     try {
       await docView.webContents.executeJavaScript(`document.getElementById("accept")?.click()`);
     } catch {
       return session;
     }
-    return relayEnded(session);
+    return requestEnded(session);
   }
 
   async function askLeftQueue(source: string): Promise<boolean> {
@@ -4600,12 +4596,12 @@ function main() {
     return !queue().some((ticket) => ticket.source === source);
   }
 
-  async function relayEnded(session: Session): Promise<Session> {
+  async function requestEnded(session: Session): Promise<Session> {
     for (let waited = 0; waited < acceptWaitMs; waited += acceptPollMs) {
       await new Promise((wake) => setTimeout(wake, acceptPollMs));
       const now = (await sweepLater()).sessions.find((s) => s.sessionId === session.sessionId);
       if (!now) return session;
-      if (!now.relay) return now;
+      if (!now.request) return now;
     }
     return session;
   }
@@ -5199,57 +5195,11 @@ type Read = { drawn: true } | { drawn: false; why: string };
 
 type Served = { url: string; child: ChildProcess } | { why: string };
 
-function serveRound(r: Relay): Promise<Served> {
-  return serveRead(r.id);
+function serveRound(r: PastRequest): Promise<Served> {
+  return requestSource()?.history?.serve(r.id, withoutSessionMarkers(toolEnv())) ?? Promise.resolve({ why: "No request reader enabled." });
 }
 
-function serveRead(named: string): Promise<Served> {
-  const bin = relayBin();
-  if ("why" in bin) return Promise.resolve(bin);
-  const env = withoutSessionMarkers(toolEnv());
-
-  let child: ChildProcess;
-  try {
-    child = spawn(bin.path, ["--read", named], {
-      cwd: homedir(),
-      stdio: ["ignore", "pipe", "pipe"],
-      env,
-    });
-  } catch (e) {
-    return Promise.resolve({ why: `\`${bin.path} --read ${named}\` would not start: ${e instanceof Error ? e.message : String(e)}` });
-  }
-
-  return new Promise<Served>((done) => {
-    let out = "";
-    let err = "";
-    let settled = false;
-    const settle = (s: Served) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if ("why" in s) stopRelay(child);
-      done(s);
-    };
-    const timer = setTimeout(
-      () => settle({ why: `relay did not serve ${named} within ${readWaitMs / 1000} seconds.` }),
-      readWaitMs,
-    );
-    child.stdout?.on("data", (chunk: Buffer) => {
-      out += chunk.toString();
-      const at = out.indexOf("\n");
-      if (at >= 0) settle({ url: out.slice(0, at).trim(), child });
-    });
-    child.stderr?.on("data", (chunk: Buffer) => {
-      err += chunk.toString();
-    });
-    child.once("error", (e) => settle({ why: `\`${bin.path} --read ${named}\` would not start: ${e.message}` }));
-    child.once("exit", (code, signal) =>
-      settle({ why: lastLine(err) || `relay left ${named} unserved (${signal ?? `exit ${code}`}).` }),
-    );
-  });
-}
-
-function stopRelay(child: ChildProcess) {
+function stopReader(child: ChildProcess) {
   try {
     child.kill("SIGTERM");
   } catch {}
@@ -5262,13 +5212,6 @@ function failedDetail(dir: string): string {
 }
 
 function toolEnv(): NodeJS.ProcessEnv {
-  return { ...process.env, PATH: relayPath() };
+  return { ...process.env, PATH: searchPath() };
 }
 
-function lastLine(text: string): string {
-  const lines = text
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-  return lines[lines.length - 1] ?? "";
-}

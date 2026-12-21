@@ -1,6 +1,7 @@
 import { browserCatalog as fixtureCatalog } from "../../src/fixture-catalog.ts";
 import { lineWith, senderOf } from "../../plugins/line/index.ts";
 
+import { relayFixture } from "../../src/fixture-requests.ts";
 const stockLine = lineWith(() => ({}));
 const lineSender = (onScreen: Parameters<typeof senderOf>[1]) => senderOf({ sender: { group: "relay" } }, onScreen);
 import assert from "node:assert/strict";
@@ -208,7 +209,7 @@ const context = createContext({
       if (words) activity({ id: `line-${words}`, title: bad ? "Needs attention" : "Done", state: bad ? "attention" : "success", detail: words });
     },
     linePanel: { onPanel: (handler: (panel: import("../../src/panels.ts").LinePanelRef) => void) => handler({ plugin: "line" }) },
-    onLine: (callback: typeof render) => { render = line => { const placed = { ...line, ...placeWaits([...line.parked, ...line.scheduled], waitingOn ? bundledWaiting() : undefined, line.scannedAt) }; callback({ lineFilters: groupFilters, groups: stockLine.groups(placed), ...placed }); }; },
+    onLine: (callback: typeof render) => { render = line => { const placed = { ...line, ...placeWaits([...line.parked, ...line.scheduled], waitingOn ? bundledWaiting() : undefined, line.scannedAt) }; callback({ lineFilters: groupFilters, groups: stockLine.groups(placed, relayFixture.lineContribution.groups?.({ ...placed, sessions: placed.sessions.map(row => row.request ? { ...row, request: { ...row.request, round: "sample" } } : row) })), ...placed }); }; },
     pressLineButton: async (id: string, group: string) => { actions.push(`button:${id}:${group}`); return { ok: true, note: "requests sent" }; },
     groupMenuOpened: () => actions.push("groupMenuOpened"),
     onMenuClose() {},
@@ -297,7 +298,7 @@ function pick(state: string, modifiers?: { shiftKey: boolean }) {
 const options = () => chips().filter(chip => !chip.hasAttribute("data-hidden")).map(chip => chip.textContent);
 function draw(...sessions: Session[]) {
   const first = sessions[0];
-  pick(first?.bucket === "needsYou" ? first.relay ? "relay" : "promptUp" : first?.bucket ?? "working");
+  pick(first?.bucket === "needsYou" ? first.request ? "relay" : "promptUp" : first?.bucket ?? "working");
   render({ sessions, gone: [], scheduled: [], parked: [], scannedAt: now });
   return element("list").children.filter(row => row.className === "row");
 }
@@ -334,7 +335,7 @@ const crowded = session({
   context: 150_000, tooFull: true, model: "gpt-5.4", effort: "high",
   pr: { number: 123, url: "https://example.test/pull/123" },
   ticket: { key: "PROJ-6378", url: "https://example.atlassian.net/browse/PROJ-6378" },
-  relay: { onScreen: true },
+  request: { onScreen: true },
 });
 let [row] = draw(crowded);
 assert.deepEqual(row.find("top")!.children.map(child => child.className), ["harness-mark", "maker", "what", "age"]);
@@ -396,7 +397,7 @@ assert.equal(row.find("detail"), undefined);
 assert.match(row.find("rig")!.textContent, /high/i);
 for (const [bucket, detail] of [
   ["idle", "turn ended, nothing running · restart queued"],
-  ["needsYou", "relay · Choose the line-row layout"],
+  ["needsYou", "request · Choose the line-row layout"],
   ["working", "mid-turn · restarting at Max"],
   ["working", "in a shell call · restarting at high once it stops"],
   ["noWindow", "window gone — relay still waiting"],
@@ -741,7 +742,7 @@ console.log("ok the Done tab counts today's rows, opens a task from its name and
 const snapshot = process.argv.indexOf("--snapshot");
 if (snapshot >= 0) {
   draw(
-    session({ sessionId: "needs", bucket: "needsYou", detail: "relay · Choose the line-row layout", context: 64_000, pr: crowded.pr, model: crowded.model, effort: crowded.effort }),
+    session({ sessionId: "needs", bucket: "needsYou", detail: "request · Choose the line-row layout", context: 64_000, pr: crowded.pr, model: crowded.model, effort: crowded.effort }),
     session({ sessionId: "idle", agent: "claude", worktree: "fix-log-row-switching", since: now - 720_000, context: 42_000, model: "claude-opus-5-5", effort: crowded.effort }),
     session({ sessionId: "named", agent: "claude", named: "the flaky test hunt", worktree: "proj-6308-refund-fix", repo: "billing", since: now - 300_000, context: 31_000, model: "claude-fable-5-2", effort: crowded.effort, detail: "in a shell call", bucket: "working", status: "shell" }),
     crowded,
@@ -760,7 +761,7 @@ function press(key: string, more: Record<string, boolean> = {}) {
 const parkedOne: Parked = { key: "p", cwd: "/fixture", mode: "park", agent: "pi", worktree: "a-parked-task", sessionId: "parked", pid: 2, askedAt: now };
 const everything: Line = {
   sessions: [
-    session({ sessionId: "asks", bucket: "needsYou", detail: "relay · Pick one", relay: { onScreen: true } }),
+    session({ sessionId: "asks", bucket: "needsYou", detail: "request · Pick one", request: { onScreen: true } }),
     session({ sessionId: "prompts", bucket: "needsYou", detail: "prompt up in its pane" }),
     session({ sessionId: "busy", bucket: "working", detail: "mid-turn" }),
     session({ sessionId: "rests" }),
@@ -831,18 +832,18 @@ assert.equal(picked(), "promptUp", "a state that empties stays shown until anoth
 assert.equal(options().includes("prompt up 0"), true, "and keeps its chip while picked");
 assert.equal(options().includes("no window 0"), false, "an empty chip that is not picked goes");
 pick("idle");
-const another = session({ sessionId: "asks-too", bucket: "needsYou", detail: "relay · Which one", relay: { onScreen: false } });
+const another = session({ sessionId: "asks-too", bucket: "needsYou", detail: "request · Which one", request: { onScreen: false } });
 render({ ...everything, sessions: [...everything.sessions, another] });
 assert.equal(picked(), "idle", "a relay queued behind the one on screen does not switch");
-const offScreen = (one: Session) => one.relay ? { ...one, relay: { ...one.relay, onScreen: false } } : one;
+const offScreen = (one: Session) => one.request ? { ...one, request: { ...one.request, onScreen: false } } : one;
 render({ ...everything, sessions: [...everything.sessions.map(offScreen), another] });
 assert.equal(picked(), "idle", "a relay leaving the screen does not switch while another is still waiting");
-render({ ...everything, sessions: [...everything.sessions.map(offScreen), { ...another, relay: { onScreen: true } }] });
+render({ ...everything, sessions: [...everything.sessions.map(offScreen), { ...another, request: { onScreen: true } }] });
 assert.equal(picked(), "idle", "a relay coming on screen after none was does not switch either");
 render({ sessions: [], gone: [], scheduled: [], parked: [], scannedAt: now });
 assert.deepEqual(options(), ["idle 0"], "with every state empty, the picked chip stays");
 pick("relay");
-render({ ...everything, sessions: everything.sessions.filter(one => !one.relay) });
+render({ ...everything, sessions: everything.sessions.filter(one => !one.request) });
 assert.equal(picked(), "working", "when the last relay goes while the relay chip is picked, the first chip with sessions is picked");
 console.log("ok   the chips count every state, give relays a chip of their own, stay put when a relay comes on screen and leave relay when the last goes");
 
@@ -853,7 +854,7 @@ const showing = (onScreen: NonNullable<Line["onScreen"]>) => ({ onScreen, sender
 const pickOne = showing({ document: "pick-one", task: "/w/passe/pick", sessionId: "asks" });
 const asks = session({
   ...crowded, sessionId: "asks", named: "Pick one", bucket: "needsYou", since: now - 120_000,
-  relay: { document: "pick-one", onScreen: true }, detail: "relay · pick-one",
+  request: { document: "pick-one", onScreen: true }, detail: "request · pick-one",
   workflow: { name: "release", phase: "review", status: "running", why: "Review the changes" },
 });
 const twoRelays = { ...everything, sessions: [another, asks, ...everything.sessions.slice(1)] };
@@ -867,7 +868,7 @@ assert.equal(plate()!.find("what")!.textContent, "Pick one");
 assert.equal(plate()!.find("showing")!.textContent, "showing pick-one");
 assert.equal(plate()!.find("detail")!.textContent, "release · review");
 assert.equal(plate()!.find("words")!.textContent, "Review the changes");
-assert.doesNotMatch(plate()!.textContent, /relay · pick-one/, "the same document isn't named twice");
+assert.doesNotMatch(plate()!.textContent, /request · pick-one/, "the same document isn't named twice");
 const senderMeta = plate()!.find("meta")!.children.map(child => child.textContent);
 assert.deepEqual(senderMeta, [asks.repo, asks.worktree, "#123", asks.ticket!.key, "150k", "gpt-5.4 High", "first"]);
 assert.deepEqual(listed(), ["rests"], "the filter still applies to the rows below the plate");
@@ -984,7 +985,7 @@ render({
     session({ sessionId: "s1", bucket: "working", detail: "mid-turn" }),
     ...ids.slice(2).map(id => session({ sessionId: id })),
     session({ sessionId: "late" }),
-    session({ sessionId: "asks", bucket: "needsYou", detail: "relay · Pick one", relay: { onScreen: true } }),
+    session({ sessionId: "asks", bucket: "needsYou", detail: "request · Pick one", request: { onScreen: true } }),
   ],
   gone: [], scheduled: [byTime], parked: [parkedOne], scannedAt: now,
 });

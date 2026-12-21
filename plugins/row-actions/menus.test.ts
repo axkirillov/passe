@@ -84,7 +84,7 @@ assert.deepEqual(labels(rowItems(session())), [
   "Park it", "Snooze it…", "Schedule it…", "Archive it", "Close", "—", "Copy name", "More",
 ]);
 for (const agent of ["pi", "claude"] as const) assert.deepEqual(labels(submenu(rowItems(session({ agent })), "Switch to").items), ["Claude", "GPT"]);
-assert.deepEqual(labels(submenu(rowItems(session()), "More").items), ["Rename…", "Relays first"]);
+assert.deepEqual(labels(submenu(rowItems(session()), "More").items), ["Rename…", "Requests first"]);
 assert.deepEqual(labels(rowItems(session({ agent: "pi" }))), [
   "Open", "—", "Switch to", "—",
   "Park it", "Snooze it…", "Schedule it…", "Archive it", "Close", "—", "Copy name", "More",
@@ -122,11 +122,11 @@ assert.deepEqual(submenu(rowItems(session()), "Open").items, [
   { kind: "act", label: "Log", act: "log", key: "l" },
 ]);
 const waiting = { document: "/fixture/ask.md", since: 1000, onScreen: false };
-const navigation = rowItems(session({ relay: waiting, pr: { number: 3451, url: "https://example.test/3451" } }));
-assert.deepEqual(navigation.slice(2, 5).map(item => item.kind === "separator" ? "—" : item.label), ["Switch to", "Show relay", "—"]);
-assert.deepEqual(navigation[3], { kind: "act", label: "Show relay", act: "show", key: "h" });
+const navigation = rowItems(session({ request: waiting, pr: { number: 3451, url: "https://example.test/3451" } }));
+assert.deepEqual(navigation.slice(2, 5).map(item => item.kind === "separator" ? "—" : item.label), ["Switch to", "Show request", "—"]);
+assert.deepEqual(navigation[3], { kind: "act", label: "Show request", act: "show", key: "h" });
 assert.deepEqual(action(submenu(navigation, "Open").items, "url:https://example.test/3451"), { kind: "act", label: "PR #3451", act: "url:https://example.test/3451", key: "p" });
-assert.equal(action(rowItems(session({ relay: { ...waiting, onScreen: true } })), "show"), undefined);
+assert.equal(action(rowItems(session({ request: { ...waiting, onScreen: true } })), "show"), undefined);
 assert.equal(action(rowItems(session()), "url:https://example.test/3451"), undefined);
 console.log("ok   navigation, runtime, priority and lifecycle groups keep their state-aware actions");
 
@@ -247,7 +247,7 @@ assert.deepEqual(labels(submenu(submenu(rowItems(session({ agent: "pi", address:
 console.log("ok   each Claude model has a with Chrome twin that restarts or moves with --chrome");
 assert.equal(restartFor("pick:sol:max", piOnAstra), undefined);
 assert.equal(restartFor("pick:astra:max", session({ model: "claude-opus-5-5" })), undefined);
-assert.equal(action(rowItems(session({ agent: "pi", moving: { model: "fable", effort: "max" }, relay: waiting })), "move:fable:max")!.checked, true);
+assert.equal(action(rowItems(session({ agent: "pi", moving: { model: "fable", effort: "max" }, request: waiting })), "move:fable:max")!.checked, true);
 console.log("ok   all four models expose efforts; pi restarts only its current model and pending choices cancel");
 
 for (const agent of ["claude", "pi"] as const) {
@@ -269,7 +269,7 @@ console.log("ok   every pane-backed session keeps Close; the no-window safety ex
 console.log("\nall ok");
 
 const letters = (items: Item[]) => items.flatMap(item => item.kind === "act" || item.kind === "submenu" ? [item.key] : []);
-const everything = { relay: { document: "/fixture/ask.md", since: 1000, onScreen: false }, pr: { number: 12, url: "https://example.test/12" }, ...ticketed, address: "tree:@1.%1" };
+const everything = { request: { document: "/fixture/ask.md", since: 1000, onScreen: false }, pr: { number: 12, url: "https://example.test/12" }, ...ticketed, address: "tree:@1.%1" };
 assert.deepEqual(letters(rowItems(session(everything))), ["o", "s", "h", "p", "n", "c", "a", "d", "l", "y", "m"]);
 assert.deepEqual(letters(rowItems(session({ bucket: "noWindow" }))), ["o", "s", "b", "c", "m"]);
 assert.deepEqual(letters(submenu(rowItems(session(everything)), "Open").items), ["t", "l", "p", "r"]);

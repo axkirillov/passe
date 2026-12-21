@@ -7,11 +7,14 @@ import type { Session } from "./line.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-pending-stop-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests, relayFixture } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
+(await import("./waiting.ts")).useWakeConditions([relayFixture.wakeCondition]);
 const { archive, archiveCaller, settleArchiving } = await import("./archive.ts");
 const { parkCaller, settleParking } = await import("./parking.ts");
 const messages = await import("../plugins/waiting/messages.ts");
 const { waitingApi, waitingSend } = await import("./waiting-host.ts");
-const askToParkOnRelay = (one: Session, round: string, later: Parameters<typeof waitingSend>[0]) => messages.askToParkOnRelay(waitingApi(), one, round, waitingSend(later));
+const askToParkOnRelay = (one: Session, round: string, later: Parameters<typeof waitingSend>[0]) => relayFixture.askToParkOnRelay(waitingApi(), one, round, waitingSend(later));
 const { keyOf, read } = await import("./parked.ts");
 const { beginLeaving, changeState, readRecord } = await import("./session-record.ts");
 const { ensureRecord } = await import("./record-steps.ts");
@@ -52,8 +55,8 @@ assert.equal(readRecord(id)?.state, "live");
 assert.equal(pending(), undefined);
 
 assert.ok((await askToParkOnRelay(row, round, ok)).ok);
-assert.deepEqual(settleParking({ sessions: [{ ...row, relay: { onScreen: false, round: "new" } }], close: noClose }), []);
-assert.equal(readRecord(id)?.state, "live", "moving past the relay releases the step as well as the wake");
+assert.deepEqual(settleParking({ sessions: [{ ...row, request: { onScreen: false, round: "new" } }], close: noClose }), []);
+assert.equal(readRecord(id)?.state, "live", "moving past the request releases the step as well as the wake");
 assert.ok(beginLeaving(id, { intent: "handoff", within: 60_000, by: "command" }, entry).ok);
 assert.equal((await askToParkOnRelay(row, round, async () => assert.fail())).ok, false);
 assert.equal(parkCaller(row, "Late note").ok, false);

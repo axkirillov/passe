@@ -60,9 +60,6 @@ export function waitingFor(wake: { command: string; waitingOn?: string }): strin
   return wake.waitingOn?.trim() || wake.command;
 }
 
-export function answerAwaited(wake: { relay: string; document?: string }): string {
-  return `your answer in the relay window ${wake.document ?? wake.relay}`;
-}
 
 const cadenceUnits = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
 
@@ -101,7 +98,6 @@ export function rowWait(one: Waits): string {
     const at = when(wake.at);
     return one.readyAt === undefined ? `wake at ${at}` : `ready to wake: scheduled for ${at}`;
   }
-  if ("relay" in wake) return one.readyAt === undefined ? `waits for ${answerAwaited(wake)}` : `ready to wake: you answered the relay window ${wake.document ?? wake.relay}`;
   if (one.readyAt !== undefined) return `ready to wake: ${wake.waitingOn || `${wake.command} exited 0`}`;
   return waitingFor(wake) + checksAt(wake);
 }

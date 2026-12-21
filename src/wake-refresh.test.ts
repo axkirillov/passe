@@ -22,6 +22,10 @@ const checkWakesJs = ts.transpileModule(checkWakeSelected.map(node => node.getTe
 const home = mkdtempSync(join(tmpdir(), "passe-wake-refresh-"));
 const previousQueue = process.env.RELAY_QUEUE_DIR;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests, relayFixture } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
+const waitHost = await import("./waiting.ts");
+waitHost.useWakeConditions([relayFixture.wakeCondition]);
 
 try {
   mkdirSync(parkedDir(), { recursive: true });

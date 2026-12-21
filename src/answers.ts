@@ -1,54 +1,11 @@
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-
+import { dirname } from "node:path";
 import { messagePath, type Conversation } from "./continuation.ts";
-import { relayHome } from "@axkirillov/relay-contract/paths";
-
-const relayId = /^[\w.-]+$/;
-
-function awaitedDir(session: Conversation): string {
-  return join(dirname(messagePath(session)), "relays");
-}
+import { requestSource } from "./request-source.ts";
 
 export function unreadAnswers(session: Conversation, open: string[], spokeAt: number | undefined): string[] {
-  const dir = awaitedDir(session);
-  for (const id of open.filter((id) => relayId.test(id))) {
-    mkdirSync(dir, { recursive: true });
-    try { writeFileSync(join(dir, id), "", { flag: "wx" }); }
-    catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e; }
-  }
-  let awaited: string[];
-  try { awaited = readdirSync(dir); }
-  catch { return []; }
-  const unread: string[] = [];
-  for (const id of awaited) {
-    if (open.includes(id)) continue;
-    const at = acceptedAt(id);
-    if (at !== undefined && (spokeAt === undefined || spokeAt <= at)) unread.push(id);
-    else rmSync(join(dir, id), { force: true });
-  }
-  return unread.sort();
-}
-
-export function acceptedAt(id: string): number | undefined {
-  try {
-    const { accepted } = JSON.parse(readFileSync(join(relayHome(), id, "meta.json"), "utf8"));
-    const at = typeof accepted === "string" ? Date.parse(accepted) : NaN;
-    return Number.isNaN(at) ? undefined : at;
-  } catch {
-    return undefined;
-  }
+  return requestSource()?.replies?.unread(dirname(messagePath(session)), open, spokeAt) ?? [];
 }
 
 export function answersPrompt(ids: string[]): string | undefined {
-  if (ids.length === 0) return undefined;
-  const answers = ids.map((id) => {
-    const dir = join(relayHome(), id);
-    let diff = "";
-    try { diff = readFileSync(join(dir, "diff.patch"), "utf8").trim(); } catch {}
-    return diff
-      ? `Relay ${id} (${join(dir, "accepted.md")}), the user's edits:\n\`\`\`diff\n${diff}\n\`\`\``
-      : `Relay ${id} (${join(dir, "accepted.md")}): the user accepted it without edits.`;
-  });
-  return `The user answered these relays after the previous session last spoke; it never read them. Act on them:\n\n${answers.join("\n\n")}`;
+  return requestSource()?.replies?.prompt(ids);
 }

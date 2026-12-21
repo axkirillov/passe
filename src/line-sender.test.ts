@@ -10,6 +10,8 @@ const home = mkdtempSync(join(tmpdir(), "passe-line-sender-"));
 const queueDir = join(home, "queue");
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = queueDir;
+const { installRequests, relayFixture } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 process.env.PASSE_TMUX = join(home, "tmux-fixture");
 const originalSync = cp.execFileSync;
@@ -28,7 +30,7 @@ try {
       : command === process.env.PASSE_TMUX ? "expo:@1.%1\t100\t/\t100\nworker:@2.%2\t200\t/\t100\nnewer:@3.%3\t300\t/\t100\n" : "" });
   syncBuiltinESMExports();
   const { scan } = await import("./line.ts");
-  const nudges = await import("../plugins/waiting/nudges.ts");
+  const nudges = relayFixture;
   const { waitingApi } = await import("./waiting-host.ts");
   const parkOnUnansweredRelay = (one: Parameters<typeof nudges.parkOnUnansweredRelay>[1], asked: Set<string>, later: Parameters<typeof nudges.parkOnUnansweredRelay>[3]) => nudges.parkOnUnansweredRelay(waitingApi(), one, asked, later);
   const { launchedInPane } = await import("./fixture-records.ts");
@@ -52,10 +54,10 @@ try {
   const done = scan("http://127.0.0.1:9/done");
   assert.equal(done.onScreen?.sessionId, "worker");
   const worker = done.sessions.find(s => s.sessionId === "worker")!;
-  assert.equal(worker.relay?.onScreen, true);
-  assert.equal(worker.relay?.onlyDoneAsk, true);
+  assert.equal(worker.request?.onScreen, true);
+  assert.equal(worker.request?.onlyDoneAsk, true);
   const staysLive = async (row: typeof worker) => {
-    assert.ok(row.address && row.relay?.round);
+    assert.ok(row.address && row.request?.round);
     const idle = { ...row, status: "idle", statusUpdatedAt: 0 };
     assert.equal(await parkOnUnansweredRelay(idle, new Set(), async () => assert.fail("a Done card needs a live session")), false);
   };
@@ -63,11 +65,11 @@ try {
   relayParent = 200;
   writeFileSync(join(queueDir, `${Date.now() + 1}-${process.pid}.json`), JSON.stringify({ id: "20261124-120001-notes", source: join(home, "notes.md") }));
   const mixed = scan().sessions.find(s => s.sessionId === "worker")!;
-  assert.ok(!mixed.relay?.onlyDoneAsk, "another open relay still holds the move");
+  assert.ok(!mixed.request?.onlyDoneAsk, "another open relay still holds the move");
   await staysLive(mixed);
   enqueue(join(home, "notes.md"), "http://127.0.0.1:9/notes");
   const remaining = scan().sessions.find(s => s.sessionId === "worker")!;
-  assert.ok(remaining.relay && !remaining.relay.hasDoneAsk);
+  assert.ok(remaining.request && !remaining.request.hasDoneAsk);
   console.log("ok   an open or queued Done card keeps its session live until answered");
 
   enqueue(card, "http://127.0.0.1:9/done");
@@ -82,7 +84,7 @@ try {
   enqueue(join(home, "notes.md"), "http://127.0.0.1:9/expo");
   const expo = scan("http://127.0.0.1:9/expo");
   assert.equal(expo.onScreen?.sessionId, "expo");
-  assert.equal(expo.expos?.find((s) => s.sessionId === "expo")?.relay?.onScreen, true);
+  assert.equal(expo.expos?.find((s) => s.sessionId === "expo")?.request?.onScreen, true);
   console.log("ok   an expo's relay on screen names the expo");
 
   relayParent = 1;

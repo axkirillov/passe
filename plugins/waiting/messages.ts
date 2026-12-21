@@ -14,7 +14,7 @@ export function snoozeMessage(passe: Lines): string {
     "Write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
     wakeNote,
     "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run.",
-    "Do not open a relay window and do not reply.",
+    "Do not ask for input or reply.",
   ].join(" ");
 }
 
@@ -27,7 +27,7 @@ export function untilMessageFor(passe: Lines, waitingOn: string): string {
     "Write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
     wakeNote,
     "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run.",
-    "Do not open a relay window and do not reply.",
+    "Do not ask for input or reply.",
   ].join(" ");
 }
 
@@ -42,16 +42,7 @@ export function scheduleMessageFor(passe: Lines, condition: string): string {
     "Add `--every 1d` (or 30m, 2h) to check less often when the thing waited for is slow or the check calls a rate-limited service; the first check runs at once.",
     "Check the command against the condition, not a different one: if the condition cannot be checked by a command, say so in the note and use the closest check you can.",
     "Do nothing after it: passe closes this session once it has run.",
-    "Do not open a relay window and do not reply.",
-  ].join(" ");
-}
-
-export function relayParkMessage(passe: Lines): string {
-  return [
-    "This session is being parked.",
-    "The window stays open, and the user's answer starts the next session.",
-    ...passe.leaveLines(),
-    "Run `passe park --message <file.md>` as your last action.",
+    "Do not ask for input or reply.",
   ].join(" ");
 }
 
@@ -88,49 +79,24 @@ export async function askToWait(passe: WaitingApi, session: WaitingSession, ask:
   return passe.askToStop(session, stop, send, lookup);
 }
 
-export function askToParkOnRelay(passe: WaitingApi, session: WaitingSession, round: string, send: SendLater): Promise<Result> {
-  return passe.askThisToStop(session, {
-    how: "wait", verb: "park", relay: round, message: relayParkMessage(passe),
-    wake: { relay: round, ...(session.relay?.document ? { document: session.relay.document } : {}) },
-    asked: "is writing its handoff, then it stops; its relay window stays open.",
-    step: { label: "Parking", doing: "writing its handoff, then it stops", menu: "Parking — waiting for its note." },
-  }, send);
-}
-
 export function stopped(record: PendingStart): string {
   const wake = wakeOf(record.wake);
   if (!wake) return "is parked";
-  if ("relay" in wake) return "is parked; the relay window stays open, and answering it starts the next session";
   if ("at" in wake) return `is snoozed until ${when(wake.at)}`;
   return `is scheduled; it waits for: ${waitingFor(wake)}`;
 }
 
 export function rewoken(worktree: string, wake: Wake): string {
-  return "at" in wake ? `${worktree} is snoozed until ${when(wake.at)}.` : "command" in wake ? `${worktree} is scheduled; it waits for: ${waitingFor(wake)}.` : `${worktree} waits for its relay answer.`;
+  return "at" in wake ? `${worktree} is snoozed until ${when(wake.at)}.` : `${worktree} is scheduled; it waits for: ${waitingFor(wake)}.`;
 }
 
 export function wokenBecause(passe: WaitingApi, record: PendingStart): string {
   const wake = wakeOf(record.wake);
   if (!wake) return "";
   const early = record.readyAt === undefined;
-  if ("relay" in wake) return answerFor(passe, wake.relay, wake.document ?? wake.relay);
   if ("command" in wake) {
     return ` It was scheduled to wake once \`${wake.command}\` exited 0${early ? "; you woke it before that happened" : ", and it did"}.`;
   }
   return ` It was snoozed until ${when(wake.at)}${early ? "; you woke it early" : ""}.`;
 }
 
-function answerFor(passe: WaitingApi, round: string, document: string): string {
-  const outcome = passe.relayOutcome(round);
-  const parkedOn = ` It was parked while it waited for the user's answer in the relay window ${document}.`;
-  if (outcome.kind !== "answered") return `${parkedOn} The user woke it before answering; the window may still be open.`;
-  if (outcome.patch === undefined) return `${parkedOn} The user accepted the document unchanged.`;
-  return `${parkedOn} The user answered; their edits, also in ${outcome.dir}/diff.patch:\n\n${outcome.patch}`;
-}
-
-export function abandoned(passe: WaitingApi, one: PendingStart, live: WaitingSession): boolean {
-  const wake = wakeOf(one.wake);
-  if (!wake || !("relay" in wake)) return false;
-  if (live.relay?.round !== undefined) return live.relay.round !== wake.relay;
-  return !live.relay && live.status === "idle" && passe.relayOutcome(wake.relay).kind !== "open";
-}

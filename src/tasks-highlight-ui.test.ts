@@ -13,8 +13,8 @@ if (process.platform !== "darwin" && !process.env.DISPLAY) {
 }
 
 const book = (id: string, title: string) => ({ id, title, path: `/logs/${id}`, parts: 1, writtenAt: Date.now(), text: `# ${title}\n\nwords.` });
-const books = [book("only-in-relays", "Beta"), book("first", "Alpha one"), book("second", "Alpha two")];
-const relayed = { "only-in-relays": "alpha in a relay answer" };
+const books = [book("only-in-requests", "Beta"), book("first", "Alpha one"), book("second", "Alpha two")];
+const requested = { "only-in-requests": "alpha in a request answer" };
 const catalog = JSON.stringify({ ...exampleCatalog, profiles: fixtureProfiles });
 
 const home = mkdtempSync(join(tmpdir(), "passe-tasks-highlight-"));
@@ -24,7 +24,7 @@ writeFileSync(preload, `
 let release;
 const held = new Promise(done => { release = done; });
 let opened;
-window.relaysArrive = () => release(${JSON.stringify(relayed)});
+window.requestsArrive = () => release(${JSON.stringify(requested)});
 window.opened = () => opened;
 window.passe = {
   errors: { act() {}, action: async () => undefined },
@@ -33,7 +33,7 @@ window.passe = {
     onClose() {},
     list: async () => ${JSON.stringify(books)},
     texts: async ids => ${JSON.stringify(books)}.filter(b => ids.includes(b.id)).map(b => ({ id: b.id, text: b.text })),
-    relays: () => held,
+    requests: () => held,
     open: async id => { opened = id; return { drawn: false, why: "held by the test" }; },
     close() {},
   },
@@ -55,19 +55,19 @@ app.whenReady().then(async () => {
   await settle();
   await search("alpha");
   await key("ArrowDown");
-  seen.beforeRelays = await highlighted();
-  await run("window.relaysArrive()");
+  seen.beforeRequests = await highlighted();
+  await run("window.requestsArrive()");
   await settle();
   seen.rows = await run("document.querySelectorAll('#list .row').length");
-  seen.afterRelays = await highlighted();
+  seen.afterRequests = await highlighted();
   await key("o", { ctrlKey: true, code: "KeyO" });
   await settle();
   seen.opened = await run("window.opened()");
   await search("alpha ");
   seen.afterNewSearch = await highlighted();
-  seen.relayExcerpt = await run("document.querySelector('.excerpt .words')?.textContent");
-  seen.relaySource = await run("document.querySelector('.excerpt .match-source')?.textContent");
-  seen.relayHits = await run("Array.from(document.querySelectorAll('.excerpt .hit')).map(el => el.textContent)");
+  seen.requestExcerpt = await run("document.querySelector('.excerpt .words')?.textContent");
+  seen.requestSource = await run("document.querySelector('.excerpt .match-source')?.textContent");
+  seen.requestHits = await run("Array.from(document.querySelectorAll('.excerpt .hit')).map(el => el.textContent)");
   await search("");
   seen.unfilteredExcerpt = await run("document.querySelector('.excerpt .words')?.textContent");
   seen.unfilteredSource = await run("document.querySelector('.excerpt .match-source')?.textContent ?? null");
@@ -83,17 +83,17 @@ try {
   const line = output.split("\n").find(l => l.startsWith("SEEN "));
   assert.ok(line, output);
   const seen = JSON.parse(line.slice("SEEN ".length));
-  assert.equal(seen.beforeRelays, "Alpha two");
-  assert.equal(seen.rows, 3, "the relay text adds a match above the highlighted task");
-  assert.equal(seen.afterRelays, "Alpha two", "relay results arriving keep the highlighted task");
+  assert.equal(seen.beforeRequests, "Alpha two");
+  assert.equal(seen.rows, 3, "the request text adds a match above the highlighted task");
+  assert.equal(seen.afterRequests, "Alpha two", "request results arriving keep the highlighted task");
   assert.equal(seen.opened, "second", "⌃O opens the task that is highlighted");
   assert.equal(seen.afterNewSearch, "Beta", "a new search highlights its first result");
-  assert.equal(seen.relayExcerpt, "alpha in a relay answer", "a Relay-only match shows the matching reply, not unrelated log prose");
-  assert.equal(seen.relaySource, "match in Relay");
-  assert.deepEqual(seen.relayHits, ["alpha"]);
+  assert.equal(seen.requestExcerpt, "alpha in a request answer", "a Request-only match shows the matching reply, not unrelated log prose");
+  assert.equal(seen.requestSource, "match in Request");
+  assert.deepEqual(seen.requestHits, ["alpha"]);
   assert.equal(seen.unfilteredExcerpt, "words.", "clearing search restores the log preview");
-  assert.equal(seen.unfilteredSource, null, "an unfiltered log is not labelled as a Relay match");
-  console.log("tasks highlight: late Relay results preserve selection, matching replies show their source and highlights");
+  assert.equal(seen.unfilteredSource, null, "an unfiltered log is not labelled as a Request match");
+  console.log("tasks highlight: late Request results preserve selection, matching replies show their source and highlights");
 } finally {
   rmSync(home, { recursive: true, force: true });
 }

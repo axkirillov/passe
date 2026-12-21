@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { agentDir, relayPluginDir } from "./paths.ts";
+import { requestSource } from "./request-source.ts";
+import { agentDir } from "./paths.ts";
 import { pluginSkillDirs, type PluginSkillDir } from "./plugins.ts";
 import { recordDir } from "./session-record.ts";
 import { byFile, harnessFor, launchHarness, savedHarness, resumeFlags } from "./harness-plugins.ts";
@@ -19,14 +20,15 @@ export type AgentStart = {
 };
 
 
-export type Plugins = { relay: string; agent: string; extra?: readonly PluginSkillDir[] };
+export type Plugins = { extensions?: readonly string[]; agent: string; extra?: readonly PluginSkillDir[] };
 
 export function plugins(): Plugins {
-  return { relay: relayPluginDir(), agent: agentDir(), extra: pluginSkillDirs() };
+  const dirs = requestSource()?.session?.directories?.() ?? {};
+  return { ...dirs, extensions: Object.values(dirs).filter(Boolean), agent: agentDir(), extra: pluginSkillDirs() };
 }
 
 export function recordEnv(id: string) {
-  return { PASSE_SESSION: id, PASSE_SESSION_DIR: recordDir(id), RELAY_SESSION: id };
+  return { PASSE_SESSION: id, PASSE_SESSION_DIR: recordDir(id), ...requestSource()?.session?.env?.(id) };
 }
 
 export function agentSpec(start: AgentStart, dirs: Plugins = plugins(), newSessionId: () => string = randomUUID): Spec {

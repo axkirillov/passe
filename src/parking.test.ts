@@ -11,6 +11,10 @@ import type { Opened, OpenRequest, Runtime } from "./lifecycle.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-parking-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests, relayFixture } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
+const waitHost = await import("./waiting.ts");
+waitHost.useWakeConditions([relayFixture.wakeCondition]);
 useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux", "session-host");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
@@ -18,7 +22,7 @@ installSessionPlugins();
 const { logOr, park, parkCaller, parkMessage, running, settleParking, unpark, wakeMessage } = await import("./parking.ts");
 const messages = await import("../plugins/waiting/messages.ts");
 const { waitingApi, waitingSend } = await import("./waiting-host.ts");
-const askToParkOnRelay = (one: Session, round: string, later: Parameters<typeof waitingSend>[0]) => messages.askToParkOnRelay(waitingApi(), one, round, waitingSend(later));
+const askToParkOnRelay = (one: Session, round: string, later: Parameters<typeof waitingSend>[0]) => relayFixture.askToParkOnRelay(waitingApi(), one, round, waitingSend(later));
 const { ask, forget, keyOf, noted, notePath, read, settled } = await import("./parked.ts");
 const { claim, idOf, start } = await import("./log.ts");
 const { memberships } = await import("./task-history.ts");
@@ -73,9 +77,9 @@ try {
   assert.match(noPane.ok === false ? noPane.why : "", /no pane/);
   assert.equal(read(keyOf(one)), undefined);
 
-  const held = await park(session(one, "held", { relay: { onScreen: false } }), send);
+  const held = await park(session(one, "held", { request: { onScreen: false } }), send);
   assert.equal(held.ok, false);
-  assert.match(held.ok === false ? held.why : "", /relay/);
+  assert.match(held.ok === false ? held.why : "", /request/);
   assert.equal(read(keyOf(one)), undefined);
 
   const refused = await park(session(one, "refused"), refuse);
@@ -274,7 +278,7 @@ try {
 
   const replaced = tree("replaced-by-successor");
   const replacedKey = keyOf(replaced);
-  await askToParkOnRelay(session(replaced, "sid-old", { agent: "pi", relay: { onScreen: false, round: "20261201-121428-stale" } }), "20261201-121428-stale", send);
+  await askToParkOnRelay(session(replaced, "sid-old", { agent: "pi", request: { onScreen: false, round: "20261201-121428-stale" } }), "20261201-121428-stale", send);
   assert.equal(read(replacedKey)?.sessionId, "sid-old");
   const discarded = settleParking({
     sessions: [session(replaced, "sid-new", { agent: "claude" })],
@@ -286,10 +290,10 @@ try {
 
   const movedRelay = tree("moved-relay");
   const movedRelayKey = keyOf(movedRelay);
-  await askToParkOnRelay(session(movedRelay, "sid-moved-relay", { relay: { onScreen: false, round: "20261201-121428-first" } }), "20261201-121428-first", send);
+  await askToParkOnRelay(session(movedRelay, "sid-moved-relay", { request: { onScreen: false, round: "20261201-121428-first" } }), "20261201-121428-first", send);
   assert.equal(read(movedRelayKey)?.wake !== undefined && "relay" in read(movedRelayKey)!.wake!, true);
   assert.deepEqual(settleParking({
-    sessions: [session(movedRelay, "sid-moved-relay", { relay: { onScreen: false, round: "20261201-131038-second" } })],
+    sessions: [session(movedRelay, "sid-moved-relay", { request: { onScreen: false, round: "20261201-131038-second" } })],
     close: () => ({ ok: true }),
   }), []);
   assert.equal(read(movedRelayKey), undefined, "a pending relay park is discarded once the live session opens a newer relay");
@@ -301,14 +305,14 @@ try {
   writeFileSync(join(home, answeredRound, "meta.json"), JSON.stringify({ id: answeredRound, accepted: new Date().toISOString() }));
   writeFileSync(join(home, answeredRound, "sent.md"), "Question\n");
   writeFileSync(join(home, answeredRound, "accepted.md"), "Question\n");
-  await askToParkOnRelay(session(answeredRelay, "sid-answered", { relay: { onScreen: false, round: answeredRound } }), answeredRound, send);
+  await askToParkOnRelay(session(answeredRelay, "sid-answered", { request: { onScreen: false, round: answeredRound } }), answeredRound, send);
   assert.deepEqual(settleParking({
-    sessions: [session(answeredRelay, "sid-answered", { status: "busy", relay: undefined })],
+    sessions: [session(answeredRelay, "sid-answered", { status: "busy", request: undefined })],
     close: () => ({ ok: true }),
   }), []);
-  assert.equal(read(answeredRelayKey)?.sessionId, "sid-answered", "a busy session finishing its park turn keeps its relay park record");
+  assert.equal(read(answeredRelayKey)?.sessionId, "sid-answered", "a busy session finishing its park turn keeps its request park record");
   assert.deepEqual(settleParking({
-    sessions: [session(answeredRelay, "sid-answered", { status: "idle", relay: undefined })],
+    sessions: [session(answeredRelay, "sid-answered", { status: "idle", request: undefined })],
     close: () => ({ ok: true }),
   }), []);
   assert.equal(read(answeredRelayKey), undefined, "an idle session with no relay drops a pending park for an already-answered relay");

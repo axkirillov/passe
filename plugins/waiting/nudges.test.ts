@@ -7,10 +7,12 @@ import type { WaitingSession } from "../../src/waiting-api.ts";
 
 process.env.RELAY_QUEUE_DIR = join(mkdtempSync(join(tmpdir(), "long-wait-")), "queue");
 const nudges = await import("./nudges.ts");
-const { assumedCacheLifeMs, relayParkDelay, scheduleRequest } = nudges;
+const { relayFixture } = await import("../../src/fixture-requests.ts");
+const { relayParkDelay } = relayFixture;
+const { assumedCacheLifeMs, scheduleRequest } = nudges;
 const { waitingApi } = await import("../../src/waiting-host.ts");
 const passe = waitingApi();
-const parkOnUnansweredRelay = (one: Session, asked: Set<string>, later: Parameters<typeof nudges.parkOnUnansweredRelay>[3], now?: number) => nudges.parkOnUnansweredRelay(passe, one, asked, later, now);
+const parkOnUnansweredRelay = (one: Session, asked: Set<string>, later: Parameters<typeof relayFixture.parkOnUnansweredRelay>[3], now?: number) => relayFixture.parkOnUnansweredRelay(passe, one, asked, later, now);
 const askToScheduleLongWait = (one: Session, asked: Map<string, number>, seen: Map<string, number>, later: Parameters<typeof nudges.askToScheduleLongWait>[4], now?: number) => nudges.askToScheduleLongWait(passe, one, asked, seen, later, now);
 
 const half = assumedCacheLifeMs / 2;
@@ -45,7 +47,7 @@ assert.equal(await askToScheduleLongWait(shortCache, new Map(), new Map(), send,
 
 const guards: Partial<Session>[] = [
   { backgroundJob: false }, { backgroundJob: undefined }, { statusUpdatedAt: undefined }, { address: undefined },
-  { relay: { onScreen: true, document: "a.md" } },
+  { request: { onScreen: true, document: "a.md" } },
   { handingOff: "pi" }, { moving: "pi" }, { restarting: "high" }, { parking: true }, { scheduling: true }, { archiving: true }, { closing: true },
 ];
 sent.length = 0;
@@ -58,7 +60,7 @@ assert.equal(sent.length, 0);
   const seen = new Map<string, number>();
   const answeredAt = now - 1_000;
   sent.length = 0;
-  assert.equal(await askToScheduleLongWait(session("answered", { relay: { onScreen: true, round: "r" } }), new Map(), seen, send, answeredAt), false);
+  assert.equal(await askToScheduleLongWait(session("answered", { request: { onScreen: true, round: "r" } }), new Map(), seen, send, answeredAt), false);
   assert.equal(await askToScheduleLongWait(session("answered"), new Map(), seen, send, now), false, "a relay just answered does not count as a long idle job");
   assert.equal(await askToScheduleLongWait(session("answered"), new Map(), seen, send, answeredAt + half), true, "the clock starts when the relay was last seen");
   assert.equal(sent.length, 1);
@@ -69,12 +71,12 @@ await assert.rejects(() => askToScheduleLongWait(session("no-nvim"), asked, new 
 assert.equal(asked.has("no-nvim"), false);
 
 const onRelay = (sessionId: string, extra: Partial<Session> = {}) =>
-  session(sessionId, { status: "idle", backgroundJob: false, statusUpdatedAt: relayDue, relay: { onScreen: false, round: `round-${sessionId}` }, ...extra });
+  session(sessionId, { status: "idle", backgroundJob: false, statusUpdatedAt: relayDue, request: { onScreen: false, round: `round-${sessionId}` }, ...extra });
 sent.length = 0;
 assert.equal(await parkOnUnansweredRelay(onRelay("halfway", { statusUpdatedAt: due }), new Set(), send, now), false);
 assert.equal(await parkOnUnansweredRelay(onRelay("early", { statusUpdatedAt: relayDue + 1 }), new Set(), send, now), false);
 const relayGuards: Partial<Session>[] = [
-  { relay: undefined }, { relay: { onScreen: true } }, { status: "working" }, { status: "shell" }, { statusUpdatedAt: undefined }, { address: undefined },
+  { request: undefined }, { request: { onScreen: true } }, { status: "working" }, { status: "shell" }, { statusUpdatedAt: undefined }, { address: undefined },
   { handingOff: "pi" }, { moving: "pi" }, { restarting: "high" }, { parking: true }, { scheduling: true }, { archiving: true }, { closing: true },
 ];
 for (const [index, guard] of relayGuards.entries()) {

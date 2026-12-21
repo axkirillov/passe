@@ -23,7 +23,7 @@ const record = createRecord({ state: "live", origin: "launched", agent: "pi", ha
 const source: Session = { sessionId: "source", recordId: record.id, agent: "pi", pid: 100, cwd: home, worktree: "w", address: "w:@1.%100", status: "idle" } as Session;
 const file = writeAsk("done", source, "Delivered the change.");
 const note = join(home, "note.md");
-source.relay = { source: note, onScreen: false };
+source.request = { source: note, onScreen: false };
 
 const main = ts.createSourceFile("main.ts", readFileSync(new URL("./main.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
 const bodies: string[] = [];
@@ -48,7 +48,7 @@ const ending = runInNewContext(js, {
   } } },
   docView: { webContents: {} },
   answerCard: async (answered: string) => { effects.push("accept"); tickets = tickets.filter((one) => one.source !== answered); return { ok: true }; },
-  closeRelays: (...args: unknown[]) => { closed.push(args); tickets = tickets.filter((one) => one.source === args[3]); return true; },
+  closeRequests: (...args: unknown[]) => { closed.push(args); tickets = tickets.filter((one) => one.source === args[3]); return true; },
   taskOf: () => "task", queue: () => tickets, acceptWaitMs: 1_000, acceptPollMs: 10, setTimeout,
   askToArchive: archive, sendFromClickWatching: () => async (row: Session) => { effects.push(`send:${row.pid}`); return { ok: true }; },
   notDone, underway, post: (update: ActivityUpdate) => effects.push(update.state),

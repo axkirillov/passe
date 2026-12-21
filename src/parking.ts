@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 
 import { linked, taskOf } from "./about.ts";
 import { harnessOf } from "./agent.ts";
-import { heldByRelay } from "./border.ts";
+import { heldByRequest } from "./border.ts";
 import type { Session } from "./line.ts";
 import { openingMessage } from "./handoff-context.ts";
 import { leaveLines } from "./handoff-plugins.ts";
@@ -38,7 +38,7 @@ export function parkMessage(): string {
     "Write a note to a markdown file: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
     wakeNote,
     "Then run `passe park --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run, and the note is what the next session is handed.",
-    "Do not open a relay window and do not reply.",
+    "Do not ask for input or reply.",
   ].join(" ");
 }
 
@@ -64,19 +64,19 @@ export function parkCurrentSession(row: Session, send: SendLater): Promise<Resul
 }
 
 export function askThisToStop(session: Session, stop: WaitStop, send: SendLater): Promise<Result> {
-  return askSelectedToStop(session, stop, send, session.recordId, !!stop.relay);
+  return askSelectedToStop(session, stop, send, session.recordId, !!stop.requestId);
 }
 
 async function askSelectedToStop(session: Session, stop: Stop, send: SendLater, recordId?: string, exclusive = false): Promise<Result | { ok: false; why: string; refusedId: string }> {
   const verb = stop.how === "park" ? "park" : stop.verb;
   if (!session.address) return { ok: false, why: `${session.worktree} has no pane — nothing was ${verb.endsWith("e") ? `${verb}d` : `${verb}ed`}.` };
-  const relayStop = stop.how === "wait" && stop.relay !== undefined;
-  if (!relayStop && heldByRelay(session)) return { ok: false, why: `${session.worktree} has an unanswered relay; ${stop.how === "park" ? "parking" : stop.step.label.toLowerCase()} is held until you answer it.` };
+  const requestStop = stop.how === "wait" && stop.requestId !== undefined;
+  if (!requestStop && heldByRequest(session)) return { ok: false, why: `${session.worktree} has an unanswered request; ${stop.how === "park" ? "parking" : stop.step.label.toLowerCase()} is held until you answer it.` };
   const asking = askingFor(session);
   if (!asking.ok) return asking;
   const scheduling = stop.how === "wait";
   const intent = scheduling ? "schedule" : "park";
-  const detail = stop.how === "park" ? { how: "park" } : { how: verb, ...stop.step, ...(stop.relay !== undefined ? { round: stop.relay } : {}) };
+  const detail = stop.how === "park" ? { how: "park" } : { how: verb, ...stop.step, ...(stop.requestId !== undefined ? { round: stop.requestId } : {}) };
   const begun = beginStep(session, intent, { recordId, exclusive, detail, cause: `${verb} asked` });
   if (!begun.ok) return { ok: false, why: `${session.worktree} was not asked to ${verb}: ${begun.why}`, ...(begun.refusedId ? { refusedId: begun.refusedId } : {}) };
   const request = requestStop({
@@ -168,7 +168,7 @@ export function settleParking({ sessions, close = closeSession, alive = running,
     const live = sessions.find(s => sameOwner(s, one));
     if (one.notedAt === undefined) {
       if (live) {
-        if (waiting()?.abandoned(one, live)) discardStop(one, "the session moved past the relay");
+        if (waiting()?.abandoned(one, live)) discardStop(one, "the session moved past the request");
         continue;
       }
       if (pendingProcessAlive(one, alive, hostFacts)) continue;

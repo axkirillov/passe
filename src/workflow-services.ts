@@ -1,6 +1,6 @@
 import { probeWith } from "./config-check.ts";
 import { launchApi, type Runtime } from "./lifecycle.ts";
-import { relayPath } from "./relay-bin.ts";
+import { searchPath } from "./paths.ts";
 import { taskHome } from "./paths.ts";
 import { noWorkflows, workflowsInUse } from "./workflows-use.ts";
 import type { FirstLaunchRun, StartingRun, WorkflowStart, WorkflowsApi } from "./plugin-api.ts";
@@ -10,7 +10,7 @@ export function workflowsApi(parts: Partial<Omit<WorkflowsApi, "taskHome" | "ses
   return {
     taskHome: taskHome(),
     sessions: launchApi(io),
-    get probe() { return probeWith(env?.() ?? { ...process.env, PATH: relayPath() }); },
+    get probe() { return probeWith(env?.() ?? { ...process.env, PATH: searchPath() }); },
     shown: (path) => path,
     post: () => {},
     refresh: () => {},

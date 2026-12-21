@@ -105,8 +105,8 @@ try {
   assert.equal(sent.length, 1, "a session that has not ended a turn since the reminder is not reminded again");
 
   const guards: Partial<Session>[] = [
-    { relay: { onScreen: true, document: "a.md" } },
-    { relay: { onScreen: false, document: "a.md" } },
+    { request: { onScreen: true, document: "a.md" } },
+    { request: { onScreen: false, document: "a.md" } },
     { address: undefined }, { status: "starting" }, { status: "waiting" },
     { handingOff: "pi" }, { moving: "pi" }, { restarting: "high" },
     { parking: true }, { archiving: true },

@@ -6,7 +6,7 @@ import type { Session } from "./line.ts";
 const home = mkdtempSync(join(tmpdir(), "passe-border-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
-const { heldByRelay, movesWaiting, wantMove } = await import("./border.ts");
+const { heldByRequest, movesWaiting, wantMove } = await import("./border.ts");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 const { askToMove } = await import("./handoff-watch.ts");
@@ -44,8 +44,8 @@ const onScreen = { onScreen: true, document: "a.md" };
 const queued = { onScreen: false, document: "b.md" };
 
 const free = session();
-const showing = session({ relay: onScreen, bucket: "needsYou" });
-const behind = session({ relay: queued, bucket: "needsYou" });
+const showing = session({ request: onScreen, bucket: "needsYou" });
+const behind = session({ request: queued, bucket: "needsYou" });
 
 const requests: string[] = [];
 const asked = new Set<string>();
@@ -58,9 +58,9 @@ const ask = async (rows: Session[]) => {
 };
 
 try {
-  check("a session with no relay is not at the border", heldByRelay(free), false);
-  check("the one on screen is", heldByRelay(showing), true);
-  check("and so is one still queued behind other documents", heldByRelay(behind), true);
+  check("a session with no relay is not at the border", heldByRequest(free), false);
+  check("the one on screen is", heldByRequest(showing), true);
+  check("and so is one still queued behind other documents", heldByRequest(behind), true);
 
   check("a move is written down rather than taken at once", wantMove(free, "pi"), { kind: "wait", target: "pi" });
   check("with its document up the move waits too", wantMove(showing, "pi"), { kind: "wait", target: "pi" });
@@ -80,7 +80,7 @@ try {
     kind: "no",
     why: "this session already uses claude.",
   });
-  check("a move that could never work is refused at once", wantMove(session({ address: undefined, relay: onScreen }), "pi"), {
+  check("a move that could never work is refused at once", wantMove(session({ address: undefined, request: onScreen }), "pi"), {
     kind: "no",
     why: "that session has no pane to move pi into.",
   });
@@ -99,11 +99,11 @@ try {
   await ask([]);
   check("a session that left the line is not asked", requests.length, 1);
 
-  const second = session({ sessionId: "s-2", agent: "pi", relay: onScreen, moving: "claude" });
+  const second = session({ sessionId: "s-2", agent: "pi", request: onScreen, moving: "claude" });
   const third = session({ sessionId: "s-3", moving: "pi" });
   await ask([third, second]);
   check("only the session without a relay is asked", requests.length, 2);
-  await ask([{ ...second, relay: { ...onScreen, onlyDoneAsk: true } }]);
+  await ask([{ ...second, request: { ...onScreen, onlyDoneAsk: true } }]);
   check("a pending Done card lets the requested move proceed without answering it", requests.length, 3);
 } finally {
   rmSync(home, { recursive: true, force: true });

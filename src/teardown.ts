@@ -138,7 +138,7 @@ async function removeUnlocked(
   for (const plugin of harnesses().values()) plugin.dropProjectLink?.(tree.worktree);
   const left = leaveBranch ? [] : [await dropBranch(git, main, tree.branch, landed, said)];
 
-  if (!closeRelays(tree.worktree, task, session)) left.push("its relay window would not close");
+  if (!closeRequests(tree.worktree, task, session)) left.push("its request window would not close");
 
   if (session) said("closing the session");
   if (session && !end(session)) {
@@ -218,32 +218,32 @@ function endPane(address: string, pid: number): boolean {
   return killSession(address);
 }
 
-export function closeRelays(
+export function closeRequests(
   worktree: string,
   task: string,
-  session?: Pick<Session, "sessionId" | "recordId" | "relay">,
+  session?: Pick<Session, "sessionId" | "recordId" | "request">,
   keepSource?: string,
 ): boolean {
   return queue()
     .filter((ticket) => !keepSource || ticket.source !== keepSource)
-    .filter((ticket) => ownsRelay(ticket, worktree, task, session))
+    .filter((ticket) => ownsRequest(ticket, worktree, task, session))
     .map((ticket) => signal(ticket.pid))
     .every(Boolean);
 }
 
-function ownsRelay(
+function ownsRequest(
   ticket: Waiting,
   worktree: string,
   task: string,
-  session?: Pick<Session, "sessionId" | "recordId" | "relay">,
+  session?: Pick<Session, "sessionId" | "recordId" | "request">,
 ): boolean {
   if (ticket.task === worktree || ticket.task === task) return true;
   if (!session) return false;
   if (askOf(ticket.source)?.sessionId === session.sessionId) return true;
   if (session.recordId && ticket.session === session.recordId) return true;
   if (ticket.session && harnessOfRecord(ticket.session) === session.sessionId) return true;
-  if (session.relay?.queued && ticket.name === session.relay.queued) return true;
-  if (session.relay?.round && ticket.id === session.relay.round) return true;
+  if (session.request?.queued && ticket.name === session.request.queued) return true;
+  if (session.request?.round && ticket.id === session.request.round) return true;
   return false;
 }
 

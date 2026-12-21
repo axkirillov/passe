@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { heldByRelay } from "./border.ts";
+import { heldByRequest } from "./border.ts";
 import type { Line, Session } from "./line.ts";
 import type { Result } from "./lifecycle.ts";
 import { parkingSources, pick } from "./park-cli.ts";
@@ -59,7 +59,7 @@ export async function sendTo(target: string, text: string, line: Line, io: Trans
   const busyWith = session.archiving ? "being archived" : session.parking ? "being parked" : session.scheduling ? "being scheduled" : session.closing ? "closing" : session.handingOff ? "handing off" : session.moving ? "moving" : session.restarting ? "restarting" : undefined;
   if (busyWith) return { ok: false, why: `${session.worktree} is ${busyWith}; nothing was sent.` };
   if (!session.address) return { ok: false, why: `${session.worktree} has no pane to send to; nothing was sent.` };
-  if (heldByRelay(session)) return { ok: false, why: `${session.worktree} has an unanswered relay; answer it first. Nothing was sent.` };
+  if (heldByRequest(session)) return { ok: false, why: `${session.worktree} has an unanswered request; answer it first. Nothing was sent.` };
   const transcript = io.transcript(session);
   const from = transcript ? sizeOf(transcript) : 0;
   const working = stillWorking(session);

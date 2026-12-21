@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-rename-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 
 const { carry, longest, nameOf, rename, tidy } = await import("./rename.ts");
 const { slug } = await import("./about.ts");

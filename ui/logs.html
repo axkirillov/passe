@@ -86,7 +86,7 @@
     .conversation-actions { grid-column: 2 / -1; justify-content: start; }
     #task-detail .task-title { font-size: 16px; }
   }
-  #task-detail .relay-title, #task-detail .artifact-name { color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #task-detail .request-title, #task-detail .artifact-name { color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #task-detail .artifact-toggle { display: block; width: calc(100% - 12px); margin: 2px 6px 0; padding: 7px 10px; text-align: left; font-size: 11px; }
   #task-detail .said { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--said); }
   #task-detail .earlier { font-size: 11px; color: var(--dim); }
@@ -144,7 +144,7 @@
       <button id="refresh" class="action" type="button">Refresh</button>
     </div>
     <div class="tabs" id="tabs"><button class="action" type="button" data-tab="all" data-on>All</button><button class="action" type="button" data-tab="archived">Archived</button><button class="action" type="button" data-tab="bin">Bin</button></div>
-    <input id="find" type="text" spellcheck="false" autocomplete="off" placeholder="a heading, a task, a relay, or anything written in one">
+    <input id="find" type="text" spellcheck="false" autocomplete="off" placeholder="a heading, a task, a request, or anything written in one">
     <div id="search-status" role="status" aria-live="polite"></div>
     <div id="quiet" class="quiet">Loading tasks…</div>
     <div id="list" data-hidden></div>

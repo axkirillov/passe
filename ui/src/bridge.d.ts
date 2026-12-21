@@ -24,7 +24,7 @@ type Archived = {
   note?: string;
 };
 
-type Relay = {
+type Request = {
   id: string;
   dir: string;
   title?: string;
@@ -207,7 +207,7 @@ declare const passe: {
     onClose(handler: () => void): void;
     list(): Promise<Log[]>;
     texts(ids: string[]): Promise<import("../../src/log-browser.ts").LogText[]>;
-    relays(): Promise<Record<string, string>>;
+    requests(): Promise<Record<string, string>>;
     open(id: string): Promise<Read>;
     close(): void;
   };

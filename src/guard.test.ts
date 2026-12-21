@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.RELAY_QUEUE_DIR = join(mkdtempSync(join(tmpdir(), "passe-guard-")), "queue");
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 
 const { guardLine, heldBy, holderOf, moveBin, moveEnv, moveFor, stamp, watcher, windowLog } = await import("./guard.ts");
 
@@ -20,7 +22,7 @@ const relay = `${electron} --allow-file-access-from-files /Users/x/repos/axkiril
 const pass = `${electron} /Users/x/repos/axkirillov/passe/dist/passe.cjs`;
 const worktree = `${electron} /Users/x/repos/worktrees/passe/some-branch/dist/passe.cjs`;
 
-check("relay's shell has it", heldBy(70958, true, relay), "relay");
+check("relay's shell has it", heldBy(70958, true, relay), "source");
 check("passe has it", heldBy(70958, true, pass), "passe");
 check("a bare Passe.app launch holds the window", heldBy(70958, true, "/Applications/Passe.app/Contents/MacOS/Electron"), "passe");
 check("a bare stock Electron launch is not passe", heldBy(70958, true, electron), "unknown");
@@ -32,7 +34,7 @@ check("alive but gone by the time ps asked", heldBy(70958, true, null), "nobody"
 check("something else entirely", heldBy(70958, true, "/Applications/Safari.app/Contents/MacOS/Safari"), "unknown");
 
 check("an empty slot is filled", moveFor("nobody"), "start");
-check("relay's shell is upgraded", moveFor("relay"), "takeover");
+check("relay's shell is upgraded", moveFor("source"), "takeover");
 check("passe is left alone", moveFor("passe"), null);
 check("and so is a stranger", moveFor("unknown"), null);
 check("passe starts beside the running bundle", moveBin("start", "/Users/x/passe/dist/passe.cjs"), "/Users/x/passe/bin/passe");

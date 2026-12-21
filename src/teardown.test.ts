@@ -6,6 +6,8 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-teardown-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 const sessions = join(home, "sessions");
 const projects = join(home, "projects");
@@ -17,7 +19,7 @@ writeFileSync(ghSays, "[]");
 process.env.PASSE_GH = join(home, "gh");
 writeFileSync(process.env.PASSE_GH, `#!/bin/sh\ncat "${ghSays}"\n`, { mode: 0o755 });
 
-const { closeRelays, closeSession, readTree, removeTree, tearDown } = await import("./teardown.ts");
+const { closeRequests, closeSession, readTree, removeTree, tearDown } = await import("./teardown.ts");
 const { writeAsk } = await import("./ask.ts");
 const { taskOf } = await import("./about.ts");
 const { torn } = await import("./torn.ts");
@@ -191,7 +193,7 @@ try {
   const ownRelay = relay(relayed);
   const otherRelay = relay(bystander);
   check("a worktree with a relay window goes", await tearDown(session(relayed, sleeper())), { ok: true });
-  check("its relay window is closed", await gone(ownRelay), true);
+  check("its request window is closed", await gone(ownRelay), true);
   check("another worktree's relay window stays", alive(otherRelay), true);
 
   const fallbackTask = join(home, "fallback-dir");
@@ -207,8 +209,8 @@ try {
   writeFileSync(join(process.env.RELAY_QUEUE_DIR!, `${Date.now() + 2}-${roundRelayPid}.json`), JSON.stringify({ task: fallbackTask, id: "round-own" }));
   writeFileSync(join(process.env.RELAY_QUEUE_DIR!, `${Date.now() + 3}-${bystanderRelayPid}.json`), JSON.stringify({ task: fallbackTask, id: "round-other" }));
   check(
-    "closeRelays closes relays launched from a fallback directory via ask source, record id, or relay round",
-    closeRelays(missingTree, missingTree, { sessionId: askOwner.sessionId, recordId: "rec-own", relay: { round: "round-own", onScreen: false } }),
+    "closeRequests closes relays launched from a fallback directory via ask source, record id, or relay round",
+    closeRequests(missingTree, missingTree, { sessionId: askOwner.sessionId, recordId: "rec-own", request: { round: "round-own", onScreen: false } }),
     true,
   );
   check("ask-sourced relay closed", await gone(askRelayPid), true);
@@ -222,7 +224,7 @@ try {
   const extraRelayPid = sleeper();
   writeFileSync(join(process.env.RELAY_QUEUE_DIR!, `${Date.now() + 4}-${doneRelayPid}.json`), JSON.stringify({ task: doneOwner.cwd, source: doneFile }));
   writeFileSync(join(process.env.RELAY_QUEUE_DIR!, `${Date.now() + 5}-${extraRelayPid}.json`), JSON.stringify({ task: doneOwner.cwd, source: join(home, "note.md") }));
-  check("closeRelays can keep the Done card it was asked to keep", closeRelays(doneOwner.cwd, doneOwner.cwd, doneOwner, doneFile), true);
+  check("closeRequests can keep the Done card it was asked to keep", closeRequests(doneOwner.cwd, doneOwner.cwd, doneOwner, doneFile), true);
   check("the session's other relay is closed", await gone(extraRelayPid), true);
   check("the kept Done card stays open", alive(doneRelayPid), true);
 

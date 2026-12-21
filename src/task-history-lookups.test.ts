@@ -1,9 +1,10 @@
+import type { PastRequest, RequestAnswer } from "./plugin-api.ts";
 import assert from "node:assert/strict";
 import fs, { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Relay } from "./relays.ts";
+
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-task-history-lookups-")));
 process.env.HOME = home;
@@ -24,7 +25,7 @@ try {
     writeFileSync(join(roundDir(task), "worktree"), join(home, `removed-tree-${i}`));
   }
   rememberSession(id, { agent: "pi", sessionId: "first", cwd, startedAt: 1 });
-  const rounds: Relay[] = Array.from({ length: 20 }, (_, i) => ({
+  const rounds: PastRequest[] = Array.from({ length: 20 }, (_, i) => ({
     id: `relay-${i}`, dir: "/unused", document: "Review", taskPath: cwd, openedAt: 100 + i,
   }));
   let reads = 0;
@@ -33,7 +34,7 @@ try {
     return originalRead(...args);
   }) as typeof fs.readFileSync;
   syncBuiltinESMExports();
-  assert.equal(taskHistory(id, [], rounds).relays.length, rounds.length);
+  assert.equal(taskHistory(id, [], rounds).requests.length, rounds.length);
   assert.ok(reads <= count + 1, `one worktree index serves every relay, not ${reads} reads`);
   fs.readFileSync = originalRead;
   syncBuiltinESMExports();
@@ -42,9 +43,9 @@ try {
   start(newer, "Reassigned without an explicit claim");
   mkdirSync(roundDir(newer), { recursive: true });
   writeFileSync(join(roundDir(newer), "worktree"), cwd);
-  assert.equal(taskHistory(id, [], rounds).relays.length, 0, "the worktree index is rebuilt for each history request");
+  assert.equal(taskHistory(id, [], rounds).requests.length, 0, "the worktree index is rebuilt for each history request");
   claim(cwd, id);
-  assert.equal(taskHistory(id, [], rounds).relays.length, rounds.length, "an explicit claim still takes precedence");
+  assert.equal(taskHistory(id, [], rounds).requests.length, rounds.length, "an explicit claim still takes precedence");
   console.log("ok   task history resolves each worktree once per request and never caches associations across requests");
 } finally {
   fs.readFileSync = originalRead;

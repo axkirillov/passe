@@ -95,9 +95,9 @@ export function rowItems(session: Session, pending?: Restart, switcher?: LineSwi
   const items: Item[] = [
     opens(linksOf(session), { task: "task", log: "log" }),
   ];
-  if (switcher || (session.relay && !session.relay.onScreen)) items.push({ kind: "separator" });
+  if (switcher || (session.request && !session.request.onScreen)) items.push({ kind: "separator" });
   if (switcher) items.push({ kind: "submenu", label: "Switch to", items: switchItems(switcher, session, pending) });
-  if (session.relay && !session.relay.onScreen) items.push({ kind: "act", label: "Show relay", act: "show" });
+  if (session.request && !session.request.onScreen) items.push({ kind: "act", label: "Show request", act: "show" });
   items.push({ kind: "separator" });
   if (session.bucket === "noWindow") items.push({ kind: "act", label: "Bring it back", act: "revive" });
   else {
@@ -176,7 +176,7 @@ function switchItems(switcher: LineSwitcher | string, session: Session, pending?
 function more(session: Session): Item[] {
   return [
     { kind: "act", label: "Rename…", act: "rename" },
-    { kind: "act", label: "Relays first", act: "first", checked: session.first },
+    { kind: "act", label: "Requests first", act: "first", checked: session.first },
   ];
 }
 

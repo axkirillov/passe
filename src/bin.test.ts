@@ -117,13 +117,13 @@ try {
   const noPane = await close(session(one, "sid-one", { address: undefined }), send, { end });
   assert.equal(noPane.ok, false);
   assert.match(noPane.ok ? "" : noPane.why, /has no pane — nothing was closed/);
-  const held = await close(session(one, "sid-one", { relay: { onScreen: false } as Session["relay"] }), send, { end });
+  const held = await close(session(one, "sid-one", { request: { onScreen: false } as Session["request"] }), send, { end });
   assert.equal(held.ok, false);
-  assert.match(held.ok ? "" : held.why, /unanswered relay; closing is held/);
+  assert.match(held.ok ? "" : held.why, /unanswered request; closing is held/);
   assert.deepEqual(sent, []);
   assert.deepEqual(waiting(), []);
   assert.deepEqual(ended, []);
-  console.log("ok   closing a worktree without a pane or with an unanswered relay is refused, like archiving");
+  console.log("ok   closing a worktree without a pane or with an unanswered request is refused, like archiving");
 
   const asked = await close(session(one, "sid-one"), send, { end });
   assert.deepEqual(asked, { ok: true, awaitsNote: true, note: `work is writing its handoff, then it goes to the bin for ${binDays} days.` });

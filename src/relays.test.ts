@@ -4,8 +4,11 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-relays-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 
-const { answerOf, outcomeOf, relays } = await import("./relays.ts");
+const { answerOf, history: relays } = await import("./request-history.ts");
+const { outcomeOf } = (await import("node:module")).createRequire(import.meta.url)("../fixtures/requests/relay/history.ts");
 const { slug } = await import("./about.ts");
 
 let fails = 0;

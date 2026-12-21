@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { Line, Session } from "../../src/line.ts";
 import { filtersOf, groupsOf, lineWith, navigationOf, senderOf } from "./index.ts";
 
-const session = (sessionId: string, bucket: Session["bucket"], relay?: object) => ({ sessionId, bucket, ...(relay && { relay }) }) as Session;
+const session = (sessionId: string, bucket: Session["bucket"], request?: object) => ({ sessionId, bucket, ...(request && { request }) }) as Session;
 const line = {
   sessions: [session("w", "working"), session("r", "needsYou", { document: "a.md" }), session("p", "needsYou"), session("i", "idle"), session("n", "noWindow")],
   expos: [session("e", "working")],
@@ -15,19 +15,19 @@ const line = {
 } as unknown as Line;
 
 const groups = lineWith(() => ({})).groups(line);
-assert.deepEqual(groups.map(group => group.id), ["relay", "working", "scheduled", "waiting", "parked", "promptUp", "idle", "expos", "noWindow", "lost"]);
+assert.deepEqual(groups.map(group => group.id), ["working", "scheduled", "waiting", "parked", "promptUp", "idle", "expos", "noWindow", "lost"]);
 assert.deepEqual(Object.fromEntries(groups.map(group => [group.id, group.rows.map(row => `${row.kind}:${row.id}`)])), {
-  relay: ["session:r"], working: ["session:w"], scheduled: ["scheduled:s1"], waiting: ["scheduled:s2"], parked: ["parked:k1"],
-  promptUp: ["session:p"], idle: ["session:i"], expos: ["expo:e"], noWindow: ["session:n"], lost: ["lost:g1"],
+  working: ["session:w"], scheduled: ["scheduled:s1"], waiting: ["scheduled:s2"], parked: ["parked:k1"],
+  promptUp: ["session:r", "session:p"], idle: ["session:i"], expos: ["expo:e"], noWindow: ["session:n"], lost: ["lost:g1"],
 });
-assert.equal(groups[0].leaveWhenEmpty, true);
+assert.ok(!groups.some(group => group.id === "relay"));
 assert.deepEqual(lineWith(() => ({ groups: ["idle", "working"] })).groups(line).map(group => group.title), ["idle", "working"]);
 assert.deepEqual(groupsOf({ groups: ["busy", "idle"] }), ["idle"], "a name no group has is left out");
 assert.throws(() => groupsOf({ groups: [3] }), /not one/);
 assert.deepEqual(groupsOf({ groups: ["waiting", "idle"] }, ["waiting"]), ["waiting", "idle"]);
 assert.deepEqual(groupsOf({ groups: ["waiting", "idle"] }), ["idle"], "a wait group shows only while a waiting plugin offers it");
-assert.deepEqual(lineWith(() => ({ groups: ["relay", "scheduled", "idle"] })).groups({ ...line, waitGroups: undefined, scheduled: [] } as unknown as Line).map(group => group.id), ["relay", "idle"], "the shipped list still draws with waiting off");
-assert.deepEqual(lineWith(() => ({})).groups({ ...line, waitGroups: undefined, scheduled: [] } as unknown as Line).map(group => group.id), ["relay", "working", "parked", "promptUp", "idle", "expos", "noWindow", "lost"]);
+assert.deepEqual(lineWith(() => ({ groups: ["relay", "scheduled", "idle"] })).groups({ ...line, waitGroups: undefined, scheduled: [] } as unknown as Line).map(group => group.id), ["idle"], "the shipped list still draws with waiting off");
+assert.deepEqual(lineWith(() => ({})).groups({ ...line, waitGroups: undefined, scheduled: [] } as unknown as Line).map(group => group.id), ["working", "parked", "promptUp", "idle", "expos", "noWindow", "lost"]);
 assert.equal(groups.find(group => group.id === "waiting")?.empty, "nothing waiting");
 assert.throws(() => groupsOf({ groups: ["idle", "idle"] }), /distinct/);
 

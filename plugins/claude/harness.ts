@@ -78,7 +78,7 @@ export const harnessPlugin: HarnessPlugin = {
       "--disallowed-tools=Agent,Task,Workflow,Write,Edit,NotebookEdit", message!,
     ], env: isolatedEnv };
     if (resume && !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,127}$/.test(resume)) throw new Error("the Claude resume reference must be a session id, not flags or a path.");
-    const loaded = [dirs.relay, dirs.agent].filter(Boolean).flatMap(dir => {
+    const loaded = [...dirs.extensions ?? [], dirs.agent].filter(Boolean).flatMap(dir => {
       const settings = join(dir, "session-settings.json");
       return ["--plugin-dir", dir, ...(existsSync(settings) ? ["--settings", settings] : [])];
     });

@@ -128,7 +128,7 @@ export function takeReply(file: string): string | undefined {
   }
 }
 
-const relaySendKey = "s";
+const editorSendKey = "s";
 
 function buttonKeyChar(key: string | undefined): string | undefined {
   if (!key) return undefined;
@@ -140,7 +140,7 @@ export function askKey(buttons: readonly AskCardButton[], press: Chord): string 
   if (press.type !== "keyDown" || press.control || press.alt || press.shift || !press.meta) return undefined;
   const key = press.key.toLowerCase();
   const matched = buttons.find((button) => buttonKeyChar(button.key) === key);
-  if (!matched) return key === relaySendKey ? "hold" : undefined;
+  if (!matched) return key === editorSendKey ? "hold" : undefined;
   return matched.disabled ? "hold" : matched.id;
 }
 
@@ -159,7 +159,7 @@ export function takeDeclined(file: string): boolean {
   }
 }
 
-export function reportAnswer(relayOut: string, wasDeclined: boolean, declinedText = "not yet"): string {
-  if (!wasDeclined) return relayOut;
-  return relayOut.replace(unchanged, `the user replied with "${declinedText}"`);
+export function reportAnswer(editorOutput: string, wasDeclined: boolean, declinedText = "not yet"): string {
+  if (!wasDeclined) return editorOutput;
+  return editorOutput.replace(unchanged, `the user replied with "${declinedText}"`);
 }

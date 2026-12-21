@@ -1,7 +1,8 @@
+import type { PastRequest, RequestAnswer } from "./plugin-api.ts";
 import { parentPort } from "node:worker_threads";
 import { logList, logTexts } from "./log-browser.ts";
-import { relays, relaysSliced, type Relay } from "./relays.ts";
-import { relayText, taskHistory } from "./task-history.ts";
+import { history, historySliced } from "./request-history.ts";
+import { requestText, taskHistory } from "./task-history.ts";
 import type { TaskRead } from "./task-reader.ts";
 import { currentPrices, taskUsage } from "./task-usage.ts";
 import { taskTokens, tokenCounter } from "./token-count.ts";
@@ -26,13 +27,13 @@ function servedFirst(kind: TaskRead["kind"]): boolean {
   return kind === "list" || kind === "texts";
 }
 
-function warmRelays(): void {
-  warming ??= relaysSliced(yieldToReads).then(() => undefined, () => undefined);
+function warmRequests(): void {
+  warming ??= historySliced(yieldToReads).then(() => undefined, () => undefined);
 }
 
-async function rounds(): Promise<Relay[]> {
+async function rounds(): Promise<PastRequest[]> {
   await warming;
-  return relays(undefined, true);
+  return history(undefined, true);
 }
 
 parentPort!.on("message", async ({ id, request }: { id: number; request: TaskRead }) => {
@@ -43,7 +44,7 @@ parentPort!.on("message", async ({ id, request }: { id: number; request: TaskRea
     switch (request.kind) {
       case "list": value = await logList(request.owners, signal, request.only); break;
       case "texts": value = await logTexts(request.ids, signal); break;
-      case "relays": value = await relayText(request.ids, await rounds(), pause); break;
+      case "requests": value = await requestText(request.ids, await rounds(), pause); break;
       case "detail": {
         const history = taskHistory(request.task, request.sessions);
         history.tokens = taskTokens(history.sessions, (await currentPrices()).prices, counter);
@@ -55,7 +56,7 @@ parentPort!.on("message", async ({ id, request }: { id: number; request: TaskRea
       case "warm": value = null; break;
     }
     parentPort!.postMessage({ id, value });
-    if (request.kind === "list" || request.kind === "warm") warmRelays();
+    if (request.kind === "list" || request.kind === "warm") warmRequests();
   } catch (error) {
     parentPort!.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
   } finally {

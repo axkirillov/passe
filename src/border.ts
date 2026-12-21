@@ -7,16 +7,16 @@ export type Want =
   | { kind: "cancel" }
   | { kind: "no"; why: string };
 
-export function heldByRelay(session: Session): boolean {
-  return session.relay !== undefined;
+export function heldByRequest(session: Session): boolean {
+  return session.request !== undefined;
 }
 
 export function heldForAnswer(session: Session): boolean {
-  return heldByRelay(session) || (session.unread?.length ?? 0) > 0;
+  return heldByRequest(session) || (session.unread?.length ?? 0) > 0;
 }
 
 export function heldForHandoff(session: Session): boolean {
-  return heldByRelay(session) && !session.relay?.onlyDoneAsk;
+  return heldByRequest(session) && !session.request?.onlyDoneAsk;
 }
 
 export function heldForMove(session: Session): boolean {

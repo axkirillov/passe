@@ -74,7 +74,7 @@ try {
         return "";
       },
     };
-    const waiting = { ...source, relay: { onScreen: true } };
+    const waiting = { ...source, request: { onScreen: true } };
     assert.equal(wantMove(waiting, target).kind, "wait");
     const [live] = movesWaiting([{ ...source, moving: target }]);
     assert.equal((await moveTo(live, live.moving!, io)).ok, true);

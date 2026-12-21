@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync
 import { readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { Waiting } from "@axkirillov/relay-contract/queue";
+import type { QueuedRequest as Waiting } from "./plugin-api.ts";
 
 import { taskHome } from "./paths.ts";
 

@@ -37,9 +37,9 @@ export function extendWaiting(base: PluginWaiting, api: WaitingApi, conditions: 
       }
       return [...await base.check({ ...run, records: others }), ...ready];
     },
-    async parkOnUnansweredRelay(session, asked, send) {
+    async offerPark(session, asked, send) {
       for (const condition of conditions) if (await condition.offer?.(api, session, asked, send)) return true;
-      return base.parkOnUnansweredRelay(session, asked, send);
+      return base.offerPark(session, asked, send);
     },
   };
 }

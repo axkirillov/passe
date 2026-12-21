@@ -12,6 +12,5 @@ export function readyBecause(value: unknown): string {
   const wake = wakeOf(value);
   if (!wake) return "";
   if ("command" in wake) return wake.waitingOn ?? `${wake.command} exited 0`;
-  if ("relay" in wake) return "you answered its relay window";
   return "its snooze ended";
 }

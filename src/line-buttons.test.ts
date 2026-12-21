@@ -7,7 +7,7 @@ import type { Result } from "./lifecycle.ts";
 function row(name: string, extra: Partial<Session> = {}): Session {
   return { name, sessionId: name, worktree: name, agent: "pi", pid: 1, cwd: `/w/${name}`, bucket: "working", status: "busy", steps: [], first: false, tooFull: false, detail: "mid-turn", ...extra };
 }
-const sessions = [row("feature"), row("triage", { workflow: { name: "triage", status: "running", phase: "triage" } }), row("idle", { bucket: "idle" }), row("relay", { bucket: "needsYou", relay: { onScreen: true } }), row("already", { closing: true }), row("moved"), row("replaced"), row("shared"), row("other", { cwd: "/w/shared" })];
+const sessions = [row("feature"), row("triage", { workflow: { name: "triage", status: "running", phase: "triage" } }), row("idle", { bucket: "idle" }), row("relay", { bucket: "needsYou", request: { onScreen: true } }), row("already", { closing: true }), row("moved"), row("replaced"), row("shared"), row("other", { cwd: "/w/shared" })];
 let live = sessions;
 const asked: string[] = [];
 await runLineButton({ group: "working", label: "Sample", async run(rows) {

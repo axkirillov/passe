@@ -126,7 +126,7 @@ function label(): void {
   field.toggleAttribute("data-hidden", counting || history.visible());
   document.getElementById("usage")!.toggleAttribute("data-hidden", !counting || history.visible());
   document.getElementById("card")!.toggleAttribute("data-wide", counting && !history.visible());
-  field.placeholder = artifacts ? "a file name, a task, words from its title, or .png" : "a heading, a task, a relay, or anything written in one";
+  field.placeholder = artifacts ? "a file name, a task, words from its title, or .png" : "a heading, a task, a request, or anything written in one";
   if (history.visible()) {
     for (const id of ["kind", "kind-key", "range-key", "done-key", "tab-key", "tabs", "search-status", "pages"]) document.getElementById(id)!.setAttribute("data-hidden", "");
     document.getElementById("side-hint")!.removeAttribute("data-hidden");
@@ -135,7 +135,7 @@ function label(): void {
     return;
   }
   document.getElementById("open-key")!.parentElement!.removeAttribute("data-hidden");
-  document.getElementById("open-key")!.textContent = artifacts ? "open in relay" : "task history";
+  document.getElementById("open-key")!.textContent = artifacts ? "open in reader" : "task history";
   document.getElementById("side-key")!.textContent = artifacts ? "⌃T" : "⌃O";
   document.getElementById("side-does")!.textContent = artifacts ? "task page" : "log";
   document.getElementById("kind-key")!.toggleAttribute("data-hidden", !artifacts);
@@ -336,14 +336,14 @@ function excerpt(b: Log): HTMLElement {
   const el = document.createElement("div");
   el.className = "excerpt";
   const text = search?.text(b.id);
-  const found = taskExcerpts(text?.text ?? "", search?.relay(b.id) ?? "", terms);
+  const found = taskExcerpts(text?.text ?? "", search?.request(b.id) ?? "", terms);
   if (!text) { el.append(span("Loading preview…", "unwritten")); search?.preview(b.id); }
   else if (text.why) el.append(span("Preview unavailable. Refresh to retry.", "unwritten"));
-  const labelSources = found.some(line => line.source === "relay");
+  const labelSources = found.some(line => line.source === "request");
   let source: string | undefined;
   if (text && !text.why && found.length === 0) el.append(span("nothing written under the headings yet", "unwritten"));
   for (const line of found) {
-    if (labelSources && source !== line.source) el.append(span(`match in ${line.source === "relay" ? "Relay" : "log"}`, "match-source"));
+    if (labelSources && source !== line.source) el.append(span(`match in ${line.source === "request" ? "Request" : "log"}`, "match-source"));
     el.append(wordsOf(line.text));
     source = line.source;
   }

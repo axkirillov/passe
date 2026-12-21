@@ -10,11 +10,16 @@ import type { Opened, OpenRequest } from "../../src/lifecycle.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-scheduling-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests, relayFixture } = await import("../../src/fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
+const waitHost = await import("../../src/waiting.ts");
+waitHost.useWakeConditions([relayFixture.wakeCondition]);
 
 const { parkCaller, settleParking, wakeAsParked: wake, wakeMessage } = await import("../../src/parking.ts");
-const { askToWait, relayParkMessage, scheduleMessageFor, snoozeMessage } = await import("./messages.ts");
+const { askToWait, scheduleMessageFor, snoozeMessage } = await import("./messages.ts");
 const cli = await import("./cli.ts");
-const nudges = await import("./nudges.ts");
+const nudges = relayFixture;
+const { relayParkMessage } = relayFixture;
 const { relayParkDelay } = nudges;
 const { rowWait } = await import("./times.ts");
 const checks = await import("./checks.ts");
@@ -24,7 +29,7 @@ const passe = waitingApi();
 const askToStop = (one: Session, ask: Parameters<typeof askToWait>[2], later: typeof sendLater) => askToWait(passe, one, ask, waitingSend(later));
 const scheduleCaller = (one: Session, command: string, waitingOn: string, note: string, everyMs?: number) => cli.scheduleCaller(passe, one, command, waitingOn, note, everyMs, passe.pending.askedOf(one));
 const parkOnUnansweredRelay = (one: Session, asked: Set<string>, later: typeof sendLater) => nudges.parkOnUnansweredRelay(passe, one, asked, waitingSend(later));
-const checkSchedules = (run: Parameters<typeof checks.checkSchedules>[1]) => checks.checkSchedules(passe, run);
+const checkSchedules = (run: Parameters<typeof checks.checkSchedules>[1]) => waitHost.waiting()!.check(run);
 const snooze = (key: string, at: number) => checks.snooze(passe, key, at);
 const ready = () => checks.ready(scheduled());
 const { parkedPick } = await import("../../src/rowmenu.ts");
@@ -234,7 +239,7 @@ try {
   writeFileSync(join(roundDir, "meta.json"), JSON.stringify({ id: roundId }));
   writeFileSync(join(roundDir, "sent.md"), "Which way?\n");
   const relayHeld = session(asking, "sid-asking", {
-    relay: { onScreen: false, round: roundId, document: "which-way" },
+    request: { onScreen: false, round: roundId, document: "which-way" },
     statusUpdatedAt: Date.now() - relayParkDelay({} as Parameters<typeof relayParkDelay>[0]),
   });
   sent.length = 0;
@@ -249,8 +254,8 @@ try {
   assert.match(parkedOnRelay.ok ? parkedOnRelay.note : "", /relay window stays open/);
   assert.deepEqual(settleParking({ sessions: [relayHeld], close }), [{ ok: true, note: "asking-the-user is scheduled." }]);
   assert.equal(closed.at(-1), "sid-asking");
-  assert.equal(rowWait(read(askingKey)!), "waits for your answer in the relay window which-way");
-  console.log("ok   a session idle on its relay for half the cache life is asked to park, and its wake is the round");
+  assert.equal(waitHost.waiting()!.rowText(read(askingKey)!), "waits for your answer in the relay window which-way");
+  console.log("ok   a session idle on its request for half the cache life is asked to park, and its wake is the round");
 
   const only = (key: string) => scheduled().filter((one) => one.key === key);
   const timesRun = runs.length;
@@ -262,7 +267,7 @@ try {
   const answered = await checkSchedules({ now: Date.now(), everyMs: 60_000, timeoutMs: 30_000, run, records: only(askingKey) });
   assert.deepEqual(answered.map((one) => one.key), [askingKey]);
   assert.equal(runs.length, timesRun, "a relay wake runs no command");
-  assert.match(rowWait(read(askingKey)!), /^ready to wake: you answered the relay window which-way$/);
+  assert.match(waitHost.waiting()!.rowText(read(askingKey)!), /^ready to wake: you answered the relay window which-way$/);
   const relayWake = wakeMessage(read(askingKey)!);
   assert.match(relayWake, /waited for the user's answer in the relay window which-way/);
   assert.match(relayWake, /\+Right\./);
@@ -276,7 +281,7 @@ try {
   const closedRound = "20261124-130000-never-answered";
   mkdirSync(join(home, closedRound), { recursive: true });
   writeFileSync(join(home, closedRound, "meta.json"), JSON.stringify({ id: closedRound, abandoned: new Date().toISOString() }));
-  const leftOpen = session(unanswered, "sid-unanswered", { relay: { onScreen: false, round: closedRound }, statusUpdatedAt: 0 });
+  const leftOpen = session(unanswered, "sid-unanswered", { request: { onScreen: false, round: closedRound }, statusUpdatedAt: 0 });
   assert.equal(await parkOnUnansweredRelay(leftOpen, new Set(), sendLater), true);
   assert.equal(parkCaller(leftOpen, "Asked something.\n").ok, true);
   settleParking({ sessions: [leftOpen], close });

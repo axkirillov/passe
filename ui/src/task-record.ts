@@ -1,4 +1,4 @@
-export const sections = ["Conversations", "Artifacts", "Relays", "Usage"] as const;
+export const sections = ["Conversations", "Artifacts", "Requests", "Usage"] as const;
 export type Section = typeof sections[number];
 
 export function taskRecord(counts: Record<Exclude<Section, "Usage">, number>, choose: (section: Section) => void) {

@@ -10,7 +10,6 @@ import { checked, keyOf, noteText, read, sameOwner, scheduleOn, scheduled, unsch
 import { askThisToStop, askToStop, parkCaller } from "./parking.ts";
 import type { ParkingLookup } from "./parking-target.ts";
 import { taskHome } from "./paths.ts";
-import { outcomeOf } from "./relays.ts";
 import type { SendLater as CoreSendLater } from "./send.ts";
 import { caller, readMessage } from "./session-cli.ts";
 import { readStateText } from "./state-file.ts";
@@ -85,7 +84,6 @@ export function waitingApi(overrides: Partial<WaitingApi> = {}): WaitingApi {
     },
     taskTitle,
     isHarness: validHarnessId,
-    relayOutcome: outcomeOf,
     run: runCondition,
     askToStop: (session, stop, send, lookup) => askToStop(core(session), stop, coreSend(send), lookup as ParkingLookup | undefined),
     askThisToStop: (session, stop, send) => askThisToStop(core(session), stop, coreSend(send)),

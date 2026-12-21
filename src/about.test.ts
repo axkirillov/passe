@@ -4,8 +4,10 @@ import { join } from "node:path";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-about-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 
-const { name, relayedFrom, rounds, slug, taskOf, tilde } = await import("./about.ts");
+const { name, requestedFrom, rounds, slug, taskOf, tilde } = await import("./about.ts");
 const { tasksDir } = await import("@axkirillov/relay-contract/paths");
 
 let fails = 0;
@@ -65,8 +67,8 @@ check("oldest first", rounds(repo).map((r) => r.id.slice(9, 15)), ["133855", "13
 check("the stamp in the name is the time it went up", rounds(repo)[0]!.at.getHours(), 13);
 
 ran("20260818-134719-doc2-head", join(repo, "src"));
-check("the round says which directory it was relayed from", relayedFrom("20260818-134719-doc2-head"), join(repo, "src"));
-check("a round that recorded nothing says nothing", relayedFrom("20260818-133855-progress-report-ui"), null);
+check("the round says which directory it was relayed from", requestedFrom("20260818-134719-doc2-head"), join(repo, "src"));
+check("a round that recorded nothing says nothing", requestedFrom("20260818-133855-progress-report-ui"), null);
 
 check("a path under home is spelled the way the human spells it", tilde(join(homedir(), "x", "y")), "~/x/y");
 check("one outside it is left alone", tilde("/opt/x"), "/opt/x");

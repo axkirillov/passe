@@ -46,10 +46,10 @@ worker.reply(0, { value: [] });
 assert.deepEqual(await first, []);
 assert.equal(worker.referenced, false, "an idle worker does not keep the app alive");
 
-const failed = reader.read({ kind: "relays", ids: [] });
-worker.reply(2, { error: "relay store unreadable" });
-await assert.rejects(failed, /relay store unreadable/);
-const next = reader.read({ kind: "relays", ids: [] });
+const failed = reader.read({ kind: "requests", ids: [] });
+worker.reply(2, { error: "request store unreadable" });
+await assert.rejects(failed, /request store unreadable/);
+const next = reader.read({ kind: "requests", ids: [] });
 worker.emit("message", { id: 999, value: "stray" });
 worker.reply(3, { value: { a: "reply" } });
 assert.deepEqual(await next, { a: "reply" }, "a failed read does not poison the worker");

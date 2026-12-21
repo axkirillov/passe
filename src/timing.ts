@@ -1,11 +1,12 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
-import { name, opened as stampOf, rounds as filed, stamped, tilde } from "./about.ts";
+import { name, rounds as filed, tilde } from "./about.ts";
 import { ago, clock } from "./line.ts";
 import { roundDir, roundIds } from "./paths.ts";
-import { relayHome } from "@axkirillov/relay-contract/paths";
+import { requestSource } from "./request-source.ts";
+
 import { torn } from "./torn.ts";
 import { turns } from "./turns.ts";
 
@@ -51,8 +52,6 @@ export type Timing = {
   heard: number;
 };
 
-type Meta = { opened?: number; accepted?: number; abandoned?: number };
-
 type Span = { id: string; opened: number; end: number };
 
 type Window = { start: number; end: number };
@@ -65,12 +64,12 @@ export const capped = 20;
 export function timing(now: () => number, task: string, birth: Birth = birthOnDisk): Timing {
   const rounds: Wait[] = [];
   for (const entry of filed(task)) {
-    const read = meta(join(relayHome(), entry.id, "meta.json"));
+    const read = requestSource()?.timing?.details(entry.id);
     const opened = read?.opened ?? entry.at.getTime();
     rounds.push({
       id: entry.id,
       opened,
-      touched: birth(join(relayHome(), entry.id, "draft.md")),
+      touched: read?.draft ? birth(read.draft) : undefined,
       answered: read?.accepted,
       abandoned: read?.abandoned,
       waited: read?.accepted === undefined ? 0 : Math.max(0, read.accepted - opened),
@@ -156,36 +155,7 @@ function touch(round: Wait): number {
 }
 
 export function queue(windows: Window[]): Span[] {
-  if (windows.length === 0) return [];
-  let names: string[];
-  try {
-    names = readdirSync(relayHome());
-  } catch {
-    return [];
-  }
-  const out: Span[] = [];
-  for (const id of names) {
-    if (!stamped(id)) continue;
-    const named = stampOf(id).getTime();
-    if (!reaches(windows, named, Infinity)) continue;
-    const file = join(relayHome(), id, "meta.json");
-    let mtimeMs: number;
-    try {
-      mtimeMs = statSync(file).mtimeMs;
-    } catch {
-      continue;
-    }
-    if (!reaches(windows, named, mtimeMs)) continue;
-    const read = meta(file);
-    const end = read?.accepted ?? read?.abandoned;
-    if (read?.opened === undefined || end === undefined) continue;
-    out.push({ id, opened: read.opened, end });
-  }
-  return out;
-}
-
-function reaches(windows: Window[], from: number, to: number): boolean {
-  return windows.some((window) => window.start <= to && window.end >= from);
+  return requestSource()?.timing?.queue(windows) ?? [];
 }
 
 function covered(from: number, to: number, by: Span[]): number {
@@ -264,22 +234,6 @@ function line(file: string): string | undefined {
   }
 }
 
-function meta(file: string): Meta | null {
-  let read: Record<string, unknown>;
-  try {
-    read = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-  return { opened: when(read.opened), accepted: when(read.accepted), abandoned: when(read.abandoned) };
-}
-
-function when(value: unknown): number | undefined {
-  if (typeof value !== "string") return undefined;
-  const at = Date.parse(value);
-  return Number.isFinite(at) ? at : undefined;
-}
-
 export type Birth = (file: string) => number | undefined;
 
 function birthOnDisk(file: string): number | undefined {
@@ -314,7 +268,7 @@ export function plainTiming(time: Timing, at: number): string {
   );
 
   if (time.rounds.length === 0) {
-    lines.push("", "  no documents in relay's ledger for this task, so there are no hours to place.");
+    lines.push("", "  no requests recorded for this task, so there are no hours to place.");
     return lines.join("\n");
   }
 

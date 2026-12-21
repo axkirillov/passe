@@ -28,10 +28,10 @@ const waits = (line: LineView, group: string): LineRowRef[] =>
   (line.scheduled ?? []).filter((one: LineEntryView) => one.waitGroup === group).map(one => ({ kind: "scheduled", id: one.key }));
 
 export const groupRules: Record<string, Rule> = {
-  relay: { title: "relay", empty: "nothing on a relay", leaveWhenEmpty: true, rows: line => sessions(line, s => s.bucket === "needsYou" && s.relay !== undefined) },
+
   working: { title: "working", empty: "nothing working", rows: line => sessions(line, s => s.bucket === "working") },
   parked: { title: "parked", empty: "nothing parked", rows: line => (line.parked ?? []).map(one => ({ kind: "parked", id: one.key })) },
-  promptUp: { title: "prompt up", empty: "nothing with its prompt up", rows: line => sessions(line, s => s.bucket === "needsYou" && s.relay === undefined) },
+  promptUp: { title: "prompt up", empty: "nothing with its prompt up", rows: line => sessions(line, s => s.bucket === "needsYou") },
   idle: { title: "idle", empty: "nothing idle", rows: line => sessions(line, s => s.bucket === "idle") },
   expos: { title: "expos", empty: "no expos", rows: line => (line.expos ?? []).map(expo => ({ kind: "expo", id: expo.sessionId })) },
   noWindow: { title: "no window", empty: "nothing without a window", rows: line => sessions(line, s => s.bucket === "noWindow") },

@@ -168,7 +168,7 @@ export type PullRequestOwner = { sessionId: string; taskId?: string; recordId?: 
 export type PluginPullRequests = (owner: PullRequestOwner, taskHome: string) => PullRequest[];
 type LineLinks = { pr?: PullRequest; prs?: PullRequest[]; ticket?: { key: string; url: string } };
 
-export type LineRelay = {
+export type LineRequest = {
   hasDoneAsk?: true;
   onlyDoneAsk?: true;
   queued?: string;
@@ -186,7 +186,7 @@ export type LineSession = PluginSession & LineLinks & {
   address?: string;
   pane?: string;
   waitingFor?: string;
-  relay?: LineRelay;
+  request?: LineRequest;
   unread?: string[];
   first: boolean;
   lastWords?: string;
@@ -265,7 +265,7 @@ export type LineParked = LineLinks & {
 };
 
 export type LineBucket = "needsYou" | "idle" | "working" | "noWindow";
-export type LineSessionView = { sessionId: string; bucket: LineBucket; relay?: object };
+export type LineSessionView = { sessionId: string; bucket: LineBucket; request?: { round?: string } };
 export type LineEntryView = { key: string; wake?: object; waitGroup?: string };
 export type LineWaitGroupView = { id: string; title: string };
 export type LineView = {
@@ -313,7 +313,7 @@ export type UsageSection = {
   rows: (UsageQuota | UsageFact | UsageGroup)[];
   summary?: { parts: UsageFact[]; title: string };
 };
-export type UsageContext = { taskHome: string; relayHome: string; models(): readonly { agent: string; spec: string }[] };
+export type UsageContext = { taskHome: string; models(): readonly { agent: string; spec: string }[] };
 export type UsageWatch = { dispose(): void; modelsChanged?(): void };
 export type UsageProvider = {
   read(ctx: UsageContext): Promise<{ text: string; hasValues: boolean }>;
@@ -550,7 +550,7 @@ export type WaitingSession = PluginSession & {
   statusUpdatedAt?: number;
   cacheLifeMs?: number;
   backgroundJob?: boolean;
-  relay?: { round?: string; document?: string; hasDoneAsk?: true };
+  request?: { round?: string; document?: string; hasDoneAsk?: true };
   restarting?: string;
   moving?: unknown;
   handingOff?: string;
@@ -561,12 +561,12 @@ export type WaitingSession = PluginSession & {
 };
 export type SendLater = (session: WaitingSession, text: string) => Promise<Sent>;
 export type WaitStep = { label: string; doing: string; menu: string };
-export type WaitStop = { how: "wait"; verb: string; message: string; asked: string; step: WaitStep; wake?: unknown; waitRequest?: unknown; relay?: string };
+export type WaitStop = { how: "wait"; verb: string; message: string; asked: string; step: WaitStep; wake?: unknown; waitRequest?: unknown; requestId?: string };
 export type WaitAsk = { how: "snooze"; at: number } | { how: "schedule"; condition: string } | { how: "until"; command: string; waitingOn: string; everyMs?: number };
 export type WaitCheck = { now: number; busy?: Set<string>; records?: PendingStart[] };
 export type WaitGroup = { id: string; title: string; print: string };
 export type WakeDetail = { taskTitle?: string; handoff?: string; impact?: string; why?: string };
-export type RelayOutcome = { kind: "open" } | { kind: "closed" } | { kind: "answered"; dir: string; patch?: string };
+
 export type WaitTarget = { kind: "running"; session: WaitingSession } | { kind: "pending"; start: PendingStart };
 export type WaitingSettings = { everySeconds: number; timeoutSeconds: number };
 export type WakeCondition = {
@@ -594,7 +594,6 @@ export type WaitingApi = {
   };
   taskTitle(path: string): string | undefined;
   isHarness(id: unknown): boolean;
-  relayOutcome(round: string): RelayOutcome;
   run(command: string, cwd: string, timeoutMs: number): Promise<boolean>;
   askToStop(session: WaitingSession, stop: WaitStop, send: SendLater, lookup?: unknown): Promise<Result>;
   askThisToStop(session: WaitingSession, stop: WaitStop, send: SendLater): Promise<Result>;
@@ -639,8 +638,8 @@ export type PluginWaiting = {
   snooze(key: string, at: number): Result;
   decideWakes(choices: unknown, until: unknown, available: readonly PendingStart[], wake: (key: string) => Result, snooze: (key: string, at: number) => Result): Result;
   wakeDetail(record: PendingStart): WakeDetail;
-  askToScheduleLongWait(session: WaitingSession, asked: Map<string, number>, lastSeenOnRelay: Map<string, number>, send: SendLater): Promise<boolean>;
-  parkOnUnansweredRelay(session: WaitingSession, asked: Set<string>, send: SendLater): Promise<boolean>;
+  askToScheduleLongWait(session: WaitingSession, asked: Map<string, number>, lastSeenOnRequest: Map<string, number>, send: SendLater): Promise<boolean>;
+  offerPark(session: WaitingSession, asked: Set<string>, send: SendLater): Promise<boolean>;
   cli?: PluginCli;
 };
 export type WaitingPlugin = (passe: WaitingApi) => PluginWaiting;
@@ -790,7 +789,7 @@ export type HarnessModel = {
 };
 export type Spec = { argv: string[]; env: Record<string, string> };
 export type PluginSkillDir = { name: string; pluginDir: string; skillsDir: string; manifest?: boolean };
-export type LaunchDirs = { relay: string; agent: string; extra?: readonly PluginSkillDir[] };
+export type LaunchDirs = { extensions?: readonly string[]; agent: string; extra?: readonly PluginSkillDir[] };
 export type Launch = {
   role: "session" | "expo";
   model?: string;
@@ -1031,7 +1030,7 @@ export type WorkflowHost = {
   taskOf(cwd: string): string;
   harnessOf(choice: TaskAgent | ModelPick): Agent;
   atomic(file: string, text: string, durable?: boolean): void;
-  heldByRelay(session: Session): boolean;
+  heldByRequest(session: Session): boolean;
   heldForAnswer(session: Session): boolean;
   heldForHandoff(session: Session): boolean;
   conditionProblem(value: unknown): { why: string; key?: string } | undefined;
@@ -1212,4 +1211,70 @@ export type PluginWorkflows<Run extends WorkflowRow = WorkflowRow> = {
 export type PasseInit = {
   readonly home: string;
   use(folder: string, settings?: unknown): void;
+};
+
+export type QueuedRequest = {
+  name: string;
+  at: number;
+  pid: number;
+  client?: number;
+  rank: "top" | "normal";
+  id?: string;
+  source?: string;
+  session?: string;
+  task?: string;
+  url?: string;
+};
+export type PastRequest = {
+  id: string;
+  dir: string;
+  title?: string;
+  document: string;
+  task?: string;
+  taskPath?: string;
+  openedAt: number;
+  answeredAt?: number;
+  unseen?: boolean;
+};
+export type RequestAnswer = { said?: string; unchanged?: boolean; cwd?: string; gone?: boolean };
+export type RequestReader = { url: string; child: import("node:child_process").ChildProcess } | { why: string };
+export type RequestSource = {
+  queue: {
+    list(): QueuedRequest[];
+    read(): Promise<QueuedRequest[]>;
+    title(id: string): string;
+    marked?(task: string): boolean;
+    flip?(task: string): void;
+  };
+  session?: {
+    directories?(): Record<string, string>;
+    env?(id: string): Record<string, string>;
+    usage?(): Record<string, string>;
+  };
+  presence?: {
+    file(): string;
+    hold(): () => void;
+    closed(url: string | null): void;
+    touch(): void;
+    owns(argv: readonly string[]): boolean;
+  };
+  history?: {
+    list(beat?: () => void, strict?: boolean): PastRequest[];
+    sliced(pause: () => Promise<void>, beat?: () => void): Promise<PastRequest[]>;
+    filedUnder(wanted: (path: string) => boolean): PastRequest[];
+    answer(id: string): RequestAnswer;
+    from(id: string): string | null;
+    serve(id: string, env: NodeJS.ProcessEnv): Promise<RequestReader>;
+    rounds(task: string): { id: string; at: Date }[];
+    tasksDir(): string;
+  };
+  replies?: {
+    unread(continuation: string, open: string[], spokeAt?: number): string[];
+    prompt(ids: string[]): string | undefined;
+    acceptedAt(id: string): number | undefined;
+  };
+  timing?: {
+    queue(windows: {start: number; end: number}[]): {id: string; opened: number; end: number}[];
+    details(id: string): { draft?: string; opened?: number; accepted?: number; abandoned?: number };
+  };
 };

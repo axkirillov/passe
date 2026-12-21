@@ -14,6 +14,8 @@ if (process.platform !== "darwin" && !process.env.DISPLAY) {
 }
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-task-history-ui-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 mkdirSync(join(home, "task"), { recursive: true });
@@ -37,18 +39,18 @@ const secondTranscript = join(home, "second.jsonl");
 writeFileSync(secondTranscript, "");
 rememberSession(id, { agent: "pi", sessionId: "second", cwd: tree, startedAt: 210, model: "sol" }, secondTranscript, { agent: "claude", sessionId: "first" }, 250);
 
-function relay(name: string) {
+function request(name: string) {
   const folder = join(home, name);
   const ledger = join(tasksDir(), "continuity");
   mkdirSync(folder, { recursive: true });
   mkdirSync(ledger, { recursive: true });
   writeFileSync(join(ledger, "task"), tree);
   writeFileSync(join(ledger, name), "");
-  writeFileSync(join(folder, "sent.md"), "# A task relay\n");
-  writeFileSync(join(folder, "accepted.md"), "# A task relay\n");
+  writeFileSync(join(folder, "sent.md"), "# A task request\n");
+  writeFileSync(join(folder, "accepted.md"), "# A task request\n");
   writeFileSync(join(folder, "meta.json"), JSON.stringify({ cwd: tree }));
 }
-relay("20261002-100000-first-relay");
+request("20261002-100000-first-request");
 
 const electron = createRequire(import.meta.url)("electron") as string;
 execFileSync(process.execPath, ["build.mjs"], { stdio: "pipe" });
@@ -106,8 +108,8 @@ try {
   assert.equal(await ask("logs", "document.getElementById('browser-label').textContent"), "tasks");
   send("press ctrl+j");
   await wait(async () => await ask("logs", "!document.getElementById('task-detail').hasAttribute('data-hidden')") ? true : undefined);
-  assert.equal(await ask("logs", "document.querySelectorAll('#task-detail .relays .relay').length"), 1);
-  relay("20261002-110000-later-relay");
+  assert.equal(await ask("logs", "document.querySelectorAll('#task-detail .requests .request').length"), 1);
+  request("20261002-110000-later-request");
   const content = String(await ask("logs", "document.getElementById('task-detail').textContent"));
   assert.match(content, /Original human request <script>not code<\/script>/);
   assert.equal(await ask("logs", "document.querySelector('.task-schedule') === null"), true);
@@ -136,7 +138,7 @@ try {
   await wait(async () => await ask("logs", "document.getElementById('task-detail').hasAttribute('data-hidden')") ? true : undefined);
   send("press ctrl+j");
   await wait(async () => await ask("logs", "!document.getElementById('task-detail').hasAttribute('data-hidden') && document.querySelector('#task-detail .ask') === null") ? true : undefined);
-  assert.equal(await ask("logs", "document.querySelectorAll('#task-detail .relays .relay').length"), 2, "a reopened task page shows relays filed since it was last opened");
+  assert.equal(await ask("logs", "document.querySelectorAll('#task-detail .requests .request').length"), 2, "a reopened task page shows requests filed since it was last opened");
   send("press ctrl+n");
   await wait(async () => await ask("logs", "document.querySelector('#task-detail .conversation .opens[data-on]') !== null") ? true : undefined);
   assert.equal(await ask("logs", "document.getElementById('open-key').textContent"), "open");
@@ -153,8 +155,8 @@ try {
   assert.equal(await ask("logs", "document.getElementById('open-key').textContent"), "show details");
   assert.match(String(await ask("logs", "document.querySelectorAll('#task-detail .conversation .more')[1].textContent")), /first/);
   assert.equal(await ask("logs", "document.getElementById('task-detail').querySelectorAll('script').length"), 0);
-  assert.equal((await state()).showing, originalScreen, "task detail does not answer or replace the live relay");
-  assert.deepEqual(await ask("logs", "passe.tasks.read('unrelated-relay')"), { drawn: false, why: "that relay does not belong to this task." });
+  assert.equal((await state()).showing, originalScreen, "task detail does not answer or replace the live request");
+  assert.deepEqual(await ask("logs", "passe.tasks.read('unrelated-request')"), { drawn: false, why: "that request does not belong to this task." });
   const bounds = await ask("logs", "(()=>{const e=document.getElementById('task-detail');return {height:e.clientHeight,scroll:e.scrollHeight}})()") as { height: number; scroll: number };
   assert.ok(bounds.height > 0 && bounds.scroll >= bounds.height);
   send("esc");
@@ -167,7 +169,7 @@ try {
   await wait(async () => await ask("logs", "document.getElementById('task-detail').hasAttribute('data-hidden')") ? true : undefined);
   send("press ctrl+j");
   await wait(async () => await ask("logs", "document.querySelector('#task-detail .task-reopen')?.hasAttribute('data-on') ?? false") ? true : undefined);
-  assert.equal(await ask("logs", "document.querySelectorAll('#task-detail .relays .relay').length"), 2, "reopening Tasks refreshes the relay listing");
+  assert.equal(await ask("logs", "document.querySelectorAll('#task-detail .requests .request').length"), 2, "reopening Tasks refreshes the request listing");
   send("press ctrl+n");
   await wait(async () => await ask("logs", "document.querySelector('#task-detail .conversation .opens[data-on]') !== null") ? true : undefined);
   assert.equal(await ask("logs", "document.getElementById('open-key').textContent"), "open");
@@ -234,7 +236,7 @@ try {
   await wait(async () => (await attention())?.includes("It was not woken") ? true : undefined);
   assert.ok(park.read(scheduled.key)?.wake, "the missing worktree prevents launch and keeps the schedule");
   assert.doesNotMatch(errors, /uncaughtException|unhandledRejection/);
-  console.log("real Electron task history: palette key, original request, two harnesses, removed worktree, conversation/header reopen actions, read-only content, scoped actions, Escape navigation and per-open relay refresh passed");
+  console.log("real Electron task history: palette key, original request, two harnesses, removed worktree, conversation/header reopen actions, read-only content, scoped actions, Escape navigation and per-open request refresh passed");
 } finally {
   if (child.exitCode === null) {
     send("quit");

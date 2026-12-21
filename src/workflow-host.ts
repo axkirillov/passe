@@ -1,7 +1,7 @@
 import { stamped, taskOf } from "./about.ts";
 import { harnessOf } from "./agent.ts";
 import { atomic } from "./atomic.ts";
-import { heldByRelay, heldForAnswer, heldForHandoff } from "./border.ts";
+import { heldByRequest, heldForAnswer, heldForHandoff } from "./border.ts";
 import { conditionProblem, fit } from "./condition.ts";
 import { problems } from "./config-check.ts";
 import { saveMessage } from "./continuation.ts";
@@ -31,7 +31,7 @@ export function workflowHost(): WorkflowHost {
     stamped, taskOf,
     harnessOf,
     atomic,
-    heldByRelay, heldForAnswer, heldForHandoff,
+    heldByRequest, heldForAnswer, heldForHandoff,
     conditionProblem, fit,
     problems,
     saveMessage,

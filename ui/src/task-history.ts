@@ -8,7 +8,7 @@ type Item = { el: HTMLElement; does: string; act: () => void; drop?: () => void 
 type Session = TaskHistory["sessions"][number];
 type Asking = { kind: "picking" | "reopening" | "forgetting"; key: string; row: HTMLElement; panel: HTMLElement; at: number };
 
-const recentRelays = 5;
+const recentRequests = 5;
 const recentArtifacts = 3;
 
 export function taskPage(error: (why: string) => void, returning: () => void) {
@@ -239,7 +239,7 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
       line.append(text("span", artifact.folder ? `${artifact.name}/` : artifact.name, "artifact-name"), stamp(artifact.writtenAt));
       row.append(line, text("span", artifact.folder ? "folder" : bytes(artifact.size), "muted"));
       shelf.append(row);
-      return item(row, "open in relay", () => void action(() => passe.tasks.artifact(artifact.name)));
+      return item(row, "open in reader", () => void action(() => passe.tasks.artifact(artifact.name)));
     };
     artifacts.slice(0, recentArtifacts).forEach(append);
     if (artifacts.length <= recentArtifacts) return shelf;
@@ -368,7 +368,7 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
       }
       for (const warning of history.warnings) detail.append(text("p", warning, "warning"));
 
-      record = taskRecord({ Conversations: sessions.length, Artifacts: history.artifacts.length, Relays: history.relays.length }, choose);
+      record = taskRecord({ Conversations: sessions.length, Artifacts: history.artifacts.length, Requests: history.requests.length }, choose);
       const [conversations, artifacts, replies, usage] = record.panels;
       detail.append(record.tabs, ...record.panels);
       sectionKey.removeAttribute("data-hidden");
@@ -425,30 +425,30 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
       });
       conversations.append(chain);
 
-      const relays = [...history.relays].sort((a, b) => b.openedAt - a.openedAt);
-      if (!relays.length) replies.append(text("p", "No relays recorded for this task.", "quiet"));
-      const relayList = div("relays");
-      const relayRow = (relay: (typeof relays)[number]) => {
-        const row = div("relay");
+      const requests = [...history.requests].sort((a, b) => b.openedAt - a.openedAt);
+      if (!requests.length) replies.append(text("p", "No requests recorded for this task.", "quiet"));
+      const requestList = div("requests");
+      const requestRow = (request: (typeof requests)[number]) => {
+        const row = div("request");
         const line = div("line");
-        line.append(text("span", relay.title ?? relay.document, "relay-title"), stamp(relay.openedAt));
-        row.append(line, text("div", answerOf(relay), "muted said"));
-        relayList.append(row);
-        item(row, "read relay", () => void action(() => passe.tasks.read(relay.id)));
+        line.append(text("span", request.title ?? request.document, "request-title"), stamp(request.openedAt));
+        row.append(line, text("div", answerOf(request), "muted said"));
+        requestList.append(row);
+        item(row, "read request", () => void action(() => passe.tasks.read(request.id)));
       };
-      relays.slice(0, recentRelays).forEach(relayRow);
-      if (relays.length > recentRelays) {
-        const rest = text("div", plural(relays.length - recentRelays, "earlier relay"), "relay earlier");
-        relayList.append(rest);
+      requests.slice(0, recentRequests).forEach(requestRow);
+      if (requests.length > recentRequests) {
+        const rest = text("div", plural(requests.length - recentRequests, "earlier request"), "request earlier");
+        requestList.append(rest);
         item(rest, "show all", () => {
           items = items.filter(entry => entry.el !== rest);
           rest.remove();
-          relays.slice(recentRelays).forEach(relayRow);
+          requests.slice(recentRequests).forEach(requestRow);
           land(at);
         });
       }
-      replies.append(relayList);
-      if (relays.length) replies.append(text("p", "Relays are matched by worktree and conversation dates. Older tasks may miss some.", "muted footnote"));
+      replies.append(requestList);
+      if (requests.length) replies.append(text("p", "Requests are matched by worktree and conversation dates. Older tasks may miss some.", "muted footnote"));
       section = initial;
       record.select(initial);
       if (initial === "Conversations") {
@@ -505,11 +505,11 @@ function stateOf(session: { state: string; address?: string }) {
   return session.state;
 }
 
-function answerOf(relay: { answer: { said?: string; unchanged?: boolean }; answeredAt?: number }) {
-  const answer = relay.answer;
+function answerOf(request: { answer: { said?: string; unchanged?: boolean }; answeredAt?: number }) {
+  const answer = request.answer;
   if (answer.said) return answer.said;
   if (answer.unchanged) return "accepted as sent";
-  return relay.answeredAt ? "answered with removals or non-text edits" : "not answered";
+  return request.answeredAt ? "answered with removals or non-text edits" : "not answered";
 }
 
 function sameConversation(left: { agent: string; sessionId: string }, right: { agent: string; sessionId: string }) {

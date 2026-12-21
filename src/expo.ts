@@ -1,3 +1,4 @@
+import { requestSource } from "./request-source.ts";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -135,7 +136,7 @@ function launchExpo(pick: ModelsExpoPick, commands: readonly string[], prompt: s
   const address = backend && adapterFor(backend).kind === "run" ? newHostAddress(o.tree, backend) : undefined;
   const record = recordLaunch({ agent: pick.agent, cwd: o.tree, harnessId: sessionId, flags, address });
   if (address && !record) throw new Error("Could not save the expo run UUID before launch.");
-  const env = { ...o.env, ...(record ? { PASSE_SESSION: record.id, PASSE_SESSION_DIR: recordDir(record.id), RELAY_SESSION: record.id } : {}) };
+  const env = { ...o.env, ...(record ? { PASSE_SESSION: record.id, PASSE_SESSION_DIR: recordDir(record.id), ...requestSource()?.session?.env?.(record.id) } : {}) };
   return launchAgent({
     agent: pick.agent, pick, prompt,
     commands, sessionId, interactive: pick.interactive, name: o.name, tree: o.tree, record, env,
@@ -205,7 +206,7 @@ function inMultiplexer(name: string, command: string[], options: { cwd: string; 
   if (!/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error("the expo's session name is not safe.");
   const backend = chosen();
   const mux = multiplexer(backend);
-  const kept = (["PASSE_SESSION", "PASSE_SESSION_DIR", "RELAY_SESSION"] as const).flatMap((name) => options.env[name] ? [`${name}=${options.env[name]}`] : []);
+  const kept = (["PASSE_SESSION", "PASSE_SESSION_DIR", ...Object.keys(requestSource()?.session?.env?.(options.env.PASSE_SESSION ?? "") ?? {})]).flatMap((name) => options.env[name] ? [`${name}=${options.env[name]}`] : []);
   const line = ["exec", ...unsettingSessionMarkers([...kept, ...command])].map(quote).join(" ");
   const address = mux.launch({ session: name, window: name, cwd: options.cwd, env: options.env, command: line, alongside: false, sized: false });
   const pid = mux.panePid(address);

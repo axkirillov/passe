@@ -22,7 +22,7 @@ const sessions = [
   { agent: "pi", sessionId: "live", state: "working", startedAt: 200, recordedAt: 200, worktrees: ["/fixture/live"], transcripts: [], address: "fixture:0.0" },
   { agent: "pi", sessionId: "archived", state: "archived", startedAt: 100, recordedAt: 100, worktrees: ["/fixture/archived"], transcripts: [], archived: "archive-key" },
 ];
-const relays = Array.from({ length: 8 }, (_, i) => ({ id: `relay-${i}`, title: `Reply ${i}`, document: "reply.md", openedAt: 100 - i, answer: { unchanged: true } }));
+const requests = Array.from({ length: 8 }, (_, i) => ({ id: `request-${i}`, title: `Reply ${i}`, document: "reply.md", openedAt: 100 - i, answer: { unchanged: true } }));
 writeFileSync(preload, `
 let back;
 window.artifactCount = 78;
@@ -30,7 +30,7 @@ window.sessions = ${JSON.stringify(sessions)};
 window.tokens = undefined;
 window.wakes = [];
 window.openedArtifacts = [];
-window.openedRelays = [];
+window.openedRequests = [];
 window.focusedSessions = [];
 window.restored = [];
 window.passe = {
@@ -38,15 +38,15 @@ window.passe = {
   logs: {
     onOpen(handler) { window.openTasks = () => handler({ task: null, mode: "tasks", catalog: ${catalog} }); },
     onClose() {},
-    list: async () => [${JSON.stringify(book)}], texts: async ids => ids.map(id => ({ id, text: "Look at the task's history." })), relays: async () => ({}), close() {},
+    list: async () => [${JSON.stringify(book)}], texts: async ids => ids.map(id => ({ id, text: "Look at the task's history." })), requests: async () => ({}), close() {},
   },
   tasks: {
     onBack(handler) { back = handler; }, back() { back(); },
-    detail: async () => ({ id: "artifacts", original: "Look at the task's history.", warnings: [], artifacts: ${JSON.stringify(artifacts)}.slice(0, window.artifactCount), sessions: window.sessions, tokens: window.tokens, relays: ${JSON.stringify(relays)} }),
+    detail: async () => ({ id: "artifacts", original: "Look at the task's history.", warnings: [], artifacts: ${JSON.stringify(artifacts)}.slice(0, window.artifactCount), sessions: window.sessions, tokens: window.tokens, requests: ${JSON.stringify(requests)} }),
     wake: async (agent, id) => { window.wakes.push([agent, id]); return { ok: true }; },
     artifact: async name => { window.openedArtifacts.push(name); return { drawn: true }; },
     focus: async (agent, id) => { window.focusedSessions.push(id); return { drawn: true }; },
-    read: async id => { window.openedRelays.push(id); return { drawn: true }; },
+    read: async id => { window.openedRequests.push(id); return { drawn: true }; },
     restore: async key => { window.restored.push(key); return { ok: false, why: "fixture remains open" }; },
   },
 };
@@ -125,7 +125,7 @@ app.whenReady().then(async () => {
   await click(".artifact:last-child");
   assert.equal(await run("window.openedArtifacts.at(-1)"), "report-77.log");
   await key("ArrowDown");
-  assert.equal(await label(), "open in relay", "ArrowDown cannot select another section's hidden row");
+  assert.equal(await label(), "open in reader", "ArrowDown cannot select another section's hidden row");
   await click('#record-conversations-tab');
   assert.equal(await label(), "go to conversation");
   await key("Enter");
@@ -153,12 +153,12 @@ app.whenReady().then(async () => {
   await settle();
   assert.deepEqual(await run("window.restored"), ["archive-key"]);
 
-  await click('#record-relays-tab');
-  await click(".relay.earlier");
-  assert.equal(await run("document.querySelectorAll('.relay').length"), 8);
-  assert.equal(await run("document.querySelector('.relay[data-on] .relay-title').textContent"), "Reply 5");
+  await click('#record-requests-tab');
+  await click(".request.earlier");
+  assert.equal(await run("document.querySelectorAll('.request').length"), 8);
+  assert.equal(await run("document.querySelector('.request[data-on] .request-title').textContent"), "Reply 5");
   await key("Enter");
-  assert.deepEqual(await run("window.openedRelays"), ["relay-5"]);
+  assert.deepEqual(await run("window.openedRequests"), ["request-5"]);
   await click('#record-artifacts-tab');
   for (let i = 0; i < 3; i++) {
     await click(".artifact-toggle");
@@ -166,13 +166,13 @@ app.whenReady().then(async () => {
     await key("j", { ctrlKey: true, code: "KeyJ" });
     assert.equal((await visible()).length, 3);
   }
-  await click('#record-relays-tab');
-  await click(".relay:last-child");
-  assert.equal(await run("window.openedRelays.at(-1)"), "relay-7");
-  assert.equal(await run("document.querySelector('.relay[data-on] .relay-title').textContent"), "Reply 7");
+  await click('#record-requests-tab');
+  await click(".request:last-child");
+  assert.equal(await run("window.openedRequests.at(-1)"), "request-7");
+  assert.equal(await run("document.querySelector('.request[data-on] .request-title').textContent"), "Reply 7");
   await key("ArrowUp");
   await key("Enter");
-  assert.equal(await run("window.openedRelays.at(-1)"), "relay-6");
+  assert.equal(await run("window.openedRequests.at(-1)"), "request-6");
 
   await key("Tab");
   assert.equal(await run("document.querySelector('#record-usage').textContent"), "No token usage recorded for this task.");
@@ -207,7 +207,7 @@ app.whenReady().then(async () => {
   win.setSize(400, 640);
   await settle();
   assert.equal(await run("(()=>{const row=document.querySelector('.task-schedule');return row.querySelector('button').offsetTop >= row.querySelector('.schedule-reason').offsetTop + row.querySelector('.schedule-reason').offsetHeight && row.scrollWidth <= row.clientWidth})()"), true);
-  console.log("PASS task artifacts: small/large lists, safe filenames, files/folders, keyboard/mouse toggles, stable selection, conversation actions, relay expansion and reopening");
+  console.log("PASS task artifacts: small/large lists, safe filenames, files/folders, keyboard/mouse toggles, stable selection, conversation actions, request expansion and reopening");
   app.quit();
 }).catch(error => { console.error(error); app.exit(1); });
 `);

@@ -5,7 +5,7 @@ import { harnessOf } from "./agent.ts";
 import { capture, captureFromTip, dropBranch, rebuild, rebuiltAt, unpin, type Rebuilt } from "./archive-git.ts";
 import { restoreCheckout, retainCheckout, trashCheckout } from "./archive-checkout.ts";
 import { binDays, expired, forget as forgetArchived, forgetRecord, freeKey, keep, markRebuilt, notePath as archivedNote, type Archived } from "./archived.ts";
-import { heldByRelay } from "./border.ts";
+import { heldByRequest } from "./border.ts";
 import { binary, runGit } from "./git.ts";
 import { announceWorktree } from "./worktree-hooks.ts";
 import type { Session } from "./line.ts";
@@ -32,7 +32,7 @@ export function archiveMessage(binned = false): string {
     ...leaveLines(),
     "Write a note to a markdown file outside the worktree: the instruction for whoever opens this work next — what you were in the middle of, what the next step is, and anything left loose.",
     "Then run `passe archive --message <file.md>` as your last action and do nothing after it: passe closes this session once it has run, and the note is what the next session is handed.",
-    "Do not open a relay window and do not reply.",
+    "Do not ask for input or reply.",
   ].join(" ");
 }
 
@@ -54,8 +54,8 @@ async function claimEnd(session: Session, intent: "archive" | "close", beforeEnd
 export async function archive(session: Session, send: SendLater, binned = false, beforeEnd?: BeforeEnd, endsTask?: EndsTask): Promise<Result> {
   const verb = binned ? "closed" : "archived";
   if (!session.address) return { ok: false, why: `${session.worktree} has no pane — nothing was ${verb}.` };
-  if (heldByRelay(session)) {
-    return { ok: false, why: `${session.worktree} has an unanswered relay; ${binned ? "closing" : "archiving"} is held until you answer it.` };
+  if (heldByRequest(session)) {
+    return { ok: false, why: `${session.worktree} has an unanswered request; ${binned ? "closing" : "archiving"} is held until you answer it.` };
   }
   const asking = askingFor(session);
   if (!asking.ok) return asking;
@@ -87,7 +87,7 @@ export const endChaseMs = 60_000;
 export type Chase = { worktree: string; resent?: true; stalled?: Stalled; why?: string };
 
 function quiet(session: Session): boolean {
-  return session.status === "idle" && !session.backgroundJob && !session.relay;
+  return session.status === "idle" && !session.backgroundJob && !session.request;
 }
 
 function markStalled(one: Parked, stalled: Stalled | null): void {

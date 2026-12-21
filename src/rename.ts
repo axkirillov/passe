@@ -2,7 +2,8 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { slug } from "./about.ts";
-import { tasksDir } from "@axkirillov/relay-contract/paths";
+import { requestSource } from "./request-source.ts";
+import { taskHome } from "./paths.ts";
 
 export type Renamed = { ok: true; named?: string } | { ok: false; why: string };
 
@@ -18,7 +19,7 @@ export function tidy(name: string): string {
 }
 
 function dir(task: string): string {
-  return join(tasksDir(), slug(task));
+  return join(requestSource()?.history?.tasksDir() ?? join(taskHome(), "names"), slug(task));
 }
 
 function file(task: string): string {

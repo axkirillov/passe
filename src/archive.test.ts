@@ -107,16 +107,16 @@ try {
   assert.match(noPane.ok === false ? noPane.why : "", /no pane/);
   assert.equal(readRequest(keyOf(one)), undefined);
 
-  const held = await archive(session(one, "held", { relay: { onScreen: false } }), send);
+  const held = await archive(session(one, "held", { request: { onScreen: false } }), send);
   assert.equal(held.ok, false);
-  assert.match(held.ok === false ? held.why : "", /relay/);
+  assert.match(held.ok === false ? held.why : "", /request/);
   assert.equal(readRequest(keyOf(one)), undefined);
 
   const refused = await archive(session(one, "refused"), refuse);
   assert.equal(refused.ok, false);
   assert.match(refused.ok === false ? refused.why : "", /the pane is gone/);
   assert.equal(readRequest(keyOf(one)), undefined);
-  console.log("ok   no pane, an unanswered relay and a refused send all leave no request behind");
+  console.log("ok   no pane, an unanswered request and a refused send all leave no request behind");
 
   const uncertainTree = tree("uncertain");
   const uncertainRow = session(uncertainTree, "uncertain");

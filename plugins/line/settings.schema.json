@@ -18,7 +18,7 @@
       }
     },
     "groups": {
-      "description": "The groups to show, in order: relay, working, parked, promptUp, idle, expos, noWindow, lost, and the waiting plugin's groups (scheduled and waiting for the bundled one).",
+      "description": "The groups to show, in order, including groups from enabled plugins, working, parked, promptUp, idle, expos, noWindow, lost, and the waiting plugin's groups (scheduled and waiting for the bundled one).",
       "type": "array",
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1 }

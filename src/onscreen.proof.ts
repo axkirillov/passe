@@ -85,19 +85,19 @@ const row = (showing: string | null) =>
   scan(showing).sessions.find((candidate) => candidate.sessionId === sessionId);
 
 const off = row(null);
-check("the pi row has a relay window", off?.relay !== undefined, true);
-check("and the document is named", off?.relay?.document, "the-proof");
-check("the queue entry comes back with the row", off?.relay?.queued, entry);
-check("with nothing showing, the row is not on screen", off?.relay?.onScreen, false);
-check("and its detail says only that a document waits", off?.detail, "relay · the-proof");
+check("the pi row has a relay window", off?.request !== undefined, true);
+check("and the document is named", off?.request?.document, "the-proof");
+check("the queue entry comes back with the row", off?.request?.queued, entry);
+check("with nothing showing, the row is not on screen", off?.request?.onScreen, false);
+check("and its detail says only that a document waits", off?.detail, "request · the-proof");
 
 const on = row(url);
-check("with its own document showing, the pi row is on screen", on?.relay?.onScreen, true);
+check("with its own document showing, the pi row is on screen", on?.request?.onScreen, true);
 check("showing a document leaves the session order alone", scan(url).sessions.map(s => s.sessionId), scan().sessions.map(s => s.sessionId));
-check("its detail is unchanged because the highlight carries the state", on?.detail, "relay · the-proof");
+check("its detail is unchanged because the highlight carries the state", on?.detail, "request · the-proof");
 
 const other = row("http://127.0.0.1:10/");
-check("another document showing leaves it off screen", other?.relay?.onScreen, false);
+check("another document showing leaves it off screen", other?.request?.onScreen, false);
 
 done(fails === 0 ? 0 : 1);
 

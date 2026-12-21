@@ -12,6 +12,8 @@ for (const dir of [queue, sessions, join(home, "task"), join(home, "relay", "dis
   mkdirSync(dir, { recursive: true });
 }
 process.env.RELAY_QUEUE_DIR = queue;
+const { installRequests } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
 useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
@@ -102,12 +104,12 @@ try {
     }
   };
 
-  check("a relay process with no document in the queue is not a relay", row()?.relay, undefined);
+  check("a relay process with no document in the queue is not a relay", row()?.request, undefined);
 
   const at = Date.now();
   writeFileSync(join(queue, `${at}-${relayPid}.json`), JSON.stringify({ pid: relayPid, id: "20261109-103000-document-up", source: join(cwd, "doc.md"), since: at, task: cwd }));
   const up = row();
-  check("the session is seen with a relay window under it once its document is queued", up?.relay !== undefined, true);
+  check("the session is seen with a relay window under it once its document is queued", up?.request !== undefined, true);
 
   saveMessage({ agent: "claude", sessionId }, "Pick up the document work.\n");
   const asked = new Set<string>();
@@ -133,7 +135,7 @@ try {
   for (let i = 0; i < 200 && alive(relayPid); i++) await new Promise((done) => setTimeout(done, 20));
 
   const answered = row();
-  check("with the relay gone the row is at the border", answered?.relay, undefined);
+  check("with the relay gone the row is at the border", answered?.request, undefined);
 
   const live = await ask();
   check("and the session is asked to run passe handoff", asks.length, 1);

@@ -11,6 +11,10 @@ import type { InPane, Runtime } from "./lifecycle.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-lifecycle-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { installRequests, relayFixture } = await import("./fixture-requests.ts");
+installRequests(process.env.RELAY_QUEUE_DIR);
+const waitHost = await import("./waiting.ts");
+waitHost.useWakeConditions([relayFixture.wakeCondition]);
 useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
 const { agentUnder, flagsCarried, handoffSession, launchCommand, openSession } = await import("./lifecycle.ts");
 const { bornSize, paneField } = await import("./fixture-tmux.ts");
@@ -157,8 +161,8 @@ try {
   rmSync(messagePath(source), { recursive: true });
   let worktreesCreated = 0;
   const createWorktree = () => { worktreesCreated++; return cwd; };
-  const heldByRelay = await handoffSession({ ...source, relay: {} as Session["relay"] }, { cwd: createWorktree }, fake().io);
-  assert.equal(heldByRelay.ok, false);
+  const heldByRequest = await handoffSession({ ...source, request: {} as Session["request"] }, { cwd: createWorktree }, fake().io);
+  assert.equal(heldByRequest.ok, false);
   const leftOver = recordOfSession(source);
   if (leftOver?.state === "leaving") {
     assert.equal(leftOver.leaving?.step, "successor-ready", "a source left running without a window keeps its handoff step");
@@ -192,7 +196,7 @@ try {
   const parkKey = keyOf(source.cwd);
   ask({ mode: "park", cwd: source.cwd, agent: source.agent, worktree: source.worktree, sessionId: source.sessionId, pid: source.pid, scheduling: true });
   scheduleOn(parkKey, { relay: "20261201-121428-stale-relay" });
-  const blockedParkHandoff = await handoffSession({ ...source, relay: {} as Session["relay"] }, { cwd }, fake().io);
+  const blockedParkHandoff = await handoffSession({ ...source, request: {} as Session["request"] }, { cwd }, fake().io);
   assert.equal(blockedParkHandoff.ok, false);
   assert.equal(readParked(parkKey)?.sessionId, source.sessionId, "a handoff that does not start keeps the pending park");
   const clearedParkHandoff = await handoffSession(source, { cwd }, fake().io);

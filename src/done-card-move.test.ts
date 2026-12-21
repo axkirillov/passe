@@ -34,7 +34,7 @@ const js = ts.transpileModule(bodies.join("\n") + "\ndoneEnding", { compilerOpti
 const source = session("source", 100);
 const file = writeAsk("done", source, "Delivered the change.");
 const url = "http://127.0.0.1:9";
-source.relay = { onlyDoneAsk: true, source: file, onScreen: true };
+source.request = { onlyDoneAsk: true, source: file, onScreen: true };
 const rows = { sessions: [source] };
 const target = session("next", 101, source.recordId);
 const neighbor = session("next", 102);
@@ -54,7 +54,7 @@ const ending = runInNewContext(js, {
   askToArchive: archive, sendFromClickWatching: () => async (row: Session) => { effects.push(`send:${row.pid}`); return { ok: true }; },
   notDone, underway, post: (update: ActivityUpdate) => effects.push(update.state),
   recordDone: (row: Session) => effects.push(`record:${row.pid}`),
-  closeRelays: () => true, taskOf: () => "task", queue: () => [], acceptWaitMs: 0, acceptPollMs: 0, setTimeout,
+  closeRequests: () => true, taskOf: () => "task", queue: () => [], acceptWaitMs: 0, acceptPollMs: 0, setTimeout,
 });
 const done = ending({ ...askOf(file), url });
 const opened = doneCard.open({ endTarget: done.target, endTask: done.end, update() {}, decline: async () => ({ ok: true }) } as unknown as AskCardContext);

@@ -11,7 +11,7 @@ function check(label: string, got: unknown, want: unknown) {
   console.log(`FAIL ${label}\n     got  ${g}\n     want ${w}`);
 }
 
-const dirs = { relay: "/relay", agent: "/agent" };
+const dirs = { extensions: ["/relay"], agent: "/agent" };
 const argv = (command: string | undefined) => command === undefined ? undefined : specIn(command)?.argv;
 
 check("Claude resumes by conversation id", argv(resumeCommand("claude", "s-1", "--effort max", undefined, dirs)),
