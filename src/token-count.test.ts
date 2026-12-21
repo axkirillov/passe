@@ -7,7 +7,7 @@ process.env.RELAY_QUEUE_DIR = join(home, "relay", "queue");
 
 const { countClaude, subagentTranscripts } = await import("../plugins/claude/tokens.ts");
 const { countJournal: countPi, taskTokens, tokenCounter, costOf } = await import("./token-count.ts");
-const { defaultPrices } = await import("./prices.ts");
+const defaultPrices = { "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8 } };
 
 let fails = 0;
 function check(name: string, got: unknown, want: unknown) {
