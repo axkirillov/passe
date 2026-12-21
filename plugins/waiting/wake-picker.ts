@@ -1,9 +1,11 @@
-import { nineTomorrow, parseWhen } from "../../plugins/waiting/times.ts";
-import { moveOf } from "./keys.ts";
+import { nineTomorrow, parseWhen } from "./times.ts";
+import type { ReadyStart as Ready, WaitingCardApi } from "passe/plugin-api";
+
+export type MoveOf = (event: KeyboardEvent) => "up" | "down" | "pick" | "cancel" | "typing";
 
 type PickRow = { check: HTMLInputElement; details?: HTMLDetailsElement };
 
-export function wakePicker(report: (why: string) => void) {
+export function wakePicker(api: WaitingCardApi, moveOf: MoveOf, report: (why: string) => void) {
   const picks = document.getElementById("picks")!;
   const footer = document.getElementById("decision")!;
   const preset = document.getElementById("preset") as HTMLSelectElement;
@@ -108,7 +110,7 @@ export function wakePicker(report: (why: string) => void) {
     for (const { check } of rows.values()) check.disabled = true;
     counts();
     try {
-      const result = await passe.actions.decide(choices, at);
+      const result = await api.decide(choices, at);
       if (!result.ok && mine === generation) report(result.why);
     } catch { if (mine === generation) report("The wake choices could not be confirmed. Check the list before trying again."); }
     finally {

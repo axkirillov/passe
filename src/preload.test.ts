@@ -124,3 +124,16 @@ assert.deepEqual(tasksWith, { task: "a-task", catalog: supplied, mode: "tasks" }
 handlers.get("compose:open")!(null, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: supplied, trouble: null });
 assert.deepEqual(opened, { choice: { model: "verse", effort: "low" }, workflows: [], catalog: supplied, trouble: null, inbox: null, keys: {}, mac: false });
 console.log("ok   the real preload shares main's configured catalog, takes a fresh one on every open, and passes model picks through to main");
+
+const waitingCode = buildSync({ entryPoints: [new URL("./waiting-preload.ts", import.meta.url).pathname], bundle: true, platform: "node", format: "cjs", external: ["electron"], write: false });
+runInNewContext(waitingCode.outputFiles[0].text, sandbox);
+assert.deepEqual(Object.keys(bridge!).sort(), ["actions", "errors"]);
+const { actions } = bridge! as unknown as { actions: import("./plugin-api.ts").WaitingCardApi };
+actions.onOpen(() => {});
+actions.onReady(() => {});
+assert.ok(handlers.has("actions:open") && handlers.has("actions:ready"));
+await actions.run("session", "schedule", "CI passes");
+await actions.park("worktree", "pi", "session");
+actions.close();
+assert.deepEqual(calls.slice(-3), [["actions:run", "session", "schedule", "CI passes"], ["scheduled:park", "worktree", "pi", "session"], ["actions:close"]]);
+console.log("ok   the waiting card has its own bridge for steps, wake decisions and reporting errors");

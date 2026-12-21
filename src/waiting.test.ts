@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-waiting-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-const { bundledWaiting, useWaiting, waiting, waitingSettingsFile } = await import("./waiting.ts");
+const { bundledWaiting, useWaiting, waiting, waitingSteps, waitingPage, waitingSettingsFile } = await import("./waiting.ts");
 const { waitingOf } = await import("./waiting-api.ts");
 const { readWaitingSettings } = await import("./waiting-settings.ts");
 const { installedWaitingIn, loadPlugins } = await import("./plugins.ts");
@@ -57,7 +57,7 @@ try {
   assert.equal(waitingOf(bundled), bundled);
   console.log("ok   an exported waiting must carry every function core calls and a list of groups");
 
-  const { cli: _bundledCli, ...withoutCli } = bundled;
+  const { cli: _bundledCli, page: _bundledPage, ...withoutCli } = bundled;
   const replacement = { ...withoutCli, groups: [] };
   const factory = () => replacement;
   const offered = (...names: string[]): Plugins => ({ plugins: names.map(name => ({ name, dir: join(home, name), waiting: factory })), problems: [] });
@@ -75,6 +75,24 @@ try {
   assert.deepEqual((initWaiting(broken(() => { throw new Error("no api"); })) as Plugins).problems, ["plugin broken: no api"]);
   assert.equal(waiting(), bundled, "a factory that throws leaves passe's own waiting in place");
   console.log("ok   an installed plugin that exports a waiting factory replaces passe's own");
+
+  const folder = join(home, "custom");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "card.html"), "<html></html>");
+  writeFileSync(join(home, "outside.html"), "<html></html>");
+  const custom = { ...replacement, page: "card.html", steps: [{ act: "schedule", label: "Wait…", says: "choose a condition" }] } as const;
+  initWaiting({ plugins: [{ name: "custom", dir: folder, waiting: () => custom }], problems: [] });
+  assert.equal(waitingPage(), join(folder, "card.html"));
+  assert.deepEqual(waitingSteps(), custom.steps);
+  for (const page of ["missing.html", "bad.js", "../outside.html", join(folder, "card.html")]) {
+    assert.match(waitingOf({ ...custom, page }, folder) as string, /waiting.page/);
+  }
+  assert.match(waitingOf({ ...custom, steps: [...custom.steps, ...custom.steps] }, folder) as string, /waiting.steps/);
+  initWaiting(offered("mine"));
+  assert.equal(waitingPage(), undefined);
+  assert.deepEqual(waitingSteps(), bundled.steps);
+  useWaiting(undefined);
+  console.log("ok   the active plugin can supply a waiting card and choose the steps its menu offers");
 
   const none: Plugins = { plugins: [], problems: [] };
   const found = waitingCliIn(none, "schedule");

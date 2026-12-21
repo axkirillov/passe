@@ -15,15 +15,16 @@ function anyInstalled(dir: string): boolean {
 export function initWaiting(loaded?: Plugins, dir = pluginsDir()): Plugins | Promise<Plugins> {
   if (loaded) {
     const plugin = installedWaitingIn(loaded);
+    const owner = plugin && loaded.plugins.find(one => one.waiting === plugin);
     const started = plugin && startWaiting(plugin);
-    const checked = typeof started === "string" ? started : waitingOf(started);
+    const checked = typeof started === "string" ? started : waitingOf(started, owner?.dir);
     if (typeof checked === "string") {
       useWaiting(undefined);
-      const name = loaded.plugins.find(one => one.waiting === plugin)?.name ?? "waiting";
+      const name = owner?.name ?? "waiting";
       process.stderr.write(`passe: plugin ${name}: ${checked} passe uses its own waiting.\n`);
       return { ...loaded, problems: [...loaded.problems, `plugin ${name}: ${checked}`] };
     }
-    useWaiting(checked);
+    useWaiting(checked, owner && checked?.page ? join(owner.dir, checked.page) : undefined);
     return loaded;
   }
   if (!anyInstalled(dir)) {

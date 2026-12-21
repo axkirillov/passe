@@ -231,7 +231,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       await run("waiting", async () => {
         const { waitingOf } = await import("./waiting-api.ts");
         const { waitingApi } = await import("./waiting-host.ts");
-        const made = waitingOf(factory(waitingApi({ taskHome: home_ })));
+        const made = waitingOf(factory(waitingApi({ taskHome: home_ })), plugin.dir);
         if (typeof made === "string") throw new Error(made);
         if (!made) throw new Error("waiting must return an object.");
         return `offers ${made.groups.length} wait group(s)${made.cli ? ` and passe ${made.cli.name}` : ""}.`;

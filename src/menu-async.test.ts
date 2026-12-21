@@ -15,6 +15,7 @@ const js = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget
 const pendingRestart = { label: "High", flag: "--thinking high" };
 const session = { sessionId: "live", pendingRestart };
 const switcher = () => [];
+const steps = [{ act: "snooze", label: "Later" }];
 const expo = [{ kind: "act", act: "closeExpo" }];
 let keys = 0;
 const context = vm.createContext({
@@ -26,10 +27,10 @@ const context = vm.createContext({
   reloadModels() {},
   rowItems: (...args: unknown[]) => args,
   expoItems: () => expo,
-  waiting: () => ({}),
+  waitingSteps: () => steps,
 });
 const open = vm.runInContext(`${js}\nmenuItems`, context);
-assert.deepEqual(open("live"), [session, pendingRestart, switcher, true], "the drawn row supplies its actions without a scan or plugin discovery");
+assert.deepEqual(open("live"), [session, pendingRestart, switcher, steps], "the drawn row supplies its actions without a scan or plugin discovery");
 assert.equal(context.rowMenuUp, true);
 assert.equal(keys, 1);
 assert.equal(context.menuSource, session, "parking keeps the identity of the row whose menu opened");
