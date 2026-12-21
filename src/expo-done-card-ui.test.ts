@@ -91,8 +91,11 @@ try {
   const press = (key: string) => doc(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`);
   assert.equal(await mode(), "NORMAL");
   await wait(async () => await doc('document.hasFocus() && document.activeElement?.classList.contains("cm-content")') === true, "editor focus after card navigation");
-  if (process.env.PASSE_VISIBLE_CARD) child.stdin.write("press o\n");
-  else await press("o");
+  if (process.env.PASSE_VISIBLE_CARD) {
+    await doc('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))');
+    assert.equal(await doc('document.hasFocus() && document.activeElement?.classList.contains("cm-content")'), true);
+    child.stdin.write("press o\n");
+  } else await press("o");
   await wait(async () => await mode() === "INSERT", "o to open a line without clicking the editor");
   assert.equal(await doc(`document.execCommand("insertText", false, ${JSON.stringify(question)})`), true);
   await wait(async () => String(await doc("window.relayText()")).includes(question), "the edit in the card's text");
