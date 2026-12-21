@@ -146,7 +146,7 @@ import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
 import { bundledSettings, editablePlugins, folderSettingsProblems, settingsProblems, type EditablePlugin } from "./plugin-settings.ts";
 import { pluginSurfaces } from "./plugin-surface.ts";
 import type { SettingsEditorApi, SettingsFile } from "./plugin-api.ts";
-import type { WorkflowSettings } from "./workflows-api.ts";
+import type { WorkflowSettings } from "./plugin-api.ts";
 import { settingsEditor as bundledSettingsEditor } from "../plugins/settings-editor/index.ts";
 import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
 import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";

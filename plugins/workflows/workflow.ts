@@ -24,17 +24,14 @@ const retiredKeys = ["requiresTicket"];
 export const noSettings: Settings = { keepsHistory: false };
 const identifier = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 export function parse(text: string, stored = false): Parsed {
-  const lines = new host.LineCounter();
-  const doc = host.parseDocument(text, { lineCounter: lines, uniqueKeys: true });
+  const doc = host.yaml(text);
   const problem = (why: string, path: (string | number)[] = []): Parsed => {
-    const node = doc.getIn(path, true) as { range?: number[] } | undefined;
-    const at = lines.linePos(node?.range?.[0] ?? 0);
-    return { why: `line ${at.line}: ${why}` };
+    return { why: `line ${doc.line(path)}: ${why}` };
   };
   if (doc.errors.length) return { why: doc.errors[0].message };
   if (doc.warnings.length) return { why: doc.warnings[0].message };
   let value: unknown;
-  try { value = doc.toJS({ maxAliasCount: 0 }); }
+  try { value = doc.value(); }
   catch (e) { return problem(message(e)); }
   if (!record(value)) return problem("a workflow is a mapping with a phases list.");
   const stray = Object.keys(value).find((k) => k !== "phases" && !settingKeys.includes(k as typeof settingKeys[number]) && !(stored && retiredKeys.includes(k)));

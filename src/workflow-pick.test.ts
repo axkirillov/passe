@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { Entry, Phase } from "./workflows-api.ts";
+import type { Entry, Phase } from "./plugin-api.ts";
 import { freshName, listedWorkflows, picks as pickFrom, type Kind } from "./workflow-pick.ts";
 
 const phase = (name: string): Phase => ({ name, agent: "claude", model: "opus", effort: "high", instruction: "" });

@@ -1,7 +1,7 @@
 import type { Line, ParkedRow } from "passe/plugin-api";
 import { matches, movingTo, progress, runs as workflowRuns, type Owner, type Run } from "./workflow-run.ts";
 
-export function withWorkflows(line: Line, runs: readonly Run[] = workflowRuns()): Line {
+export function withWorkflows<L extends Line>(line: L, runs: readonly Run[] = workflowRuns()): L {
   const runFor = (row: Owner) => runs.find(run => matches(row, run.owner) || matches(row, run.pending?.source));
   const withPhase = (row: ParkedRow): ParkedRow => {
     const run = runFor(row);

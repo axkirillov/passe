@@ -36,7 +36,7 @@ import { onMachine } from "./machine.ts";
 import { ensureRecord } from "./record-steps.ts";
 import { harnessOfRecord } from "./session-record.ts";
 import { hostAddress, isHost } from "./session-host.ts";
-import type { WorkflowCommands } from "./workflows-api.ts";
+import type { WorkflowCommands } from "./plugin-api.ts";
 import { workflowsApi } from "./workflow-services.ts";
 import { workflowChoices, workflowsInUse } from "./workflows-use.ts";
 

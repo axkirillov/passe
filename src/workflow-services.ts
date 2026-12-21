@@ -3,7 +3,7 @@ import { launchApi, type Runtime } from "./lifecycle.ts";
 import { relayPath } from "./relay-bin.ts";
 import { taskHome } from "./paths.ts";
 import { noWorkflows, workflowsInUse } from "./workflows-use.ts";
-import type { FirstLaunchRun, StartingRun, WorkflowStart, WorkflowsApi } from "./workflows-api.ts";
+import type { FirstLaunchRun, StartingRun, WorkflowStart, WorkflowsApi } from "./plugin-api.ts";
 
 export function workflowsApi(parts: Partial<Omit<WorkflowsApi, "taskHome" | "sessions" | "probe">> & { env?: () => NodeJS.ProcessEnv; io?: Runtime } = {}): WorkflowsApi {
   const { env, io, ...rest } = parts;

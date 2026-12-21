@@ -1,7 +1,7 @@
 import type { Line } from "./line.ts";
 import type { Plugin } from "./plugins.ts";
 import { workflowHost } from "./workflow-host.ts";
-import type { PluginWorkflows, Workflow, WorkflowRow as Run, WorkflowsApi } from "./workflows-api.ts";
+import type { PluginWorkflows, Workflow, WorkflowRow as Run, WorkflowsApi } from "./plugin-api.ts";
 
 export type Runner = { plugin: Plugin; workflows: PluginWorkflows };
 

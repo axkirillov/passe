@@ -24,7 +24,9 @@ import { moveIn } from "./task-layout.ts";
 import { readStateText } from "./state-file.ts";
 import { LineCounter, parseDocument, stringify } from "yaml";
 
-export function workflowHost() {
+import type { WorkflowHost } from "./plugin-api.ts";
+
+export function workflowHost(): WorkflowHost {
   return {
     stamped, taskOf,
     harnessOf,
@@ -49,8 +51,19 @@ export function workflowHost() {
     matches,
     allRecords, recordsAt,
     readStateText, moveIn,
-    LineCounter, parseDocument, stringify,
+    yaml(text) {
+      const lines = new LineCounter();
+      const doc = parseDocument(text, { lineCounter: lines, uniqueKeys: true });
+      return {
+        errors: doc.errors,
+        warnings: doc.warnings,
+        line(path) {
+          const node = doc.getIn(path, true) as { range?: number[] } | undefined;
+          return lines.linePos(node?.range?.[0] ?? 0).line;
+        },
+        value: () => doc.toJS({ maxAliasCount: 0 }),
+      };
+    },
+    stringify,
   };
 }
-
-export type WorkflowHost = ReturnType<typeof workflowHost>;

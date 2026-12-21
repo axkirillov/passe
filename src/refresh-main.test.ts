@@ -12,7 +12,7 @@ import { refreshQueue } from "./refresh-queue.ts";
 import { scanKey } from "./line.ts";
 import { guestRestarted } from "./session-record.ts";
 import { workflowActivityUpdates } from "../plugins/workflows/blocked-workflows.ts";
-import type { WorkflowActivity } from "./workflows-api.ts";
+import type { WorkflowActivity } from "./plugin-api.ts";
 import { wakeUpdates } from "./wake-launch.ts";
 import { roundDir } from "./paths.ts";
 import { wentDown } from "./record-check.ts";

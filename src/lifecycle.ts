@@ -35,7 +35,7 @@ import { retireLaunch } from "./retire-launch.ts";
 import { sealFirstLaunch, taskRound, type FirstLaunch } from "./first-launch.ts";
 import { noWorkflows, workflowsInUse } from "./workflows-use.ts";
 import { firstLaunchWorkflow, workflowsApi } from "./workflow-services.ts";
-import type { FirstLaunchRun, HandoffRun, PhaseEnd, WorkflowRow } from "./workflows-api.ts";
+import type { FirstLaunchRun, HandoffRun, PhaseEnd, WorkflowRow } from "./plugin-api.ts";
 import { agentSpec, paneCommand, recordEnv, type Plugins } from "./agent-launch.ts";
 import { initialTaskPrompt, onMachine } from "./machine.ts";
 import { recordFailed, recordFound, recordLaunch, recordPane } from "./launch-record.ts";

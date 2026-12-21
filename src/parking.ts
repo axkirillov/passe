@@ -11,7 +11,7 @@ import { modelFor, modelPick, pickFlags, type ModelPick } from "./models.ts";
 import { claimed, dir as logDir, idOf, open as logFor, roundFor } from "./log.ts";
 import { workflowsInUse } from "./workflows-use.ts";
 import type { Owner } from "./session-identity.ts";
-import type { Recovery } from "./workflows-api.ts";
+import type { Recovery } from "./plugin-api.ts";
 import { endSession, rememberSession, taskIdFor } from "./task-history.ts";
 import { forget, keyOf, noted, notePath, parked, pendingIntent, read, sameOwner, scheduleOn, settled, waiting as waitingStops, wakeOf, type Asking, type Parked, type Wake } from "./parked.ts";
 import { backendOf } from "./multiplexer.ts";

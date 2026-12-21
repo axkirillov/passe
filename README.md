@@ -1333,7 +1333,7 @@ Import `PluginWorkflows` and `WorkflowsApi` as types from `passe/plugin-api`. Ea
 `bind` with services for task files, folder locks, model lookup and session records. Launch and
 handoff hooks also receive `passe.sessions` for starting a session, handing off and retiring the
 source. Two providers are an error that names both, and then none is used. Without one, passe
-has no workflows. See `src/workflows-api.ts` for the hook signatures.
+has no workflows. See `src/plugin-api.ts` for the hook signatures.
 
 **`namedPicks`**: `{ picks(settings) }` gives names for a model and an effort. Passe hands `picks`
 the plugin's parsed `plugin.json` and gets back `{ [name]: { model, effort } }`, which it checks

@@ -1,4 +1,4 @@
-import type { Entry } from "./workflows-api.ts";
+import type { Entry } from "./plugin-api.ts";
 
 export type Pick = { name: string; says: string; fresh: boolean; why?: string };
 export type Kind = "workflow" | "theme" | "plugin";
