@@ -1,3 +1,4 @@
+import { steps } from "../plugins/waiting/steps.ts";
 import { waiting as bundledPlugin } from "../plugins/waiting/index.ts";
 import type { PluginWaiting, WaitingPlugin } from "./waiting-api.ts";
 import { waitingApi } from "./waiting-host.ts";
@@ -20,7 +21,19 @@ export function waiting(): PluginWaiting | undefined {
   return waitingSettings().enabled ? bundledWaiting() : undefined;
 }
 
-export function useWaiting(replacement: PluginWaiting | undefined): void {
+export function waitingSteps() {
+  const active = waiting();
+  return active ? active.steps ?? steps : [];
+}
+
+let installedPage: string | undefined;
+
+export function waitingPage(): string | undefined {
+  return installedPage;
+}
+
+export function useWaiting(replacement: PluginWaiting | undefined, page?: string): void {
+  installedPage = page;
   installed = replacement;
 }
 

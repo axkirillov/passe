@@ -14,7 +14,7 @@ default plugin or a setting, and a user can replace it.
 
 The core keeps only what every setup needs and nothing else can own:
 
-- starting, recording, handing off and ending sessions;
+- starting, recording, handing off and ending sessions, including saving a pending start with a note;
 - tasks, their logs and artifacts as stored data;
 - worktrees;
 - the window as a frame: the slots panes go into, keyboard routing, and the place cards appear;
@@ -24,7 +24,7 @@ The core keeps only what every setup needs and nothing else can own:
 
 Everything else ships as a default plugin in `plugins/`. A default plugin is on unless an installed
 plugin replaces it, the way the expo is now. That includes relay, which draws the document; the
-line; the Activity, Inbox and Done tabs; the palette; the cards; parking, scheduling and waking;
+line; the Activity, Inbox and Done tabs; the palette; the cards; scheduling and automatic wake checks;
 workflows; and the settings editor. Some opinions ship as optional plugins instead, off until a user
 installs them, such as the idle check and aliases. Parts of passe that are still built in are being
 moved out in this direction. See [Plugins](#plugins) for what a plugin can do today.
@@ -111,7 +111,7 @@ next turn. A message sent from inside a session says which session wrote it. Pas
 scheduled, not running, on its way out, or waiting on an unanswered relay; for an idle session it waits until the message
 shows in the transcript, and a busy one reads it after its current turn. `open` with `--message` on a session that is
 already open fails and points to `send`, so the message is never dropped.
-`schedule <worktree>…` gives other sessions a wake from outside; see "Scheduling other sessions" below. A worktree is
+`schedule <worktree>…` uses the [waiting plugin](plugins/waiting/README.md#scheduling-other-sessions) to give other sessions a wake. A worktree is
 named by its name, `repo/worktree` as `passe sessions` prints it, or its path. `move` resumes the same conversation; `open` leaves the caller alone.
 Harness plugins choose how to resume conversations. Claude Code uses the session ID and copies the
 transcript without overwriting when moving across worktrees. pi and Codex use an exact journal path.
@@ -288,15 +288,9 @@ and Archive leave the menu and a line reads *Parking — waiting for its note.* 
 parking cannot be taken back; asking again is refused as already being parked. See *Parking a
 session*.
 
-**Snooze it…** sits under Park it. It is parking with a time: a card opens on the snooze
-step (9:00 tomorrow, 9:00 next Monday, or a time you type), the session writes its note and stops,
-and at that time it comes back on the wake card. While it writes, its row reads *writing its
-handoff, then it sleeps until …*.
-
-**Schedule it…** is under Snooze it. It is parking with a condition: a card opens on a field
-where you write, in plain words, what the session waits for. The session turns exactly those words
-into a shell command, and passe offers to wake it once that command exits 0. The Waiting group
-shows your words. See *Scheduling a session*.
+The bundled [waiting plugin](plugins/waiting/README.md) adds **Snooze it…** for a time
+and **Schedule it…** for a condition. Both ask the session to leave a note and stop.
+The wake card offers to start it again when the time comes or the condition is met.
 
 **Archive it** is beside it, and it is parking with the worktree taken away. The same kind of message
 goes to the pane, ending in `passe archive --message <file.md>`; once that has run, passe captures the branch, the
@@ -1279,14 +1273,13 @@ the plugin's parsed `plugin.json` and gets back `{ [name]: { model, effort } }`,
 against the models. One plugin may provide it, such as [aliases](plugins/aliases/README.md).
 Without one, passe knows no alias.
 
-**`waiting`**: `waiting(passe)` is called once when the plugin loads and returns how sessions
-wait: its line groups and row text, the snooze and schedule steps, the wake checks, the wake
-card's reason and an optional `cli` such as `passe schedule`. `passe` is a `WaitingApi`: pending
-starts, `run(command, cwd, timeoutMs)`, `find(names)`, `askToStop`, `endCaller` and `send`. A
-pending start's `wake` is the plugin's own data; passe only asks whether there is one. One plugin
-may provide it, and it replaces the bundled [waiting](plugins/waiting/) plugin. With no
-replacement and `enabled: false` in `~/.task/plugins/waiting/plugin.json`, sessions can still be
-parked and woken by hand.
+**`waiting`** lets one plugin replace [how sessions wait](plugins/waiting/README.md#replacing-waiting).
+Export a synchronous `waiting(passe: WaitingApi): PluginWaiting` factory from `index.ts`.
+Passe supplies pending starts, session lookup, requests to stop with a note, command execution
+in a worktree and the active log plugin's instructions. The plugin owns the wake data, checks,
+line groups and text, reminders and optional `schedule` command. Its `steps` choose the row
+actions and its `page` draws the wake card and inputs through `WaitingCardApi`. Omit either
+to use the bundled default. See [the types](src/plugin-api.ts) and [the default factory](plugins/waiting/index.ts).
 
 **`prices`**: `{ prices(settings) }` gives dollars per million tokens for each model, which the
 token usage view uses for costs. Passe hands `prices` the plugin's parsed `plugin.json` and gets
@@ -2164,28 +2157,12 @@ its tool calls, is not included.
 Passe passes the message as the agent's first prompt, and verifies that
 the successor recorded that prompt before closing the source pane.
 
-### Scheduling a long background job
+### Background jobs and unanswered relays
 
-A session idle on a background job for **half its prompt cache's lifetime** gets this pasted in, for
-Claude and pi alike: “Bring your log up to date, write a note, and schedule yourself with `passe
-schedule`.” The session stops instead of waiting past the cache's expiry, and comes back from its note
-when the wake command succeeds. Claude's lifetime is read from the newest cache write in its transcript,
-one hour or five minutes; pi's is taken as one hour. The clock starts at the row's status time, or at the last
-moment the row still had a relay window open if that is later, so answering a window that was open a long
-time does not set it off. Relay-held and settling sessions are skipped.
-
-### Parking a session on an unanswered relay
-
-A session idle on its own relay window for **half its prompt cache's lifetime** is asked to park: “This
-session is being parked. The window stays open, and the user's answer starts the next session. Bring your
-log up to date and run `passe park --message <file.md>` as your last action.” Passe closes it; the window stays open, because relay serves it from a
-process of its own. The row waits for the answer. Answering the window wakes the session at once, without
-a wake card, and the new session's first message carries the user's edits from the round's `diff.patch`.
-Closing the window without a reply leaves the session parked; wake it from its row. A window whose
-session ended any other way also stays open, and answering it only saves the answer in the round.
-
-Passe skips automatic parking while a **Done** card is open or queued for the session, even if it
-also has another relay waiting. The card needs a live session to end the task.
+The [waiting plugin](plugins/waiting/README.md#background-jobs-and-unanswered-relays)
+asks sessions on long background jobs to schedule themselves. It can also park a session
+while leaving its relay open. Answering the relay starts a new session with your edits.
+Closing it without answering leaves the session parked.
 
 ### Asking whether an idle task is done
 
@@ -2394,195 +2371,48 @@ live.
 
 ## Parking a session
 
-Closing is instant and tells the session nothing — it kills the pane mid-sentence. Parking is the
-other ending: the session is asked to stop, and it gets a turn to say where it stopped.
+Choose **Park it** or run `passe park <worktree>` to ask a running session to leave a
+handoff note and stop. Manual parking and waking are core capabilities. They work with
+the [waiting plugin](plugins/waiting/README.md) disabled.
 
-```
- PARKED  1
- reconcile                                                   14h
- billing
- Four gates written, the fifth is half done. Start at gate five.
-```
+Passe records the request in `~/.task/parked/<key>.json` and shows **Parking — waiting for
+its note.** The session runs `passe park --message <file.md>` as its last action.
+Passe saves the nonempty note in `~/.task/parked/<key>.md` and closes the pane. If the
+session exits first, Passe confirms the process is gone and shows *parked without a note*.
+The branch, worktree and conversation stay on disk.
 
-In **Parked**, the handoff note follows the worktree details. When the Line shows different
-groups together, `parked` appears beside the repository. A session that left no note says
-`parked without a note` in either view.
+A parking request cannot be withdrawn. Answer any outstanding relay first. When the session's
+own relay is on screen, choosing Park from its row accepts that document as it stands before
+sending the request.
 
-**Park it** is a row action, above **Close**. It pastes one paragraph into the
-pane: bring the log up to date, write a note to a markdown file — the instruction for
-whoever opens this work next — then run `passe park --message <file.md>` and do nothing after it. One paragraph is not a style choice.
-It was one paragraph when sends joined lines with spaces; `src/parking.test.ts` still holds the
-message to that shape.
+In **Parked**, the row shows the note, worktree and any workflow phase. The row menu offers
+these actions.
 
-The keypress ends nothing. It writes `~/.task/parked/<key>.json`, keyed on the worktree the way
-logs are, and returns. The row then reads `writing its handoff, then it stops`, and the menu
-shows *Parking — waiting for its note.* where Park, Archive and Close were. Nothing takes the request back:
-asking a second time is refused as already being parked. A session
-holding an unanswered relay is refused rather than asked — answer that window first, or the
-question dies with the pane. The one exception is that session's own document on screen: parking
-from the row's menu accepts it as it stands, waits for its relay to end, and then asks.
-A second relay the session opens before that is refused as usual.
+- **Wake now** or `passe unpark <worktree>` starts a fresh session with the handoff prompt
+  and note on the saved model and effort. Choose another model and effort from the menu
+  to override them. An unavailable model falls back to the harness default.
+- **Forget** removes the pending start and keeps the note and worktree on disk.
+- **Archive it** saves the Git state and removes the worktree. See
+  [Archiving a parked session](#archiving-a-parked-session).
 
-**The command is the signal.** `passe park --message <file.md>` finds the session it runs in,
-refuses an empty file, copies the text to `~/.task/parked/<key>.md`, and marks the record ready.
-The next `settle()` closes the pane and stamps the record. Passe does not watch for the note to
-appear, so a note caught mid-write can never close a session.
-
-A session can also simply end first. The record carries its pid, so one that exited without writing
-is parked *without a note* only when `process.kill(pid, 0)` says the process is really gone. The
-line scan alone would not do: a `ps` that timed out would mis-park a live session and leave its
-pane running.
-
-**Bringing it back opens a new session, not the old one.** Right-click the parked row and choose
-**Wake now**, at the top of the menu, to bring it back on the model and effort it was parked on. A
-model that is no longer in the list falls back to that harness's default model, and an effort the
-record never kept falls back to the model's first effort. To wake it on something else, choose any model and effort below;
-that choice supplies the new session's harness too. The model and effort the session was parked on
-carry a tick; a session parked before the record kept its effort has only its model ticked, or nothing. The
-new session opens on the worktree with the prompt every handoff uses — the task, the log, the
-prior transcripts — and one line more: the note is the instruction the parked session left, start
-there. The log and the note are two documents and stay two. The log is the standing
-record of the work; the note is written at parking time and addressed to whoever picks the work up.
-**Forget** is in the same menu; it drops the offer and leaves the note and the worktree on disk.
-**Archive it** sits above Forget; see *Archiving a parked session* under *archived — sessions whose
-tree was taken away*.
-
-The group sits between the live sessions and *was open*, because a parked session is neither. Above
-*was open*, because this list was made on purpose; below the running rows, because nothing in it is
-running. `bin/passe --print` gets a `PARKED` block in the same place. In both views, a parked
-session that belongs to a workflow shows the workflow name and current phase above its note.
-
-Nothing about the worktree, the branch or the conversation on disk is touched by parking. A parked
-session is not held, not asleep and not lost: it has ended, and what it left behind is one file
-addressed to whoever opens the work next.
-
-**Archiving is this protocol with one more step at the end.** **Archive it** writes the same kind of
-request — `src/parked.ts` carries a `mode` of `park` or `archive` and both wait the same way — sends
-the same shape of message, waits for the same note to appear, and refuses for the same reasons. Only
-the settling differs: an archive captures the git state, removes the worktree and writes a durable
-record, where a park stamps the request and stops. It ends in `passe archive --message <file.md>` instead. So everything above about the message, the
-command being the signal, a session that ends before it writes, and the request that cannot be taken back
-reads the same for archiving. See *archived — sessions whose tree was taken away* for what happens after
-the command runs.
-
-**A workflow parks with its session.** The beat that finds a running workflow's owner missing asks
-whether that worktree has a parking record, or an archive record because the session was archived
-or closed into the bin, before it calls anything wrong: with one, the run goes to `parked` and
-says whether waking or restoring brings it back; without one, it is orphaned and Activity carries
-the error. A parked
-run is not blocked, so it posts no error, and it is the one state a run comes back from
-without its old session id — `bring it back` opens a new session with a new id, and the next beat
-hands the workflow to whatever claude or pi is now in that worktree for the phase. Everything a
-parked run needs is already on disk, so this holds across a restart of passe, and a run left
-blocked by a parking that predates this behaviour is moved to `parked` the first time it is seen.
+A workflow stays parked with its session, including across a Passe restart. The next
+session takes over the same phase when it wakes.
 
 ## Scheduling a session
 
-A session with a wake stops like a parked one. If you pick a time, it appears under **Scheduled**
-with its wake time. If you set a condition, it appears under **Waiting** with what it waits for.
-If the session belongs to a workflow, its row also shows the workflow name and current phase.
-In either group, passe asks whether to wake it when the time comes or the condition is met.
+The bundled [waiting plugin](plugins/waiting/README.md) adds time and command checks
+to parking. Use **Snooze it…** to pick a time or **Schedule it…** to describe a condition.
+The plugin supplies the **Scheduled** and **Waiting** groups, `passe schedule` and the
+[wake card](plugins/waiting/README.md#wake-card).
 
-**Schedule it…** is in the row menu under **Snooze it…**. It asks
-what the session should wait for, in plain words, such as `CI on PR 412 is green`; an empty answer
-is refused. Then it pastes one paragraph into the pane: here is the condition in the user's words,
-bring the log up to date, write the note to a markdown file, and run
-`passe schedule '<command>' --waiting-on '<the user's words>' --message <file.md>` last, with a
-command that checks exactly that condition. passe keeps your words and shows them on the row, even
-if the session passes others to `--waiting-on`. You can also just tell the session to schedule
-itself; the command works without the menu, and then the row shows the session's own words.
+To keep only manual parking and waking, set `"enabled": false` in
+`~/.task/plugins/waiting/plugin.json` with no replacement installed. Existing waits appear
+in **Parked** and keep their notes. See [the plugin settings](plugins/waiting/README.md#settings)
+for check intervals, timeouts and compatibility with the older `schedule` setting.
 
-**Snooze it…** picks a time instead of a condition. The record gets that wake time at once, the
-session runs a plain `passe park`, and the row appears under Scheduled.
+## Settings
 
-`passe schedule '<command>' --waiting-on '<plain words>' --message <file.md>` finds the session it runs in. It refuses an empty
-note, and it refuses a missing `--waiting-on`: a few plain words saying what the session waits for,
-such as `CI on the reconcile fix to go green`. Then it saves the note, saves the command and those
-words on the parking record as `wake`, and marks the record ready; passe closes the pane, the same way parking does. A session that
-ends before it gives a command is parked, not lost.
-
-**Scheduling other sessions.** `passe schedule <worktree>…` without `--message` gives each named
-session a wake, from any shell or session. Name every session; there is no "all". Give exactly one of:
-
-- `--at '<time>'`: `30m`, `2h`, `1d`, `14:30`, `thu 09:00` or `2026-11-26 09:00`. A weekday is the
-  next such day; today counts only if the time has not passed yet.
-- `--until '<command>' --waiting-on '<plain words>'`, optionally with `--every <span>`: passe checks the command as it checks the session's own.
-- `--when '<plain words>'`: each running session turns the words into its own command, as
-  **Schedule it…** does.
-
-A running session gets the wake on its record at once, then is asked to bring its log up to date,
-write its note and run `passe park --message <file.md>`. A parked or scheduled session gets the new
-wake in place of the old one, and nothing is sent; `--when` is refused for it, since nothing is
-running to turn the words into a command. An unknown name stops the command before any session is
-asked. A session already being parked or archived is left alone and reported, and the command
-then exits 1.
-
-**Checking.** Every 60 seconds passe runs each command with `zsh -c` in the session's worktree.
-`everySeconds` in the waiting plugin's settings changes that default (see *Settings*). A schedule can give its own
-cadence with `--every`: a whole number and one unit, `30m`, `2h` or `1d`, and nothing shorter than a minute.
-Use it when the check calls a rate-limited service or the thing waited for is slow, such as a comment on a
-Jira ticket checked once a day. The first check runs at once either way, then once per interval.
-A run that takes over 30 seconds counts as *not yet*. The row shows the session's own words for what it
-waits for, not the command. Only when more than three check intervals pass without a check does
-the row add `last checked 5m ago`, in the colour of a thing that needs you. `passe --print` includes
-`waits for: … — checked 40s ago, not yet` even when checks are on time. A schedule with its own cadence adds it, on the row and in
-`--print` alike: `a comment on PROJ-1, checks daily`; the stalled warning then waits for three of its own
-intervals, not three minutes. A session scheduled before
-`--waiting-on` existed has no words, so its row shows the command. When a command exits 0, passe stops checking it and the row turns ready.
-
-**Waking asks first.** When a session turns ready, a card opens in the middle of passe's
-window. With several ready sessions, check the ones to wake. None start checked.
-Each row shows the task and one reason to wake it: the `Why wake: ` sentence from its handoff,
-if present, or the reason it became ready. Expand **Details** for the full note, wake reason and
-identifiers such as the worktree, repository and PR.
-
-The button shows the counts, for example **Wake 3 · Snooze 12**. Press it once to apply both choices.
-Unchecked sessions come back at 09:00 tomorrow unless you choose **Custom time…** and enter another time. With nothing
-checked the button only snoozes; with everything checked it only wakes. A refresh keeps your choices
-for sessions that are still ready. Sessions arriving after you submit are not part of that decision.
-
-If a session host cannot confirm a wake, choose **Retry** on **It was not woken** in Activity.
-Passe rechecks the original run on the machine that received the wake. If the worker slot is still
-free, the host seals it so a delayed worker cannot start. Only a confirmed launch failure allows
-one new session from the saved note with the same model and effort. A missing run, an unreachable
-host or a worker that may still start leaves the note in place.
-
-For a single ready session the card offers Wake, Snooze or Park:
-
-- **Wake** opens a new session on the worktree, on the model and effort it was scheduled on, with
-  the handoff prompt, the note, and a line saying why it woke. The session leaves the card at
-  once, and the waking goes on under Activity; if it fails, Activity says why.
-- **Snooze** offers 9:00 tomorrow, 9:00 next Monday, or a time you type (`14:30`, `2h`, `30m`,
-  `1d`, `thu 09:00`, `2026-10-07 09:00`). A snooze replaces the command with that time. When the time comes,
-  the session is ready again and the card comes back.
-- **Park it** cancels the wake. The session moves to Parked without starting an agent or changing
-  its handoff note, worktree or workflow phase. You can still wake it manually later.
-
-| Key | Does |
-| --- | --- |
-| `↑↓`, `Space` | With several sessions, move between checkboxes and toggle a choice |
-| `Tab` | Reach the handoff notes, snooze time and apply button |
-| `↵` | Apply the choices from the checkboxes or the button |
-| `W`, `S`, `P` | With one session, Wake, Snooze or Park it |
-| `↑↓`, `↵` | With one session, move between actions and run one |
-| typing, then `↵` | In the snooze step, snoozes to the typed time |
-| `esc` | Back from the snooze step |
-
-The card does not take focus from another app. For the first 0.6 seconds after it opens by itself it
-ignores keys, so a keystroke meant for a pane does not answer it. If another overlay is up, the card
-waits until it closes.
-
-The card stays until you wake, snooze or park every session on it. Neither `esc` nor a click outside closes
-it, because a ready session that is waved away waits unseen. A ready row stays under Scheduled or
-Waiting and says “ready to wake.” Click the row to open the card again.
-
-The row menu in either group has **Wake now**, **Park it**, **Archive it** and **Forget**. Park it keeps the
-session available for a manual wake; Forget removes it from the line but leaves the note and worktree on disk. Archive it archives the session as a parked one is, and
-the condition is not checked again. A schedule has no expiry.
-
-Scheduled and Waiting come before Parked. `passe --print` uses the same groups.
-
-**Settings.** Set the context handoff limit and the card keymap in `~/.task/passe.json`.
+Set the context handoff limit and the card keymap in `~/.task/passe.json`.
 
 ```json
 {
@@ -2590,16 +2420,6 @@ Scheduled and Waiting come before Parked. `passe --print` uses the same groups.
   "cardKeymap": "vim"
 }
 ```
-
-How often scheduled sessions are checked, and how long one check may run, are the waiting plugin's
-settings, in `~/.task/plugins/waiting/plugin.json`:
-
-```json
-{ "enabled": true, "everySeconds": 60, "timeoutSeconds": 30 }
-```
-
-When that file does not set `everySeconds` or `timeoutSeconds`, passe still reads them from an older
-`"schedule": { "everySeconds": …, "timeoutSeconds": … }` key in `passe.json`.
 
 A missing file or key means these values. `handoffLimit` is the context size in tokens at which
 passe sends its first handoff reminder (repeating every 10k tokens after a turn ends); a row

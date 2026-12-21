@@ -50,7 +50,7 @@ import { dismissOf } from "./dismiss.ts";
 import { menuBarTitle, plainText, readLineSnapshot, readOldMs, scan, scanAsync, scanKey, stale, type ScanArgs, type Agent, type Line, type LineScan, type Session } from "./line.ts";
 import { refreshQueue } from "./refresh-queue.ts";
 import { front } from "./front.ts";
-import { waiting, type StopAsk } from "./waiting.ts";
+import { waiting, waitingPage, waitingSteps, type StopAsk } from "./waiting.ts";
 import { initWaiting } from "./waiting-load.ts";
 import { waitingSend } from "./waiting-host.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
@@ -2488,7 +2488,7 @@ function main() {
   async function openActions(step: Step, sessionId: string, selected?: Session) {
     if (!win || quitting || !waiting()) return;
     const session = selected ?? (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
-    const card = session ? cardOf(session) : undefined;
+    const card = session ? cardOf(session, waitingSteps()) : undefined;
     if (!card || !win || quitting) return;
     if (waking) wakePending = true;
     waking = false;
@@ -2577,18 +2577,21 @@ function main() {
   function makeActionsView(): WebContentsView {
     const view = new WebContentsView({
       webPreferences: {
-        preload: join(__dirname, "preload.cjs"),
+        preload: join(__dirname, "waiting-preload.cjs"),
         contextIsolation: true,
         nodeIntegration: false,
         transparent: true,
       },
     });
     view.setBackgroundColor("#00000000");
-    view.webContents.loadFile(join(__dirname, "actions.html"));
+    view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    view.webContents.on("will-navigate", event => event.preventDefault());
+    view.webContents.loadFile(waitingPage() ?? join(__dirname, "waiting.html"));
     view.webContents.on("did-finish-load", () => {
-      actionsReady = true;
+      if (view === actionsView) actionsReady = true;
     });
     view.webContents.on("did-fail-load", (_e, code, description) => {
+      if (view !== actionsView) return;
       process.stderr.write(`passe: the session actions would not load (${code} ${description})\n`);
       endActions();
     });
@@ -2598,22 +2601,23 @@ function main() {
 
   async function runAction(sessionId: unknown, act: unknown, offer?: unknown) {
     if (typeof sessionId !== "string" || !sessionId) return { ok: false as const, why: "no session was named." };
-    if (act !== "park" && act !== "snooze" && act !== "schedule" && act !== "archive" && act !== "done" && act !== "close") {
-      return { ok: false as const, why: "that is not one of the session's actions." };
+    const found = actionsSource;
+    if (!found || found.sessionId !== sessionId || !cardOf(found, waitingSteps())?.actions.some(action => action.act === act)) {
+      return { ok: false as const, why: "that action is no longer available for this session." };
     }
-    if (act === "snooze" && (typeof offer !== "number" || !Number.isFinite(offer) || offer <= Date.now())) return { ok: false as const, why: "choose a time that has not passed yet." };
-    if (act === "schedule" && (typeof offer !== "string" || !offer.trim())) return { ok: false as const, why: "write what the session should wait for." };
-    const selected = (act === "snooze" || act === "park" || act === "schedule") && actionsSource?.sessionId === sessionId ? actionsSource : undefined;
-    const found = selected ?? (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
-    if (!found) return { ok: false as const, why: "that session is not there any more." };
+    let stop: StopAsk;
+    if (act === "snooze" && typeof offer === "number" && Number.isFinite(offer) && offer > Date.now()) stop = { how: act, at: offer };
+    else if (act === "schedule" && typeof offer === "string" && offer.trim()) stop = { how: act, condition: offer };
+    else return { ok: false as const, why: act === "snooze" ? "choose a time that has not passed yet." : "write what the session should wait for." };
     const already = actingOn.get(sessionId);
     if (already) return { ok: false as const, why: `${found.worktree}: ${underway[already].toLowerCase()} is still running.` };
     endActions();
-    void actAside(found, act, offer as number | string | undefined);
+    void actAside(found, stop);
     return { ok: true as const };
   }
 
-  async function actAside(session: Session, act: Lifecycle, offer?: number | string) {
+  async function actAside(session: Session, stop: Extract<StopAsk, { how: Step }>) {
+    const act = stop.how;
     const id = randomUUID();
     const target = session.named ?? session.worktree;
     const tell = (state: ActivityUpdate["state"], title: string, detail: string) => post({ id, state, title, detail, target, error: `${act}:${session.cwd}` });
@@ -2621,10 +2625,7 @@ function main() {
     tell("running", underway[act], "Starting…");
     try {
       await redrawn();
-      const stop: StopAsk | undefined = act === "snooze" ? { how: "snooze", at: offer as number }
-        : act === "schedule" ? { how: "schedule", condition: offer as string } : act === "park" ? { how: "park" } : undefined;
-      const done = stop ? await parkRow(session.sessionId, stop, session)
-        : await rowAct(session.sessionId, act, (step) => tell("running", underway[act], step), id);
+      const done = await parkRow(session.sessionId, stop, session);
       if (done && !done.ok) return tell("attention", notDone(act, done), done.why);
       const note = done && "note" in done ? done.note : undefined;
       tell(done && "awaitsNote" in done && done.awaitsNote ? "running" : "success", underway[act], note ?? "Finished.");
@@ -3881,7 +3882,7 @@ function main() {
     menuSource = line?.sessions.find((s) => s.sessionId === sessionId);
     if (!menuSource) return line?.expos?.some((s) => s.sessionId === sessionId) ? expoItems() : [];
     if (typeof lineSwitcher === "function") reloadModels();
-    return rowItems(menuSource, menuSource.pendingRestart, lineSwitcher, waiting() !== undefined);
+    return rowItems(menuSource, menuSource.pendingRestart, lineSwitcher, waitingSteps());
   }
 
   async function closeExpo(sessionId: string) {
@@ -4130,7 +4131,16 @@ function main() {
       useNamedPicks(namedPicksIn(loaded));
       usePrices(pricesIn(loaded));
       reloadModels();
+      const previousPage = waitingPage();
       void initWaiting(loaded);
+      if (actionsView && (previousPage !== waitingPage() || !waiting())) {
+        const previous = actionsView;
+        actionsView = null;
+        actionsReady = false;
+        if (acting && win) win.contentView.removeChildView(previous);
+        previous.webContents.close();
+        endActions();
+      }
       useDoneHistory(doneHistoryIn(loaded));
       useTabs(loaded);
       useComposeCard(composeCardIn(loaded));

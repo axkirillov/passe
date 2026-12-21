@@ -399,7 +399,25 @@ export type WaitingApi = {
   readMessage(file: string): string;
   leaveLines(): string[];
 };
+export type WaitingStep = "snooze" | "schedule";
+export type WaitingAction = { act: WaitingStep; label: string; says: string };
+export type WaitingCard = { sessionId: string; cwd: string; title: string; meta: string; note?: string; actions: readonly WaitingAction[] };
+export type WakeTarget = Pick<PendingStart, "key" | "agent" | "sessionId"> & { readyAt: number };
+export type WakeChoice = WakeTarget & { wake: boolean };
+export type ReadyStart = WakeTarget & WakeDetail & { title: string; meta: string; why: string; note?: string };
+export type WaitingCardApi = {
+  onOpen(handler: (card: WaitingCard, step: WaitingStep) => void): void;
+  run(sessionId: string, act: WaitingStep, offer: number | string): Promise<{ ok: true } | { ok: false; why: string }>;
+  onReady(handler: (ready: ReadyStart[], how: { asked: boolean; fresh: boolean }) => void): void;
+  decide(choices: WakeChoice[], until: number): Promise<Result>;
+  wake(key: string): Promise<Result>;
+  snooze(key: string, at: number): Promise<Result>;
+  park(key: string, agent: string, sessionId: string): Promise<Result>;
+  close(): void;
+};
 export type PluginWaiting = {
+  page?: string;
+  steps?: readonly WaitingAction[];
   groups: readonly WaitGroup[];
   groupOf(record: PendingStart): string | undefined;
   printLine(record: PendingStart, now: number): string;
