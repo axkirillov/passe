@@ -1,56 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { stamped } from "./about.ts";
-import { requestOf, roundIds } from "./paths.ts";
+import { roundIds } from "./paths.ts";
 import { expoCandidates, routedExpos, type ExpoCandidate, type ObservedExpo } from "./expo.ts";
-import { runs, type Run } from "./workflow-run.ts";
-import { exitedOwner } from "./exited-owner.ts";
-import { allRecords, type SessionRecord } from "./session-record.ts";
+import type { WorkflowInventory } from "./workflows-api.ts";
+import { workflowsInUse } from "./workflows-use.ts";
 
-export type RoundInventory = { workflows: Run[]; expos: ObservedExpo[]; routedExpos: ExpoCandidate[]; replacements?: Record<string, string>; resumable?: Record<string, string> };
-
-function request(run: Run): string | undefined {
-  try { return readFileSync(requestOf(run.id), "utf8").trim(); }
-  catch { return undefined; }
-}
-
-export function replaces(failed: Run, other: Run, original = request(failed)): boolean {
-  return !!original && other.status === "completed" && !other.pending && !other.retiring &&
-    other.name === failed.name && stamped(other.id) && other.id.slice(0, 15) > failed.id.slice(0, 15) &&
-    Array.isArray(other.completed) && other.phases.some(p => other.completed.includes(p.name) && !other.skipped?.includes(p.name)) &&
-    request(other) === original;
-}
+export type RoundInventory = WorkflowInventory & { expos: ObservedExpo[]; routedExpos: ExpoCandidate[] };
 
 export function readRoundInventory(): RoundInventory {
   const names = roundIds(true);
-  const workflows = runs(names);
-  const replacements: Record<string, string> = {};
-  for (const run of workflows) {
-    if (run.status !== "blocked" || run.index !== 0 || !run.pending?.target || run.pending.ready || run.pending.index !== 0 ||
-        !existsSync(join(run.round, "failed.md")) || existsSync(join(run.round, "worktree"))) continue;
-    const original = request(run);
-    if (!original) continue;
-    for (const other of workflows) {
-      if (other.id > (replacements[run.id] ?? "") && replaces(run, other, original)) replacements[run.id] = other.id;
-    }
-  }
-  const resumable = exitedOwners(workflows);
-  return {
-    workflows, expos: expoCandidates(names), routedExpos: routedExpos(names),
-    ...(Object.keys(replacements).length ? { replacements } : {}), ...(Object.keys(resumable).length ? { resumable } : {}),
-  };
-}
-
-export function exitedOwners(workflows: readonly Run[], records: () => readonly SessionRecord[] = allRecords): Record<string, string> {
-  const orphaned = workflows.filter(run => run.status === "blocked" && run.orphaned !== undefined);
-  if (!orphaned.length) return {};
-  let known: readonly SessionRecord[];
-  try { known = records(); } catch { return {}; }
-  const resumable: Record<string, string> = {};
-  for (const run of orphaned) {
-    const owner = exitedOwner(run, known);
-    if (owner) resumable[run.id] = owner.id;
-  }
-  return resumable;
+  const inventory = workflowsInUse()?.workflows.inventory(names) ?? { workflows: [] };
+  return { ...inventory, expos: expoCandidates(names), routedExpos: routedExpos(names) };
 }

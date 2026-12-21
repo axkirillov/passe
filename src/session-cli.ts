@@ -37,8 +37,8 @@ import { ensureRecord } from "./record-steps.ts";
 import { harnessOfRecord } from "./session-record.ts";
 import { hostAddress, isHost } from "./session-host.ts";
 import type { WorkflowCommands } from "./workflows-api.ts";
-import { workflowsApi } from "./workflow-engine.ts";
-import { workflowChoices } from "./workflows-use.ts";
+import { workflowsApi } from "./workflow-services.ts";
+import { workflowChoices, workflowsInUse } from "./workflows-use.ts";
 
 export type Arguments = { action: "handoff" | "move" | "open" | "start"; target?: string; repo?: string; create?: string; agent?: string; resume?: string; message?: string };
 
@@ -290,7 +290,7 @@ const workflowCommands: WorkflowCommands = {
   },
   async retryTask(id) {
     const round = roundDir(id);
-    if (!existsSync(join(round, "worktree")) && existsSync(join(round, "workflow-state.json"))) return retryFirstLaunch(id);
+    if (!existsSync(join(round, "worktree")) && workflowsInUse()?.workflows.owns(round)) return retryFirstLaunch(id);
     return retryWorkflow(round);
   },
 };

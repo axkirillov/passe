@@ -1,7 +1,9 @@
+import "./fixture-workflow-host.ts";
 import assert from "node:assert/strict";
-import { exitConfirmed, exitedOwner } from "./exited-owner.ts";
+import { exitConfirmed } from "./exited-owner.ts";
+import { exitedOwner } from "../plugins/workflows/inventory.ts";
 import type { SessionRecord } from "./session-record.ts";
-import type { Run } from "./workflow-run.ts";
+import type { Run } from "../plugins/workflows/workflow-run.ts";
 
 const boot = { machineId: "m", bootId: "b1" };
 const pane = "session-host/machine/box/one";

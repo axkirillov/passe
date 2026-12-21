@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { harnessOf } from "./agent.ts";
 import type { Problem } from "./config-page.ts";
 import { parseCatalog, type Catalog } from "./models.ts";
-import { parse as parseWorkflow } from "./workflow.ts";
 import { harnessFor } from "./harness-plugins.ts";
 
 export type Probe = {
@@ -61,17 +60,9 @@ export async function checkModels(text: string, saved: string | null, probe: Pro
   return problems(uses, old ? [...old.models] : [], probe);
 }
 
-export async function checkWorkflow(text: string, saved: string | null, probe: Probe): Promise<Problem[]> {
-  const parsed = parseWorkflow(text);
-  if ("why" in parsed) return [{ text: `The file is not a valid workflow: ${parsed.why}` }];
-  const old = saved === null ? null : parseWorkflow(saved);
-  const use = (p: { agent: string; model: string; name: string }) => ({ who: `Phase ${p.name}`, agent: harnessOf(p.agent), spec: p.model });
-  return problems(parsed.phases.map(use), old && "phases" in old ? old.phases.map(use) : [], probe);
-}
-
 type Use = { agent: string; spec: string; who: string };
 
-async function problems(uses: Use[], saved: Omit<Use, "who">[], probe: Probe) {
+export async function problems(uses: Use[], saved: Omit<Use, "who">[], probe: Probe) {
   const errors: Problem[] = [];
   for (const agent of new Set(uses.map(u => u.agent))) {
     const check = harnessFor(agent).probe;

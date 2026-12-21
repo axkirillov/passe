@@ -590,3 +590,13 @@ export type LogPlugin = {
   prompt(log: TaskLog, passe: SessionPluginContext): string;
   beforeLeaving(passe: SessionPluginContext): string;
 };
+
+export type { Agent, TaskAgent } from "./agent.ts";
+export type { Condition } from "./condition.ts";
+export type { Probe } from "./config-check.ts";
+export type { SessionRecord as WorkflowSessionRecord } from "./session-record.ts";
+export type { Line, Session, ParkedRow } from "./line.ts";
+export type { FirstLaunch } from "./first-launch.ts";
+export type { Ticked, WorkflowTransitions } from "./lifecycle.ts";
+export type { WorkflowHost } from "./workflow-host.ts";
+export type { ExpectedHandoff, FirstLaunchRun, HandoffRun, LaunchAttempt, PluginWorkflows, StartingRun, WorkflowStart, WorkflowsApi } from "./workflows-api.ts";

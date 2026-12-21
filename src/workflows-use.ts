@@ -1,8 +1,7 @@
 import type { Line } from "./line.ts";
 import type { Plugin } from "./plugins.ts";
-import type { Workflow } from "./workflow.ts";
-import type { Run } from "./workflow-run.ts";
-import type { PluginWorkflows, WorkflowsApi } from "./workflows-api.ts";
+import { workflowHost } from "./workflow-host.ts";
+import type { PluginWorkflows, Workflow, WorkflowRow as Run, WorkflowsApi } from "./workflows-api.ts";
 
 export type Runner = { plugin: Plugin; workflows: PluginWorkflows };
 
@@ -13,6 +12,7 @@ const failed = new Map<string, string>();
 let using: Runner | undefined;
 
 export function useWorkflows(next: Runner | undefined): void {
+  next?.workflows.bind(workflowHost());
   using = next;
 }
 

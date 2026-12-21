@@ -1,3 +1,4 @@
+import "./fixture-workflow-host.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -5,12 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchedInPane } from "./fixture-records.ts";
 import { lineOf } from "./line.ts";
-import { withWorkflows } from "./line-workflows.ts";
+import { withWorkflows } from "../plugins/workflows/line-workflows.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
 import { checkRecords } from "./record-check.ts";
 import { hostAddress, type HostState } from "./session-host.ts";
 import { beginLeaving, readRecord, type Intent, type Step } from "./session-record.ts";
-import type { Run } from "./workflow-run.ts";
+import type { Run } from "../plugins/workflows/workflow-run.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-host-exit-notices-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");

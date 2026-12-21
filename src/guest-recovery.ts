@@ -1,6 +1,5 @@
 import { byFile, harnessFor, savedHarness } from "./harness-plugins.ts";
 import { existsSync } from "node:fs";
-import { setTimeout as delay } from "node:timers/promises";
 import { taskOf } from "./about.ts";
 import { allWithoutNotes as archived } from "./archived.ts";
 import { flagsCarried, openSession } from "./lifecycle.ts";
@@ -14,9 +13,9 @@ import { missingModel, whyNot, type Restored } from "./restore.ts";
 import { pasteLater } from "./send.ts";
 import { inspectHost, type HostState } from "./session-host.ts";
 import { allRecords, current, guestRestarted, readRecord, readReport, recordDir, recordsAt, updateRecord, type SessionRecord } from "./session-record.ts";
-import { lockFolder } from "./workflow-lock.ts";
-import * as workflow from "./workflow-run.ts";
-import { exitConfirmed, exitedOwner } from "./exited-owner.ts";
+import { lockFolder } from "./folder-lock.ts";
+import { workflowsInUse } from "./workflows-use.ts";
+import { exitConfirmed } from "./exited-owner.ts";
 
 const guestContinuation = "The guest restarted. Continue the original task in this conversation and phase. Check what actually happened before repeating any interrupted action. Keep pending decisions, waits and tool denials in force. If a decision was pending, present it again; the restart is not approval.";
 const exitContinuation = "The session exited while its workflow phase was running, and the user pressed Resume. Continue the original task in this conversation and phase. Check what actually happened before repeating any interrupted action. Keep pending decisions, waits and tool denials in force. If a decision was pending, present it again; resuming is not approval.";
@@ -28,7 +27,6 @@ type Proof = {
   round?: string;
   interrupted(old: SessionRecord): boolean;
   confirmed(state: HostState, boot: NonNullable<SessionRecord["run"]["guestBoot"]>, machine: string): void;
-  owns(run: workflow.Run): boolean;
 };
 
 const guestProof = (automatic: boolean): Proof => ({
@@ -39,7 +37,6 @@ const guestProof = (automatic: boolean): Proof => ({
   confirmed(state, boot) {
     if (!["unknown-run", "outcome-unknown"].includes(state.phase) || state.guestBoot?.machineId !== boot.machineId || state.guestBoot.bootId === boot.bootId) throw new Error("The guest restart is not confirmed.");
   },
-  owns: run => run.status === "running" || (run.status === "blocked" && !!run.orphaned),
 });
 
 const exitProof = (round: string): Proof => ({
@@ -54,30 +51,17 @@ const exitProof = (round: string): Proof => ({
     if (state.guestBoot.bootId !== boot.bootId) throw new Error(`${machine} restarted since the run exited. Guest recovery handles that case; nothing was launched.`);
     if (state.phase !== "ended" && state.phase !== "unknown-run") throw new Error(`The original run is ${state.phase}, not ended. Nothing was launched.`);
   },
-  owns: run => run.status === "blocked" && !!run.orphaned,
 });
-
-async function lockPhase(run: workflow.Run) {
-  const until = Date.now() + 3000;
-  for (;;) {
-    try { return workflow.lock(run); }
-    catch (error) {
-      if (Date.now() >= until || !(error instanceof Error && error.message === "a workflow transition is already running.")) throw error;
-      await delay(50);
-    }
-  }
-}
 
 export function recoverGuest(gone: Gone, automatic: boolean, launch = openSession, inspect = inspectHost, send = pasteLater): Promise<Restored> {
   return recoverRun(gone, guestProof(automatic), launch, inspect, send);
 }
 
 export async function resumeExited(round: string, recordId: string, launch = openSession, inspect = inspectHost, send = pasteLater, records = allRecords): Promise<Restored> {
-  let run: workflow.Run | undefined;
-  try { run = workflow.read(round); }
+  let owner: SessionRecord | undefined;
+  try { owner = workflowsInUse()?.workflows.exited(round, records); }
   catch (error) { return { ok: false, why: error instanceof Error ? error.message : String(error) }; }
-  const owner = run && exitedOwner(run, records());
-  if (!run || !owner || owner.id !== recordId) return { ok: false, why: "This workflow no longer waits on that exited run. Nothing was launched." };
+  if (!owner || owner.id !== recordId) return { ok: false, why: "This workflow no longer waits on that exited run. Nothing was launched." };
   return recoverRun(recordRow(owner), exitProof(round), launch, inspect, send);
 }
 
@@ -110,14 +94,10 @@ async function recoverRun(gone: Gone, proof: Proof, launch: typeof openSession, 
     const taskId = old.task ?? task;
     const round = taskId && roundDir(taskId);
     if (proof.round && round !== proof.round) throw new Error("The run no longer belongs to this workflow.");
-    let run = round ? workflow.read(round) : undefined;
-    if (proof.round && !run) throw new Error("The workflow could not be read.");
-    if (round && run) {
-      releaseWorkflow = await lockPhase(run);
-      run = workflow.read(round);
-      const from = { cwd, agent: old.agent, sessionId: gone.sessionId, address: pane };
-      if (!run || !workflow.matches(from, run.owner) || run.pending || run.retiring || !proof.owns(run) || workflow.completed(run)) throw new Error("Workflow ownership or a phase transition needs review; no session was launched.");
-    }
+    const from = { cwd, agent: old.agent, sessionId: gone.sessionId, address: pane };
+    const recovery = round ? await workflowsInUse()?.workflows.recover(round, from, !!proof.round) : undefined;
+    if (proof.round && !recovery) throw new Error("The workflow could not be read.");
+    releaseWorkflow = recovery?.release;
     const entry = { cause: proof.cause, by: "window" as const };
     const claim = updateRecord(id, { restoreProblem: "Recovery was started. Check the successor before retrying." }, entry);
     if (!claim.ok) throw new Error(claim.why);
@@ -128,7 +108,7 @@ async function recoverRun(gone: Gone, proof: Proof, launch: typeof openSession, 
     if (opened.reused || !record || record.previous !== id || record.state !== "live" || record.harnessId !== gone.sessionId || record.run.pane !== next.address || next.sessionId !== gone.sessionId || record.agent !== agent || next.agent !== agent || next.cwd !== cwd || next.machine !== machine || next.host?.phase !== "ready" || next.host.guestBoot?.machineId !== guestBoot.machineId || next.host.guestBoot.bootId !== state.guestBoot!.bootId || !next.address || next.address === pane) throw new Error("The ready successor could not be confirmed. No continuation was sent.");
     const report = readReport(record.id);
     if (report?.ended || report?.harnessId !== gone.sessionId || (byFile(agent) && report.transcript !== resume)) throw new Error("The successor did not confirm the original conversation. No continuation was sent.");
-    if (run) workflow.adopt(run, next);
+    recovery?.ready(next);
     releaseWorkflow?.();
     releaseWorkflow = undefined;
     const sent = await send(next.address, proof.continuation);

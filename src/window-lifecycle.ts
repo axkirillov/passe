@@ -6,7 +6,7 @@ import type { Gone, Session } from "./line.ts";
 import { catalog, type Catalog } from "./models.ts";
 import type { Running, Started } from "./task.ts";
 import { taskStartOf, type Started as TaskStarted, type TaskStart } from "./start-task.ts";
-import type { Identity } from "./workflow-run.ts";
+import type { Identity } from "./session-identity.ts";
 import { workerRequests } from "./worker-requests.ts";
 
 type Job =

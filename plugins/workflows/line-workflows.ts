@@ -1,4 +1,4 @@
-import type { Line, ParkedRow } from "./line.ts";
+import type { Line, ParkedRow } from "passe/plugin-api";
 import { matches, movingTo, progress, runs as workflowRuns, type Owner, type Run } from "./workflow-run.ts";
 
 export function withWorkflows(line: Line, runs: readonly Run[] = workflowRuns()): Line {

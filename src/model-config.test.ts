@@ -1,3 +1,4 @@
+import "./fixture-workflow-host.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +14,7 @@ import { fixtureCatalog } from "./fixture-catalog.ts";
 import { catalog, configureModels, defaultModelId, defaultPick, modelPick, models, parseCatalog, pickFlags } from "./models.ts";
 import { switcherRowItems as rowItems } from "./fixture-line-switcher.ts";
 import { parkedItems, restartFor } from "./rowmenu.ts";
-import { blank, parse } from "./workflow.ts";
+import { blank, parse } from "../plugins/workflows/workflow.ts";
 import type { Session } from "./line.ts";
 
 const original = fixtureCatalog;

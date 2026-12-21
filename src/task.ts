@@ -10,7 +10,7 @@ import { start as startLog } from "./log.ts";
 import { expoIdentity, startExpo, type ListSessions, type MakeTree, type Spawn } from "./expo.ts";
 import { artifactsDir, requestFile, roundDir, roundIdOf, tasksHome } from "./paths.ts";
 import { pictureExtension, pictureLimit, unsupportedPicture } from "./task-pictures.ts";
-import { startingWorkflow, startWorkflow } from "./workflow-engine.ts";
+import { startingWorkflow, startWorkflow } from "./workflow-services.ts";
 import type { StartingRun, WorkflowStart } from "./workflows-api.ts";
 
 export type Started = { ok: true; dir: string } | { ok: false; why: string; dir?: string };

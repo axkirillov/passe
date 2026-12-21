@@ -29,7 +29,7 @@ function* stale(owner: string, observed: Stats): Steps<boolean> {
   return !born || (typeof previous.birth === "string" && !!previous.birth && born !== previous.birth);
 }
 
-function* acquire(folder: string, name = "workflow.lock", what = "a workflow transition"): Steps<Lease> {
+function* acquire(folder: string, name: string, what: string): Steps<Lease> {
   const dir = join(folder, name);
   const owner = join(dir, "owner.json");
   const reaping = join(dir, "reaping");
@@ -154,18 +154,14 @@ async function runAsync<T>(steps: Steps<T>): Promise<T> {
   return state.value;
 }
 
-export function lockWorkflow(round: string): () => void {
-  return lockFolder(round, "workflow.lock", "a workflow transition");
-}
-
 export function lockFolder(folder: string, name: string, what: string): () => void {
   const lease = runSync(acquire(folder, name, what));
   let released = false;
   return () => { if (!released) { released = true; runSync(release(lease)); } };
 }
 
-export async function lockWorkflowAsync(round: string): Promise<() => Promise<void>> {
-  const lease = await runAsync(acquire(round));
+export async function lockFolderAsync(folder: string, name: string, what: string): Promise<() => Promise<void>> {
+  const lease = await runAsync(acquire(folder, name, what));
   let released: Promise<void> | undefined;
   return () => released ??= runAsync(release(lease));
 }

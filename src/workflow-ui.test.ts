@@ -1,7 +1,7 @@
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +21,7 @@ seedModels(join(home, "task"));
 const seeded = readFileSync(piFile, "utf8");
 mkdirSync(join(home, "task", "plugins", "workflows"), { recursive: true });
 writeFileSync(join(home, "task", "plugins", "package.json"), JSON.stringify({ type: "module" }));
-copyFileSync(join("plugins", "workflows", "index.ts"), join(home, "task", "plugins", "workflows", "index.ts"));
+cpSync(join("plugins", "workflows"), join(home, "task", "plugins", "workflows"), { recursive: true });
 
 function tool(name: string, body: string) {
   writeFileSync(join(bin, name), body);

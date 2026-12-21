@@ -11,7 +11,8 @@ import { waiting } from "./waiting.ts";
 import { claimed, dir, idOf, read, roundFor, roundsByTree, treeOf } from "./log.ts";
 import { artifactsDir, conversationsDir, requestOf, roundDir } from "./paths.ts";
 import { answerOf, relaysFiledUnder, type Answer, type Relay } from "./relays.ts";
-import { progress, read as readRun, type Progress } from "./workflow-run.ts";
+import { workflowsInUse } from "./workflows-use.ts";
+type Progress = NonNullable<import("./line.ts").Session["workflow"]>;
 import type { TaskTokens } from "./token-count.ts";
 
 export type Conversation = { agent: Session["agent"]; sessionId: string };
@@ -181,7 +182,7 @@ export function taskHistory(id: string, live: Session[], rounds: Relay[] | typeo
   }
   sessions.sort((a, b) => a.startedAt - b.startedAt || a.recordedAt - b.recordedAt);
   let workflow: Progress | undefined;
-  try { const run = readRun(roundDir(id)); if (run) workflow = progress(run); }
+  try { workflow = workflowsInUse()?.workflows.history(roundDir(id)); }
   catch (e) { warnings.push(e instanceof Error ? e.message : String(e)); }
   const original = read(requestOf(id)) ?? read(join(dir(id), "prompted.md"));
   const taskTree = treeOf(id);

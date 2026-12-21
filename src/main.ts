@@ -137,10 +137,9 @@ import { tickWorkflows, transcriptOf, type Result } from "./lifecycle.ts";
 import { promptUpUpdates } from "./prompt-up.ts";
 import { firstLaunchActivity, firstLaunchUpdates, type FirstLaunch } from "./first-launch.ts";
 import { wakeUpdates } from "./wake-launch.ts";
-import { workflowsApi } from "./workflow-engine.ts";
+import { workflowsApi } from "./workflow-services.ts";
 import { guarded, noWorkflows, useWorkflows, withRunner, workflowChoices, type Runner } from "./workflows-use.ts";
-import { choose as chooseWorkflowSettings, finishFinal as finishFinalPhase, finalSettings } from "./workflow-run.ts";
-import { atomic, settingsOf as workflowSettings } from "./workflow.ts";
+import { atomic } from "./atomic.ts";
 import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
 import { bundledSettings, editablePlugins, folderSettingsProblems, settingsProblems, type EditablePlugin } from "./plugin-settings.ts";
 import { pluginSurfaces } from "./plugin-surface.ts";
@@ -268,6 +267,7 @@ if (process.argv.includes("--print")) {
   reticket(prCwds(seen));
   void repr(prCwds(seen)).then(async () => {
     const runner = workflowsIn(await loadPlugins());
+    useWorkflows(runner);
     console.log(plainText(withRunner(runner, scan(), undefined, workflowsApi())));
     process.exit(0);
   });
@@ -1825,7 +1825,10 @@ function main() {
     const changed = (runner?.plugin.dir) !== (next?.plugin.dir);
     runner = next;
     useWorkflows(next);
-    if (changed) menu();
+    if (changed) {
+      guarded(next, "migrate", undefined, workflows => workflows.migrate());
+      menu();
+    }
   }
 
   function composeCancels(input: Electron.Input): boolean {
@@ -3991,7 +3994,7 @@ function main() {
   }
 
   function keepChoice(session: Session, choice: ModelPick) {
-    try { chooseWorkflowSettings(session, { agent: session.agent, flags: pickFlags(choice) }); }
+    try { runner?.workflows.choose(session, { agent: session.agent, flags: pickFlags(choice) }); }
     catch (e) { process.stderr.write(`passe: ${session.worktree} restarted, but its workflow did not keep ${choice.model} ${choice.effort}: ${String(e)}\n`); }
   }
 
@@ -4381,7 +4384,7 @@ function main() {
     if (session.relay) return { ok: false as const, why: `${found.worktree}'s relay did not close, so the session was left open.` };
     let keepsHistory: boolean;
     try {
-      keepsHistory = (finishFinalPhase(found) ?? workflowSettings(found.workflow?.name)).keepsHistory;
+      keepsHistory = runner?.workflows.archive(found, true) ?? false;
     } catch (e) {
       return { ok: false as const, why: `${found.worktree}'s workflow did not finish, so the session was left open: ${e instanceof Error ? e.message : String(e)}` };
     }
@@ -4440,7 +4443,7 @@ function main() {
   async function endFromDoneCard(found: Session, ask: Ask & { url: string }, moved: () => boolean): Promise<AskCardResult> {
     const session = { ...found, relay: undefined };
     const task = taskIdFor(found);
-    const keepsHistory = (finalSettings(found) ?? workflowSettings(found.workflow?.name)).keepsHistory;
+    const keepsHistory = runner?.workflows.archive(found, false) ?? false;
     const id = randomUUID();
     const target = found.named ?? found.worktree;
     let claimed = false;
@@ -4451,7 +4454,7 @@ function main() {
       if (!answered.ok) throw new Error(`The Done card could not be accepted: ${answered.why}`);
       closeRelays(found.cwd, taskOf(found.cwd), found, ask.file);
       if (!await askLeftQueue(ask.file)) throw new Error("The Done card is still open; the session was left running.");
-      finishFinalPhase(found);
+      runner?.workflows.archive(found, true);
       post({ id, state: "running", title: underway.done, target, detail: keepsHistory ? "archiving" : "closing" });
     };
     const endsTask: EndsTask = { activity: id, ...(task ? { task } : {}), session: found };

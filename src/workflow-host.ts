@@ -1,0 +1,56 @@
+import { stamped, taskOf } from "./about.ts";
+import { harnessOf } from "./agent.ts";
+import { atomic } from "./atomic.ts";
+import { heldByRelay, heldForAnswer, heldForHandoff } from "./border.ts";
+import { conditionProblem, fit } from "./condition.ts";
+import { problems } from "./config-check.ts";
+import { saveMessage } from "./continuation.ts";
+import { exitConfirmed } from "./exited-owner.ts";
+import { firstLaunchUpdates } from "./first-launch.ts";
+import { lockFolder, lockFolderAsync } from "./folder-lock.ts";
+import { betweenTurns } from "./handoff-watch.ts";
+import { profile, requireProfile, validHarnessId } from "./harness-models.ts";
+import { harnesses, resumeFlags } from "./harness-plugins.ts";
+import { flagValue } from "./launch-record.ts";
+import { claimed, roundFor } from "./log.ts";
+import { reloadModels } from "./model-config.ts";
+import { catalog, defaultModelId, modelAlias, modelFor, models } from "./models.ts";
+import { logDir, logsDir, taskRounds, requestOf, roundDir, roundIdOf, roundIds, workflowDir, workflowsDir } from "./paths.ts";
+import { leftPaneOf } from "./record-steps.ts";
+import { canSealHostLaunch, isHost } from "./session-host.ts";
+import { matches } from "./session-identity.ts";
+import { allRecords, recordsAt } from "./session-record.ts";
+import { moveIn } from "./task-layout.ts";
+import { readStateText } from "./state-file.ts";
+import { LineCounter, parseDocument, stringify } from "yaml";
+
+export function workflowHost() {
+  return {
+    stamped, taskOf,
+    harnessOf,
+    atomic,
+    heldByRelay, heldForAnswer, heldForHandoff,
+    conditionProblem, fit,
+    problems,
+    saveMessage,
+    exitConfirmed,
+    firstLaunchUpdates,
+    lockFolder, lockFolderAsync,
+    betweenTurns,
+    profile, requireProfile, validHarnessId,
+    harnesses, resumeFlags,
+    flagValue,
+    claimed, roundFor,
+    reloadModels,
+    catalog, defaultModelId, modelAlias, modelFor, get models() { return models; },
+    logDir, logsDir, taskRounds, requestOf, roundDir, roundIdOf, roundIds, workflowDir, workflowsDir,
+    leftPaneOf,
+    canSealHostLaunch, isHost,
+    matches,
+    allRecords, recordsAt,
+    readStateText, moveIn,
+    LineCounter, parseDocument, stringify,
+  };
+}
+
+export type WorkflowHost = ReturnType<typeof workflowHost>;

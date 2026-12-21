@@ -1,10 +1,13 @@
-import type { Ticked, WorkflowTransitions } from "./lifecycle.ts";
+import type { launchApi, Ticked, WorkflowTransitions } from "./lifecycle.ts";
 import type { ActivityUpdate } from "./activity.ts";
-import type { Block } from "./blocked-workflows.ts";
+import type { WorkflowHost } from "./workflow-host.ts";
+import type { Agent, TaskAgent } from "./agent.ts";
+import type { Condition } from "./condition.ts";
+import type { SessionRecord } from "./session-record.ts";
+import type { Probe } from "./config-check.ts";
 import type { FirstLaunch } from "./first-launch.ts";
 import type { Line, Session } from "./line.ts";
-import type { Entry } from "./workflow.ts";
-import type { Identity, Run } from "./workflow-run.ts";
+import type { Identity, Owner } from "./session-identity.ts";
 import type { PhaseEnd, SettingsProblem as Problem, WorkflowCommands, WorkflowOutcome as Outcome } from "./plugin-api.ts";
 
 export type { Outcome, PhaseEnd, WorkflowCommands };
@@ -12,7 +15,18 @@ export type Renamed = { ok: true; file: string } | { ok: false; why: string };
 export type Kept = { ok: true } | { ok: false; why: string };
 export type Resumed = Kept;
 
-export type WorkflowActivity = {
+export type Phase = { name: string; agent: TaskAgent; model: string; effort: string; instruction: string };
+export type Workflow = { name: string; file: string; phases: Phase[]; suggestWhen?: Condition };
+export type Entry = Omit<Workflow, "phases"> & { phases?: Phase[]; why?: string };
+export type WorkflowRow = { id: string; round: string; status: string; pending?: { target?: string } };
+export type WorkflowInventory<R = WorkflowRow> = {
+  workflows: R[];
+  replacements?: Record<string, string>;
+  resumable?: Record<string, string>;
+};
+export type Recovery = { release(): void; ready(session: Session): void };
+export type RetirementPlan = Pick<FirstLaunchRun, "waitingFor" | "ended"> & { stateFile: string };
+export type WorkflowActivity<Run = WorkflowRow> = {
   runs: readonly Run[];
   launches: readonly FirstLaunch[];
   first: Map<string, FirstLaunch>;
@@ -62,7 +76,7 @@ export type HandoffRun = Pick<FirstLaunchRun, "log" | "targeted" | "ready"> & {
   release(): void;
 };
 
-export type WorkflowTick = {
+export type WorkflowTick<Run = WorkflowRow> = {
   sessions: Session[];
   current(): boolean;
   candidates?: readonly Run[];
@@ -70,33 +84,10 @@ export type WorkflowTick = {
   transitions?: WorkflowTransitions;
 };
 
-export type WorkflowEngine = {
-  handoff(source: Session, advance: boolean, expected?: ExpectedHandoff): HandoffRun | undefined;
-  canRetire(round: string, source: Identity, target: Session): boolean;
-  tick(input: WorkflowTick): Promise<Ticked[]>;
-  endPhase(source: Session, note: string, next?: string): Promise<PhaseEnd>;
-  start(name: string): WorkflowStart;
-  starting(round: string): StartingRun | undefined;
-  firstLaunch(round: string): FirstLaunchRun | undefined;
-  entries(): Entry[];
-  runs(): Run[];
-  withWorkflows(line: Line, runs?: readonly Run[]): Line;
-  activityUpdates(input: WorkflowActivity, reported: Map<string, Block>, shown: (path: string) => string): ActivityUpdate[];
-  dismiss(block: Block): void;
-  retry(round: string, target?: string): Outcome;
-  text(name: string): { text: string } | { why: string };
-  fileOf(name: string): string | undefined;
-  blank(): string;
-  check(body: string, saved: string | null): Promise<Problem[]>;
-  save(name: string, body: string): Kept;
-  rename(from: string, to: string): Renamed;
-  revisions(name: string): number[];
-  revision(name: string, at: unknown): Promise<string>;
-};
-
 export type WorkflowsApi = {
   taskHome: string;
-  engine: WorkflowEngine;
+  sessions: ReturnType<typeof launchApi>;
+  probe: Probe;
   shown(path: string): string;
   post(update: ActivityUpdate): void;
   refresh(): void;
@@ -115,10 +106,23 @@ export type WorkflowSettings = {
   revision(name: string, at: unknown, passe: WorkflowsApi): Promise<string>;
 };
 
-export type PluginWorkflows = {
+export type PluginWorkflows<Run extends WorkflowRow = WorkflowRow> = {
+  bind(host: WorkflowHost): void;
+  owns(round: string): boolean;
+  lock(round: string): () => void;
+  migrate(): void;
+  inventory(names: string[]): WorkflowInventory<Run>;
+  wake(round: string, from: Owner): Recovery | undefined;
+  woken(from: Owner, to: Session): void;
+  recover(round: string, from: Owner, exited: boolean): Promise<Recovery | undefined>;
+  exited(round: string, records: () => readonly SessionRecord[]): SessionRecord | undefined;
+  retire(round: string, replacement: string): RetirementPlan | undefined;
+  choose(session: Session, choice: { agent: Agent; flags: string[] }): void;
+  archive(session: Session, finish: boolean): boolean;
+  history(round: string): Session["workflow"];
   handoff(source: Session, advance: boolean, expected: ExpectedHandoff | undefined, passe: WorkflowsApi): HandoffRun | undefined;
   canRetire(round: string, source: Identity, target: Session, passe: WorkflowsApi): boolean;
-  tick(input: WorkflowTick, passe: WorkflowsApi): Promise<Ticked[]>;
+  tick(input: WorkflowTick<Run>, passe: WorkflowsApi): Promise<Ticked[]>;
   endPhase(source: Session, note: string, next: string | undefined, passe: WorkflowsApi): Promise<PhaseEnd>;
   retry(round: string, target: string | undefined, passe: WorkflowsApi): Outcome;
   list(passe: WorkflowsApi): Entry[];
@@ -126,14 +130,14 @@ export type PluginWorkflows = {
   starting(round: string, passe: WorkflowsApi): StartingRun | undefined;
   firstLaunch(round: string, passe: WorkflowsApi): FirstLaunchRun | undefined;
   line(line: Line, runs: readonly Run[] | undefined, passe: WorkflowsApi): Line;
-  activity(input: WorkflowActivity, passe: WorkflowsApi): ActivityUpdate[];
+  activity(input: WorkflowActivity<Run>, passe: WorkflowsApi): ActivityUpdate[];
   act(id: string, secondary: boolean, record: unknown, passe: WorkflowsApi): boolean;
   dismiss(id: string, passe: WorkflowsApi): boolean;
   reset?(): void;
   settings: WorkflowSettings;
 };
 
-const hooks = ["list", "start", "starting", "firstLaunch", "handoff", "canRetire", "tick", "endPhase", "retry", "line", "activity", "act", "dismiss"] as const;
+const hooks = ["list", "start", "starting", "firstLaunch", "handoff", "canRetire", "tick", "endPhase", "retry", "bind", "owns", "lock", "migrate", "inventory", "wake", "woken", "recover", "exited", "retire", "choose", "archive", "history", "line", "activity", "act", "dismiss"] as const;
 const settingsHooks = ["path", "read", "blank", "check", "save", "rename", "revisions", "revision"] as const;
 
 export function workflowsOf(value: unknown): PluginWorkflows | string | undefined {

@@ -28,20 +28,18 @@ import { requireWorktree } from "./worktree.ts";
 import { answersPrompt } from "./answers.ts";
 import { heldByRelay, heldForAnswer, heldForHandoff } from "./border.ts";
 import { betweenTurns } from "./handoff-watch.ts";
-import * as workflows from "./workflow-run.ts";
-import { lockWorkflow } from "./workflow-lock.ts";
-import { atomic } from "./workflow.ts";
+import { matches, type Identity } from "./session-identity.ts";
+import { lockFolder } from "./folder-lock.ts";
+import { atomic } from "./atomic.ts";
 import { retireLaunch } from "./retire-launch.ts";
 import { sealFirstLaunch, taskRound, type FirstLaunch } from "./first-launch.ts";
-import { forgetRetired } from "./workflow-launch.ts";
 import { noWorkflows, workflowsInUse } from "./workflows-use.ts";
-import { firstLaunchWorkflow, workflowsApi } from "./workflow-engine.ts";
-import type { FirstLaunchRun, HandoffRun } from "./workflows-api.ts";
+import { firstLaunchWorkflow, workflowsApi } from "./workflow-services.ts";
+import type { FirstLaunchRun, HandoffRun, PhaseEnd, WorkflowRow } from "./workflows-api.ts";
 import { agentSpec, paneCommand, recordEnv, type Plugins } from "./agent-launch.ts";
 import { initialTaskPrompt, onMachine } from "./machine.ts";
 import { recordFailed, recordFound, recordLaunch, recordPane } from "./launch-record.ts";
 import { allRecords, current as activeStates, endUnstartedLaunch, recordsAt, updateRecord, type SessionRecord } from "./session-record.ts";
-import { wokenOwner } from "./workflow-heir.ts";
 import { abandonStep, advanceStep, beginStep, finishStep, leftPaneOf, recordExpoHandoff, recordOfSession } from "./record-steps.ts";
 import type { Result, Runner } from "./plugin-api.ts";
 export type { Result };
@@ -468,39 +466,24 @@ function forgetLeftPane(source: Session): void {
   } catch {}
 }
 
-export async function endPhase(source: Session, note: string, next?: string, io: Runtime = runtime): Promise<workflows.PhaseEnd> {
+export async function endPhase(source: Session, note: string, next?: string, io: Runtime = runtime): Promise<PhaseEnd> {
   return workflowsInUse()?.workflows.endPhase(source, note, next, workflowsApi({ io })) ?? { ok: false, why: noWorkflows };
 }
 
-export async function finishPhase(source: Session, note: string, next?: string, io: Runtime = runtime): Promise<workflows.PhaseEnd> {
-  if (workflows.advancesOnEnd(source, next)) {
-    const missing = missingWorktreeForNextPhase(source.cwd, io);
-    if (missing) return { ok: false, why: missing };
-  }
-  const ended = workflows.phaseDone(source, note, next);
-  if (!ended.ok || ended.final) return ended;
-  if (heldByRelay(source)) return { ...ended, note: `${ended.note} A relay window is open, so the next phase starts once it is answered and this session ends its turn.` };
-  const moved = await handoffSession(source, { advance: true, retireAfterTurn: true }, io);
-  return moved.ok ? { ok: true, final: false, note: moved.note } : { ok: false, why: `the phase is done, but the next phase did not start: ${moved.why}` };
-}
-
-function missingWorktreeForNextPhase(cwd: string, io: Runtime): string | undefined {
-  if (!existsSync(cwd)) {
-    return `the worktree ${cwd} is gone, so the next phase cannot start. If the task is finished, run \`passe task done --message <file.md>\` in the background instead.`;
-  }
+function lockLaunch(round: string): () => void {
+  const release = lockFolder(round, "launch.lock", "a task launch");
   try {
-    io.validate(cwd);
-  } catch (e) {
-    return `the next phase cannot start in ${cwd}: ${error(e)} If the task is finished, run \`passe task done --message <file.md>\` in the background instead.`;
-  }
-  return undefined;
+    const runner = workflowsInUse()?.workflows;
+    const unlock = runner?.owns(round) ? runner.lock(round) : undefined;
+    return () => { try { unlock?.(); } finally { release(); } };
+  } catch (error) { release(); throw error; }
 }
 
-type FirstSession = { cwd: string; expo: workflows.Identity; agent: Agent; flags?: string[] };
+type FirstSession = { cwd: string; expo: Identity; agent: Agent; flags?: string[] };
 
 export function startSession(
   round: string,
-  expo: workflows.Identity,
+  expo: Identity,
   options: { cwd: CreateWorktree; agent: Agent; flags?: string[] },
   io: Runtime = runtime,
 ): Promise<Result> {
@@ -527,7 +510,7 @@ export function endFirstLaunch(task: string, expected: string, io: Runtime = run
   let release: (() => void) | undefined;
   try {
     const round = taskRound(task);
-    release = lockWorkflow(round);
+    release = lockLaunch(round);
     const run = firstLaunchWorkflow(round);
     const { latest, state, cwd } = sealFirstLaunch(task, expected, run && (attempt => run.waitingFor(attempt)), io);
     const ended = endUnstartedLaunch(latest, state);
@@ -546,7 +529,7 @@ async function launchFirst(round: string, io: Runtime, prepare: (run?: FirstLaun
   let release: (() => void) | undefined;
   let first: FirstSession;
   try {
-    release = lockWorkflow(round);
+    release = lockLaunch(round);
     if (existsSync(join(round, "ended.md"))) throw new Error("This task has ended. Nothing was started.");
     if (existsSync(join(round, "worktree"))) throw new Error("this task already has a session; nothing was started.");
     run = firstLaunchWorkflow(round);
@@ -590,13 +573,13 @@ function leftOpen(target: Session, why: string): Result {
   return { ok: true, note: `${target.worktree} handed off to ${target.agent}. The previous session is still open (${why.replace(/\.$/, "")}); passe keeps trying to close it.` };
 }
 
-function cancelPendingStop(source: workflows.Identity): void {
+function cancelPendingStop(source: Identity): void {
   const key = keyOf(source.cwd);
   const pending = readParked(key);
   if (pending && sameOwner(source, pending)) unask(pending);
 }
 
-function retire(source: workflows.Identity, target: Session, io: Runtime, forward = true, observed?: Session[]): Result {
+function retire(source: Identity, target: Session, io: Runtime, forward = true, observed?: Session[]): Result {
   cancelPendingStop(source);
   if (!source.address) return { ok: true, note: `${target.worktree} started on ${target.agent}.` };
   if (isHost(source.address)) {
@@ -610,7 +593,7 @@ function retire(source: workflows.Identity, target: Session, io: Runtime, forwar
     return { ok: true, note: `${target.worktree} handed off to ${target.agent}.` };
   }
   const localTargetPid = target.machine && isHost(target.address) ? undefined : target.pid;
-  const live = (observed ?? io.sessions()).find(s => workflows.matches(s, source) && s.pid !== localTargetPid);
+  const live = (observed ?? io.sessions()).find(s => matches(s, source) && s.pid !== localTargetPid);
   if (!live) {
     try { process.kill(source.pid, 0); }
     catch (e) {
@@ -642,11 +625,11 @@ function retire(source: workflows.Identity, target: Session, io: Runtime, forwar
 }
 
 export type WorkflowTransitions = {
-  retire(round: string, source: workflows.Identity, target: Session, forward: boolean): Promise<Result>;
+  retire(round: string, source: Identity, target: Session, forward: boolean): Promise<Result>;
   advance(round: string, index: number, source: Session): Promise<Result>;
 };
 
-export function retireRecorded(round: string, source: workflows.Identity, target: Session, forward: boolean): Result {
+export function retireRecorded(round: string, source: Identity, target: Session, forward: boolean): Result {
   const observed = runtime.sessions();
   const successor = observed.find(s => sameRun(s, target) && s.status !== "starting" && (!isHost(s.address) || s.host?.phase === "ready"));
   if (!successor || !workflowsInUse()?.workflows.canRetire(round, source, successor, workflowsApi())) {
@@ -659,13 +642,8 @@ export function retireRecorded(round: string, source: workflows.Identity, target
   return retire(source, successor, runtime, forward, observed);
 }
 
-export function canRetire(round: string, source: workflows.Identity, successor: Session): boolean {
-  const run = workflows.read(round);
-  return run?.status === "running" && sameRun(successor, run.owner) && (!source.address || sameRun(source, run.retiring));
-}
-
-function sameRun(session: workflows.Identity, owner?: workflows.Identity): boolean {
-  return !!owner && workflows.matches(session, owner) && session.address === owner.address && session.pid === owner.pid;
+function sameRun(session: Identity, owner?: Identity): boolean {
+  return !!owner && matches(session, owner) && session.address === owner.address && session.pid === owner.pid;
 }
 
 export async function advanceRecorded(round: string, index: number, source: Session): Promise<Result> {
@@ -674,167 +652,57 @@ export async function advanceRecorded(round: string, index: number, source: Sess
   return handoffSession(live, { advance: true, expectedPhase: { round, index } });
 }
 
-export async function tickWorkflows(sessions: Session[], io: Runtime = runtime, current: () => boolean = () => true, candidates?: readonly workflows.Run[], sessionsReadAt = Infinity, transitions?: WorkflowTransitions): Promise<Ticked[]> {
+export async function tickWorkflows(sessions: Session[], io: Runtime = runtime, current: () => boolean = () => true, candidates?: readonly WorkflowRow[], sessionsReadAt = Infinity, transitions?: WorkflowTransitions): Promise<Ticked[]> {
   return workflowsInUse()?.workflows.tick({ sessions, current, candidates, sessionsReadAt, transitions }, workflowsApi({ io })) ?? [];
-}
-
-export async function tickRuns(sessions: Session[], io: Runtime = runtime, current: () => boolean = () => true, candidates?: readonly workflows.Run[], sessionsReadAt = Infinity, transitions?: WorkflowTransitions): Promise<Ticked[]> {
-  const results: Ticked[] = [];
-  let awayByCwd: Map<string, workflows.Away> | undefined;
-  for (const found of candidates ?? workflows.runs()) {
-    if (!current()) break;
-    if (!found.phases.length || found.status === "completed" || found.status === "routing") continue;
-    if (found.status === "parked" && !found.pending && !sessions.some(s => workflows.woken(found, s))) {
-      if (await workflows.lockedSince(found) === undefined) continue;
-      if (!current()) break;
-    }
-    let release: (() => Promise<void>) | undefined;
-    let run: workflows.Run | undefined;
-    let advance: Session | undefined;
-    try {
-      try { release = await workflows.lockAsync(found); }
-      catch (e) {
-        const since = await workflows.lockedSince(found);
-        if (since !== undefined && Date.now() - since > io.timeout + 60_000) results.push({ ok: false, why: `${found.name}: ${error(e)}`, stuck: { round: found.round, since } });
-        continue;
-      }
-      if (!current()) break;
-      run = await workflows.readAsync(found.round);
-      if (!run) continue;
-      if (!current()) break;
-      if (run.pending) {
-        const p = run.pending;
-        const source = sessions.find((s) => workflows.matches(s, p.source));
-        if (source && heldForHandoff(source)) continue;
-        if (!p.target) {
-          const target = stuckWindow(p, io);
-          if (!target || sessionOf(target) !== sessionNameFor(p.cwd)) {
-            if (run.status === "blocked") {
-              workflows.abandon(run);
-              continue;
-            }
-            throw new Error("the interrupted workflow launch has no identifiable target; inspect the source session.");
-          }
-          workflows.targeted(run, target);
-        }
-        const target = sessions.find((s) => s.address === p.target && s.cwd === p.cwd && s.agent === workflows.successor(run!, p).agent &&
-          s.status !== "starting" && (p.ready ? workflows.matches(s, run!.owner) : isHost(p.target) ? s.host?.phase === "ready" && !s.sessionId.startsWith("record:") : io.received(s, p.prompt)));
-        if (!target && p.ready) {
-          workflows.settled(run, source || isHost(p.source.address) ? p.source : undefined);
-          results.push({ ok: true, note: `${run.name}: the handoff to ${p.target} had finished; the workflow is running again.` });
-          continue;
-        }
-        if (!target && run.status === "blocked" && run.why && isHost(p.target)) continue;
-        if (!target) throw new Error(`workflow successor ${p.target} is not ready; the source is kept and no duplicate will be launched.`);
-        if (!p.ready) workflows.ready(run, target);
-        claim(p.cwd, idOf(run.log)!);
-        if (!p.source.address) {
-          publishExpoRoute(run.round, p.source, p.cwd, target);
-        }
-        advanceStep(p.source, "successor-ready", `workflow successor ${target.address ?? target.sessionId} is ready`, { detail: { successor: target.sessionId } });
-        const taskId = idOf(run.log);
-        recordSession({ cwd: target.cwd, agent: target.agent, log: run.log, previous: p.source }, target);
-        workflows.settled(run, p.source.address ? p.source : undefined);
-        await release();
-        release = undefined;
-        const result = transitions ? await transitions.retire(run.round, p.source, target, true) : retire(p.source, target, io);
-        if (result.ok && taskId && (p.source.agent !== target.agent || p.source.sessionId !== target.sessionId)) endSession(taskId, p.source);
-        if (result.ok && p.source.address) forgetRetired(run, p.source);
-        results.push(result.ok ? result : leftOpen(target, result.why));
-      } else if (run.status === "running" || run.status === "parked" || (run.status === "blocked" && run.orphaned)) {
-        const owner = sessions.find((s) => workflows.matches(s, run!.owner));
-        const away = owner || run.status === "parked" || !run.owner ? undefined : (awayByCwd ??= awayWorktrees()).get(run.owner.cwd);
-        const listCurrent = !owner && (run.status === "parked" || !await workflows.writtenSince(run, sessionsReadAt));
-        const source = owner ?? (!away && listCurrent ? sessions.find((s) => s.status !== "starting" && workflows.woken(run!, s)) : undefined);
-        if (!source) {
-          if (away) workflows.park(run, away);
-          else if (run.status === "running" && listCurrent) workflows.orphan(run);
-          continue;
-        }
-        if (run.status === "running" && owner) workflows.repin(run, source);
-        else workflows.adopt(run, source);
-        if (run.retiring) {
-          const retiring = run.retiring;
-          const busy = run.retireAfterTurn && sessions.find((s) => workflows.matches(s, retiring));
-          if (busy && !betweenTurns(busy)) continue;
-          const forward = !!run.retireAfterTurn;
-          if (forward) workflows.turnEnded(run);
-          await release();
-          release = undefined;
-          const result = transitions ? await transitions.retire(run.round, retiring, source, forward) : retire(retiring, source, io, forward);
-          if (result.ok) {
-            const taskId = idOf(run.log);
-            if (taskId && (retiring.agent !== source.agent || retiring.sessionId !== source.sessionId)) endSession(taskId, retiring);
-            forgetRetired(run, retiring);
-          }
-          continue;
-        }
-        if (heldForAnswer(source) || !workflows.completed(run) || !betweenTurns(source)) continue;
-        if (run.index === run.phases.length - 1 && run.next === undefined) {
-          workflows.finish(run);
-          results.push({ ok: true, note: `workflow ${run.name} completed.` });
-        } else advance = source;
-      }
-    } catch (e) {
-      if (run && release) workflows.block(run, error(e));
-      results.push({ ok: false, why: error(e) });
-    } finally { await release?.(); }
-    if (advance && run && current()) results.push(await (transitions ? transitions.advance(run.round, run.index, advance) : handoffSession(advance, { advance: true }, io)));
-  }
-  return results;
 }
 
 export function retryWorkflow(round: string, io: Runtime = runtime, expectedAddress?: string): Result {
   return workflowsInUse()?.workflows.retry(round, expectedAddress, workflowsApi({ io })) ?? { ok: false, why: noWorkflows };
 }
 
-export function retryRun(round: string, io: Runtime = runtime, expectedAddress?: string): Result {
-  const found = workflows.read(round);
-  if (!found) return { ok: false, why: `there is no workflow in ${round}.` };
-  let release: () => void;
-  try { release = workflows.lock(found); } catch (e) { return { ok: false, why: error(e) }; }
-  try {
-    const run = workflows.read(round)!;
-    const p = run.pending;
-    if (expectedAddress && expectedAddress !== p?.target) return { ok: false, why: "The pending successor has changed." };
-    const next = workflows.retryPhaseBeforeLaunch(run);
-    if (run.status !== "blocked" || (!p && !next) || p?.ready) return { ok: false, why: `workflow ${run.name} has no stuck handoff to retry; it is ${run.status}.` };
-    if (!existsSync(join(run.round, "worktree"))) return { ok: false, why: `workflow ${run.name} never started its first session; inspect the task before starting it again.` };
-    const sessions = io.sessions();
-    const owner = sessions.find((s) => workflows.matches(s, run.owner)) ?? (p ? wokenOwner(run.owner, sessions, allRecords()) : undefined);
-    if (!owner) return { ok: false, why: `the session that owns workflow ${run.name} is not running; nothing was retried.` };
-    if (!p) {
-      if (!owner.address || leftPaneOf(owner) || sessions.some(s => s !== owner && s.cwd === owner.cwd)) return { ok: false, why: "Cannot confirm the owner is the only session in the worktree; nothing was retried." };
-      io.validate(owner.cwd);
-      workflows.adopt(run, owner);
-      return { ok: true, note: `workflow ${run.name}: passe will start phase ${next} from the completed phase.` };
-    }
-    const target = p.target ?? stuckWindow(p, io);
-    if (target && isHost(target)) {
-      const state = sealHostLaunch(target);
-      if (state.phase !== "ended" && state.phase !== "launch-error") return { ok: false, why: `${target}: ${hostDetail(state)}. No replacement was launched.` };
-    } else if (target && owning(io, target).paneExists(target)) {
-      const agent = workflows.successor(run, p).agent;
-      if (io.inPane(target, agent) === "running") return { ok: false, why: `${agent} is running in ${target}, so it may still be starting. Inspect that pane, or close it and retry.` };
-      owning(io, target).closePane(target);
-    }
-    delete run.pending;
-    workflows.adopt(run, owner);
-    const moving = workflows.completed(run) ? `passe starts phase ${run.phases[p.index].name} again` : `phase ${run.phases[run.index].name} continues in its session`;
-    return { ok: true, note: `workflow ${run.name}: the stuck handoff was cleared; ${moving}.` };
-  } catch (e) { return { ok: false, why: error(e) }; }
-  finally { release(); }
+export function launchApi(io: Runtime = runtime) {
+  return {
+    timeout: io.timeout,
+    validate: io.validate,
+    sessions: io.sessions,
+    received: io.received,
+    handoff: (source: Session, options: Parameters<typeof handoffSession>[1]) => handoffSession(source, options, io),
+    launch: (request: OpenRequest) => openSession(request, io),
+    retire: (source: Identity, target: Session, forward = true) => retire(source, target, io, forward),
+    window: (pending: { cwd: string; id: string }) => stuckWindow(pending, io),
+    closeUnstarted(target: string, harness: () => Agent) {
+      if (isHost(target)) {
+        const state = sealHostLaunch(target);
+        if (state.phase !== "ended" && state.phase !== "launch-error") throw new Error(`${target}: ${hostDetail(state)}. No replacement was launched.`);
+      } else if (owning(io, target).paneExists(target)) {
+        const agent = harness();
+        if (io.inPane(target, agent) === "running") throw new Error(`${agent} is running in ${target}, so it may still be starting. Inspect that pane, or close it and retry.`);
+        owning(io, target).closePane(target);
+      }
+    },
+    recordSuccessor(round: string, log: string, source: Identity, target: Session) {
+      claim(target.cwd, idOf(log)!);
+      if (!source.address) publishExpoRoute(round, source, target.cwd, target);
+      advanceStep(source, "successor-ready", `successor ${target.address ?? target.sessionId} is ready`, { detail: { successor: target.sessionId } });
+      recordSession({ cwd: target.cwd, agent: target.agent, log, previous: source }, target);
+    },
+    recordRetired(log: string, source: Identity, target: Session) {
+      const taskId = idOf(log);
+      if (taskId && (source.agent !== target.agent || source.sessionId !== target.sessionId)) endSession(taskId, source);
+    },
+    leftOpen, awayWorktrees, sameRun,
+  };
 }
 
-function stuckWindow(p: workflows.Pending, io: Runtime): string | undefined {
+function stuckWindow(p: { cwd: string; id: string }, io: Runtime): string | undefined {
   const backend = io.backend();
   if (adapterFor(backend).kind === "run") return undefined;
   const target = muxFor(io, backend).windowPane(sessionNameFor(p.cwd), `workflow-${p.id}`);
   return target && sessionOf(target) === sessionNameFor(p.cwd) ? target : undefined;
 }
 
-function awayWorktrees(): Map<string, workflows.Away> {
-  const away = new Map<string, workflows.Away>();
+function awayWorktrees(): Map<string, "parked" | "archived" | "binned"> {
+  const away = new Map<string, "parked" | "archived" | "binned">();
   for (const shelved of archivedRecords().reverse()) away.set(shelved.cwd, shelved.binned ? "binned" : "archived");
   for (const parked of parkRecords()) away.set(parked.cwd, "parked");
   return away;
@@ -848,7 +716,7 @@ function archiveLaunchFailure(round: string): void {
   for (const name of stale) renameSync(join(round, name), join(archive, name));
 }
 
-function publishExpoRoute(round: string, expo: workflows.Identity, cwd: string, target: Session): void {
+function publishExpoRoute(round: string, expo: Identity, cwd: string, target: Session): void {
   writeFileSync(join(round, "session"), sessionOf(target.address!) + "\n");
   recordExpoHandoff(expo, target.sessionId);
   writeFileSync(join(round, "worktree"), cwd + "\n");

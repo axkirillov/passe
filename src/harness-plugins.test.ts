@@ -1,3 +1,4 @@
+import "./fixture-workflow-host.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +10,7 @@ import { launchFlags } from "./lifecycle.ts";
 import { catalog, configureModels, defaultModelId, pickFlags } from "./models.ts";
 import { parsePassConfig, passConfigFile } from "./passe-config.ts";
 import { pluginsDir } from "./plugins.ts";
-import { configuration, successor, type Run, type Pending } from "./workflow-run.ts";
+import { configuration, successor, type Run, type Pending } from "../plugins/workflows/workflow-run.ts";
 import { parkedPick } from "./rowmenu.ts";
 
 const root = mkdtempSync(join(tmpdir(), "passe-harness-"));

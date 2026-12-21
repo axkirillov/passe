@@ -1,4 +1,6 @@
-import { checkModels, checkWorkflow, listed, type Probe } from "./config-check.ts";
+import "./fixture-workflow-host.ts";
+import { checkWorkflow } from "../plugins/workflows/check.ts";
+import { checkModels, listed, type Probe } from "./config-check.ts";
 import { fixtureCatalog } from "./fixture-catalog.ts";
 
 let fails = 0;

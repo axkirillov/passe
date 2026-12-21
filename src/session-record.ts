@@ -7,7 +7,7 @@ import type { ModelPick } from "./models.ts";
 import type { Agent } from "./agent.ts";
 import { taskHome } from "./paths.ts";
 import { completedStop, followsStep, keyOf, ownsRequest, read as readStop, recordPath, unask, type Parked } from "./parked.ts";
-import { lockFolder } from "./workflow-lock.ts";
+import { lockFolder } from "./folder-lock.ts";
 import { readStateText } from "./state-file.ts";
 
 export type RecordState = "starting" | "live" | "leaving" | "parked" | "archived" | "ended" | "lost";

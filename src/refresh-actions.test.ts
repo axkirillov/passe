@@ -17,7 +17,7 @@ function extract(file: string, name: string): string {
 
 const calls: string[] = [];
 let current = true;
-const workflow = vm.runInNewContext(extract("./lifecycle.ts", "tickRuns"), {
+const workflow = vm.runInNewContext(extract("../plugins/workflows/transitions.ts", "tickRuns"), {
   runtime: {},
   workflows: {
     runs: () => ["one", "two"].map(round => ({ round, status: "running", phases: [1, 2] })),
@@ -27,19 +27,26 @@ const workflow = vm.runInNewContext(extract("./lifecycle.ts", "tickRuns"), {
     repin: (run: { round: string }) => calls.push(`repin:${run.round}`),
     completed: () => true,
   },
-  heldForAnswer: () => false, betweenTurns: () => true,
-  handoffSession: async (source: string) => { calls.push(`handoff:${source}`); await Promise.resolve(); current = false; return { ok: true }; },
+  host: { heldForAnswer: () => false, betweenTurns: () => true },
 });
-await workflow(["one", "two"], undefined, () => current);
+const launches = {
+  async handoff(source: string) {
+    calls.push(`handoff:${source}`);
+    await Promise.resolve();
+    current = false;
+    return { ok: true };
+  },
+};
+await workflow(["one", "two"], launches, () => current);
 assert.deepEqual(calls, ["repin:one", "handoff:one"], "a second workflow cannot use a snapshot invalidated across a handoff await");
 calls.length = 0;
-await workflow(["one", "two"], undefined, () => false);
+await workflow(["one", "two"], launches, () => false);
 assert.equal(calls.length, 0, "a snapshot invalidated between queue resolution and the workflow call does no work");
 
 {
   const locked: string[] = [];
   const parked = (round: string, pending = false) => ({ round, owner: { cwd: round }, status: "parked", phases: [1], pending });
-  const tick = vm.runInNewContext(extract("./lifecycle.ts", "tickRuns"), {
+  const tick = vm.runInNewContext(extract("../plugins/workflows/transitions.ts", "tickRuns"), {
     runtime: {}, workflows: {
       woken: (run: { owner: { cwd: string } }, session: { cwd: string }) => run.owner.cwd === session.cwd,
       lockedSince: async (run: { round: string }) => run.round === "already-locked" ? 100 : undefined,
@@ -56,7 +63,7 @@ for (const invalidatedAt of ["lock", "read"] as const) {
   let valid = true;
   let releases = 0;
   const candidate = { round: "one", status: "running", phases: [1, 2] };
-  const tick = vm.runInNewContext(extract("./lifecycle.ts", "tickRuns"), {
+  const tick = vm.runInNewContext(extract("../plugins/workflows/transitions.ts", "tickRuns"), {
     runtime: {}, workflows: {
       runs: () => { throw new Error("supplied inventory must not rescan"); },
       lockAsync: async () => { if (invalidatedAt === "lock") valid = false; return async () => { releases++; }; },
@@ -76,16 +83,15 @@ for (const delayedAt of ["lock", "read", "release"] as const) {
   const actions: string[] = [];
   const delay = async (stage: string) => { if (stage === delayedAt) { reached(); await gate; } };
   const run = { round: "one", status: "running", phases: [1, 2], index: 0 };
-  const tick = vm.runInNewContext(extract("./lifecycle.ts", "tickRuns"), {
+  const tick = vm.runInNewContext(extract("../plugins/workflows/transitions.ts", "tickRuns"), {
     runtime: {}, workflows: {
       lockAsync: async () => { await delay("lock"); return async () => { actions.push("release"); await delay("release"); }; },
       readAsync: async () => { await delay("read"); return run; },
       matches: () => true, repin: () => actions.push("repin"), completed: () => true,
     },
-    heldForAnswer: () => false, betweenTurns: () => true,
-    handoffSession: async () => { actions.push("handoff"); return { ok: true }; },
+    host: { heldForAnswer: () => false, betweenTurns: () => true },
   });
-  const batch = tick([{}], undefined, () => valid, [run]);
+  const batch = tick([{}], { handoff: async () => { actions.push("handoff"); return { ok: true }; } }, () => valid, [run]);
   await waiting;
   valid = false;
   resume();
@@ -163,14 +169,14 @@ console.log("ok   automatic workflows, archive batches and settle stages stop co
 
 for (const [age, reported] of [[5_000, false], [200_000, false], [250_000, true]] as const) {
   const since = Date.now() - age;
-  const tick = vm.runInNewContext(extract("./lifecycle.ts", "tickRuns"), {
+  const tick = vm.runInNewContext(extract("../plugins/workflows/transitions.ts", "tickRuns"), {
     runtime: { timeout: 180_000 }, Date, error: (e: Error) => e.message,
     workflows: {
       lockAsync: async () => { throw new Error("a workflow transition is already running."); },
       lockedSince: async () => since,
     },
   });
-  const results = await tick([], undefined, () => true, [{ round: "one", name: "PROJ-1", status: "running", phases: [1, 2] }]);
+  const results = await tick([], { timeout: 180_000 }, () => true, [{ round: "one", name: "PROJ-1", status: "running", phases: [1, 2] }]);
   assert.deepEqual(JSON.parse(JSON.stringify(results)), reported ? [{ ok: false, why: "PROJ-1: a workflow transition is already running.", stuck: { round: "one", since } }] : [],
     reported ? "a lock held past the launch wait is reported as stuck" : "a lock held within the launch wait is busy, not stuck");
 }

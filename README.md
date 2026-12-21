@@ -1244,9 +1244,15 @@ in the worker), `tick` (recovery and advancement on a fresh Line), `endPhase`, `
 `line` (the workflow label on Line rows),
 `activity`, `act` and `dismiss` (the Activity items of blocked runs and their Retry and Resume),
 an optional `reset`, and `settings` (the workflow file in the settings editor, with Rename and
-History). Every hook gets a `passe` object that holds `taskHome`, `post`, `refresh`, `resume` and,
-for now, `engine`, the workflow engine that still lives in passe. Two providers are an error that
-names both, and then none is used. Without one, passe has no workflows. See `src/workflows-api.ts`.
+History). The provider owns its state and its locks. It supplies the inventory shared by Line,
+Activity and the tick, checks ownership before wake and recovery, and decides what happens to a
+run when a task is archived or a failed launch is retired.
+
+Import `PluginWorkflows` and `WorkflowsApi` as types from `passe/plugin-api`. Each process calls
+`bind` with services for task files, folder locks, model lookup and session records. Launch and
+handoff hooks also receive `passe.sessions` for starting a session, handing off and retiring the
+source. Two providers are an error that names both, and then none is used. Without one, passe
+has no workflows. See `src/workflows-api.ts` for the hook signatures.
 
 **`namedPicks`**: `{ picks(settings) }` gives names for a model and an effort. Passe hands `picks`
 the plugin's parsed `plugin.json` and gets back `{ [name]: { model, effort } }`, which it checks

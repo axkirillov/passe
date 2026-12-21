@@ -1,7 +1,7 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, symlinkSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import { conversationsDir, logAtDir, logDir, logsDir, requestFile, roundDir, taskRounds, workflowDir } from "./paths.ts";
+import { conversationsDir, logAtDir, logDir, logsDir, requestFile, roundDir, taskRounds } from "./paths.ts";
 
 export function settleLayout(): string[] {
   const problems: string[] = [];
@@ -25,30 +25,15 @@ function moveRound(id: string): void {
     renameSync(accepted, requestFile(id));
     symlinkSync(relative(round, requestFile(id)), accepted);
   }
-  repoint(id);
 }
 
 function moveLog(id: string): void {
   const log = logDir(id);
   if (!moveIn(join(logsDir(), id), log)) return;
   moveIn(join(log, ".sessions"), conversationsDir(id));
-  moveIn(join(log, ".workflow"), workflowDir(id));
-  repoint(id);
 }
 
-function repoint(id: string): void {
-  const file = join(roundDir(id), "workflow-state.json");
-  if (!isFile(file)) return;
-  const run = JSON.parse(readFileSync(file, "utf8")) as { round?: string; log?: string };
-  const round = roundDir(id);
-  const log = run.log === join(logsDir(), id) && existsSync(logDir(id)) ? logDir(id) : run.log;
-  if (run.round === round && run.log === log) return;
-  const temporary = `${file}.${process.pid}.tmp`;
-  writeFileSync(temporary, JSON.stringify({ ...run, round, log }, null, 2) + "\n");
-  renameSync(temporary, file);
-}
-
-function moveIn(from: string, to: string): boolean {
+export function moveIn(from: string, to: string): boolean {
   if (!isFolder(from) || existsSync(to)) return false;
   mkdirSync(join(to, ".."), { recursive: true });
   try { renameSync(from, to); }

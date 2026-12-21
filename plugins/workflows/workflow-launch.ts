@@ -1,9 +1,7 @@
-import { fit } from "./condition.ts";
-import { waitingForFirstLaunch } from "./first-launch.ts";
+import { host } from "./host.ts";
+import type { LaunchAttempt, Session, ExpectedHandoff, HandoffRun, FirstLaunchRun, StartingRun, WorkflowStart } from "passe/plugin-api";
 import { harness, snapshot } from "./workflow.ts";
 import * as runs from "./workflow-run.ts";
-import type { Session } from "./line.ts";
-import type { ExpectedHandoff, HandoffRun, FirstLaunchRun, StartingRun, WorkflowStart } from "./workflows-api.ts";
 
 export function workflowStart(name: string): WorkflowStart {
   const workflow = snapshot(name);
@@ -13,7 +11,7 @@ export function workflowStart(name: string): WorkflowStart {
     name: workflow.name,
     first: { agent: harness(first), model: first.model, effort: first.effort },
     requiresText: !!requires,
-    admits: async (text) => requires && !(await fit(requires, text))
+    admits: async (text) => requires && !(await host.fit(requires, text))
       ? `the ${workflow.name} workflow requires a task that fits its requires setting.`
       : undefined,
     create: (round, log) => { runs.create(round, log, workflow); },
@@ -94,4 +92,10 @@ export function forgetRetired(run: runs.Run, source: runs.Identity): void {
     if (current?.retiring && runs.matches(source, current.retiring)) runs.retired(current);
   } catch {}
   finally { release?.(); }
+}
+
+export function waitingForFirstLaunch(run: runs.Run, attempt: LaunchAttempt): boolean {
+  const p = run.pending;
+  return run.round === attempt.round && run.status === "blocked" && run.index === 0 && !run.completed.length && !!p && p.index === 0 &&
+    !p.ready && p.target === attempt.pane && p.cwd === attempt.cwd && runs.matches(attempt.expo, p.source) && runs.matches(attempt.expo, run.owner);
 }

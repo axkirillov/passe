@@ -1,10 +1,9 @@
-import { isHost } from "./session-host.ts";
-import type { SessionRecord } from "./session-record.ts";
-import type { Session } from "./line.ts";
+import { host } from "./host.ts";
+import type { WorkflowSessionRecord as SessionRecord, Session } from "passe/plugin-api";
 import type { Owner } from "./workflow-run.ts";
 
 export function wokenOwner(owner: Owner | undefined, sessions: readonly Session[], records: readonly SessionRecord[]): Session | undefined {
-  if (!owner || !isHost(owner.address)) return undefined;
+  if (!owner || !host.isHost(owner.address)) return undefined;
   const parked = records.filter(record => record.state === "parked" && record.run.pane === owner.address && record.harnessId === owner.sessionId);
   if (parked.length !== 1) return undefined;
   const byId = new Map(records.map(record => [record.id, record]));

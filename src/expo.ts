@@ -14,7 +14,7 @@ import { roundDir, roundIdOf, roundIds, searchPath, taskHome } from "./paths.ts"
 import { briefSessions } from "./sessions-cli.ts";
 import { journalLastWords } from "./journal.ts";
 import { expoName } from "./worktree.ts";
-import type { Identity } from "./workflow-run.ts";
+import type { Identity } from "./session-identity.ts";
 import { unsettingSessionMarkers } from "./session-markers.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
 import { inspectHost, isHost, launchHost, newHostAddress, stopHost, type HostState } from "./session-host.ts";
