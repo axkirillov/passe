@@ -47,7 +47,7 @@ usage: passe                        the window
        passe task retry <task id>   retry an interrupted first launch in its original worktree
        passe task done --message <file.md>
                                       ask the user to end this session's task; <file.md> says why it is done
-       passe plugin install <source> [<name>...] | list | update [<name>] | remove <name>
+       passe plugin install <source> [<name>...] [--dev] [--force] | list | update [<name>] [--force] | remove <name>
                                       manage plugins in ~/.task/plugins
        passe start --repo <path> --create-work-tree <name>
                                       for a task's expo: start the working session there
