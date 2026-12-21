@@ -27,7 +27,7 @@ let restarts = 0;
 const retries: string[] = [];
 const attempt = { task: "task", pane: "/round", record: "current", cwd: "/tree", detail: "failure" };
 const firstReported = new Map<string, typeof attempt & { grouped?: boolean; exited?: boolean; replacement?: string }>([["/round", { ...attempt, grouped: true }]]);
-const blockedReported = new Map();
+const workflowBlocks = new Map<string, { target: string }>();
 let response = 0;
 const activityHooks: { name: string; activity: Record<string, (...args: any[]) => any> }[] = [];
 const pluginActivityApi = {
@@ -49,15 +49,25 @@ const vmApi = runInNewContext(ts.transpileModule(listeners.join(";\n") + ";\n({ 
   updateOffers: new Map([["update:local", "local"]]),
   updateCards: { restart: false },
   buildOffered: undefined,
-  blockedReported,
-  dismissBlocked: () => {},
+  runner: {
+    workflows: {
+      act: (id: string, secondary: boolean, record: unknown) => {
+        const block = workflowBlocks.get(id);
+        if (!block) return false;
+        if (!secondary && record === block.target) resolutions.push(`workflow ${id}`);
+        return true;
+      },
+      dismiss: (id: string) => workflowBlocks.has(id),
+    },
+  },
+  flows: {},
+  guarded: (runner: any, _hook: string, fallback: unknown, call: (workflows: any) => unknown) => runner ? call(runner.workflows) : fallback,
   runHarnessUpdate: (agent: string, id: string) => updates.push([agent, id]),
   guestHostPrefix: "guest-host:",
   updateGuestHost: (machine: string) => guestUpdates.push(machine),
   installBuild: () => {},
   pluginsChangedCardId: "plugins-changed",
   startRestart: () => { restarts++; },
-  retryBlocked: (id: string) => resolutions.push(`workflow ${id}`),
   line: { firstLaunches: [attempt] },
   firstReported,
   dialog: { showMessageBox: async () => ({ response }) },
@@ -182,7 +192,7 @@ act();
 await new Promise<void>(done => setImmediate(done));
 assert.deepEqual(resolutions, ["retire task newer", "trash /saved"]);
 assert.equal(sent.at(-1)![1].title, "Launch retired");
-blockedReported.set("successor:/round", { retry: true, target: "/round" });
+workflowBlocks.set("successor:/round", { target: "/round" });
 act();
 take({ sender: tracker }, "successor:/round", false);
 take({ sender: tracker }, "successor:/round", false, "/round");

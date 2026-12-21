@@ -34,7 +34,7 @@ import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./model
 import { currentPick, editedCatalog, harnessOwning, modelsTrouble, namedPicksPlugin, oldModelsFile, reloadModels, useNamedPicks, type CatalogEdit } from "./model-config.ts";
 import { migrateModels } from "./model-migration.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
-import { checkModels, checkWorkflow, probeWith, run, type Probe } from "./config-check.ts";
+import { checkModels, probeWith, run, type Probe } from "./config-check.ts";
 import { chordOf } from "./chord.ts";
 import { uiFile, uiScheme } from "./ui-scheme.ts";
 import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
@@ -133,18 +133,19 @@ import { stage, type Screen } from "./stage.ts";
 import { acceptComposition } from "./task.ts";
 import { windowLifecycle } from "./window-lifecycle.ts";
 import { instantSuggestion, suggestion } from "./condition.ts";
-import { retryWorkflow, tickWorkflows, transcriptOf, type Result } from "./lifecycle.ts";
+import { tickWorkflows, transcriptOf, type Result } from "./lifecycle.ts";
 import { promptUpUpdates } from "./prompt-up.ts";
-import { firstLaunchActivity, type FirstLaunch } from "./first-launch.ts";
-import { workflowActivityUpdates, dismissBlocked, type Block } from "./blocked-workflows.ts";
+import { firstLaunchActivity, firstLaunchUpdates, type FirstLaunch } from "./first-launch.ts";
 import { wakeUpdates } from "./wake-launch.ts";
-import { withWorkflows } from "./line-workflows.ts";
+import { workflowsApi } from "./workflow-engine.ts";
+import { guarded, noWorkflows, withRunner, workflowChoices, type Runner } from "./workflows-use.ts";
 import { choose as chooseWorkflowSettings, finishFinal as finishFinalPhase, finalSettings } from "./workflow-run.ts";
-import { atomic, blank as blankWorkflow, entries as workflowEntries, list as workflowList, fileOf as workflowFile, rename as renameWorkflow, revision as workflowRevision, revisions as workflowRevisions, save as saveWorkflow, settingsOf as workflowSettings, text as workflowText } from "./workflow.ts";
+import { atomic, settingsOf as workflowSettings } from "./workflow.ts";
 import { freshName, listedWorkflows, type Kind } from "./workflow-pick.ts";
 import { bundledSettings, editablePlugins, folderSettingsProblems, settingsProblems, type EditablePlugin } from "./plugin-settings.ts";
 import { pluginSurfaces } from "./plugin-surface.ts";
 import type { SettingsEditorApi, SettingsFile } from "./plugin-api.ts";
+import type { WorkflowSettings } from "./workflows-api.ts";
 import { settingsEditor as bundledSettingsEditor } from "../plugins/settings-editor/index.ts";
 import { defaultThemeName, loadTheme, sowThemes, themeEntries, themeProblems, themeText, type Loaded } from "./themes.ts";
 import { endStray, reviveStray, type Brought, type Ended } from "./stray.ts";
@@ -159,6 +160,7 @@ import {
   diffReviewIn,
   settingsEditorIn,
   idleCheckIn,
+  workflowsIn,
   namedPicksIn,
   doneHistoryIn,
   keyed as withKeys,
@@ -246,10 +248,9 @@ function settleTasks(): void {
   for (const problem of settleLayout()) process.stderr.write(`passe: could not move ${problem}\n`);
 }
 
-const settingsSays: Record<Target["kind"], string> = {
+const settingsSays: Record<Exclude<Target["kind"], "workflow">, string> = {
   passe: "A saved change takes effect at the next check.",
   prices: "Costs use the saved prices the next time they are shown.",
-  workflow: "New tasks use the saved workflow.",
   plugin: "The plugin uses the saved settings the next time it reads them.",
   theme: "Saving the theme in use recolours passe at once.",
 };
@@ -270,8 +271,9 @@ const dark = headless() === "on";
 if (process.argv.includes("--print")) {
   const seen = scan();
   reticket(prCwds(seen));
-  void repr(prCwds(seen)).then(() => {
-    console.log(plainText(withWorkflows(scan())));
+  void repr(prCwds(seen)).then(async () => {
+    const runner = workflowsIn(await loadPlugins());
+    console.log(plainText(withRunner(runner, scan(), undefined, workflowsApi())));
     process.exit(0);
   });
 } else if (process.argv.includes("--usage")) {
@@ -450,8 +452,14 @@ function main() {
 
   let acting = false;
   let actionsReady = false;
-  const blockedReported = new Map<string, Block>();
-  const resuming = new Set<string>();
+  let runner: Runner | undefined;
+  const flows = workflowsApi({
+    env: toolEnv,
+    shown: (path) => tilde(path),
+    post: (update) => post(update),
+    refresh: () => refresh(),
+    resume: (round, record) => lifecycle.resume(round, record),
+  });
   const unroutedReported = new Set<string>();
   const slowHostPlaces = new Set<string>();
   const firstReported = new Map<string, FirstLaunch>();
@@ -800,6 +808,7 @@ function main() {
       if (askedWorkflow !== undefined && askedWorkflow !== null && typeof askedWorkflow !== "string") {
         return { ok: false, why: "a workflow is named by its file." };
       }
+      if (askedWorkflow && !runner) return { ok: false, why: noWorkflows };
       if (typeof text !== "string" || (!text.trim() && !pictures.length && !askedWorkflow)) {
         endCompose();
         return { ok: true, dir: "" };
@@ -816,9 +825,9 @@ function main() {
       return { ok: true, dir: accepted.dir };
     });
     ipcMain.handle("compose:suggestWorkflow", async (_event, text: unknown) =>
-      typeof text === "string" ? (await suggestion(workflowList(), text)) ?? null : null);
+      typeof text === "string" && runner ? (await suggestion(workflowChoices(runner, flows), text)) ?? null : null);
     ipcMain.handle("compose:instantWorkflow", async (_event, text: unknown) =>
-      typeof text === "string" ? (await instantSuggestion(workflowList(), text)) ?? null : null);
+      typeof text === "string" && runner ? (await instantSuggestion(workflowChoices(runner, flows), text)) ?? null : null);
     ipcMain.on("compose:cancel", () => endCompose());
     ipcMain.on("compose:models", () => {
       endCompose();
@@ -858,12 +867,7 @@ function main() {
     ipcMain.handle("worktrees:finish", async (event, path: unknown) => finishTree(path, saidTo(event.sender)));
     ipcMain.on("activity:take", (event, id: unknown, secondary: unknown, record: unknown) => {
       if (event.sender !== trackerView?.webContents || typeof id !== "string") return;
-      const block = blockedReported.get(id);
-      if (block) {
-        if (!secondary && block.retry && record === block.target) retryBlocked(id, block);
-        else if (!secondary && block.resume && record === block.resume) void resumeBlocked(id, block);
-        return;
-      }
+      if (guarded(runner, "act", false, workflows => workflows.act(id, Boolean(secondary), record, flows))) return;
       if (id.startsWith("successor:")) {
         if (typeof record === "string" && typeof secondary === "boolean") void resolveFirst(id.slice("successor:".length), record, secondary);
         return;
@@ -882,9 +886,7 @@ function main() {
     });
     ipcMain.on("activity:dismiss", (event, id: unknown) => {
       if (event.sender !== trackerView?.webContents || typeof id !== "string") return;
-      const block = blockedReported.get(id);
-      if (block) dismissBlocked(block);
-      else void reloadActivityPlugins().then((plugins) => {
+      if (!guarded(runner, "dismiss", false, workflows => workflows.dismiss(id, flows))) void reloadActivityPlugins().then((plugins) => {
         for (const { name, activity } of plugins) {
           if (activity.onDismiss) runActivityHook(name, () => activity.onDismiss!(id, pluginActivityApi));
         }
@@ -1244,7 +1246,7 @@ function main() {
     view.webContents.loadFile(join(__dirname, "tracker.html"));
     watchResponsive(view, "line");
     view.webContents.on("did-finish-load", () => {
-      blockedReported.clear();
+      guarded(runner, "reset", undefined, workflows => workflows.reset?.());
       firstReported.clear();
       wakesReported.clear();
       promptsReported.clear();
@@ -1820,7 +1822,13 @@ function main() {
 
   function menu() {
     const keys = { newTask: accelerator(composeCard.keys, "open-task"), inbox: accelerator(composeCard.keys, "open-inbox") };
-    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => editListing("plugin"), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
+    createMenu(compose, () => compose("inbox"), openPalette, runner ? () => void editListing("workflow") : undefined, () => editListing("theme"), () => editListing("plugin"), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
+  }
+
+  function useRunner(next: Runner | undefined) {
+    const changed = (runner?.plugin.dir) !== (next?.plugin.dir);
+    runner = next;
+    if (changed) menu();
   }
 
   function composeCancels(input: Electron.Input): boolean {
@@ -1867,7 +1875,7 @@ function main() {
     composeMode = mode;
     composeIntake.open(composeView.webContents, pathToFileURL(page).href, mode);
     composeDirty = false;
-    const workflows = workflowList().map((w) => ({ name: w.name, phases: w.phases }));
+    const workflows = workflowChoices(runner, flows).map((w) => ({ name: w.name, phases: w.phases }));
     const inbox = mode === "inbox" ? { items: listedInbox(), focus: focus && inboxItem(focus) ? focus : null } : null;
     whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox, keys: composeCard.keys, ...(composeCard.task && { task: composeCard.task }), mac: process.platform === "darwin" }));
     composeView.webContents.focus();
@@ -1963,6 +1971,10 @@ function main() {
 
   async function editListing(kind: Kind) {
     if (!win || quitting) return;
+    if (kind === "workflow" && !(await currentRunner())) {
+      post({ id: "workflows", state: "attention", title: "Workflows are not installed", detail: noWorkflows });
+      return;
+    }
     const entries = await listed(kind);
     if (!win || quitting) return;
     if (editing && listing === kind) { workflowView?.webContents.focus(); return; }
@@ -1984,6 +1996,11 @@ function main() {
     workflowView.webContents.focus();
   }
 
+  async function currentRunner(): Promise<Runner | undefined> {
+    useRunner(workflowsIn(await loadPlugins()));
+    return runner;
+  }
+
   async function editable(): Promise<EditablePlugin[]> {
     const installed = (await loadPlugins()).plugins.flatMap(plugin => plugin.settings ? [{ name: plugin.name, dir: plugin.dir, defaults: {}, ...plugin.settings }] : []);
     return editablePlugins(pluginsDir(), installed);
@@ -1991,10 +2008,7 @@ function main() {
 
   async function listed(kind: Kind) {
     if (kind === "plugin") return (await editable()).map((p) => ({ name: p.name, says: p.installed ? "installed" : "ships with passe" }));
-    if (kind === "workflow") {
-      reloadModels();
-      return listedWorkflows(workflowEntries());
-    }
+    if (kind === "workflow") return listedWorkflows(guarded(await currentRunner(), "list", [], workflows => workflows.list(flows)));
     try { sowThemes(); } catch {}
     return themeEntries().map((e) => ({
       name: e.name,
@@ -2017,19 +2031,20 @@ function main() {
     if (typeof name !== "string") return { drawn: false, why: `no ${kind} was named.` };
     if (kind === "theme") return pickTheme(name, fresh);
     if (kind === "plugin") return openSettings({ kind: "plugin", name });
-    reloadModels();
-    const workflows = workflowEntries();
+    const found = await currentRunner();
+    if (!found) return { drawn: false, why: noWorkflows };
+    const workflows = guarded(found, "list", [], flowsOf => flowsOf.list(flows));
     let body: string | undefined;
     let problems: Problem[] | undefined;
     if (fresh) {
       const named = freshName(workflows, name);
       if ("why" in named) return { drawn: false, why: named.why };
-      body = blankWorkflow();
+      body = found.workflows.settings.blank(flows);
     } else {
       const entry = workflows.find((w) => w.name === name);
       if (!entry) return { drawn: false, why: `there is no workflow called ${name}.` };
       if (entry.why) {
-        const read = workflowText(name);
+        const read = found.workflows.settings.read(name, flows);
         if ("why" in read) return { drawn: false, why: read.why };
         body = read.text;
         problems = [{ text: `The file is not a valid workflow: ${entry.why}` }];
@@ -2346,35 +2361,6 @@ function main() {
         : firstLaunchActivity(first, `${result.why}\n${first.detail}`));
     } finally {
       recovering.delete(pane);
-      refresh();
-    }
-  }
-
-  function retryBlocked(id: string, block: Block) {
-    const { round, target, detail } = block;
-    const retried = retryWorkflow(round, undefined, target);
-    if (retried.ok) blockedReported.delete(id);
-    post(retried.ok
-      ? { id, state: "success", title: "Workflow retried", target: tilde(round), detail: retried.note }
-      : { id, state: "attention", title: "Retry failed", target: tilde(round), detail: `${retried.why}\n${detail}`,
-          error: id.startsWith("successor:") ? id : `workflow-retry:${round}`, action: "Retry", actionRecord: target, exclusiveAction: id.startsWith("successor:") });
-    refresh();
-  }
-
-  async function resumeBlocked(id: string, block: Block) {
-    const { round, resume, detail } = block;
-    if (!resume || resuming.has(round)) return;
-    resuming.add(round);
-    post({ id, state: "running", title: "Resuming workflow", target: tilde(round) });
-    try {
-      const resumed = await lifecycle.resume(round, resume);
-      if (resumed.ok) blockedReported.delete(id);
-      post(resumed.ok
-        ? { id, state: "success", title: "Workflow resumed", target: tilde(round), detail: "The original conversation continues in the same phase." }
-        : { id, state: "attention", title: "Resume failed", target: tilde(round), detail: `${resumed.why}\n${detail}`,
-            error: `workflow-resume:${round}`, action: "Resume", actionRecord: resume, exclusiveAction: true });
-    } finally {
-      resuming.delete(round);
       refresh();
     }
   }
@@ -3247,7 +3233,7 @@ function main() {
 
   function savedConfig(target: Target): string | null {
     if (target.kind === "workflow") {
-      const read = workflowText(target.name);
+      const read = workflowFiles().read(target.name, flows);
       return "text" in read ? read.text : null;
     }
     try {
@@ -3263,6 +3249,7 @@ function main() {
 
   async function openSettings(target: Target, problems?: Problem[], body?: string): Promise<Read> {
     if (!win || quitting) return { drawn: false, why: "the window is closing." };
+    if (target.kind === "workflow" && !runner) return { drawn: false, why: noWorkflows };
     let text: string;
     try {
       text = body ?? savedConfig(target) ?? "";
@@ -3272,11 +3259,11 @@ function main() {
     const file: SettingsFile = {
       key: keyOf(target),
       title: titleOf(target),
-      path: tilde(configFile(target, target.kind === "workflow" ? workflowFile(target.name) : undefined)),
+      path: tilde(configFile(target, target.kind === "workflow" ? workflowFiles().path(target.name, flows) || undefined : undefined)),
       lang: langOf(target),
       ...(target.kind === "workflow" ? { name: target.name } : {}),
       actions: target.kind === "workflow" ? [{ id: "rename", label: "Rename" }, { id: "history", label: "History" }] : [],
-      says: settingsSays[target.kind],
+      says: target.kind === "workflow" ? workflowFiles().says : settingsSays[target.kind],
       body: text,
       ...(problems?.length ? { problems } : {}),
     };
@@ -3295,6 +3282,11 @@ function main() {
       return noSettingsEditor(`plugin ${found.plugin.name} could not open ${file.title}: ${e instanceof Error ? e.message : String(e)}`);
     }
     return { drawn: true };
+  }
+
+  function workflowFiles(): WorkflowSettings {
+    if (!runner) throw new Error(noWorkflows);
+    return runner.workflows.settings;
   }
 
   function noSettingsEditor(why: string): Read {
@@ -3366,6 +3358,7 @@ function main() {
   async function saveSettings(key: unknown, text: unknown): Promise<{ ok: true; unchanged?: boolean } | { ok: false; problems: Problem[] }> {
     const target = targetOf(key);
     if (!target || typeof text !== "string") return { ok: false, problems: [{ text: "Passe does not know this file." }] };
+    if (target.kind === "workflow" && !runner) return { ok: false, problems: [{ text: noWorkflows }] };
     let saved: string | null;
     try {
       saved = savedConfig(target);
@@ -3382,8 +3375,8 @@ function main() {
 
   function actOnSettings(key: unknown, action: unknown, input: unknown): unknown {
     if (action === "rename") return renameSettings(key, input);
-    if (action === "revisions") return workflowRevisions(historyName(key));
-    if (action === "revision") return workflowRevision(historyName(key), input);
+    if (action === "revisions") return workflowFiles().revisions(historyName(key), flows);
+    if (action === "revision") return workflowFiles().revision(historyName(key), input, flows);
     throw new Error(`Passe has no settings action called ${String(action)}.`);
   }
 
@@ -3391,7 +3384,7 @@ function main() {
     const target = targetOf(key);
     if (target?.kind !== "workflow" || typeof to !== "string") return { ok: false, why: "Passe does not know this file." };
     const renamed = { kind: "workflow" as const, name: to.trim() };
-    const moved = renameWorkflow(target.name, renamed.name);
+    const moved = workflowFiles().rename(target.name, renamed.name, flows);
     if (!moved.ok) return moved;
     return { ok: true, key: keyOf(renamed), title: titleOf(renamed), path: tilde(moved.file), name: renamed.name };
   }
@@ -3408,8 +3401,7 @@ function main() {
     if (target.kind === "theme") return Promise.resolve(themeProblems(body));
     if (target.kind === "prices") return Promise.resolve(pricesProblems(body));
     if (target.kind === "plugin") return pluginProblems(target.name, body, probe);
-    reloadModels();
-    return checkWorkflow(body, saved, probe);
+    return workflowFiles().check(body, saved, flows);
   }
 
   async function pluginProblems(name: string, body: string, probe: Probe): Promise<Problem[]> {
@@ -3427,10 +3419,7 @@ function main() {
   }
 
   function keepConfig(target: Target, body: string): { ok: true } | { ok: false; why: string } {
-    if (target.kind === "workflow") {
-      const saved = saveWorkflow(target.name, body);
-      return saved.ok ? { ok: true } : saved;
-    }
+    if (target.kind === "workflow") return workflowFiles().save(target.name, body, flows);
     try {
       if (target.kind === "plugin") mkdirSync(dirname(configFile(target)), { recursive: true });
       atomic(configFile(target), body.endsWith("\n") ? body : body + "\n");
@@ -3623,7 +3612,7 @@ function main() {
 
 
   async function sweepAsync(): Promise<Line> {
-    return withWorkflows(await scanAsync(showing));
+    return withRunner(runner, await scanAsync(showing), undefined, flows);
   }
 
   async function sweepLater(): Promise<Line> {
@@ -3700,7 +3689,7 @@ function main() {
     if (!reading.current()) return false;
     const args = scanArgs();
     if (reading.scanned && reading.scanned.key !== scanKey(args)) return false;
-    const seen = withWorkflows(reading.scanned?.line ?? reading.scan(...args), reading.inventory.workflows);
+    const seen = withRunner(runner, reading.scanned?.line ?? reading.scan(...args), reading.inventory.workflows, flows);
     phase("scan");
     if (!reading.current()) return false;
     if ((!followUp && settle(seen, reading.current, reading.inventory)) || !reading.current()) {
@@ -3717,7 +3706,10 @@ function main() {
     for (const { round } of line.firstLaunches ?? []) {
       if (unroutedReported.delete(round)) post({ id: `failed:${round}`, state: "attention", title: "", gone: true });
     }
-    for (const update of workflowActivityUpdates(reading.inventory.workflows, line.firstLaunches ?? [], blockedReported, firstReported, tilde, reading.inventory.replacements, reading.inventory.resumable)) post(update);
+    const launches = line.firstLaunches ?? [];
+    const activity = { runs: reading.inventory.workflows, launches, first: firstReported, replacements: reading.inventory.replacements, resumable: reading.inventory.resumable };
+    const updates = guarded<ActivityUpdate[] | undefined>(runner, "activity", undefined, workflows => workflows.activity(activity, flows));
+    for (const update of updates ?? firstLaunchUpdates(launches, firstReported)) post(update);
     for (const update of wakeUpdates(line.failedWakes ?? [], wakesReported)) post(update);
     for (const update of promptUpUpdates(line.sessions, promptsReported)) post(update);
     syncAskCard();
@@ -4141,6 +4133,7 @@ function main() {
       useDoneHistory(doneHistoryIn(loaded));
       useTabs(loaded);
       useComposeCard(composeCardIn(loaded));
+      useRunner(workflowsIn(loaded));
       useFrame(panesIn(loaded));
       lineButtons = loaded.plugins.flatMap(({ name, lineButton }) => lineButton ? [{ id: name, label: lineButton.label, group: lineButton.group }] : []);
       trackerPluginsStamp = stamp;
@@ -5075,7 +5068,7 @@ function createMenu(
   newTask: () => void,
   inbox: () => void,
   palette: () => void,
-  workflows: () => void,
+  workflows: (() => void) | undefined,
   themes: () => void,
   plugins: () => void,
   prices: () => void,
