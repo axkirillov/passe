@@ -123,14 +123,11 @@ contextBridge.exposeInMainWorld("passe", {
   openPr(sessionId: string) {
     ipcRenderer.send("line:openPr", sessionId);
   },
-  openParkedPr(key: string) {
-    ipcRenderer.send("parked:openPr", key);
+  openUrl(url: string) {
+    ipcRenderer.send("line:openUrl", url);
   },
-  openTicket(sessionId: string) {
-    ipcRenderer.send("line:openTicket", sessionId);
-  },
-  openParkedTicket(key: string) {
-    ipcRenderer.send("parked:openTicket", key);
+  parkedMenu(key: string) {
+    return ipcRenderer.invoke("line:parkedMenu", key);
   },
   endStray(sessionId: string) {
     return ipcRenderer.invoke("stray:end", sessionId);
@@ -290,6 +287,12 @@ contextBridge.exposeInMainWorld("passe", {
     },
     press(buttonId: string) {
       return ipcRenderer.invoke("askCard:press", buttonId);
+    },
+  },
+  linePanel: {
+    onPanel(handler: (panel: import("./panels.ts").LinePanelRef) => void) {
+      ipcRenderer.on("line:panel", (_event, panel: import("./panels.ts").LinePanelRef) => handler(panel));
+      ipcRenderer.send("line:panelWant");
     },
   },
   panels: {

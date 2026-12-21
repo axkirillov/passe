@@ -356,6 +356,8 @@ export async function listInstalledPlugins(dir = pluginsDir()): Promise<{ plugin
     if (plugin.errorAction) provides.push(`errorAction (${plugin.errorAction.label})`);
     for (const command of plugin.cli ?? []) provides.push(`cli (passe ${command.name})`);
     if (plugin.askCard) provides.push(`askCard (${plugin.askCard.kind})`);
+    if (plugin.commands) provides.push(`commands (${plugin.commands.map((command) => command.id).join(", ")})`);
+    if (plugin.palette) provides.push("palette (replaces the default)");
     if (plugin.diffReview) provides.push("diffReview");
     if (plugin.activity) provides.push("activity");
     if (plugin.inboxSource) provides.push("inboxSource");
@@ -368,6 +370,7 @@ export async function listInstalledPlugins(dir = pluginsDir()): Promise<{ plugin
     if (existsSync(join(plugin.dir, "expo.ts"))) provides.push("expo (replaces the default)");
     if (plugin.doneHistory) provides.push("doneHistory");
     if (plugin.line) provides.push("line (replaces the default)");
+    if (plugin.rowActions) provides.push("rowActions (replaces the default)");
     if (plugin.lineButton) provides.push("lineButton");
     if (plugin.usage) provides.push("usage");
     if (plugin.skillsDir) provides.push("skills");

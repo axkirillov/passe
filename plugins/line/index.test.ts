@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import type { Line, Session } from "../../src/line.ts";
-import { filtersOf, groupsOf, lineWith, navigationOf, senderOf, switchGroups } from "./index.ts";
+import { filtersOf, groupsOf, lineWith, navigationOf, senderOf } from "./index.ts";
 
 const session = (sessionId: string, bucket: Session["bucket"], relay?: object) => ({ sessionId, bucket, ...(relay && { relay }) }) as Session;
 const line = {
@@ -56,10 +56,3 @@ assert.deepEqual(nav.onKey({ key: "1", shift: false }, state), { kind: "row", ke
 assert.deepEqual(nav.onKey({ key: "z", shift: false }, state), { kind: "none" });
 assert.throws(() => navigationOf({ navigation: { focus: "F" } }), /one lowercase letter/);
 
-assert.equal(lineWith(() => ({})).switcher!(), undefined);
-const catalog = { models: [{ id: "opus" }, { id: "astra" }, { id: "neon" }], aliases: ["fast"] };
-assert.deepEqual(switchGroups(catalog, { switchTo: { families: { Claude: ["opus", "fable"], GPT: ["astra"] } } }), [
-  { label: "Claude", models: ["opus"] }, { label: "GPT", models: ["astra"] },
-  { label: "Other models", models: ["neon"] }, { label: "Aliases", aliases: ["fast"] },
-]);
-assert.throws(() => switchGroups(catalog, { switchTo: { families: { Aliases: [] } } }), /Invalid family name/);

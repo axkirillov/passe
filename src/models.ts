@@ -1,16 +1,16 @@
+import type { Catalog, ModelPick } from "./plugin-api.ts";
 import { bundledModels, firstHarness, profile, requireProfile, useProfiles, validHarnessId, type HarnessModel } from "./harness-models.ts";
 
 export const effortLabel = {
   off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max",
 } as const;
 
+export type { Catalog, ModelPick };
 export type EffortId = keyof typeof effortLabel;
 export type ModelId = string;
 export type Model = { id: ModelId; label: string; agent: string; spec: string; efforts: readonly EffortId[] };
 export type Pinned = { agent: Model["agent"]; spec: string; effort: EffortId };
 export type ExpoPick = Pinned & { interactive: boolean };
-export type Catalog = { models: readonly Model[]; profiles?: HarnessModel[]; defaults: Record<string, ModelId>; aliases?: Readonly<Record<string, ModelPick>> };
-export type ModelPick = { model: ModelId; effort: EffortId; chrome?: true };
 
 export function parseCatalog(input: unknown): Catalog {
   if (!record(input) || !Array.isArray(input.models) || !record(input.defaults)) throw new Error("models and defaults are required.");

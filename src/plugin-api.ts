@@ -159,6 +159,107 @@ export type Model = { id: string; label: string; agent: string; spec: string; ef
 export type SwitchGroup = { label: string; models: readonly string[] } | { label: string; aliases: readonly string[] };
 export type LineSwitcher = (catalog: { models: readonly Model[]; aliases: readonly string[] }) => readonly SwitchGroup[];
 
+export type ModelPick = { model: string; effort: EffortId; chrome?: true };
+export type Catalog = { models: readonly Model[]; profiles?: HarnessModel[]; defaults: Record<string, string>; aliases?: Readonly<Record<string, ModelPick>> };
+
+type LineLinks = { pr?: { number: number; url: string }; ticket?: { key: string; url: string } };
+
+export type LineRelay = {
+  hasDoneAsk?: true;
+  onlyDoneAsk?: true;
+  queued?: string;
+  round?: string;
+  document?: string;
+  source?: string;
+  since?: number;
+  onScreen: boolean;
+};
+
+export type LineSession = PluginSession & LineLinks & {
+  driver?: string;
+  statusUpdatedAt?: number;
+  startedAt?: number;
+  address?: string;
+  pane?: string;
+  waitingFor?: string;
+  relay?: LineRelay;
+  unread?: string[];
+  first: boolean;
+  lastWords?: string;
+  steps: Step[];
+  context?: number;
+  cacheLifeMs?: number;
+  tooFull: boolean;
+  childProcess?: boolean;
+  backgroundJob?: boolean;
+  restarting?: string;
+  pendingRestart?: { flag: string; label: string; choice?: ModelPick; chrome?: true };
+  moving?: string | ModelPick;
+  handingOff?: string;
+  parking?: boolean;
+  scheduling?: boolean;
+  waitStep?: WaitStep;
+  archiving?: boolean;
+  closing?: boolean;
+  stalled?: "missing" | "ignored";
+  bucket: LineBucket;
+  since?: number;
+  detail: string;
+  expo?: { dir: string; task: string; unrouted: boolean; feedback?: boolean };
+  unseen?: boolean;
+  recordId?: string;
+  host?: HostState;
+  origin?: "launched" | "found";
+};
+
+export type LineGone = {
+  sessionId: string;
+  agent: string;
+  cwd: string;
+  name: string;
+  repo?: string;
+  worktree: string;
+  status: string;
+  seenAt: number;
+  startedAt?: number;
+  lastWords?: string;
+  model?: string;
+  provider?: string;
+  effort?: string;
+  why?: string;
+  record?: string;
+  went?: string;
+  lostAt?: number;
+  hostNotice?: boolean;
+  pane?: string;
+};
+
+export type LineParked = LineLinks & {
+  key: string;
+  mode: "park" | "archive";
+  cwd: string;
+  agent: string;
+  worktree: string;
+  repo?: string;
+  sessionId: string;
+  pid: number;
+  log?: string;
+  askedAt: number;
+  parkedAt?: number;
+  note?: string;
+  model?: string;
+  provider?: string;
+  effort?: string;
+  wake?: object;
+  waitGroup?: string;
+  waitText?: string;
+  waitStalled?: string;
+  checkedAt?: number;
+  readyAt?: number;
+  workflowPhase?: string;
+  workflow?: PluginSession["workflow"];
+};
+
 export type LineBucket = "needsYou" | "idle" | "working" | "noWindow";
 export type LineSessionView = { sessionId: string; bucket: LineBucket; relay?: object };
 export type LineEntryView = { key: string; wake?: object; waitGroup?: string };
@@ -178,7 +279,17 @@ export type PluginLine = {
   filters?(): readonly LineFilter[];
   sender?(onScreen: OnScreen): LineSender | undefined;
   navigation?(): PluginLineNavigation | undefined;
-  switcher?(): LineSwitcher | undefined;
+};
+
+export type RowMenuItem =
+  | { kind: "separator" }
+  | { kind: "note"; label: string }
+  | { kind: "act"; label: string; act: string; key?: string; checked?: boolean }
+  | { kind: "submenu"; label: string; key?: string; checked?: boolean; items: RowMenuItem[] };
+export type PluginRowActions = {
+  session(row: LineSession, context: { waitingSteps: readonly WaitingAction[] }): RowMenuItem[];
+  parked(row: LineParked): RowMenuItem[];
+  expo?(row: LineSession): RowMenuItem[];
 };
 
 export type LineButtonFace = { id: string; label: string; group: string };
@@ -266,6 +377,62 @@ export type PanelApi = {
 };
 export type PanelMount = (element: HTMLElement, api: PanelApi) => void | (() => void);
 
+type Said = { ok: true; note: string } | { ok: false; why: string };
+export type LinePayload = {
+  sessions: LineSession[];
+  expos?: LineSession[];
+  gone: LineGone[];
+  parked: LineParked[];
+  scheduled: LineParked[];
+  onScreen?: OnScreen;
+  waitGroups?: LineWaitGroupView[];
+  scannedAt: number;
+  groups: LineGroup[];
+  lineButtons?: LineButtonFace[];
+  lineFilters?: LineFilter[];
+  sender?: LineSender;
+  readAge?: number;
+  readProblem?: string;
+  loading?: boolean;
+};
+export type LinePanelApi = {
+  style(css: string): void;
+  notify(words: string, bad?: boolean): void;
+  copy(text: string): void;
+  focus(address: string): void;
+  onLine(handler: (line: LinePayload) => void): Unsubscribe;
+  onKeys(handler: (keyed: boolean) => void): Unsubscribe;
+  releaseKeys(): void;
+  lineNav?: {
+    keys(state: LineNavigationState): LineNavigationKeys;
+    press(event: LineNavigationKeyEvent, state: LineNavigationState): LineNavigationAction;
+  };
+  menu(sessionId: string): Promise<RowMenuItem[]>;
+  parkedMenu(key: string): Promise<RowMenuItem[]>;
+  openUrl(url: string): void;
+  act(sessionId: string, act: string): Promise<{ ok: true; note?: string } | { ok: false; why: string } | undefined>;
+  rename(sessionId: string, name: string): Promise<{ ok: true; named?: string } | { ok: false; why: string }>;
+  groupMenuOpened(): void;
+  menuClosed(): void;
+  onMenuClose(handler: () => void): Unsubscribe;
+  models(): Catalog | null;
+  openModels(): void;
+  pressLineButton(id: string, group: string): Promise<Said>;
+  endStray(sessionId: string): Promise<Said>;
+  reviveStray(sessionId: string): Promise<Said>;
+  restore(sessionId: string): void;
+  forget(sessionId: string): void;
+  unpark(key: string, choice: ModelPick): Promise<Said>;
+  forgetParked(key: string): void;
+  archiveParked(key: string): Promise<Said>;
+  parkScheduled(key: string, agent: string, sessionId: string): Promise<Said>;
+  wakeScheduled(key: string): Promise<Said>;
+  askWake(): void;
+  parkedTask(key: string): Promise<Said>;
+  parkedLog(key: string): Promise<Said>;
+};
+export type LinePanelMount = (element: HTMLElement, api: LinePanelApi) => void | (() => void);
+
 export type PluginPage = {
   send(channel: string, data?: unknown): void;
   on(channel: string, handler: (data: unknown) => unknown): void;
@@ -308,6 +475,24 @@ export type SettingsCheck = (value: unknown) => readonly string[] | Promise<read
 
 export type WorktreeReady = { worktree: string; main: string; machine?: string; how: "created" | "restored" | "rebuilt" };
 export type WorktreeHook = { worktreeReady(event: WorktreeReady): void };
+
+export type CommandResult = { ok: true; note?: string } | { ok: false; why: string };
+export type CommandApi = {
+  taskHome: string;
+  startTask(start: unknown): Promise<unknown>;
+  post(update: ActivityUpdate): void;
+  openPalette(): void;
+};
+export type PluginCommand = {
+  id: string;
+  name: string;
+  says?: string;
+  run(passe: CommandApi): CommandResult | void | Promise<CommandResult | void>;
+};
+
+export type PaletteEntry = { id: string; name: string; says: string; keys?: string[] };
+export type PaletteChoice = { id: string; letter?: string };
+export type PluginPalette = { rows(commands: PaletteEntry[], settings: unknown): PaletteChoice[] };
 
 export type Keymap = Record<string, string>;
 
@@ -450,6 +635,7 @@ export type PluginModule = {
   namedPicks?: PluginNamedPicks;
   prices?: PluginPrices;
   line?: PluginLine;
+  rowActions?: PluginRowActions;
   lineButton?: LineButton;
   usage?: UsageProvider;
   doneHistory?: DoneHistory;
@@ -458,6 +644,8 @@ export type PluginModule = {
   pane?: PluginPane;
   panel?: PluginPanel;
   checkSettings?: SettingsCheck;
+  commands?: PluginCommand[];
+  palette?: PluginPalette;
   settingsEditor?: SettingsEditor;
 };
 

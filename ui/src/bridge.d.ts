@@ -6,113 +6,6 @@ type Listed = import("../../src/inbox-item.ts").Listed;
 type DoneItem = import("../../src/done-item.ts").DoneItem;
 type InboxChanged = { ok: true } | { ok: false; why: string };
 
-type Bucket = "needsYou" | "idle" | "working" | "noWindow";
-
-type Step = {
-  label: string;
-  at?: number;
-  running: boolean;
-};
-
-type Pr = { number: number; url: string };
-
-type Ticket = { key: string; url: string };
-
-type Session = {
-  agent: Agent;
-  driver?: string;
-  sessionId: string;
-  pid: number;
-  cwd: string;
-  named?: string;
-  repo?: string;
-  worktree: string;
-  address?: string;
-  pane?: string;
-  pr?: Pr;
-  ticket?: Ticket;
-  relay?: { queued?: string; document?: string; since?: number; onScreen: boolean };
-  status: string;
-  first: boolean;
-  steps: Step[];
-  context?: number;
-  model?: string;
-  provider?: string;
-  effort?: string;
-  tooFull: boolean;
-  parking?: boolean;
-  scheduling?: boolean;
-  waitStep?: { label: string; doing: string; menu: string };
-  archiving?: boolean;
-  bucket: Bucket;
-  since?: number;
-  detail: string;
-  workflow?: { name: string; phase: string; status: string; why?: string };
-  expo?: { dir: string; task: string; unrouted: boolean };
-};
-
-type Gone = {
-  hostNotice?: boolean;
-  sessionId: string;
-  agent: string;
-  cwd: string;
-  repo?: string;
-  worktree: string;
-  status: string;
-  seenAt: number;
-  startedAt?: number;
-  model?: string;
-  provider?: string;
-  why?: string;
-  went?: string;
-};
-
-type Parked = {
-  key: string;
-  mode: "park" | "archive";
-  cwd: string;
-  agent: Agent;
-  worktree: string;
-  repo?: string;
-  sessionId: string;
-  pid: number;
-  log?: string;
-  askedAt: number;
-  parkedAt?: number;
-  note?: string;
-  model?: string;
-  provider?: string;
-  effort?: string;
-  wake?: { command: string; waitingOn?: string } | { at: number };
-  checkedAt?: number;
-  readyAt?: number;
-  workflowPhase?: string;
-  workflow?: Session["workflow"];
-  pr?: Pr;
-  ticket?: Ticket;
-  waitGroup?: string;
-  waitText?: string;
-  waitStalled?: string;
-};
-
-type Line = {
-  lineFilters?: import("../../src/line-filters.ts").LineFilter[];
-  lineButtons?: import("../../src/plugins.ts").LineButtonFace[];
-  groups?: import("../../src/plugins.ts").LineGroup[];
-  sessions: Session[];
-  onScreen?: import("../../src/line.ts").OnScreen;
-  sender?: import("../../src/plugins.ts").LineSender;
-  expos?: Session[];
-  gone: Gone[];
-  parked: Parked[];
-  scheduled: Parked[];
-  waitGroups?: import("../../src/line.ts").LineWaitGroup[];
-  scannedAt: number;
-  readAge?: number;
-  loading?: boolean;
-  readProblem?: string;
-};
-
 type Archived = {
   key: string;
   cwd: string;
@@ -152,7 +45,6 @@ type Answer = {
 
 type Read = { drawn: true } | { drawn: false; why: string };
 
-type CommandId = import("../../src/palette.ts").CommandId;
 type TaskHistory = import("../../src/task-history.ts").TaskHistory;
 type TaskArtifact = import("../../src/artifacts.ts").TaskArtifact;
 type LineNavigationState = import("../../src/plugins.ts").LineNavigationState;
@@ -160,7 +52,7 @@ type LineNavigationKeys = import("../../src/plugins.ts").LineNavigationKeys;
 type LineNavigationKeyEvent = import("../../src/plugins.ts").LineNavigationKeyEvent;
 type LineNavigationAction = import("../../src/plugins.ts").LineNavigationAction;
 
-type Command = { id: CommandId; name: string; letter: string; says: string; was: string };
+type PaletteRow = import("../../src/palette.ts").PaletteRow;
 
 type LogPage = { title: string; depth: number; path: string };
 
@@ -214,8 +106,8 @@ type ListedFile = { name: string; says?: string; why?: string };
 
 type WorkflowPage = { kind: "workflow" | "theme" | "plugin"; entries: ListedFile[] };
 
-type Item = import("../../src/rowmenu.ts").Item;
-type Act = import("../../src/rowmenu.ts").Act;
+type Item = import("../../src/plugin-api.ts").RowMenuItem;
+type Act = string;
 
 type Torn = { ok: true; note?: string } | { ok: false; why: string };
 
@@ -233,7 +125,7 @@ declare const passe: {
   modelCatalog: import("../../src/models.ts").Catalog | null;
   models(): import("../../src/models.ts").Catalog | null;
   openModels(): void;
-  onLine(handler: (line: Line) => void): void;
+  onLine(handler: (line: import("../../src/plugin-api.ts").LinePayload) => void): void;
   onSpend(handler: (usage: import("../../src/usage.ts").UsageSection[]) => void): void;
   focus(target: string): void;
   menu(sessionId: string): Promise<Item[]>;
@@ -267,14 +159,13 @@ declare const passe: {
   parkedTask(key: string): Promise<Woken>;
   parkedLog(key: string): Promise<Woken>;
   openPr(sessionId: string): void;
-  openParkedPr(key: string): void;
-  openTicket(sessionId: string): void;
-  openParkedTicket(key: string): void;
+  openUrl(url: string): void;
+  parkedMenu(key: string): Promise<Item[]>;
   endStray(sessionId: string): Promise<Ended>;
   reviveStray(sessionId: string): Promise<Brought>;
   palette: {
-    onOpen(handler: (open: { commands: Command[] }) => void): void;
-    run(id: CommandId): Promise<Read>;
+    onOpen(handler: (open: { commands: PaletteRow[]; trouble?: string }) => void): void;
+    run(id: string): Promise<Read>;
     close(): void;
   };
   actions: import("../../src/plugin-api.ts").WaitingCardApi;
@@ -333,6 +224,9 @@ declare const passe: {
     onOpen(handler: (page: WorkflowPage) => void): void;
     pick(kind: string, name: string, fresh: boolean): Promise<{ drawn: true } | { drawn: false; why: string }>;
     close(): void;
+  };
+  linePanel: {
+    onPanel(handler: (panel: import("../../src/panels.ts").LinePanelRef) => void): void;
   };
   panels: {
     onTabs(handler: (tabs: import("../../src/panels.ts").Tab[]) => void): void;

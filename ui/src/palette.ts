@@ -1,4 +1,4 @@
-import { commandOfLetter, type Command, type CommandId } from "../../src/palette.ts";
+import { commandOfLetter, type PaletteRow } from "../../src/palette.ts";
 import { moveOf } from "./keys.ts";
 import { failedKey, markedLabel, offerFix } from "./fix-line.ts";
 
@@ -10,13 +10,14 @@ offerFix(trouble, "Command palette (⌘P)", markedLabel);
 const frame = document.getElementById("card")!;
 const scrim = document.getElementById("scrim")!;
 
-let all: Command[] = [];
+let all: PaletteRow[] = [];
 let at = 0;
 
 passe.palette.onOpen((open) => {
   all = open.commands;
   at = 0;
-  hideTrouble();
+  if (open.trouble) showTrouble(open.trouble);
+  else hideTrouble();
   render();
 });
 
@@ -53,11 +54,11 @@ function land(next: number): void {
 
 function render(): void {
   total.textContent = all.length === 0 ? "" : `${all.length} commands`;
-  letters.textContent = all.map((c) => c.letter).join(" ");
+  letters.textContent = all.flatMap((c) => (c.letter ? [c.letter] : [])).join(" ");
   list.replaceChildren(...all.map((c, i) => row(c, i === at)));
 }
 
-function row(c: Command, on: boolean): HTMLElement {
+function row(c: PaletteRow, on: boolean): HTMLElement {
   const el = document.createElement("div");
   el.className = "row";
   el.dataset.command = c.id;
@@ -67,7 +68,6 @@ function row(c: Command, on: boolean): HTMLElement {
   const title = document.createElement("div");
   title.className = "title";
   title.append(named(c));
-  title.append(span(c.was, "age"));
 
   const says = document.createElement("div");
   says.className = "says";
@@ -77,16 +77,16 @@ function row(c: Command, on: boolean): HTMLElement {
   return el;
 }
 
-function named(c: Command): HTMLElement {
+function named(c: PaletteRow): HTMLElement {
   const el = document.createElement("span");
   el.className = "what";
-  el.append(span(c.letter, "letter"), c.name);
+  el.append(span(c.letter ?? "", "letter"), c.name);
   return el;
 }
 
-async function run(c: Command | undefined): Promise<void> {
+async function run(c: PaletteRow | undefined): Promise<void> {
   if (!c) return;
-  const done = await passe.palette.run(c.id as CommandId);
+  const done = await passe.palette.run(c.id);
   if (done.drawn) return;
   showTrouble(done.why);
 }

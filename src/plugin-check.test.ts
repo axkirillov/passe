@@ -18,6 +18,8 @@ try {
   const clean = write("merge", {
     "package.json": `{"type":"module"}\n`,
     "plugin.json": JSON.stringify({ keys: { merge: "m" } }),
+    "line-panel.ts": `import type { LinePanelMount } from "passe/plugin-api";
+export const mount: LinePanelMount = (element, api) => api.onLine(line => { element.textContent = line.sessions.map(row => row.worktree).join(", "); });`,
     "index.ts": `
 import type { PluginAskCard, PluginCli, PluginIdleCheck, PluginLine, DoneHistory, DoneItem } from "passe/plugin-api";
 export const cli: PluginCli = { name: "merge", summary: "ask to merge", run: async (args, passe) => args[0] === "--help" ? 0 : passe.ask({ kind: "merge", message: "Merge?" }) };
@@ -36,6 +38,7 @@ export const doneHistory: DoneHistory = { list: () => rows, record: event => { r
   });
   const report = await checkPlugin(clean);
   assert.equal(report.clean, true, formatReport(report));
+  assert.ok(report.findings.some(one => one.what === "line panel"));
   assert.ok(report.findings.some(one => one.what === "askCard (merge) face" && /merge=⌘M/.test(one.detail)), "the card face reports keys from plugin.json");
   assert.ok(report.findings.some(one => one.what === "askCard (merge) press merge"), "every enabled button is pressed");
   assert.ok(report.calls.some(call => call.call === "complete"), "complete is recorded");
@@ -44,6 +47,7 @@ export const doneHistory: DoneHistory = { list: () => rows, record: event => { r
   console.log("ok a clean plugin passes, and its calls to passe are recorded without running");
 
   const broken = write("broken", {
+    "line-panel.js": "export const draw = () => {};",
     "plugin.json": JSON.stringify({ keys: { a: "x", b: "x" } }),
     "index.ts": `
 export const askCard = { kind: "broken", open: () => ({ face: () => ({ heading: "", buttons: [] }), press: () => ({ ok: true }) }) };
@@ -58,6 +62,7 @@ export const usage = { read: () => new Promise(() => {}), watch: () => ({ dispos
   const failed = bad.findings.filter(one => !one.ok).map(one => one.what);
   assert.ok(failed.includes("askCard (broken) face"), formatReport(bad));
   assert.ok(failed.includes("line.filters"));
+  assert.ok(failed.includes("line panel"));
   assert.ok(failed.includes("idleCheck.nudge"));
   assert.ok(failed.includes("loader"), "a malformed cli is a loader problem");
   assert.ok(bad.findings.some(one => one.what === "usage.read" && !one.ok && /did not settle/.test(one.detail)), "a hook that hangs times out");

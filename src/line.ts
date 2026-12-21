@@ -20,13 +20,11 @@ import { prOf, type Pr } from "./prs.ts";
 import { ticketOf, type Ticket } from "./tickets.ts";
 import { nameOf } from "./rename.ts";
 import { models } from "./models.ts";
-import type { Restart } from "./rowmenu.ts";
 import { journalTail, journalSessions, releaseInactiveJournals } from "./journal.ts";
 import { byFile, harnesses, legacyAgent } from "./harness-plugins.ts";
 import { conversationFile, conversationTail } from "./conversation.ts";
 import { awaitingExpoDecision, expoSessions, isExpoCwd, type ExpoRound } from "./expo.ts";
 import { forgetPanes, listed, paneSnapshot, paneSnapshotAsync, readPaneSnapshot, repanes, servePanes, type Reading as PaneReading } from "./panes.ts";
-import type { Step } from "./transcript.ts";
 import { machineOfPidDomain, machineRunning, namesAHost, onMac, onMachine } from "./machine.ts";
 import { activeHost, hostRows } from "./host-rows.ts";
 import { wakeNotice, type FailedWake } from "./wake-launch.ts";
@@ -34,8 +32,8 @@ import { firstLaunchNotice, type FirstLaunch } from "./first-launch.ts";
 import { hostPhaseDetail, inspectHosts, isHost, type HostState, type SlowHost } from "./session-host.ts";
 import { allRecords, expectsHostExit, harnessOfRecord, type SessionRecord } from "./session-record.ts";
 import { lostToBringBack, matchRecords, passeLineage, stepOf, unseenRecords, wentWords } from "./record-rows.ts";
-import type { OnScreen, Pane, SessionRecord as Record_ } from "./plugin-api.ts";
-export type { OnScreen, Record_ };
+import type { LineBucket as Bucket, LineGone as Gone, LineRelay as Relay, LineSession as Session, OnScreen, Pane, SessionRecord as Record_ } from "./plugin-api.ts";
+export type { Bucket, Gone, Relay, Session, OnScreen, Record_ };
 
 const exec = promisify(execFile);
 
@@ -55,8 +53,6 @@ export type { Agent } from "./agent.ts";
 
 export type Status = "busy" | "shell" | "waiting" | "idle" | "starting" | (string & {});
 
-export type Bucket = "needsYou" | "idle" | "working" | "noWindow";
-
 export const buckets: Bucket[] = ["needsYou", "idle", "working", "noWindow"];
 
 export const bucketTitle: Record<Bucket, string> = {
@@ -64,93 +60,6 @@ export const bucketTitle: Record<Bucket, string> = {
   idle: "idle",
   working: "working",
   noWindow: "no window",
-};
-
-export type Relay = {
-  hasDoneAsk?: true;
-  onlyDoneAsk?: true;
-  queued?: string;
-  round?: string;
-  document?: string;
-  source?: string;
-  since?: number;
-  onScreen: boolean;
-};
-
-export type Session = {
-  agent: Agent;
-  driver?: string;
-  pid: number;
-  sessionId: string;
-  cwd: string;
-  name: string;
-  named?: string;
-  repo?: string;
-  worktree: string;
-  pr?: Pr;
-  ticket?: Ticket;
-  status: Status;
-  statusUpdatedAt?: number;
-  startedAt?: number;
-  address?: string;
-  pane?: string;
-  waitingFor?: string;
-  relay?: Relay;
-  unread?: string[];
-  first: boolean;
-  lastWords?: string;
-  steps: Step[];
-  context?: number;
-  model?: string;
-  provider?: string;
-  effort?: string;
-  cacheLifeMs?: number;
-  tooFull: boolean;
-  childProcess?: boolean;
-  backgroundJob?: boolean;
-  restarting?: string;
-  pendingRestart?: Restart;
-  moving?: TaskChoice;
-  handingOff?: Agent;
-  parking?: boolean;
-  scheduling?: boolean;
-  waitStep?: WaitStep;
-  archiving?: boolean;
-  closing?: boolean;
-  stalled?: Stalled;
-  bucket: Bucket;
-  since?: number;
-  detail: string;
-  workflow?: { name: string; phase: string; status: string; why?: string };
-  expo?: { dir: string; task: string; unrouted: boolean; feedback?: boolean };
-  machine?: string;
-  record?: string;
-  unseen?: boolean;
-  recordId?: string;
-  host?: HostState;
-  origin?: SessionRecord["origin"];
-};
-
-export type Gone = {
-  sessionId: string;
-  agent: Agent;
-  cwd: string;
-  name: string;
-  repo?: string;
-  worktree: string;
-  status: Status;
-  seenAt: number;
-  startedAt?: number;
-  lastWords?: string;
-  model?: string;
-  provider?: string;
-  effort?: string;
-  why?: string;
-  record?: string;
-  went?: string;
-  lostAt?: number;
-  hostNotice?: boolean;
-  pane?: string;
 };
 
 function passConfig() {
