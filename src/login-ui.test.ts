@@ -10,7 +10,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { loginPlugin } from "../plugins/login/index.ts";
 import { writeAsk } from "./ask.ts";
-import { enterCard, takeAnswer } from "./cards.ts";
+import { openCard } from "./card-document.ts";
 import { seedModels } from "./fixture-models.ts";
 
 if (process.platform !== "darwin" && !process.env.DISPLAY) {
@@ -61,27 +61,29 @@ try {
     taskHome, caller: () => assert.fail(),
     async ask({ kind, message, data }) {
       const source = writeAsk(kind, { sessionId: "fixture" }, message, new Date(), data);
-      const leave = enterCard(source, taskHome);
-      await wait(async () => await card('document.querySelector("#prompt")?.dataset.icon === "key"') === true);
-      assert.equal(await card('document.querySelector("#subject").textContent'), label);
-      assert.equal(await card('document.querySelector("#prompt").scrollWidth <= document.querySelector("#prompt").clientWidth'), true);
-      assert.equal(await card('document.querySelector("#requester").hidden'), true);
-      assert.deepEqual(await card('Array.from(document.querySelectorAll("#choices button"), b => b.innerText)'), ["Cancel", "Log in"]);
-      await wait(async () => String(await ask("doc", 'window.cardText?.() ?? ""')).length > 0);
-      writeFileSync(config, "{}");
-      await card('(document.querySelector("#choices [data-tone=primary]").click(), true)');
-      await wait(async () => await card('document.querySelector("#prompt").dataset.icon === "clock"') === true);
-      assert.equal(await card('document.querySelector("#choices").innerText'), "Dismiss");
-      await card('(document.querySelector("#choices button").click(), true)');
-      await wait(() => existsSync(source + ".answer"));
-      assert.ok(existsSync(source + ".declined"));
-      assert.equal(takeAnswer(source), "no changes — the human accepted the document as written\n");
-      leave();
+      const opened = await openCard(source, taskHome, taskHome);
+      try {
+        await wait(async () => await card('document.querySelector("#prompt")?.dataset.icon === "key"') === true);
+        assert.equal(await card('document.querySelector("#subject").textContent'), label);
+        assert.equal(await card('document.querySelector("#prompt").scrollWidth <= document.querySelector("#prompt").clientWidth'), true);
+        assert.equal(await card('document.querySelector("#requester").hidden'), true);
+        assert.deepEqual(await card('Array.from(document.querySelectorAll("#choices button"), b => b.innerText)'), ["Cancel", "Log in"]);
+        await wait(async () => String(await ask("doc", 'window.relayText?.() ?? ""')).length > 0);
+        writeFileSync(config, "{}");
+        await card('(document.querySelector("#choices [data-tone=primary]").click(), true)');
+        await wait(async () => await card('document.querySelector("#prompt").dataset.icon === "clock"') === true);
+        assert.equal(await card('document.querySelector("#choices").innerText'), "Dismiss");
+        await card('(document.querySelector("#choices button").click(), true)');
+        assert.equal(await opened.answer, "no changes — the human accepted the document as written\n");
+        assert.ok(existsSync(source + ".declined"));
+      } finally {
+        opened.close();
+      }
       return 1;
     },
   });
   assert.equal(status, 1);
-  console.log("ok   a changed login becomes dismiss-only and answers the card without relay");
+  console.log("ok   a changed login becomes dismiss-only and answers the card without the Relay executable");
 } finally {
   child.stdin.end("quit\n");
   if (child.exitCode === null) await Promise.race([once(child, "exit"), pause(3000, undefined, { ref: false })]);

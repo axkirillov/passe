@@ -76,7 +76,7 @@ function expoDone(reason: string) {
 
 async function cardShowing(reason: string) {
   await wait(async () => await card('document.getElementById("heading").textContent') === "Task done?", "the Done card");
-  await wait(async () => String(await doc("window.cardText?.() ?? \"\"")).includes(reason), "the card's text");
+  await wait(async () => String(await doc("window.relayText?.() ?? \"\"")).includes(reason), "the card's text");
   assert.deepEqual(await card('Array.from(document.querySelectorAll("#buttons button .label"), b => b.textContent)'), ["Done", "Not yet"]);
 }
 
@@ -85,14 +85,20 @@ try {
   const question = "Then the ticket should be moved to won't do?";
   const first = expoDone(doubt);
   await cardShowing(doubt);
-  const mode = () => doc('document.querySelector(".cm-vim-panel")?.textContent ?? ""');
-  assert.match(String(await mode()), /NORMAL/);
+  assert.equal(await doc('!!document.querySelector("body > footer #accept") && !document.querySelector("body > header, .cm-lineNumbers")'), true);
+  assert.equal(await doc('document.body.hasAttribute("data-standalone")'), true);
+  async function mode() {
+    const state = await doc('({mode:document.querySelector("#mode")?.textContent, active:document.activeElement?.className, vim:document.querySelector(".cm-scroller")?.className, focused:document.hasFocus()})');
+    return (state as { mode?: string } | null)?.mode;
+  }
+  assert.equal(await mode(), "NORMAL");
+  await wait(async () => await doc('document.activeElement?.classList.contains("cm-content")') === true, "editor focus after card navigation");
   child.stdin.write("press o\n");
-  await wait(async () => String(await mode()).includes("INSERT"), "o to open a line without clicking the editor");
+  await wait(async () => await mode() === "INSERT", "o to open a line without clicking the editor");
   assert.equal(await doc(`document.execCommand("insertText", false, ${JSON.stringify(question)})`), true);
-  await wait(async () => String(await doc("window.cardText()")).includes(question), "the edit in the card's text");
+  await wait(async () => String(await doc("window.relayText()")).includes(question), "the edit in the card's text");
   child.stdin.write("esc\n");
-  await wait(async () => String(await mode()).includes("NORMAL"), "Escape to return to normal mode");
+  await wait(async () => await mode() === "NORMAL", "Escape to return to normal mode");
   await card('(Array.from(document.querySelectorAll("#buttons button")).find(b => b.querySelector(".label")?.textContent === "Not yet").click(), true)');
   const asked = await first.exit;
   assert.equal(asked.code, 0, asked.complaint);
@@ -112,7 +118,7 @@ try {
   writeFileSync(join(home, "task", "passe.json"), JSON.stringify({ cardKeymap: "standard" }));
   const second = expoDone(answer);
   await cardShowing(answer);
-  assert.equal(await mode(), "", "the next card uses the standard keymap when configured");
+  assert.equal(await doc('getComputedStyle(document.getElementById("mode")).display'), "none", "the next card uses the standard keymap when configured");
   assert.equal(inRound("expo-feedback"), false, "a fresh card clears the earlier feedback");
   assert.equal(inRound("ended.md"), false, "showing a second card does not end the round");
   await card('(document.querySelector("#buttons [data-tone=primary]").click(), true)');

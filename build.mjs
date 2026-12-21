@@ -1,11 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 
 import { build } from "esbuild";
 
 const dev = process.argv.includes("--dev");
 
 rmSync("dist", { recursive: true, force: true });
+
+const relayDocument = "@axkirillov/relay-document";
+cpSync(realpathSync(`node_modules/${relayDocument}`), `dist/node_modules/${relayDocument}`, { recursive: true });
 
 await build({
   entryPoints: ["src/main.ts"],
@@ -16,7 +19,7 @@ await build({
   outfile: "dist/passe.cjs",
   sourcemap: "external",
   sourcesContent: false,
-  external: ["electron", "node-pty"],
+  external: ["electron", "node-pty", relayDocument],
   minify: !dev,
   logLevel: "info",
 });
@@ -28,6 +31,7 @@ await build({
   format: "cjs",
   target: "node22",
   outfile: "dist/session.cjs",
+  external: [relayDocument],
   minify: !dev,
   logLevel: "info",
 });
@@ -50,6 +54,7 @@ await build({
   format: "cjs",
   target: "node22",
   outdir: "dist",
+  external: [relayDocument],
   outExtension: { ".js": ".cjs" },
   minify: !dev,
   logLevel: "info",
@@ -67,7 +72,7 @@ await build({
   logLevel: "info",
 });
 
-for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "waiting", "tracker", "tabs", "log-pages", "workflow", "ask-card", "reader", "card"]) {
+for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", "worktrees", "palette", "waiting", "tracker", "tabs", "log-pages", "workflow", "ask-card", "reader"]) {
   await build({
     entryPoints: [`ui/src/${name}.ts`],
     bundle: true,
@@ -114,7 +119,6 @@ for (const page of [
   "workflow.html",
   "ask-card.html",
   "reader.html",
-  "card.html",
   "design.css",
 ])
   copyFileSync(`ui/${page}`, `dist/${page}`);

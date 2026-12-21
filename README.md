@@ -1224,7 +1224,8 @@ export const errorAction = {
    passes `{ taskHome, caller, ask, workflows? }` where `workflows` gives `endPhase(message, next?)`
    and `retryTask(id)` to the workflows plugin, and `ask({ kind, message, data?, declinedText? })` writes
    an ask document to `~/.task/<kind>-asks/`, puts a card ticket in `~/.task/cards/`, and waits
-   for a result, reply, or inline edits. Passe shows the card itself; relay is not involved.
+   for a result, reply, or inline edits. Passe embeds the Relay document editor and keeps the
+   ticket out of Relay’s queue.
 
 3. **`askCard`**: `{ kind, open(ctx) }` renders and handles the card above `~/.task/<kind>-asks/`
    documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
@@ -1235,7 +1236,7 @@ export const errorAction = {
    `update(face?)`, `decline()`, `complete(run, activity)`, `openUrl(url)`, `reviewDiff?({ content,
    name?, cwd? })`, `replyAndClose(text)`, `text()`, `endTarget()` and `endTask(seen)`. `text()`
    resolves to what the document on screen holds now, including unsaved edits, or `undefined` when
-   the card is not on screen or Relay is too old to tell. `endTarget()` says which session ending
+   the card is off screen or still loading. `endTarget()` says which session ending
    the task would end: `{ kind: "ready" }`, `{ kind: "successor", id, label }` after a move, or
    `moving` or `unavailable` while none is confirmed. `endTask(seen)` ends the task when the target
    is still the one the card drew, and otherwise redraws the card.
@@ -2282,19 +2283,19 @@ does not earn it another nudge. Sessions passe did not start (origin `found`, or
 rows whose workflow is routing, advancing, blocked or parked, and rows being parked, scheduled,
 archived, restarted, moved or handed off, are not nudged.
 
-`passe task done --message <file.md>` writes the file's text to `~/.task/done-asks/` and runs
-relay on that document from the session's worktree, even if the session already has a Relay open
-or queued. The command waits for relay and passes back its output and exit code. Another Relay
-from the same session does not hold the Done card: **Done** accepts the card and closes the
-session's other Relays without a reply, because they end with the session.
+`passe task done --message <file.md>` writes the file's text to `~/.task/done-asks/` and opens
+a Passe card. The command waits for the user's answer. **Done** accepts the card and closes
+the session's other Relay documents without a reply, because they end with the session.
 
 When that document is on screen, it sits in a popup, so it does not pass for any other relay: a
 card in the middle of the window, like the wake card, with a frame round it, a header that asks *Task done?*,
 and large buttons under it. The card is at most 760 px wide and only as tall as the text, up to
 80 % of the window's height. The rest of the window, side panels too, is dimmed, and nothing
-behind the popup can be clicked. Inside the card, the text is passe's own small markdown editor,
-so a card works without relay. The session's row in the sidebar is highlighted, as for any
-document on screen.
+behind the popup can be clicked. Passe highlights the session's row and uses Relay's document
+page inside the card, including the footer, rendered Markdown, images, Mermaid diagrams and
+shell blocks. Passe bundles the page and its local server, so cards work without the Relay
+executable. Sending edits from the footer returns the reply to the session. Use **Done** to
+confirm that the task is finished.
 
 Editable cards, including **Merge** and **Done**, open in Vim normal mode with the editor
 focused. Press `i` to type, `esc` to return to normal mode or `v` to select text. The mode
@@ -2936,7 +2937,7 @@ per task.
 | `pi auth print-bearer-token` → `https://chatgpt.com/backend-api/wham/usage` | Codex's provider-reported ordinary and additional windows, exact resets, purchased credits, banked resets, and workspace spend control. Pi refreshes and persists its credential; the usage plugin keeps it only in memory for the request |
 | `~/.relay/usage.json` | the usage plugin's latest Claude, Codex and Gemini values, timestamped independently. The earlier Claude-only shape remains readable |
 | `~/.relay/queue/*.json` | the queue: which document is first, and which session each waiting one belongs to. The entry's `session`, the record id, is tried first; then an ask's `source` path, which carries the session id; then the process tree; then the task of a session on another machine. The last two are for sessions without a record |
-| `~/.task/cards/*.json` | the cards waiting for the user: one ticket per `passe <command>` that asks, naming its ask document, the waiting process, the task and the session record. A ticket whose process is gone is dropped. Closing a card writes `<ask>.answer`, the diff of the user's edits, for the waiting command to print. Cards and relay's queue share one order |
+| `~/.task/cards/*.json` | the cards waiting for the user: one ticket per `passe <command>` that asks, naming its ask document, a loopback URL, the waiting process, the task and the session record. Passe drops tickets whose process is gone. Plugin buttons return edits through `<ask>.answer` and the page can send edits directly. The waiting command prints the diff. Passe displays cards alongside queued Relay documents without registering cards in Relay |
 | `<worktree>/.git` | whether a conversation can be opened where it ran: a file means a dedicated worktree, which is the only place passe roots a working session |
 | `<worktree>/.git` → `<gitdir>/HEAD` | which branch a tree is standing on, which is how its PR is found — a worktree's name is not its branch's name in six trees out of ten. `<gitdir>/../../config` says whether the repo has a remote at all, and a repo with none is never asked about |
 | `gh pr list --head <branch> --state all` | the pull request that branch has up, newest first. The one source that is not local, so it is the one source with a cache in front of it: a found number is never asked for twice, a repo with no remote is never asked once, and a branch still waiting for its first PR is asked once a minute. Parked trees are asked the same way. Twelve live trees cost nine calls to fill and two a minute to keep |

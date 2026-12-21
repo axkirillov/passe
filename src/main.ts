@@ -129,8 +129,8 @@ import { relayBin, relayPath } from "./relay-bin.ts";
 import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
-import { askCardLayout, hasCommandSubtitle, type Rect } from "./ask-card.ts";
-import { cardName, cardText, closeCard } from "./cards.ts";
+import { askCardLayout, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
+import { cardName, closeCard } from "./cards.ts";
 import { forget, restore } from "./restore.ts";
 import { newestTree, reopenConversation, reopenTask } from "./reopen.ts";
 import { stage, type Screen } from "./stage.ts";
@@ -716,11 +716,6 @@ function main() {
 
     ipcMain.on("line:want", () => push());
     ipcMain.handle("reader:page", (event) => readerPage(event.sender));
-    ipcMain.handle("card:open", (event, name: unknown) => {
-      if (event.sender !== docView?.webContents || typeof name !== "string" || cardName(event.sender.getURL()) !== name) return undefined;
-      const text = cardText(name);
-      return text === undefined ? undefined : { text, keymap: passSettings().cardKeymap };
-    });
     ipcMain.on("reader:open-url", (event, url: unknown) => {
       if (event.sender === readView?.webContents && typeof url === "string" && /^https?:\/\//.test(url)) void shell.openExternal(url);
     });
@@ -1503,7 +1498,7 @@ function main() {
     if (!askCardFor || shownFace?.prompt || !contents || contents.isDestroyed() || askCardFitting) return;
     askCardFitting = true;
     try {
-      const height: unknown = await contents.executeJavaScript("window.cardTextHeight?.()");
+      const height: unknown = await contents.executeJavaScript(relayTextHeight);
       const measured = typeof height === "number" && Number.isFinite(height) ? height : null;
       if (measured !== askCardText) {
         askCardText = measured;
@@ -1519,7 +1514,7 @@ function main() {
     const contents = docView?.webContents;
     if (!askCardFor || askCardFor.file !== file || !contents || contents.isDestroyed()) return undefined;
     try {
-      const text: unknown = await contents.executeJavaScript("window.cardText?.()");
+      const text: unknown = await contents.executeJavaScript("window.relayText?.()");
       return typeof text === "string" ? text : undefined;
     } catch {
       return undefined;
@@ -1677,6 +1672,7 @@ function main() {
     view.webContents.on("did-finish-load", () => {
       docReady = true;
       noteDocumentLoaded();
+      if (cardName(showing) && view.webContents.getURL() === showing) keepKeys();
     });
     watchResponsive(view, "document");
     view.webContents.on("focus", () => { terminal.leave(); leaveLine(); });
