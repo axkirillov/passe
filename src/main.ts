@@ -31,7 +31,7 @@ import { ComposeIntake } from "./compose-intake.ts";
 import { passEnv } from "./pass-env.ts";
 import { inServer, serverRestarted, stopServer } from "./tmux-restart.ts";
 import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
-import { currentPick, editedCatalog, harnessOwning, modelConfigFile, modelsTrouble, reloadModels, type CatalogEdit } from "./model-config.ts";
+import { currentPick, editedCatalog, harnessOwning, modelsTrouble, namedPicksPlugin, oldModelsFile, reloadModels, useNamedPicks, type CatalogEdit } from "./model-config.ts";
 import { migrateModels } from "./model-migration.ts";
 import { configFile, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, checkWorkflow, probeWith, run, type Probe } from "./config-check.ts";
@@ -53,7 +53,7 @@ import { front } from "./front.ts";
 import { waiting, type StopAsk } from "./waiting.ts";
 import { initWaiting } from "./waiting-load.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
-import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
+import { expoItems, restartFor, rowItems, waitingFor, withRestart, type Act, type Item, type LineSwitcher, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
 import { answerGap, chromeRestarted, cutOff, due, keep, restarted, sessionResumeCommand } from "./restarts.ts";
 import { allRecords, guestRestarted } from "./session-record.ts";
@@ -156,16 +156,19 @@ import {
   bundledAskCards,
   settingsEditorIn,
   idleCheckIn,
+  namedPicksIn,
   doneHistoryIn,
   keyed as withKeys,
   errorActionIn,
   lineNavigationActionOf,
   lineNavigationEventOf,
-  lineNavigationIn,
+  bundledLine,
+  stockLine,
+  lineGroupsOf,
+  lineIn,
   lineNavigationKeysOf,
   lineNavigationStateOf,
-  lineSenderIn,
-  lineSwitcherIn,
+  senderOf,
   loadPlugins,
   offeredOf,
   pluginsDir,
@@ -185,6 +188,8 @@ import {
   type LineButtonFace,
   type LineNavigationAction,
   type LineNavigationKeys,
+  type LineGroup,
+  type PluginLine,
   type PluginLineNavigation,
   composeCardIn,
   type ComposeCard,
@@ -221,7 +226,7 @@ settleTasks();
 function moveModelsOnce(): void {
   try {
     const owners = [...loadHarnesses(pluginsDir()).values()].map((plugin) => harnessSettingsOf(plugin));
-    for (const note of migrateModels(modelConfigFile(), pluginsDir(), owners)) process.stderr.write(`passe: ${note}\n`);
+    for (const note of migrateModels(oldModelsFile(), pluginsDir(), owners)) process.stderr.write(`passe: ${note}\n`);
   } catch (e) {
     process.stderr.write(`passe: models.json could not be moved into the harness settings: ${e instanceof Error ? e.message : String(e)}\n`);
   }
@@ -232,7 +237,6 @@ function settleTasks(): void {
 }
 
 const settingsSays: Record<Target["kind"], string> = {
-  models: "A saved change takes effect when passe restarts.",
   passe: "A saved change takes effect at the next check.",
   prices: "Costs use the saved prices the next time they are shown.",
   workflow: "New tasks use the saved workflow.",
@@ -543,8 +547,9 @@ function main() {
   let rowMenuUp = false;
   let lineKeyed = false;
   let activeLineNav: PluginLineNavigation | undefined;
-  let lineSender: ReturnType<typeof lineSenderIn>;
-  let lineSwitcher: ReturnType<typeof lineSwitcherIn>;
+  let activeLine: PluginLine = bundledLine.line!;
+  let lineSwitcher: LineSwitcher | string | undefined;
+  let lineTrouble: string | undefined;
   let idleCheck: IdleCheck | undefined;
   let trackerPluginsStamp: string | undefined;
   let loadingTrackerPlugins = false;
@@ -555,7 +560,6 @@ function main() {
   let shownHistory: DoneItem[] = [];
   let lineButtons: LineButtonFace[] = [];
   let lineFilters: LineFilter[] = [];
-  let filterSettings: string | undefined;
   const runningLineButtons = new Set<string>();
   let movedByHandAt = 0;
   let beating = false;
@@ -727,8 +731,7 @@ function main() {
       try {
         const button = (await loadPlugins()).plugins.find(plugin => plugin.name === id)?.lineButton;
         if (!button || button.group !== group) return { ok: false, why: "That group action is no longer available." };
-        const sessions = async () => (await sweepLater()).sessions;
-        return await runLineButton(button, sessions, row => parkCurrentSession(row, sendFromClick));
+        return await runLineButton(button, sweepLater, lineGroups, row => parkCurrentSession(row, sendFromClick));
       } catch (error) {
         return { ok: false, why: `${id}: ${error instanceof Error ? error.message : String(error)}` };
       } finally {
@@ -1855,7 +1858,7 @@ function main() {
 
   function menu() {
     const keys = { newTask: accelerator(composeCard.keys, "open-task"), inbox: accelerator(composeCard.keys, "open-inbox") };
-    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => editListing("plugin"), () => showSettings({ kind: "models" }), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
+    createMenu(compose, () => compose("inbox"), openPalette, () => editListing("workflow"), () => editListing("theme"), () => editListing("plugin"), () => showSettings({ kind: "prices" }), () => browse(null, "usage"), () => showSettings({ kind: "passe" }), updatable().map(p => ({ label: p.updates!.label, click: () => void runHarnessUpdate(p.model.id) })), () => void restartTmux(), () => void installUpdate(), keys);
   }
 
   function composeCancels(input: Electron.Input): boolean {
@@ -3284,7 +3287,7 @@ function main() {
       if (target.kind === "theme") return null;
       if (target.kind === "plugin") return JSON.stringify(bundledSettings.find((owner) => owner.name === target.name)?.defaults ?? {}, null, 2) + "\n";
       if (target.kind === "prices") return defaultPricesText();
-      return JSON.stringify(target.kind === "passe" ? defaultConfig : { aliases: {} }, null, 2) + "\n";
+      return JSON.stringify(defaultConfig, null, 2) + "\n";
     }
   }
 
@@ -3435,7 +3438,6 @@ function main() {
     if (target.kind === "theme") return Promise.resolve(themeProblems(body));
     if (target.kind === "prices") return Promise.resolve(pricesProblems(body));
     if (target.kind === "plugin") return pluginProblems(target.name, body, probe);
-    if (target.kind === "models") return catalogProblems({ aliases: body }, probe);
     reloadModels();
     return checkWorkflow(body, saved, probe);
   }
@@ -3444,7 +3446,7 @@ function main() {
     const owner = (await editable()).find((plugin) => plugin.name === name);
     if (!owner) return [{ text: `Plugin ${name} has no settings.schema.json, so passe cannot check its settings.` }];
     const shaped = (await settingsProblems(body, owner)).map((text) => ({ text }));
-    if (shaped.length || !harnessOwning(name)) return shaped;
+    if (shaped.length || !(harnessOwning(name) || namedPicksPlugin() === name)) return shaped;
     return catalogProblems({ plugin: name, settings: body }, probe);
   }
 
@@ -3462,7 +3464,7 @@ function main() {
     try {
       if (target.kind === "plugin") mkdirSync(dirname(configFile(target)), { recursive: true });
       atomic(configFile(target), body.endsWith("\n") ? body : body + "\n");
-      if (target.kind === "models" || (target.kind === "plugin" && harnessOwning(target.name))) {
+      if (target.kind === "plugin" && (harnessOwning(target.name) || namedPicksPlugin() === target.name)) {
         reloadModels();
         limits.modelsChanged();
       }
@@ -4150,27 +4152,18 @@ function main() {
     loadingTrackerPlugins = true;
     try {
       const paneSettings = bundledPanes.map(({ name }) => statSync(join(pluginsDir(), name, "plugin.json"), { throwIfNoEntry: false })?.mtimeMs ?? "").join(",");
-      const stamp = `${pluginsStamp()}:${filterSettings ? statSync(filterSettings, { throwIfNoEntry: false })?.mtimeMs : ""}:${statSync(passConfigFile(), { throwIfNoEntry: false })?.mtimeMs ?? ""}:${paneSettings}`;
+      const stamp = `${pluginsStamp()}:${statSync(passConfigFile(), { throwIfNoEntry: false })?.mtimeMs ?? ""}:${paneSettings}`;
       if (stamp === trackerPluginsStamp) return;
       const loaded = await loadPlugins();
       if (!dark && !quitting) {
         try { limits.use(usageProviderIn(loaded)); }
         catch (error) { limits.dispose(); console.error(`passe: ${error}`); }
       }
-      const found = lineNavigationIn(loaded);
-      activeLineNav = found.ok ? found.lineNavigation : undefined;
-      lineSender = lineSenderIn(loaded);
-      lineSwitcher = lineSwitcherIn(loaded);
+      useLine(lineIn(loaded).line, loaded.problems.filter(problem => problem.startsWith("more than one plugin provides the line")));
       idleCheck = checkingIdle(idleCheckIn(loaded));
+      useNamedPicks(namedPicksIn(loaded));
+      reloadModels();
       void initWaiting(loaded);
-      const providers = loaded.plugins.filter(plugin => plugin.lineFilters);
-      const filters = providers.length === 1 ? providers[0] : undefined;
-      filterSettings = filters ? join(filters.dir, "plugin.json") : undefined;
-      try { lineFilters = filters ? readLineFilters(filters.lineFilters!()) : []; }
-      catch (error) {
-        lineFilters = [];
-        post({ id: "line-filters", title: "Line filters unavailable", state: "attention", detail: String(error) });
-      }
       useDoneHistory(doneHistoryIn(loaded));
       useTabs(loaded);
       useComposeCard(composeCardIn(loaded));
@@ -4184,6 +4177,36 @@ function main() {
         keyLine(false);
         keepKeys();
       }
+    }
+  }
+
+  function lineHook<T>(what: string, read: () => T, fallback: T): T {
+    try { return read(); }
+    catch (error) {
+      post({ id: `line-${what}`, title: `Line ${what} unavailable`, state: "attention", detail: error instanceof Error ? error.message : String(error) });
+      return fallback;
+    }
+  }
+
+  function useLine(next: PluginLine, problems: string[]) {
+    activeLine = next;
+    lineTrouble = undefined;
+    for (const problem of problems) post({ id: "line-plugin", title: "Line plugin conflict", state: "attention", detail: problem });
+    activeLineNav = lineHook("navigation", () => next.navigation?.(), undefined);
+    lineSwitcher = lineHook("switcher", () => next.switcher?.(), undefined);
+    lineFilters = lineHook("filters", () => next.filters ? readLineFilters(next.filters()) : [], []);
+  }
+
+  function lineGroups(of: Line): LineGroup[] {
+    try {
+      const groups = lineGroupsOf(activeLine.groups(of));
+      lineTrouble = undefined;
+      return groups;
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      if (why !== lineTrouble) post({ id: "line-groups", title: "Line groups unavailable", state: "attention", detail: `${why} Passe shows its own groups.` });
+      lineTrouble = why;
+      return stockLine.line!.groups(of);
     }
   }
 
@@ -4737,8 +4760,8 @@ function main() {
     const payload: Line = line
       ? { ...line, readAge: age !== undefined && (readProblem || age > readOldMs) ? Math.max(1, age) : undefined, readProblem }
       : { sessions: [], gone: [], parked: [], scheduled: [], scannedAt: Date.now(), loading: true, readProblem };
-    const sender = payload.onScreen && lineSender?.(payload.onScreen);
-    lineView?.webContents.send("line", { ...payload, lineButtons, lineFilters, sender });
+    const sender = payload.onScreen && senderOf(activeLine, payload.onScreen);
+    lineView?.webContents.send("line", { ...payload, groups: lineGroups(payload), lineButtons, lineFilters, sender });
   }
 
   function pushSpend() {
@@ -4798,11 +4821,6 @@ function main() {
         break;
       case "plugins":
         void editListing("plugin");
-        break;
-      case "models":
-        void openSettings({ kind: "models" }).then((r) => {
-          if (!r.drawn) process.stdout.write(`MODELS ${JSON.stringify(r)}\n`);
-        });
         break;
       case "plugin":
         void openSettings({ kind: "plugin", name: c.name }).then((r) => {
@@ -5068,7 +5086,6 @@ function createMenu(
   workflows: () => void,
   themes: () => void,
   plugins: () => void,
-  models: () => void,
   prices: () => void,
   usage: () => void,
   settings: () => void,
@@ -5081,7 +5098,7 @@ function createMenu(
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
-      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, plugins, models, prices, usage, settings, updates, restartTmux, installUpdate }, keys) },
+      { label: "Task", submenu: taskMenu({ newTask, inbox, palette, workflows, themes, plugins, prices, usage, settings, updates, restartTmux, installUpdate }, keys) },
       {
         label: "Edit",
         submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],

@@ -67,7 +67,6 @@ export function migrateModels(file: string, pluginsDir: string, owners: readonly
   for (const [target, settings] of writes) write(target, settings);
   const backup = backupOf(file);
   renameSync(file, backup);
-  if (old.aliases !== undefined) write(file, { aliases: old.aliases });
   notes.push(`Moved models out of ${tilde(file)}; the old file is ${tilde(backup)}.`);
   return notes;
 }

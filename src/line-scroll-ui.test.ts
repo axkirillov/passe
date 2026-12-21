@@ -14,7 +14,11 @@ const home = mkdtempSync(join(tmpdir(), "passe-line-scroll-"));
 const preload = join(home, "preload.cjs");
 const main = join(home, "main.cjs");
 writeFileSync(preload, `
-window.passe = { onLine(handler) { window.scan = handler; }, onKeys() {}, onMenuClose() {} };
+const groupsOf = line => [
+  { id: 'waiting', title: 'waiting', empty: 'nothing waiting', rows: line.scheduled.map(one => ({ kind: 'scheduled', id: one.key })) },
+  { id: 'parked', title: 'parked', empty: 'nothing parked', rows: line.parked.map(one => ({ kind: 'parked', id: one.key })) },
+];
+window.passe = { onLine(handler) { window.scan = line => handler({ groups: groupsOf(line), ...line }); }, onKeys() {}, onMenuClose() {} };
 `);
 writeFileSync(main, `
 const assert = require('node:assert/strict');

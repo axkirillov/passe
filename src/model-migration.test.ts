@@ -39,19 +39,20 @@ try {
   assert.deepEqual(read(join(plugins, "pi", "plugin.json")), { models: [{ id: "neon", label: "Neon", spec: "google/gemini-4-neon", efforts: ["high"] }] });
   assert.deepEqual(read(join(plugins, "compose", "plugin.json")), { task: "workhorse" });
   assert.deepEqual(read(join(plugins, "expo", "plugin.json")), { prompt: "prompt.md", agent: "claude", spec: "claude-opus-5-5", effort: "medium" });
-  assert.deepEqual(read(file), { aliases: old.aliases }, "only the aliases stay in models.json");
+  assert.equal(existsSync(file), false, "nothing stays in models.json, not even the aliases");
   assert.deepEqual(read(`${file}.migrated`), old, "the old file is kept");
   assert.ok(notes.some((note) => note.includes("No pi harness is installed")));
-  console.log("ok   models.json moves into the harness, compose and expo settings once, keeping aliases and the old file");
+  console.log("ok   models.json moves into the harness, compose and expo settings once, keeping the old file");
 
-  assert.deepEqual(migrateModels(file, plugins, owners), [], "a models.json with only aliases is not moved again");
+  writeFileSync(file, JSON.stringify({ aliases: old.aliases }));
+  assert.deepEqual(migrateModels(file, plugins, owners), [], "a models.json with only aliases is left alone");
 
   writeFileSync(file, JSON.stringify({ models: [{ ...old.models[0], label: "Other" }], defaults: {} }));
   const again = migrateModels(file, plugins, owners);
   assert.equal(read(join(plugins, "claude", "plugin.json")).models[0].label, "Opus 5.5", "settings that already have models are not overwritten");
   assert.ok(again.some((note) => note.includes("already has models")));
   assert.ok(existsSync(`${file}.migrated-2`), "a second backup does not overwrite the first");
-  assert.equal(existsSync(file), false, "without aliases nothing is left in models.json");
+  assert.equal(existsSync(file), false, "nothing is left in models.json");
   console.log("ok   a second migration keeps existing settings and backups");
 } finally {
   rmSync(root, { recursive: true, force: true });

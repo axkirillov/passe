@@ -1,5 +1,8 @@
 import { fixtureCatalog } from "../../src/fixture-catalog.ts";
-import { lineSender } from "../../plugins/line-relay/index.ts";
+import { lineWith, senderOf } from "../../plugins/line/index.ts";
+
+const stockLine = lineWith(() => ({}));
+const lineSender = (onScreen: Parameters<typeof senderOf>[1]) => senderOf({ sender: { group: "relay" } }, onScreen);
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -154,7 +157,7 @@ const keydowns: ((event: unknown) => void)[] = [];
 let keys!: (on: boolean) => void;
 type FilterSpec = import("../../src/line-filters.ts").LineFilter;
 const groupFilters: FilterSpec[] = [{ field: "group", label: "Group", foldable: false }];
-let render!: (line: Line & { lineFilters?: FilterSpec[]; sender?: LineSender }) => void;
+let render!: (line: Line & { lineFilters?: FilterSpec[]; sender?: LineSender; groups?: import("../../src/plugins.ts").LineGroup[] }) => void;
 let activity!: (update: ActivityUpdate) => void;
 let say!: (words: string) => void;
 let inboxItems!: (items: InboxItem[]) => void;
@@ -202,7 +205,7 @@ const context = createContext({
     notify: (words: string, bad: boolean) => {
       if (words) activity({ id: `line-${words}`, title: bad ? "Needs attention" : "Done", state: bad ? "attention" : "success", detail: words });
     },
-    onLine: (callback: typeof render) => { render = line => callback({ lineFilters: groupFilters, ...line, ...placeWaits([...line.parked, ...line.scheduled], waitingOn ? bundledWaiting() : undefined, line.scannedAt) }); },
+    onLine: (callback: typeof render) => { render = line => { const placed = { ...line, ...placeWaits([...line.parked, ...line.scheduled], waitingOn ? bundledWaiting() : undefined, line.scannedAt) }; callback({ lineFilters: groupFilters, groups: stockLine.groups(placed), ...placed }); }; },
     pressLineButton: async (id: string, group: string) => { actions.push(`button:${id}:${group}`); return { ok: true, note: "requests sent" }; },
     groupMenuOpened: () => actions.push("groupMenuOpened"),
     onMenuClose() {},

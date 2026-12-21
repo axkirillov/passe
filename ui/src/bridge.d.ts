@@ -98,6 +98,7 @@ type Parked = {
 type Line = {
   lineFilters?: import("../../src/line-filters.ts").LineFilter[];
   lineButtons?: import("../../src/plugins.ts").LineButtonFace[];
+  groups?: import("../../src/plugins.ts").LineGroup[];
   sessions: Session[];
   onScreen?: import("../../src/line.ts").OnScreen;
   sender?: import("../../src/plugins.ts").LineSender;

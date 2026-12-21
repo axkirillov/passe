@@ -115,6 +115,9 @@ export type IdleNudge = { after: number; message: string };
 export type IdleCheckApi = { taskHome: string };
 export type PluginIdleCheck = { nudge(session: IdleSession, passe: IdleCheckApi): IdleNudge | undefined };
 
+export type NamedPick = { model: string; effort: string };
+export type PluginNamedPicks = { picks(settings: unknown): Readonly<Record<string, NamedPick>> };
+
 export type Chord = { type: string; key: string; code?: string; meta?: boolean; control?: boolean; shift?: boolean; alt?: boolean };
 export type LineNavigationGroup = { id: string; title: string; count: number; active: boolean };
 export type LineNavigationRow = { key: string; ended: boolean };
@@ -135,20 +138,38 @@ export type PluginLineNavigation = {
 export const lineFilterFields = ["group", "workflow.phase", "workflow.name", "status", "agent", "model"] as const;
 export type LineFilterField = typeof lineFilterFields[number];
 export type LineFilter = { field: LineFilterField; label: string; foldable: boolean };
-export type PluginLineFilters = () => readonly LineFilter[];
 
 export type OnScreen = { document?: string; task?: string; sessionId?: string; card?: string };
 export type LineSender = { label: string; inlineGroup?: string };
-export type PluginLineSender = (onScreen: OnScreen) => LineSender | undefined;
 
 export type EffortId = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export type Model = { id: string; label: string; agent: string; spec: string; efforts: readonly EffortId[] };
 export type SwitchGroup = { label: string; models: readonly string[] } | { label: string; aliases: readonly string[] };
 export type LineSwitcher = (catalog: { models: readonly Model[]; aliases: readonly string[] }) => readonly SwitchGroup[];
 
-export const lineButtonGroups = ["working", "idle", "relay", "promptUp", "noWindow"] as const;
-export type LineButtonGroup = typeof lineButtonGroups[number];
-export type LineButtonFace = { id: string; label: string; group: LineButtonGroup };
+export type LineBucket = "needsYou" | "idle" | "working" | "noWindow";
+export type LineSessionView = { sessionId: string; bucket: LineBucket; relay?: object };
+export type LineEntryView = { key: string; wake?: object; waitGroup?: string };
+export type LineWaitGroupView = { id: string; title: string };
+export type LineView = {
+  sessions: readonly LineSessionView[];
+  expos?: readonly { sessionId: string }[];
+  gone: readonly { sessionId: string }[];
+  parked: readonly LineEntryView[];
+  scheduled: readonly LineEntryView[];
+  waitGroups?: readonly LineWaitGroupView[];
+};
+export type LineRowRef = { kind: "session" | "expo" | "scheduled" | "parked" | "lost"; id: string };
+export type LineGroup = { id: string; title: string; empty: string; leaveWhenEmpty?: boolean; rows: LineRowRef[] };
+export type PluginLine = {
+  groups(line: LineView): LineGroup[];
+  filters?(): readonly LineFilter[];
+  sender?(onScreen: OnScreen): LineSender | undefined;
+  navigation?(): PluginLineNavigation | undefined;
+  switcher?(): LineSwitcher | undefined;
+};
+
+export type LineButtonFace = { id: string; label: string; group: string };
 export type LineButtonRow = { worktree: string; park(): Promise<Result> };
 export type LineButton = Omit<LineButtonFace, "id"> & { run(rows: readonly LineButtonRow[]): Result | Promise<Result> };
 
@@ -307,10 +328,8 @@ export type PluginModule = {
   askCard?: PluginAskCard;
   activity?: PluginActivity;
   idleCheck?: PluginIdleCheck;
-  lineNavigation?: PluginLineNavigation;
-  lineFilters?: PluginLineFilters;
-  lineSender?: PluginLineSender;
-  lineSwitcher?: LineSwitcher;
+  namedPicks?: PluginNamedPicks;
+  line?: PluginLine;
   lineButton?: LineButton;
   usage?: UsageProvider;
   doneHistory?: DoneHistory;
