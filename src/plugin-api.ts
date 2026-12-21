@@ -138,20 +138,36 @@ export type PluginLineNavigation = {
 export const lineFilterFields = ["group", "workflow.phase", "workflow.name", "status", "agent", "model"] as const;
 export type LineFilterField = typeof lineFilterFields[number];
 export type LineFilter = { field: LineFilterField; label: string; foldable: boolean };
-export type PluginLineFilters = () => readonly LineFilter[];
 
 export type OnScreen = { document?: string; task?: string; sessionId?: string; card?: string };
 export type LineSender = { label: string; inlineGroup?: string };
-export type PluginLineSender = (onScreen: OnScreen) => LineSender | undefined;
 
 export type EffortId = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export type Model = { id: string; label: string; agent: string; spec: string; efforts: readonly EffortId[] };
 export type SwitchGroup = { label: string; models: readonly string[] } | { label: string; aliases: readonly string[] };
 export type LineSwitcher = (catalog: { models: readonly Model[]; aliases: readonly string[] }) => readonly SwitchGroup[];
 
-export const lineButtonGroups = ["working", "idle", "relay", "promptUp", "noWindow"] as const;
-export type LineButtonGroup = typeof lineButtonGroups[number];
-export type LineButtonFace = { id: string; label: string; group: LineButtonGroup };
+export type LineBucket = "needsYou" | "idle" | "working" | "noWindow";
+export type LineSessionView = { sessionId: string; bucket: LineBucket; relay?: object };
+export type LineEntryView = { key: string; wake?: object };
+export type LineView = {
+  sessions: readonly LineSessionView[];
+  expos?: readonly { sessionId: string }[];
+  gone: readonly { sessionId: string }[];
+  parked: readonly LineEntryView[];
+  scheduled: readonly LineEntryView[];
+};
+export type LineRowRef = { kind: "session" | "expo" | "scheduled" | "parked" | "lost"; id: string };
+export type LineGroup = { id: string; title: string; empty: string; leaveWhenEmpty?: boolean; rows: LineRowRef[] };
+export type PluginLine = {
+  groups(line: LineView): LineGroup[];
+  filters?(): readonly LineFilter[];
+  sender?(onScreen: OnScreen): LineSender | undefined;
+  navigation?(): PluginLineNavigation | undefined;
+  switcher?(): LineSwitcher | undefined;
+};
+
+export type LineButtonFace = { id: string; label: string; group: string };
 export type LineButtonRow = { worktree: string; park(): Promise<Result> };
 export type LineButton = Omit<LineButtonFace, "id"> & { run(rows: readonly LineButtonRow[]): Result | Promise<Result> };
 
@@ -311,10 +327,7 @@ export type PluginModule = {
   activity?: PluginActivity;
   idleCheck?: PluginIdleCheck;
   namedPicks?: PluginNamedPicks;
-  lineNavigation?: PluginLineNavigation;
-  lineFilters?: PluginLineFilters;
-  lineSender?: PluginLineSender;
-  lineSwitcher?: LineSwitcher;
+  line?: PluginLine;
   lineButton?: LineButton;
   usage?: UsageProvider;
   doneHistory?: DoneHistory;

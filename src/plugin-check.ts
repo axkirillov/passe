@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 
 import type {
   ActivityUpdate, AskCardContext, Completion, ErrorReport, ExpoContext, ExpoTask, InboxContext, Launch,
-  LineNavigationState, Model, OnScreen, PluginActivityApi, PluginApi, PluginCliApi, PluginSession, Started, UsageContext,
+  LineNavigationState, LineSwitcher, LineView, Model, OnScreen, PluginActivityApi, PluginLineNavigation, PluginApi, PluginCliApi, PluginSession, Started, UsageContext,
 } from "./plugin-api.ts";
 import { folderSettingsProblems } from "./plugin-settings.ts";
 
@@ -25,6 +25,7 @@ const sampleState: LineNavigationState = {
 };
 const sampleModels: Model[] = [{ id: "claude-opus-5-5", label: "Opus 5.5", agent: "claude", spec: "claude-opus-5-5", efforts: ["low", "medium", "high"] }];
 const sampleOnScreen: OnScreen = { document: "/tmp/passe-check/doc.md", sessionId: sampleSession.sessionId, task: "check-task" };
+const sampleLine: LineView = { sessions: [{ sessionId: sampleSession.sessionId, bucket: "working" }], expos: [], gone: [], parked: [], scheduled: [] };
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -83,7 +84,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
   process.env.RELAY_QUEUE_DIR = join(home, "queue");
   try {
     const { taskHome, inboxDir } = await import("./paths.ts");
-    const { loadPlugins, pluginsDir, keyed, lineNavigationKeysOf, lineNavigationStateOf } = await import("./plugins.ts");
+    const { loadPlugins, pluginsDir, keyed, lineGroupsOf, lineNavigationKeysOf, lineNavigationStateOf } = await import("./plugins.ts");
     const { readLineFilters } = await import("./line-filters.ts");
     const { inboxContext } = await import("./inbox-sources.ts");
     const { worktreeHooks } = await import("./worktree-hooks.ts");
@@ -238,49 +239,52 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       });
     }
 
-    if (plugin?.lineNavigation) {
-      const nav = plugin.lineNavigation;
-      await run("lineNavigation.chord", () => {
-        const took = nav.chord({ type: "keydown", key: "j", meta: true }, true);
-        if (typeof took !== "boolean") throw new Error("chord must return true or false.");
-        return took ? "takes ⌘J." : "ignores ⌘J.";
-      });
-      await run("lineNavigation.keys", () => {
-        const keys = nav.keys(lineNavigationStateOf(sampleState)!);
-        if (keys !== undefined && !isRecord(keys)) throw new Error("keys must return { groups?, rows? }.");
-        const clean = lineNavigationKeysOf(keys);
-        return `labels ${Object.keys(clean.groups ?? {}).length} group(s) and ${Object.keys(clean.rows ?? {}).length} row(s).`;
-      });
-      await run("lineNavigation.onKey", () => {
-        const action = nav.onKey({ key: "1", shift: false }, sampleState);
-        if (!isRecord(action) || !["group", "row", "release", "none"].includes(action.kind as string)) throw new Error("onKey must return { kind: group | row | release | none }.");
-        if (action.kind === "group" && typeof action.id !== "string") throw new Error("a group action needs an id.");
-        if (action.kind === "row" && typeof action.key !== "string") throw new Error("a row action needs a key.");
-        return `answers 1 with ${action.kind}.`;
-      });
-    }
-
-    if (plugin?.lineFilters) {
-      const filters = plugin.lineFilters;
-      await run("lineFilters", () => `offers ${readLineFilters(filters()).length} filter(s).`);
-    }
-
-    if (plugin?.lineSender) {
-      const sender = plugin.lineSender;
-      await run("lineSender", () => {
-        const value = sender({ ...sampleOnScreen });
+    if (plugin?.line) {
+      const line = plugin.line;
+      await run("line.groups", () => `draws ${lineGroupsOf(line.groups(sampleLine)).length} group(s).`);
+      if (line.filters) await run("line.filters", () => `offers ${readLineFilters(line.filters!()).length} filter(s).`);
+      if (line.sender) await run("line.sender", () => {
+        const value: unknown = line.sender!({ ...sampleOnScreen });
         if (value === undefined) return "shows nothing for the sample document.";
-        if (!isRecord(value) || typeof value.label !== "string" || !value.label.trim()) throw new Error("lineSender must return undefined or { label, inlineGroup? }.");
+        if (!isRecord(value) || typeof value.label !== "string" || !value.label.trim()) throw new Error("line.sender must return undefined or { label, inlineGroup? }.");
         if (value.inlineGroup !== undefined && typeof value.inlineGroup !== "string") throw new Error("inlineGroup must be a string.");
         return `labels it "${value.label}".`;
       });
-    }
-
-    if (plugin?.lineSwitcher) {
-      const switcher = plugin.lineSwitcher;
-      await run("lineSwitcher", () => {
-        const groups = switcher({ models: sampleModels, aliases: ["opus"] });
-        if (!Array.isArray(groups)) throw new Error("lineSwitcher must return an array of groups.");
+      let nav = undefined as PluginLineNavigation | undefined;
+      if (line.navigation) await run("line.navigation", () => {
+        nav = line.navigation!();
+        return nav === undefined ? "binds no key." : "offers keyboard navigation.";
+      });
+      if (nav) {
+        const keyboard = nav;
+        await run("line.navigation chord", () => {
+          const took = keyboard.chord({ type: "keydown", key: "j", meta: true }, true);
+          if (typeof took !== "boolean") throw new Error("chord must return true or false.");
+          return took ? "takes ⌘J." : "ignores ⌘J.";
+        });
+        await run("line.navigation keys", () => {
+          const keys = keyboard.keys(lineNavigationStateOf(sampleState)!);
+          if (keys !== undefined && !isRecord(keys)) throw new Error("keys must return { groups?, rows? }.");
+          const clean = lineNavigationKeysOf(keys);
+          return `labels ${Object.keys(clean.groups ?? {}).length} group(s) and ${Object.keys(clean.rows ?? {}).length} row(s).`;
+        });
+        await run("line.navigation onKey", () => {
+          const action = keyboard.onKey({ key: "1", shift: false }, sampleState);
+          if (!isRecord(action) || !["group", "row", "release", "none"].includes(action.kind as string)) throw new Error("onKey must return { kind: group | row | release | none }.");
+          if (action.kind === "group" && typeof action.id !== "string") throw new Error("a group action needs an id.");
+          if (action.kind === "row" && typeof action.key !== "string") throw new Error("a row action needs a key.");
+          return `answers 1 with ${action.kind}.`;
+        });
+      }
+      let switcher = undefined as LineSwitcher | undefined;
+      if (line.switcher) await run("line.switcher", () => {
+        switcher = line.switcher!();
+        return switcher === undefined ? "offers no Switch to menu." : "offers a Switch to menu.";
+      });
+      const switchTo = switcher;
+      if (switchTo) await run("line.switcher groups", () => {
+        const groups: unknown = switchTo({ models: sampleModels, aliases: ["opus"] });
+        if (!Array.isArray(groups)) throw new Error("the switcher must return an array of groups.");
         for (const group of groups) {
           const ok = isRecord(group) && typeof group.label === "string" && (Array.isArray(group.models) || Array.isArray(group.aliases));
           if (!ok) throw new Error("every group needs a label and either models or aliases.");
