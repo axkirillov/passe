@@ -82,6 +82,7 @@ const { launchedInPane } = await import("./fixture-records.ts");
 const { openSnoozeCard } = await import("./fixture-snooze-card.ts");
 const { keyOf, read: parkingRecord } = await import("./parked.ts");
 const { runSessionCli } = await import("./session-cli.ts");
+const { loadPlugins } = await import("./plugins.ts");
 const { beginLeaving, readRecord } = await import("./session-record.ts");
 const { writeAsk } = await import("./ask.ts");
 const { doneTarget } = await import("./done-target.ts");
@@ -170,6 +171,7 @@ try {
   console.log("real workflow: all eight fresh agents received their argv settings, goal and completion path; final session retained");
   const wakeYear = new Date().getFullYear() + 1;
   const wake = new Date(wakeYear, 0, 15, 9, 37).getTime();
+  const plugins = await loadPlugins();
   for (const action of ["card", "schedule", "park"] as const) {
     const tree = createWorktree(repo, `handoff-${action}`, central);
     const opened = await openSession({ cwd: tree, agent: "claude", message: "parking fixture" }, io);
@@ -182,7 +184,7 @@ try {
     const handed = await handoffSession(source, {}, { ...io, cont(pid) {
       assert.equal(io.sessions().filter(s => s.cwd === tree).length, 2, "the named command sees both sides of the handoff");
       if (!submit) {
-        command = runSessionCli(cliArgs);
+        command = runSessionCli(cliArgs, plugins);
         assert.equal(parkingRecord(keyOf(tree)), undefined, "wait for retirement before asking either pane to stop");
       }
       tmux(["new-session", "-d", "-s", neighborName, "-c", tree, `exec env PASSE_FIXTURE_READY=${neighborName} claude`]);
