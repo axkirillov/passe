@@ -318,11 +318,11 @@ export const activity = { onPost: "nope" };
   const row = { agent: "claude", pid: 1, sessionId: "s1", cwd: "/w", name: "w", worktree: "w", status: "idle", first: false, steps: [], tooFull: false, bucket: "idle", detail: "" } as never;
   const labels = (items: ReturnType<typeof rowMenuOf>) => items.map(item => item.kind === "separator" ? "—" : item.label);
   assert.equal(rowActionsIn(await loadPlugins()).plugin, bundledRowActions, "passe builds row menus itself when no plugin provides rowActions");
-  assert.equal(labels(rowMenuOf(bundledRowActions.rowActions!.session(row, { waiting: true }))).includes("Switch to"), false, "the stock row menu offers no Switch to");
+  assert.equal(labels(rowMenuOf(bundledRowActions.rowActions!.session(row, { waitingSteps: [] }))).includes("Switch to"), false, "the stock row menu offers no Switch to");
   mkdirSync(join(dir, "row-actions"), { recursive: true });
   writeFileSync(join(dir, "row-actions", "plugin.json"), JSON.stringify({ switchTo: { families: {} } }));
   assert.equal(rowActionsIn(await loadPlugins()).plugin, bundledRowActions, "a settings-only row-actions folder is not a plugin of its own");
-  assert.equal(labels(rowMenuOf(bundledRowActions.rowActions!.session(row, { waiting: true }))).includes("Switch to"), true, "switchTo in that folder adds Switch to");
+  assert.equal(labels(rowMenuOf(bundledRowActions.rowActions!.session(row, { waitingSteps: [] }))).includes("Switch to"), true, "switchTo in that folder adds Switch to");
   rmSync(join(dir, "row-actions"), { recursive: true });
   plugin("my-actions", `export const rowActions = {
   session: (row) => [{ kind: "act", label: "Open " + row.worktree, act: "url:https://example.test/" + row.worktree }],
@@ -330,7 +330,7 @@ export const activity = { onPost: "nope" };
 };`);
   const custom = rowActionsIn(await loadPlugins());
   assert.equal(custom.plugin.name, "my-actions");
-  assert.deepEqual(rowMenuOf(custom.rowActions.session(row, { waiting: true })), [{ kind: "act", label: "Open w", act: "url:https://example.test/w" }]);
+  assert.deepEqual(rowMenuOf(custom.rowActions.session(row, { waitingSteps: [] })), [{ kind: "act", label: "Open w", act: "url:https://example.test/w" }]);
   plugin("bad-actions", `export const rowActions = { session: () => [] };`);
   const twoActions = await loadPlugins();
   assert.match(twoActions.problems.join("\n"), /plugin bad-actions: rowActions needs session and parked functions./);

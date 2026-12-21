@@ -2,7 +2,8 @@ import { profile } from "../../src/harness-models.ts";
 import { effortLabel, modelAlias, modelAliases, modelFor, models, type Model, type EffortId as PickEffortId } from "../../src/models.ts";
 import type { Session } from "../../src/line.ts";
 import { matchesModel, parkedPick, restartFlag, waitingFor, type ParkedOn, type Restart } from "../../src/rowmenu.ts";
-import type { LineSwitcher, RowMenuItem as Item } from "passe/plugin-api";
+import { steps } from "../waiting/steps.ts";
+import type { LineSwitcher, RowMenuItem as Item, WaitingAction } from "passe/plugin-api";
 
 const noModels: Item[] = [
   { kind: "note", label: "No harness has a model yet." },
@@ -90,7 +91,7 @@ export function parkedItems(links: readonly Link[] = [], was?: ParkedOn): Item[]
 }
 
 
-export function rowItems(session: Session, pending?: Restart, switcher?: LineSwitcher | string, waits = true): Item[] {
+export function rowItems(session: Session, pending?: Restart, switcher?: LineSwitcher | string, waits: readonly WaitingAction[] = steps): Item[] {
   const items: Item[] = [
     opens(linksOf(session), { task: "task", log: "log" }),
   ];
@@ -104,7 +105,7 @@ export function rowItems(session: Session, pending?: Restart, switcher?: LineSwi
     if (waiting) items.push({ kind: "note", label: waiting }, ...(session.stalled ? [{ kind: "act", label: "Ask again", act: "askEndAgain" } satisfies Item] : []));
     else {
       items.push({ kind: "act", label: "Park it", act: "park" });
-      if (waits) items.push({ kind: "act", label: "Snooze it…", act: "snooze" }, { kind: "act", label: "Schedule it…", act: "schedule" });
+      for (const { act, label } of waits) items.push({ kind: "act", act, label });
       items.push({ kind: "act", label: "Archive it", act: "archive" });
     }
     if (!waiting && session.workflow) items.push({ kind: "act", label: "Done", act: "done" });

@@ -51,10 +51,10 @@ function press(key: string, over: Partial<Key> = {}): Key {
 }
 
 const code = buildSync({
-  entryPoints: [fileURLToPath(new URL("./actions.ts", import.meta.url))],
+  entryPoints: [fileURLToPath(new URL("../../ui/src/waiting.ts", import.meta.url))],
   bundle: true, write: false, format: "iife", platform: "browser",
 }).outputFiles[0].text;
-const page = readFileSync(new URL("../actions.html", import.meta.url), "utf8");
+const page = readFileSync(new URL("./waiting.html", import.meta.url), "utf8");
 let activeElement: Element | undefined;
 const elements = new Map<string, Element>();
 const element = (id: string) => {
@@ -81,8 +81,8 @@ runInContext(code, createContext({
     addEventListener: (name: string, listener: Listener) => { if (name === "keydown") keydowns.push(listener); },
   },
   passe: {
-    parkScheduled: (key: string, agent: string, id: string) => { calls.push(`park:${key}:${agent}:${id}`); return Promise.resolve(answer); },
     actions: {
+      park: (key: string, agent: string, id: string) => { calls.push(`park:${key}:${agent}:${id}`); return Promise.resolve(answer); },
       onOpen: (handler: typeof openCard) => { openCard = handler; },
       onReady: (handler: typeof offerReady) => { offerReady = handler; },
       wake: (key: string) => { calls.push(`wake:${key}`); return Promise.resolve(answer); },

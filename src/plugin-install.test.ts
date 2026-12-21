@@ -102,6 +102,16 @@ try {
   assert.deepEqual((await listInstalledPlugins()).plugins.find(plugin => plugin.name === "line")?.provides, ["pane (right, 380px)", "line (replaces the default)"]);
   removePlugin("line");
 
+  installPlugins("./plugins/waiting");
+  assert.deepEqual((await listInstalledPlugins()).plugins.find(plugin => plugin.name === "waiting")?.provides, ["waiting (replaces the default)"]);
+  const { initWaiting } = await import("./waiting-load.ts");
+  const { waitingPage, waiting, useWaiting } = await import("./waiting.ts");
+  assert.deepEqual((await initWaiting()).problems, []);
+  assert.equal(waiting()?.cli?.name, "schedule");
+  assert.equal(waitingPage(), undefined, "a copy of the bundled plugin uses the compiled card shipped with Passe");
+  useWaiting(undefined);
+  removePlugin("waiting");
+
   let clones = 0;
   const fakeClone = (_url: string, targetDir: string) => {
     clones++;

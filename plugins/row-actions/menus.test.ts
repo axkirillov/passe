@@ -88,7 +88,7 @@ assert.deepEqual(labels(rowItems(session({ agent: "pi" }))), [
   "Open", "—", "Switch to", "—",
   "Park it", "Snooze it…", "Schedule it…", "Archive it", "Close", "—", "Copy name", "More",
 ]);
-assert.deepEqual(labels(coreRowItems(session(), undefined, undefined, false)).filter(label => /it|Close/.test(label)), ["Park it", "Archive it", "Close"], "with waiting off, Snooze and Schedule are not offered");
+assert.deepEqual(labels(coreRowItems(session(), undefined, undefined, [])).filter(label => /it|Close/.test(label)), ["Park it", "Archive it", "Close"], "with waiting off, Snooze and Schedule are not offered");
 assert.deepEqual(labels(family(rowItems(session({ address: "tree:@1.%1" })), "Claude").items), ["Opus 5.5", "Opus 5.5 with Chrome", "Fable 5.2", "Fable 5.2 with Chrome"]);
 assert.deepEqual(labels(family(rowItems(session({ address: "tree:@1.%1" })), "GPT").items), ["Astra", "6.2 Sol"]);
 assert.deepEqual(action(rowItems(session()), "park"), { kind: "act", label: "Park it", act: "park", key: "p" });

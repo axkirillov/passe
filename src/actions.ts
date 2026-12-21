@@ -1,18 +1,11 @@
 import type { Bucket, ParkedRow, Session } from "./line.ts";
-import type { Parked } from "./parked.ts";
-import type { WakeDetail } from "./plugin-api.ts";
+import { steps } from "../plugins/waiting/steps.ts";
+import type { WakeDetail, ReadyStart as Ready, WaitingCard as Card, WaitingAction } from "./plugin-api.ts";
 import { waitingFor } from "./rowmenu.ts";
 
 export type Lifecycle = "park" | "snooze" | "schedule" | "archive" | "done" | "close";
 
-export type Step = "snooze" | "schedule";
-
-export type Action = { act: Lifecycle; label: string; says: string };
-
-export type Card = { sessionId: string; cwd: string; title: string; meta: string; note?: string; actions: Action[] };
-
-const snooze: Action = { act: "snooze", label: "Snooze it…", says: "as Park, and it comes back at a time you choose" };
-const schedule: Action = { act: "schedule", label: "Schedule it…", says: "as Park, and it comes back when a condition you write is true" };
+export type { ReadyStart as Ready, WaitingCard as Card, WaitingStep as Step, WakeChoice, WakeDetail, WakeTarget } from "./plugin-api.ts";
 
 export const underway: Record<Lifecycle, string> = {
   park: "Parking",
@@ -38,7 +31,7 @@ export function notDone(act: Lifecycle, result?: { why: string; uncertain?: true
 
 const states: Record<Bucket, string> = { needsYou: "needs you", idle: "idle", working: "working", noWindow: "no window" };
 
-export function cardOf(session: Session): Card | undefined {
+export function cardOf(session: Session, actions: readonly WaitingAction[] = steps): Card | undefined {
   if (session.bucket === "noWindow") return undefined;
   const note = waitingFor(session);
   const state = session.closing ? "closing" : session.archiving ? "archiving" : session.waitStep ? session.waitStep.label.toLowerCase() : session.scheduling ? "scheduling" : session.parking ? "parking" : states[session.bucket];
@@ -48,14 +41,9 @@ export function cardOf(session: Session): Card | undefined {
     title: session.named ?? session.worktree,
     meta: [session.repo, session.agent, state].filter(Boolean).join(" · "),
     note,
-    actions: note ? [] : [snooze, schedule],
+    actions: note ? [] : actions,
   };
 }
-
-export type WakeTarget = Pick<Parked, "key" | "agent" | "sessionId"> & { readyAt: number };
-export type WakeChoice = WakeTarget & { wake: boolean };
-export type { WakeDetail } from "./plugin-api.ts";
-export type Ready = WakeTarget & WakeDetail & { title: string; meta: string; why: string; note?: string };
 
 export function readyOf(scheduled: readonly ParkedRow[], detail?: (one: ParkedRow) => WakeDetail): Ready[] {
   return scheduled
