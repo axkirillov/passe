@@ -39,6 +39,10 @@ check("and the id is read back out of the directory", idOf(dir("some-id")), "som
 check("as it is out of a page inside it", idOf(join(logDir("some-id"), "goal.md")), "some-id");
 check("a path from anywhere else is not a log", idOf(join(home, "elsewhere", "some-id.md")), null);
 check("and the claims directory is not one either", idOf(logDir("at")), null);
+mkdirSync(logDir("linked-id"), { recursive: true });
+symlinkSync(join(logDir("linked-id"), "..", "..", ".."), join(home, "legacy-home"), "dir");
+check("a log reached through a linked home still names its task", idOf(join(home, "legacy-home", "tasks", "linked-id", "log")), "linked-id");
+check("a linked path to a missing log is not one", idOf(join(home, "legacy-home", "tasks", "missing-id", "log")), null);
 
 const unplugged = join(home, "development", "worktrees", "billing", "proj-100-no-log-plugin");
 mkdirSync(unplugged, { recursive: true });

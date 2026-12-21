@@ -28,7 +28,16 @@ export function idOf(path: string): string | null {
   const holder = path.endsWith(".md") ? dirname(path) : path;
   const id = basename(holder) === "log" ? basename(dirname(holder)) : basename(holder);
   if (!id || id === "at") return null;
-  return dir(id) === holder || join(logsDir(), id) === holder ? id : null;
+  if (dir(id) === holder || join(logsDir(), id) === holder) return id;
+  return sameFolder(holder, dir(id)) ? id : null;
+}
+
+function sameFolder(one: string, other: string): boolean {
+  try {
+    return realpathSync(one) === realpathSync(other);
+  } catch {
+    return false;
+  }
 }
 
 export function logPages(id: string): Leaf[] {
