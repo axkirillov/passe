@@ -40,7 +40,7 @@ export function readyWaiting(): Promise<void> {
 }
 
 export function waitingCliIn(loaded: Plugins, name: string): { ok: true; cli: PluginCli } | { ok: false; why: string } {
-  if (loaded.plugins.some(plugin => plugin.cli?.name === name)) return cliCommandIn(loaded, name);
+  if (loaded.plugins.some(plugin => plugin.cli?.some(command => command.name === name))) return cliCommandIn(loaded, name);
   const using = waiting();
   if (using?.cli?.name === name) return { ok: true, cli: using.cli };
   if (!using) return { ok: false, why: `waiting is turned off in ${waitingSettingsFile()}, so there is no "passe ${name}".` };

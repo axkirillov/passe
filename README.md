@@ -650,6 +650,17 @@ whole line.
 
 ## Workflow tasks
 
+Workflows are an optional plugin. Passe shows no workflow until one is installed:
+
+```sh
+passe plugin install axkirillov/passe/plugins/workflows
+```
+
+Without it, ⌘N offers no workflow, **Task ▸ Workflows…** is gone, and `passe phase done` and
+`passe workflow retry` say that no plugin provides them. See [workflows](plugins/workflows/README.md).
+For now the plugin drives the workflow engine that still lives in passe; later steps move the engine
+into the plugin.
+
 Select a workflow in ⌘N instead of a model. Its phase sequence is on its row, and on the line under the text once it is taken.
 **Task ▸ Workflows…** lists the workflows on disk. Type to filter; the last row, "New workflow
 <name>", starts a new one from the default phases under the name you typed. Picking a row opens
@@ -1139,8 +1150,10 @@ export const errorAction = {
   ⌘N card. A taken worktree name gets `-2`, `-3` and so on. It returns `{ ok, worktree, dir, task,
   pane }`, or `{ ok: false, why }`.
 
-2. **`cli`**: `{ name, summary, run(args, passe) }` registers a `passe <name>` subcommand. `passe`
-   passes `{ taskHome, caller, ask }` where `ask({ kind, message, data?, declinedText? })` writes
+2. **`cli`**: `{ name, summary, run(args, passe) }`, or a list of them, registers `passe <name>`
+   subcommands. One plugin may not name a command twice. `passe`
+   passes `{ taskHome, caller, ask, workflows? }` where `workflows` gives `endPhase(message, next?)`
+   and `retryTask(id)` to the workflows plugin, and `ask({ kind, message, data?, declinedText? })` writes
    an ask document to `~/.task/<kind>-asks/`, puts a card ticket in `~/.task/cards/`, and waits
    for a result, reply, or inline edits. Passe shows the card itself; relay is not involved.
 
@@ -1220,6 +1233,14 @@ does it with relay: `passe plugin install axkirillov/passe/plugins/diff-review`.
 **`idleCheck`**: `{ nudge(session, passe) }` decides what an idle row is asked and after how long.
 One plugin may provide it, such as [idle-check](plugins/idle-check/README.md). Without one, no row
 is asked. Passe still decides which rows can be asked and asks each session once.
+
+**`workflows`**: one plugin may provide workflow tasks, such as [workflows](plugins/workflows/README.md).
+It gives `list` (the ⌘N choices and **Task ▸ Workflows…**), `line` (the workflow label on Line rows),
+`activity`, `act` and `dismiss` (the Activity items of blocked runs and their Retry and Resume),
+an optional `reset`, and `settings` (the workflow file in the settings editor, with Rename and
+History). Every hook gets a `passe` object that holds `taskHome`, `post`, `refresh`, `resume` and,
+for now, `engine`, the workflow engine that still lives in passe. Two providers are an error that
+names both, and then none is used. Without one, passe has no workflows. See `src/workflows-api.ts`.
 
 **`namedPicks`**: `{ picks(settings) }` gives names for a model and an effort. Passe hands `picks`
 the plugin's parsed `plugin.json` and gets back `{ [name]: { model, effort } }`, which it checks

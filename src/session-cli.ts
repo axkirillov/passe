@@ -12,7 +12,7 @@ import { parkOther, parkOtherUsage, unparkNamed, unparkUsage } from "./park-cli.
 import { harnessOf, modelOf, pickOf, taskAgentOf } from "./agent.ts";
 import { readProcesses, scan, stale, type Session } from "./line.ts";
 import { sourcesIn } from "./inbox-sources.ts";
-import { inboxFromCli } from "./inbox-cli.ts";
+import { beginTask, inboxFromCli } from "./inbox-cli.ts";
 import { endPhase, handoffSession, openSession, retryFirstLaunch, retryWorkflow, startSession, transcriptOf } from "./lifecycle.ts";
 import { pickFlags } from "./models.ts";
 import { open as logFor } from "./log.ts";
@@ -20,7 +20,7 @@ import { expoEndAsk, expoFeedbackGuide, expoIdentity, recordExpoFeedback, saveEx
 import { passEnv } from "./pass-env.ts";
 import { roundDir, roundIdOf, taskHome } from "./paths.ts";
 import { runPluginCli } from "./plugin-install.ts";
-import { cliCommandIn, type PluginAskOptions, type Plugins } from "./plugins.ts";
+import { cliCommandIn, workflowsIn, type PluginAskOptions, type Plugins } from "./plugins.ts";
 import { initWaiting, waitingCliIn } from "./waiting-load.ts";
 import { byFile, harnesses } from "./harness-plugins.ts";
 import { requireProfile } from "./harness-models.ts";
@@ -35,6 +35,9 @@ import { onMachine } from "./machine.ts";
 import { ensureRecord } from "./record-steps.ts";
 import { harnessOfRecord } from "./session-record.ts";
 import { hostAddress, isHost } from "./session-host.ts";
+import type { WorkflowCommands } from "./workflows-api.ts";
+import { workflowsApi } from "./workflow-engine.ts";
+import { workflowChoices } from "./workflows-use.ts";
 
 export type Arguments = { action: "handoff" | "move" | "open" | "start"; target?: string; repo?: string; create?: string; agent?: string; resume?: string; message?: string };
 
@@ -180,6 +183,7 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
       taskHome: taskHome(),
       caller,
       ask: (options: PluginAskOptions) => ask(options.kind, options.message, options.data, undefined, options.declinedText ?? "not done"),
+      workflows: workflowCommands,
     };
     if (args[0] === "schedule") {
       const found = waitingCliIn(loaded, "schedule");
@@ -193,21 +197,6 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
     }
     if (args[0] === "send") return await sendFromCli(args.slice(1));
     if (args[0] === "archive") return report(archiveCaller(caller(), messageOnly("archive", args.slice(1))));
-    if (args[0] === "phase") {
-      const usage = "usage: passe phase done --message <file.md> [--next <phase>] — --next reopens an earlier phase or skips to a later one.";
-      if (args[1] !== "done") throw new Error(usage);
-      const { rest, message } = splitMessage(args.slice(2), usage);
-      const next = nextPhase(rest, usage);
-      const ownPaneMayClose = outliveOwnPane();
-      const ended = await endPhase(caller(), message, next).finally(ownPaneMayClose);
-      return ended.ok && ended.final ? await ask("done", message) : report(ended);
-    }
-    if (args[0] === "workflow") {
-      if (args[1] !== "retry" || args.length !== 3 || args[2]!.startsWith("-")) throw new Error("usage: passe workflow retry <task id> — retry a blocked phase handoff that did not start or become ready.");
-      const round = roundDir(args[2]!);
-      if (!existsSync(join(round, "worktree")) && existsSync(join(round, "workflow-state.json"))) return report(await retryFirstLaunch(args[2]!));
-      return report(retryWorkflow(round));
-    }
     if (args[0] === "done") throw new Error("done is no longer a command; use passe task done --message <file.md>.");
     if (args[0] === "task" && args[1] === "retry") {
       if (args.length !== 3) throw new Error("usage: passe task retry <task id> — retry an interrupted first launch.");
@@ -217,7 +206,8 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
     if (args[0] === "plugin") return await runPluginCli(args.slice(1));
     if (args[0] === "inbox") {
       const sources = args[1] === "start" ? sourcesIn(loaded) : [];
-      return inboxFromCli(args.slice(1), undefined, undefined, undefined, sources);
+      const workflows = args[1] === "start" ? workflowChoices(workflowsIn(loaded), workflowsApi()) : [];
+      return inboxFromCli(args.slice(1), undefined, undefined, (text, take) => beginTask(text, take, workflows), sources);
     }
     if (args[0] === "sessions") return sessionsFromCli(args.slice(1));
     if (args[0] === "expo") return await expoDoneFromCli(args.slice(1));
@@ -291,6 +281,19 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
   }
 }
 
+const workflowCommands: WorkflowCommands = {
+  async endPhase(message, next) {
+    const source = caller();
+    const ownPaneMayClose = outliveOwnPane();
+    return endPhase(source, message, next).finally(ownPaneMayClose);
+  },
+  async retryTask(id) {
+    const round = roundDir(id);
+    if (!existsSync(join(round, "worktree")) && existsSync(join(round, "workflow-state.json"))) return retryFirstLaunch(id);
+    return retryWorkflow(round);
+  },
+};
+
 function outliveOwnPane(): () => void {
   const ignore = () => {};
   const signals = ["SIGHUP", "SIGTERM"] as const;
@@ -345,14 +348,6 @@ export function splitMessage(args: string[], usage: string): { rest: string[]; m
   }
   if (file === undefined) throw new Error(usage);
   return { rest, message: readMessage(file) };
-}
-
-function nextPhase(args: string[], usage: string): string | undefined {
-  if (!args.length) return undefined;
-  const [token, value] = args;
-  if (token.startsWith("--next=") && args.length === 1 && token.length > "--next=".length) return token.slice("--next=".length);
-  if (token === "--next" && args.length === 2 && value && !value.startsWith("-")) return value;
-  throw new Error(usage);
 }
 
 function messageOnly(command: string, args: string[]): string {
