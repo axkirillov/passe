@@ -1,47 +1,59 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-import { taskHome } from "./paths.ts";
+import { tilde } from "./about.ts";
+import type { PluginPrices } from "./plugin-api.ts";
 
 export type Price = { input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number };
 export type Prices = Record<string, Price>;
+export type PricesSource = { plugin: string; dir: string; prices: PluginPrices };
+export type LoadedPrices = { prices: Prices; trouble?: string };
 
 const fields = ["input", "output", "cacheRead", "cacheWrite5m", "cacheWrite1h"] as const;
 
-function listed(input: number, output: number, cacheRead = input / 10): Price {
-  return { input, output, cacheRead, cacheWrite5m: input * 1.25, cacheWrite1h: input * 2 };
+let current: PricesSource | undefined;
+
+export function usePrices(source: PricesSource | undefined): void {
+  current = source;
 }
 
-export const defaultPrices: Prices = {
-  "claude-opus-5-5": listed(4, 20, 0.2),
-  "claude-fable-5-2": listed(8, 40, 0.2),
-  "claude-sonnet-5-5": listed(2, 10, 0.1),
-  "claude-haiku-5-5": listed(0.1, 0.5),
-};
-
-export function pricesFile(): string {
-  return join(taskHome(), "prices.json");
+export function pricesPlugin(): string | undefined {
+  return current?.plugin;
 }
 
-export function defaultPricesText(): string {
-  return JSON.stringify(defaultPrices, null, 2) + "\n";
+export function pricesFrom(source: PricesSource | undefined): LoadedPrices {
+  if (!source) return { prices: {} };
+  const file = join(source.dir, "plugin.json");
+  try {
+    return { prices: pricedBy(source, settingsIn(file)) };
+  } catch (e) {
+    return { prices: {}, trouble: `Plugin ${source.plugin} gave no prices: ${e instanceof Error ? e.message : String(e)} Costs are not shown.` };
+  }
 }
 
-export function sowPrices(file = pricesFile()): void {
-  if (existsSync(file)) return;
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, defaultPricesText(), { flag: "wx" });
+export function pricesProblems(body: string, source = current): { text: string }[] {
+  if (!source) return [];
+  try {
+    pricedBy(source, JSON.parse(body));
+    return [];
+  } catch (e) {
+    return [{ text: `These settings give no valid prices: ${e instanceof Error ? e.message : String(e)}` }];
+  }
 }
 
-export function loadPrices(file = pricesFile()): Prices {
+function pricedBy(source: PricesSource, settings: unknown): Prices {
+  return parsePrices(source.prices.prices(settings));
+}
+
+function settingsIn(file: string): unknown {
   let text: string;
   try { text = readFileSync(file, "utf8"); }
   catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return defaultPrices;
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw e;
   }
-  try { return parsePrices(JSON.parse(text)); }
-  catch (e) { throw new Error(`${file}: ${e instanceof Error ? e.message : String(e)}`); }
+  try { return JSON.parse(text); }
+  catch (e) { throw new Error(`${tilde(file)}: ${e instanceof Error ? e.message : String(e)}`); }
 }
 
 export function parsePrices(input: unknown): Prices {
@@ -60,15 +72,6 @@ export function parsePrices(input: unknown): Prices {
     prices[model] = each;
   }
   return prices;
-}
-
-export function pricesProblems(text: string): { text: string }[] {
-  try {
-    parsePrices(JSON.parse(text));
-    return [];
-  } catch (e) {
-    return [{ text: `The file is not valid prices: ${e instanceof Error ? e.message : String(e)}` }];
-  }
 }
 
 export function priceOf(prices: Prices, model: string): Price | undefined {

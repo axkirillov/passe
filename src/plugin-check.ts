@@ -7,6 +7,7 @@ import type {
   LineNavigationState, LineSwitcher, LineView, Model, OnScreen, PluginActivityApi, PluginLineNavigation, PluginApi, PluginCliApi, PluginSession, Started, UsageContext,
 } from "./plugin-api.ts";
 import { folderSettingsProblems } from "./plugin-settings.ts";
+import { parsePrices } from "./prices.ts";
 
 export type Finding = { ok: boolean; what: string; detail: string };
 export type Call = { from: string; call: string; args: unknown[] };
@@ -248,6 +249,15 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
           if (!isRecord(pick) || typeof pick.model !== "string" || typeof pick.effort !== "string") throw new Error(`${named} needs a model and an effort.`);
         }
         return `gives ${Object.keys(picks).length} name(s) from its plugin.json; passe checks them against the models when it loads them.`;
+      });
+    }
+
+    if (plugin?.prices) {
+      const pricer = plugin.prices;
+      await run("prices.prices", () => {
+        const file = join(source, "plugin.json");
+        const settings: unknown = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
+        return `prices ${Object.keys(parsePrices(pricer.prices(settings))).length} model(s) from its plugin.json.`;
       });
     }
 

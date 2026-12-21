@@ -83,6 +83,7 @@ lists them all:
 | `idleCheck` | `PluginIdleCheck` | what an idle session is asked, and after how long | one, replaces the default |
 | `namedPicks` | `PluginNamedPicks` | names for a model and an effort (aliases), from the plugin's settings | one |
 | `waiting` | `WaitingPlugin` | `waiting(passe)` returns how sessions wait: snooze, schedule, wake checks, wake card text and an optional `cli`; it gets `WaitingApi` and keeps its wake data opaque to passe | one, replaces the bundled `waiting` plugin |
+| `prices` | `PluginPrices` | dollars per million tokens for each model, from the plugin's settings; the usage view's costs | one |
 | `line` | `PluginLine` | the session line's groups and rows; optional `filters`, `sender`, `navigation` and `switcher`. Most changes need only settings of the default `line` plugin, in `~/.task/plugins/line/plugin.json` | one, replaces the default |
 | `lineButton` | `LineButton` | an action on a group's right-click menu | any number |
 | `usage` | `UsageProvider` | the Limits section and `passe --usage` | one |
@@ -116,7 +117,7 @@ Where the table says one, two installed plugins offering it is an error that nam
 - **`checkSettings` needs a schema.** Without `settings.schema.json` beside `index.ts`, the loader
   refuses it.
 - **Synchronous hooks stay synchronous.** `line` and its hooks,
-  `idleCheck.nudge`, `namedPicks.picks`, `doneHistory`, `worktreeReady` and everything in
+  `idleCheck.nudge`, `namedPicks.picks`, `prices.prices`, `doneHistory`, `worktreeReady` and everything in
   `harness.ts`, `multiplexer.ts`, `expo.ts`, `machine-provider.ts`, `handoff.ts` and `log.ts` must
   not return promises.
 - **A card does work through `ctx.complete(run, activity)`.** Passe closes the card, runs `run`

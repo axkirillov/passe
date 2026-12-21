@@ -686,7 +686,7 @@ Renaming a workflow in the editor moves its history with it. Unchanged and rejec
 nothing. This history is independent of `keepsHistory`, which controls task archival.
 
 **The settings editor** is a full-window editor for `~/.task/workflows/*.yaml`,
-`~/.task/passe.json`, prices, themes, and the settings of any plugin with a schema (see
+`~/.task/passe.json`, themes, and the settings of any plugin with a schema (see
 [Settings and their schema](#settings-and-their-schema)). It is CodeMirror with vim keys and relay's colours, and it opens over
 whatever is on screen, relay included. `:w`, `:wq`, `:x` or `ZZ` saves: a popup says
 "Checking…", then "Saved" and the file closes, or it lists the problems and `↵` or Esc goes
@@ -1255,6 +1255,15 @@ pending start's `wake` is the plugin's own data; passe only asks whether there i
 may provide it, and it replaces the bundled [waiting](plugins/waiting/) plugin. With no
 replacement and `enabled: false` in `~/.task/plugins/waiting/plugin.json`, sessions can still be
 parked and woken by hand.
+
+**`prices`**: `{ prices(settings) }` gives dollars per million tokens for each model, which the
+token usage view uses for costs. Passe hands `prices` the plugin's parsed `plugin.json` and gets
+back `{ [model]: { input, output, cacheRead, cacheWrite5m, cacheWrite1h } }`. A model takes the
+price of its own name or of the longest name it starts with. Passe checks the numbers, and checks
+them again before it saves the plugin's settings. One plugin may provide it. Passe ships none and
+keeps no prices of its own: without one, the usage view counts tokens and shows no costs. An older
+passe kept prices in `~/.task/prices.json` and does not move them; copy them into the providing
+plugin's settings.
 
 9. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 

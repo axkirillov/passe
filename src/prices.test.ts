@@ -1,11 +1,11 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-prices-"));
 process.env.RELAY_QUEUE_DIR = join(home, "relay", "queue");
 
-const { defaultPrices, loadPrices, parsePrices, priceOf, pricesFile, pricesProblems, sowPrices } = await import("./prices.ts");
+const { parsePrices, priceOf, pricesFrom, pricesPlugin, pricesProblems, usePrices } = await import("./prices.ts");
 
 let fails = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -16,28 +16,36 @@ function check(name: string, got: unknown, want: unknown) {
   console.log(`FAIL ${name}\n     got  ${g}\n     want ${w}`);
 }
 
-check("the prices file is ~/.task/prices.json", pricesFile(), join(home, "relay", "task", "prices.json"));
-check("with no file, the default prices hold", loadPrices(), defaultPrices);
-check("opus writes its cache at 1.25x input for 5 minutes and 2x for an hour", defaultPrices["claude-opus-5-5"], { input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8 });
+const opus = { input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8 };
+const dir = join(home, "usage");
+mkdirSync(dir, { recursive: true });
+const source = { plugin: "usage", dir, prices: { prices: (settings: unknown) => (settings as { prices?: Record<string, never> } | undefined)?.prices ?? {} } };
 
-sowPrices();
-check("sowing writes the defaults", JSON.parse(readFileSync(pricesFile(), "utf8")), defaultPrices);
-writeFileSync(pricesFile(), JSON.stringify({ "claude-x": { input: 1, output: 2, cacheRead: 0.1, cacheWrite5m: 1.25, cacheWrite1h: 2 } }));
-sowPrices();
-check("sowing leaves an edited file alone", Object.keys(loadPrices()), ["claude-x"]);
+check("without a plugin there are no prices and no trouble", pricesFrom(undefined), { prices: {} });
+check("a plugin with no plugin.json gives what it gives for no settings", pricesFrom(source), { prices: {} });
+writeFileSync(join(dir, "plugin.json"), JSON.stringify({ prices: { "claude-opus-5-5": opus } }));
+check("a plugin gives the prices from its plugin.json", pricesFrom(source), { prices: { "claude-opus-5-5": opus } });
+writeFileSync(join(dir, "plugin.json"), JSON.stringify({ prices: { m: { input: -1 } } }));
+check("bad prices give none, with the plugin named", (() => { const got = pricesFrom(source); return [got.prices, got.trouble?.startsWith("Plugin usage gave no prices:")]; })(), [{}, true]);
+writeFileSync(join(dir, "plugin.json"), "{");
+check("a broken plugin.json gives none, with its trouble", pricesFrom(source).trouble?.includes("plugin.json"), true);
+check("a plugin that throws gives none", pricesFrom({ ...source, prices: { prices: () => { throw new Error("no"); } } }).trouble?.includes("no"), true);
 
-check("a valid file has no problems", pricesProblems(JSON.stringify(defaultPrices)), []);
-check("a missing price is a problem", pricesProblems('{"m":{"input":1}}').length, 1);
-check("an unknown field is a problem", pricesProblems('{"m":{"input":1,"output":1,"cacheRead":1,"cacheWrite5m":1,"cacheWrite1h":1,"extra":1}}')[0]?.text.includes("unknown field m.extra"), true);
-check("a negative price is a problem", pricesProblems('{"m":{"input":-1,"output":1,"cacheRead":1,"cacheWrite5m":1,"cacheWrite1h":1}}').length, 1);
+check("with no provider nothing is checked", pricesProblems("{}", undefined), []);
+check("settings with valid prices have no problems", pricesProblems(JSON.stringify({ prices: { m: opus } }), source), []);
+check("settings with a missing price are a problem", pricesProblems('{"prices":{"m":{"input":1}}}', source).length, 1);
+usePrices(source);
+check("the provider is known by name", pricesPlugin(), "usage");
+usePrices(undefined);
+check("and forgotten", pricesPlugin(), undefined);
+
+check("an unknown field is refused", (() => { try { parsePrices({ m: { ...opus, extra: 1 } }); return ""; } catch (e) { return String(e).includes("unknown field m.extra"); } })(), true);
 check("an array is not prices", (() => { try { parsePrices([]); return "parsed"; } catch { return "refused"; } })(), "refused");
 
-check("a model is priced by its own name", priceOf(defaultPrices, "claude-opus-5-5")?.input, 4);
-check("or by the longest name it starts with", priceOf(defaultPrices, "claude-opus-5-5[1m]")?.input, 4);
-check("an unknown model has no price", priceOf(defaultPrices, "gpt-6"), undefined);
-
-writeFileSync(pricesFile(), "{");
-check("a broken file throws with its path", (() => { try { loadPrices(); return ""; } catch (e) { return String(e).includes("prices.json"); } })(), true);
+const prices = { "claude-opus-5-5": opus };
+check("a model is priced by its own name", priceOf(prices, "claude-opus-5-5")?.input, 4);
+check("or by the longest name it starts with", priceOf(prices, "claude-opus-5-5[1m]")?.input, 4);
+check("an unknown model has no price", priceOf(prices, "gpt-6"), undefined);
 
 rmSync(home, { recursive: true, force: true });
 check("cleanup", existsSync(home), false);
