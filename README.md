@@ -138,17 +138,17 @@ references to disabled plugins before switching. Restart Passe after changing pl
 An external plugin can replace a bundled harness by using the same ID. Duplicate external IDs
 are rejected. Install the original plugin again to resume a conversation whose harness is missing.
 
-**Terminal plugins.** Passe includes [tmux](plugins/tmux/README.md) (the default),
-[Zellij](plugins/zellij/README.md) and [Passe’s session host](plugins/session-host/README.md).
-Each link explains what to install on macOS and Linux. The app includes the adapters.
-Install the terminal executables separately. `passe plugin install axkirillov/passe/plugins/<name>`
-installs a separate copy of an adapter. Restart Passe after updating a plugin.
+**Terminal plugins.** The starter selects [Passe’s session host](plugins/session-host/README.md).
+To add [tmux](plugins/tmux/README.md) or [Zellij](plugins/zellij/README.md), add
+`passe.use("./plugins/tmux")` or `passe.use("./plugins/zellij")` to `init.ts` and restart.
+Install each terminal executable separately. The first loaded adapter handles new sessions
+unless you select one in `~/.task/config.json` or with `PASSE_MULTIPLEXER`.
 When plugin code changes while Passe runs, Activity offers a **Restart**, because Passe keeps
 the plugin code it loaded at start. When a new build is offered at the same time, the build card
 takes the restart in with **Install and restart**, since installing replaces the window anyway.
-Removing a separate copy restores the included adapter. Existing terminals stay where they are.
+Keep the adapter for an existing terminal loaded until that session ends.
 
-Set `"multiplexer": "session-host"` in `~/.task/config.json`, or set `PASSE_MULTIPLEXER=session-host` for one launcher. The default is still tmux. The pinned host keeps the screen in libghostty-vt even when no viewer is attached. Existing workers keep their original engine until their runs end. The same setting selects new runs on the Mac and on configured machines. An existing row uses its saved address even after the setting changes. A guest needs its own host executable and a machine runner that forwards stdin and stdout without allocating a terminal. The agent's Passe record and plugins must be visible to the guest, as for other machine launches.
+Set `"multiplexer": "session-host"` in `~/.task/config.json`, or set `PASSE_MULTIPLEXER=session-host` for one launcher. The pinned host keeps the screen in libghostty-vt even when no viewer is attached. Existing workers keep their original engine until their runs end. The same setting selects new runs on the Mac and on configured machines. An existing row uses its saved address even after the setting changes. A guest needs its own host executable and a machine runner that forwards stdin and stdout without allocating a terminal. The agent's Passe record and plugins must be visible to the guest, as for other machine launches.
 
 Passe saves `session-host/local/<UUID>` or `session-host/machine/<encoded-machine-name>/<UUID>` before sending the executable, arguments and environment directly to that host. Keep the installed host and its state while any run may be live: `~/.task/host-runs` on the Mac, `~/.local/state/passe-session-host` in the guest. Keep the configured machine name bound to the same guest. Click a row to attach to that exact terminal. Passe's session-host viewer draws its screen with a packaged libghostty-vt WebAssembly engine, including screens from older host workers. It does not open the Ghostty app. Closing the terminal window detaches; it does not stop or replace the child. `started` means the PTY child exists, not that the agent is ready. `ready` comes from the session-start report. `stopping` is not exit: the host reports the exit code and signal separately. A disconnected host has an unknown outcome. Line actions such as Close send their instruction to that run alone. Passe uses its open viewer or temporarily attaches if the viewer is closed. If another client controls the terminal, the action is refused. A host write is not an agent receipt: Close still waits for the agent’s handoff note before binning a worktree. In-place respawn is not supported on this backend.
 

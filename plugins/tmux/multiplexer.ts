@@ -346,7 +346,7 @@ export function createTmux({ quote, forgetPanes, searchPath }: Pick<AdapterConte
   }
 
   return {
-    kind: "pane" as const, guest: true, session: sessionName, panes: tmuxMultiplexer, focus, stop: killSession, respawn,
+    kind: "pane" as const, run: tmux, guest: true, session: sessionName, panes: tmuxMultiplexer, focus, stop: killSession, respawn,
     read: readTmuxPanes, readAsync: readTmuxPanesAsync,
     paste: (address: string, file: string) => ({ steps: pasteSteps(address, file), run: tmux, runLater: tmuxLater }),
     tmux, attachCommand, longestInlineCommand, pasteSteps, tmuxMultiplexer, invocation, binary, bornSize, paneField,

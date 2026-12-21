@@ -721,6 +721,7 @@ export type RunAdapter = {
 };
 export type Paste = { steps: string[][]; run: Runner; runLater: (args: string[]) => Promise<string> };
 export type PaneAdapter = {
+  run?: Runner;
   kind: "pane";
   guest: boolean;
   panes(run?: Runner): Multiplexer;
@@ -734,6 +735,10 @@ export type PaneAdapter = {
 };
 export type Adapter = PaneAdapter | RunAdapter;
 export type AdapterContext = {
+  hostAddress(id: string, machine?: string): string;
+  hostLocation(address: string): { id: string; machine?: string };
+  hostDetail(state: HostState): string;
+  hostLive(state: HostState): boolean;
   searchPath(path?: string): string;
   taskHome(): string;
   onMachine(path: string): OnMachine | undefined;

@@ -2,7 +2,7 @@
 
 The host keeps one agent’s terminal alive while its viewer is closed. Install the executable on the machine that runs the agent. The Mac app is the viewer; Linux does not need a graphical desktop or the Ghostty app.
 
-Passe includes the `session-host` adapter. To install it separately on the Passe machine, use `passe plugin install axkirillov/passe/plugins/session-host`. That installs the adapter, not a working `passe-session-host` executable. Follow the steps below on each execution machine.
+The starter loads the adapter with `passe.use("./plugins/session-host")`. Install the executable on each execution machine as described below.
 
 ## macOS prerequisites
 

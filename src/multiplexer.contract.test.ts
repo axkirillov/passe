@@ -33,7 +33,7 @@ installPlugins("./plugins", ["tmux", "zellij"]);
 const { backendOf, multiplexer, respawn, sessionOf } = await import("./multiplexer.ts");
 const { paste } = await import("./send.ts");
 const { forgetPanes, paneDetails, readPaneSnapshot } = await import("./panes.ts");
-const { tmux } = await import("./tmux.ts");
+const { tmux } = await import("./fixture-tmux.ts");
 
 async function eventually(what: string, check: () => boolean, ms = 8_000): Promise<void> {
   const until = Date.now() + ms;

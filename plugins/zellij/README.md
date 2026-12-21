@@ -1,6 +1,6 @@
 # Zellij
 
-Passe includes the Zellij adapter. To install it separately, run `passe plugin install axkirillov/passe/plugins/zellij` on the machine running Passe.
+Add `passe.use("./plugins/zellij")` to `init.ts` and restart Passe to install the adapter.
 
 Install **Zellij on the Passe machine**. On macOS with Homebrew, run `brew install zellij`. On Linux with Cargo installed, run `cargo install --locked zellij --version 0.46.1` and set `PASSE_ZELLIJ` to the absolute path of the resulting binary (normally `$HOME/.cargo/bin/zellij`). You can also use a [Zellij release binary](https://github.com/zellij-org/zellij/releases). Verify with `zellij --version`. The adapter uses JSON pane listings and targeted pane actions.
 

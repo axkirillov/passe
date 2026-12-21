@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { invocation } from "./tmux.ts";
+import { invocation } from "./fixture-tmux.ts";
 
 const previous = process.env.PASSE_TMUX;
 process.env.PASSE_TMUX = "/fixture with spaces/tmux";

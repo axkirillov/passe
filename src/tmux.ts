@@ -1,7 +1,9 @@
-import { createTmux } from "../plugins/tmux/multiplexer.ts";
-import { quote } from "./agent-launch.ts";
-import { forgetPanes } from "./panes.ts";
-import { searchPath } from "./paths.ts";
+import { adapterFor } from "./multiplexer-plugins.ts";
 
 export type { Pane, Reading, Sent, Respawned } from "./plugin-api.ts";
-export const { tmux, binary, invocation, pasteSteps, respawn, focus, stop: killSession, attachCommand, longestInlineCommand, tmuxMultiplexer, bornSize, paneField } = createTmux({ quote, forgetPanes, searchPath });
+
+export function tmux(args: string[]): string {
+  const adapter = adapterFor("tmux");
+  if (adapter.kind !== "pane" || !adapter.run) throw new Error("The tmux plugin does not offer a command runner.");
+  return adapter.run(args);
+}

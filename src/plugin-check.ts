@@ -407,7 +407,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
 
     if (entry("multiplexer.ts")) {
       await run("multiplexer.ts", () => {
-        const adapters = loadMultiplexers(dir, []);
+        const adapters = loadMultiplexers(dir);
         return [...adapters].map(([id, adapter]) => `${id} (${adapter.kind})`).join(", ") + " has every method passe needs.";
       });
     }

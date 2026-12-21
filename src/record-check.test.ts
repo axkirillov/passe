@@ -1,3 +1,4 @@
+import { useMultiplexers } from "./fixture-multiplexers.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,6 +6,7 @@ import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-record-check-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useMultiplexers(process.env.RELAY_QUEUE_DIR, "tmux");
 
 const { beginLeaving, changeState, createRecord, readJournal, readRecord, recordDir, allRecords } = await import("./session-record.ts");
 const { checkRecords: checkWith, realCheckIo, reportWithinMs, stepFinish, whyGone, wentDown, endedUnwatched } = await import("./record-check.ts");

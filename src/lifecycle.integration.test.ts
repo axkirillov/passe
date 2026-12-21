@@ -1,3 +1,4 @@
+import { useMultiplexers } from "./fixture-multiplexers.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -16,6 +17,7 @@ try {
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-integration-")));
 const socket = `passe-test-${process.pid}`;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useMultiplexers(process.env.RELAY_QUEUE_DIR, "tmux");
 const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 process.env.PASSE_TEST_DATA = home;
@@ -76,7 +78,7 @@ os.execv(${JSON.stringify(realTmux)}, [${JSON.stringify(realTmux)}, '-f', '/dev/
 `, { mode: 0o755 });
 const { createWorktree, git, requireWorktree } = await import("./worktree.ts");
 const { agentInPane, handoffSession, openSession, receivedPrompt, resume, tickWorkflows } = await import("./lifecycle.ts");
-const { tmux } = await import("./tmux.ts");
+const { tmux } = await import("./fixture-tmux.ts");
 const { scan, stale } = await import("./line.ts");
 const { launchedInPane } = await import("./fixture-records.ts");
 const { openSnoozeCard } = await import("./fixture-snooze-card.ts");

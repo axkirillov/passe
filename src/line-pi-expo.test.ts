@@ -1,3 +1,4 @@
+import { useMultiplexers } from "./fixture-multiplexers.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -7,6 +8,7 @@ import { join } from "node:path";
 const home = mkdtempSync(join(tmpdir(), "passe-line-pi-expo-"));
 process.env.HOME = home;
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
+useMultiplexers(process.env.RELAY_QUEUE_DIR, "tmux");
 const tree = join(home, "expo-folder", "expo-20261119-144246-fix-the-gate");
 const transcripts = join(home, "pi-sessions", "--fixture--");
 for (const dir of [tree, transcripts, process.env.RELAY_QUEUE_DIR]) mkdirSync(dir, { recursive: true });
