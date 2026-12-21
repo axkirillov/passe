@@ -1,4 +1,5 @@
 import "./fixture-workflow-host.ts";
+import { blockedWorkflowUpdates, dismissBlocked, type Block } from "../plugins/workflows/blocked-workflows.ts";
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -38,9 +39,30 @@ try {
   }
   fs.writeFileSync(state, "invalid json");
   await assert.rejects(W.readAsync(round));
-  W.persist(created);
+  const blocked = { ...created, status: "blocked" as const, why: "fetch failed" };
+  W.persist(blocked);
+  const reported = new Map<string, Block>();
+  const alerts = () => blockedWorkflowUpdates(W.runs([created.id]), reported, path => path);
+  const [original] = alerts();
+  fs.writeFileSync(join(round, "workflow-dismissed"), reported.get(original.id)!.detail);
+  reported.clear();
+  assert.deepEqual(alerts(), [], "the legacy dismissal hides the original failure");
   fs.writeFileSync(join(round, "workflow.yaml"), definition.replace("Investigate", "Read"));
   await assert.rejects(W.readAsync(round), /snapshot and state disagree/);
+  const [mismatch] = alerts();
+  assert.match(mismatch.detail!, /snapshot and state disagree/);
+  dismissBlocked(reported.get(mismatch.id)!);
+  fs.writeFileSync(join(round, "workflow.yaml"), definition);
+  assert.deepEqual(alerts(), [], "recovery keeps the original failure hidden");
+  reported.clear();
+  assert.deepEqual(alerts(), [], "the original dismissal survives restart");
+  const other = { ...blocked, round: join(home, "other") };
+  assert.equal(blockedWorkflowUpdates([other], new Map(), path => path)[0].detail, original.detail, "dismissals are local to the round");
+  fs.writeFileSync(join(round, "workflow.yaml"), definition.replace("Investigate", "Read"));
+  assert.deepEqual(alerts(), [], "the mismatch also stays dismissed");
+  fs.writeFileSync(join(round, "workflow.yaml"), definition);
+  W.persist({ ...blocked, why: "push failed" });
+  assert.match(alerts()[0].detail!, /push failed/);
   fs.rmSync(join(round, "workflow.yaml"));
   await assert.rejects(W.readAsync(round), /ENOENT/);
   fs.writeFileSync(join(round, "workflow.yaml"), definition);

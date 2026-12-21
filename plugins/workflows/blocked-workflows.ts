@@ -1,6 +1,6 @@
 import { host } from "./host.ts";
 import type { ActivityUpdate, FirstLaunch } from "passe/plugin-api";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { waitingForFirstLaunch } from "./workflow-launch.ts";
@@ -12,11 +12,29 @@ const dismissedFile = (round: string) => join(round, "workflow-dismissed");
 export type Block = { round: string; detail: string; target?: string; retry: boolean; resume?: string };
 
 export function dismissBlocked(block: Block): void {
-  writeFileSync(dismissedFile(block.round), block.detail);
+  const details = dismissedBlocks(block.round);
+  details.add(block.detail);
+  host.atomic(dismissedFile(block.round), JSON.stringify([...details]));
 }
 
-export function dismissedBlock(round: string): string | undefined {
-  try { return readFileSync(dismissedFile(round), "utf8"); } catch { return undefined; }
+function dismissedBlocks(round: string): Set<string> {
+  let text: string;
+  try { text = readFileSync(dismissedFile(round), "utf8"); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Set();
+    throw error;
+  }
+  if (text.startsWith("[")) {
+    try {
+      const details = JSON.parse(text);
+      if (Array.isArray(details) && details.every(detail => typeof detail === "string")) return new Set(details);
+    } catch {}
+  }
+  return new Set([text]);
+}
+
+function dismissedBlock(round: string, detail: string): boolean {
+  try { return dismissedBlocks(round).has(detail); } catch { return false; }
 }
 
 export function workflowActivityUpdates(
@@ -52,7 +70,7 @@ export function workflowActivityUpdates(
 
 export function blockedWorkflowUpdates(
   runs: readonly Run[], reported: Map<string, Block>, shown: (path: string) => string,
-  dismissed: (round: string) => string | undefined = dismissedBlock, now = Date.now(), combined = new Set<Run>(),
+  dismissed: (round: string, detail: string) => boolean = dismissedBlock, now = Date.now(), combined = new Set<Run>(),
   resumable: Record<string, string> = {},
 ): ActivityUpdate[] {
   const updates: ActivityUpdate[] = [];
@@ -78,7 +96,13 @@ export function blockedWorkflowUpdates(
     const previous = reported.get(id);
     if (!previous && stillReturning(run, now)) continue;
     if (previous?.round === run.round && previous.detail === detail && previous.target === target && previous.retry === retry && previous.resume === resume) continue;
-    if (!previous && dismissed(run.round) === detail) continue;
+    if (dismissed(run.round, detail)) {
+      if (previous) {
+        reported.delete(id);
+        if (!dismissed(previous.round, previous.detail)) updates.push({ id, state: "attention", title: "", gone: true });
+      }
+      continue;
+    }
     reported.set(id, { round: run.round, detail, target, retry, ...(resume ? { resume } : {}) });
     const guidance = retry && pending?.source.address && target && host.canSealHostLaunch(target)
       ? "\nRetry can cancel the launch before its worker starts and restore the source session without duplicating work."

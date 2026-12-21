@@ -801,7 +801,8 @@ shows phase/status on the session's row. A blocked workflow is one "Workflow blo
 Activity, with × and any error action, never text at the top of the line: a run blocked before any
 session owned it has no row to carry it, and a line entry nothing could dismiss stayed until the
 run's files were removed. The item is posted again when its reason changes or passe restarts,
-unless × dismissed that same reason: the round's `workflow-dismissed` file keeps it across restarts.
+unless × dismissed that same reason. The round's `workflow-dismissed` file remembers each dismissed
+reason across restarts, including when a temporary snapshot mismatch hides an earlier failure.
 It turns into "Workflow unblocked" when the run moves on.
 
 **Retry a stuck handoff.** When a handoff's successor pane never got its agent, the item reads

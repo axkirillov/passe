@@ -43,7 +43,7 @@ reported.clear();
 assert.equal(blockedWorkflowUpdates([run("/c", "blocked")], reported, shown).length, 1, "a cleared memory posts the block again, as after a restart");
 
 const dismissed = new Map([["/d", "feature · research: fetch failed"]]);
-const remembered = (round: string) => dismissed.get(round);
+const remembered = (round: string, detail: string) => dismissed.get(round) === detail;
 reported.clear();
 assert.deepEqual(blockedWorkflowUpdates([run("/d", "blocked", "fetch failed")], reported, shown, remembered), [], "a dismissed block stays dismissed after a restart");
 assert.equal(blockedWorkflowUpdates([run("/d", "blocked", "a new reason")], reported, shown, remembered).length, 1, "a dismissed block comes back when its reason changes");
@@ -52,11 +52,11 @@ const stuck = (ready?: true): Run => ({ ...run("/f", "blocked", "workflow succes
   pending: { id: "p", source: { pid: 1, sessionId: "s", cwd: "/t", agent: "claude" }, index: 1, cwd: "/t", prompt: "", started: 0, target: "s:@1.%1", ...(ready ? { ready } : {}) } });
 const paneRun = stuck();
 paneRun.pending!.source.address = "s:@0.%0";
-const pane = blockedWorkflowUpdates([paneRun], new Map(), shown, () => undefined)[0];
+const pane = blockedWorkflowUpdates([paneRun], new Map(), shown)[0];
 assert.equal(pane.action, "Retry", "a handoff whose successor never became ready offers Retry");
 assert.equal(pane.detail, "feature · research: workflow successor s:@1.%1 is not ready");
-assert.equal(blockedWorkflowUpdates([stuck(true)], new Map(), shown, () => undefined)[0].action, undefined, "a committed successor offers no Retry");
-assert.equal(blockedWorkflowUpdates([run("/g", "blocked", "fetch failed")], new Map(), shown, () => undefined)[0].action, undefined, "a block with no pending handoff offers no Retry");
+assert.equal(blockedWorkflowUpdates([stuck(true)], new Map(), shown)[0].action, undefined, "a committed successor offers no Retry");
+assert.equal(blockedWorkflowUpdates([run("/g", "blocked", "fetch failed")], new Map(), shown)[0].action, undefined, "a block with no pending handoff offers no Retry");
 
 const hosted = stuck();
 const pending = hosted.pending!;
@@ -80,26 +80,26 @@ const different = { ...another, pending: { ...pending, target: hostAddress("ab02
 assert.equal(blockedWorkflowUpdates([hosted, different], new Map(), shown).length, 2, "the machine is part of the address");
 assert.equal(notice.detail, `${reason}\nRetry can cancel the launch before its worker starts and restore the source session without duplicating work.`);
 assert.deepEqual(blockedWorkflowUpdates([hosted], notices, shown), []);
-assert.deepEqual(blockedWorkflowUpdates([hosted], new Map(), shown, () => reason), [], "guidance does not change the dismissal key");
+assert.deepEqual(blockedWorkflowUpdates([hosted], new Map(), shown, (_, detail) => detail === reason), [], "guidance does not change the dismissal key");
 assert.equal(blockedWorkflowUpdates([], notices, shown)[0].detail, reason, "the resolved notice drops the Retry instructions");
 pending.ready = true;
 assert.equal(blockedWorkflowUpdates([hosted], new Map(), shown)[0].detail, reason);
 
 const missing = (round: string, orphaned: number): Run => ({ ...run(round, "blocked", "the workflow's current session is missing; no replacement was started."), orphaned });
 const quietly = new Map<string, Block>();
-assert.deepEqual(blockedWorkflowUpdates([missing("/e", 1_000)], quietly, shown, () => undefined, 1_000 + 59_999), [], "a session restarting in its pane is not reported yet");
-assert.deepEqual(blockedWorkflowUpdates([run("/e", "running")], quietly, shown, () => undefined, 1_000 + 59_999), [], "a session that came back in time leaves no trace");
-assert.equal(blockedWorkflowUpdates([missing("/e", 1_000)], quietly, shown, () => undefined, 1_000 + 60_000).length, 1, "a session missing for a minute is reported");
+assert.deepEqual(blockedWorkflowUpdates([missing("/e", 1_000)], quietly, shown, undefined, 1_000 + 59_999), [], "a session restarting in its pane is not reported yet");
+assert.deepEqual(blockedWorkflowUpdates([run("/e", "running")], quietly, shown, undefined, 1_000 + 59_999), [], "a session that came back in time leaves no trace");
+assert.equal(blockedWorkflowUpdates([missing("/e", 1_000)], quietly, shown, undefined, 1_000 + 60_000).length, 1, "a session missing for a minute is reported");
 
 const exitedRound = missing("/h", 1_000);
 exitedRound.owner = { pid: 1, sessionId: "s", cwd: "/t", agent: "codex", address: hostAddress("ab021ce4-480c-4861-b012-c7ce8325af21", "box") };
 const resumable = { "/h": "20261218-092721-1jep" };
-const offered = blockedWorkflowUpdates([exitedRound], new Map(), shown, () => undefined, 1_000 + 60_000, new Set(), resumable)[0];
+const offered = blockedWorkflowUpdates([exitedRound], new Map(), shown, undefined, 1_000 + 60_000, new Set(), resumable)[0];
 assert.equal(offered.action, "Resume", "a workflow whose owner run exited offers Resume");
 assert.equal(offered.actionRecord, "20261218-092721-1jep");
 assert.equal(offered.exclusiveAction, true);
 assert.ok(offered.detail?.includes("Resume checks that box answers"), "the guidance names the machine");
-assert.equal(blockedWorkflowUpdates([exitedRound], new Map(), shown, () => undefined, 1_000 + 60_000)[0].action, undefined, "an owner without a confirmed exit offers no Resume");
+assert.equal(blockedWorkflowUpdates([exitedRound], new Map(), shown, undefined, 1_000 + 60_000)[0].action, undefined, "an owner without a confirmed exit offers no Resume");
 const offers = new Map<string, Block>();
-blockedWorkflowUpdates([exitedRound], offers, shown, () => undefined, 1_000 + 60_000);
-assert.equal(blockedWorkflowUpdates([exitedRound], offers, shown, () => undefined, 1_000 + 60_000, new Set(), resumable)[0].action, "Resume", "a confirmed exit seen later updates the card");
+blockedWorkflowUpdates([exitedRound], offers, shown, undefined, 1_000 + 60_000);
+assert.equal(blockedWorkflowUpdates([exitedRound], offers, shown, undefined, 1_000 + 60_000, new Set(), resumable)[0].action, "Resume", "a confirmed exit seen later updates the card");
