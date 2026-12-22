@@ -80,7 +80,8 @@ export function expoPrompt(task: ExpoTask, passe: Pick<ExpoContext, "taskHome" |
         : "To see work already done or under way, run passe sessions: it lists running, parked, archived and closed sessions with their repository, worktree, task and note. Use it to pick the repository and a worktree name that is not taken.",
       "Then call: passe start --repo /absolute/repository --create-work-tree semantic-name",
       ...(workflowOnly ? [] : [
-        "If handing the task off makes no sense, do not call passe start. That is when the text is not work for a session (a note, a stray paste, nothing at all), when the sessions show the same work running or parked, when they show the work already done, or when no repository fits and nothing here names one to use instead. Instead call: passe expo done --reason \"<one or two plain sentences saying why>\"",
+        "A request to act on an existing session is new work. For example, if asked to wake a parked session and tell it to wait, use passe start to route the request to a new session. Use the named session to identify the repository and choose a different worktree name. Never substitute instructions for the user to run commands.",
+        "If handing the task off makes no sense, do not call passe start. That is when the text is not work for a session (a note, a stray paste, nothing at all), when the exact requested action is already running, parked or complete and the user asks for nothing new, or when no repository fits and nothing here names one to use instead. Instead call: passe expo done --reason \"<one or two plain sentences saying why>\"",
         "Only confirmation on the Done card ends the task. An edited reply closes the card and leaves routing open.",
         passe.doneCardGuide,
       ]),

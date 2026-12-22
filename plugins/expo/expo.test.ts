@@ -26,6 +26,16 @@ try {
   assert.deepEqual(planned.commands, [], "without settings the expo runs only passe's own commands");
   assert.doesNotMatch(planned.prompt, /twg|slack|development\/repos|scratch|<setup>/i, "the built-in prompt carries no one user's setup");
 
+  const wake = expoPlugin.plan({
+    ...task,
+    request: "Wake feed-fix and tell it to wait",
+    sessions: ["parked  shop/feed-fix  1d ago  Fix the feed"],
+  }, passe);
+  assert.match(wake.prompt, /wake a parked session and tell it to wait, use passe start/);
+  assert.match(wake.prompt, /choose a different worktree name/);
+  assert.match(wake.prompt, /exact requested action is already running, parked or complete and the user asks for nothing new/);
+  assert.deepEqual(wake.commands, []);
+
   mkdirSync(dirname(settingsFile(home)), { recursive: true });
   writeFileSync(settingsFile(home), JSON.stringify({ spec: "claude-fable-5-2", folder: join(home, "elsewhere") }));
   const configured = expoPlugin.plan(task, passe);

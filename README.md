@@ -532,8 +532,10 @@ New rounds record how the task started in `round/meta.json`: `intake` is `task-w
 
 **The expo can end a task that needs no session.** This does not apply to a workflow started
 without text or pictures. For other tasks, when the text is not work for a session, or
-`passe sessions` shows the same work running, parked or already done, the expo calls
+`passe sessions` shows the same work running, parked or already done and you ask for nothing new, the expo calls
 `passe expo done --reason "<why>"` instead of `passe start`. It takes the same ancestry check.
+Asking to wake a parked session and give it a message counts as new work. The default expo
+starts a separate session to carry out that request.
 The reason goes inline, because the expo cannot write files, and is saved as `round/expo-reason`.
 You confirm on the done card, which shows the reason above your quoted task. `⌘D` writes
 `round/ended.md`, closes the expo, and posts "The expo ended the
