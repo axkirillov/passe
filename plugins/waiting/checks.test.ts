@@ -97,7 +97,7 @@ try {
   assert.equal(read(key)?.scheduling, true);
   assert.equal(read(key)?.wake, undefined);
 
-  assert.deepEqual(settleParking({ sessions: [live], close }), []);
+  assert.deepEqual(await settleParking({ sessions: [live], close }), []);
   assert.equal(read(key)?.parkedAt, undefined);
   assert.deepEqual(closed, []);
   console.log("ok   until passe schedule runs, the pane stays open");
@@ -112,7 +112,7 @@ try {
   assert.deepEqual(read(key)?.wake, { command: "gh pr checks 3586", waitingOn: "CI on the fix to go green" });
   assert.equal(typeof read(key)?.notedAt, "number");
   assert.equal(readFileSync(notePath(key), "utf8"), "CI is running on the fix. When it is green, merge.\n");
-  const settled = settleParking({ sessions: [live], close });
+  const settled = await settleParking({ sessions: [live], close });
   assert.deepEqual(settled, [{ ok: true, note: "proj-6167-billing-fix is scheduled." }]);
   assert.deepEqual(closed, ["sid-ci"]);
   assert.deepEqual(scheduled().map((one) => one.key), [key]);
@@ -192,13 +192,13 @@ try {
   assert.equal(read(toldKey)?.scheduling, true);
   assert.deepEqual(read(toldKey)?.wake, { command: "test -f deployed", waitingOn: "the deploy to finish" });
   assert.equal(read(toldKey)?.sessionId, "sid-told");
-  assert.deepEqual(settleParking({ sessions: [unasked], close }), [{ ok: true, note: "told-it-myself is scheduled." }]);
+  assert.deepEqual(await settleParking({ sessions: [unasked], close }), [{ ok: true, note: "told-it-myself is scheduled." }]);
   console.log("ok   a session told in its own words schedules itself without the menu");
 
   const lost = tree("ended-early");
   const lostKey = keyOf(lost);
   assert.equal((await askToStop(session(lost, "sid-lost", { pid: 999_999 }), { how: "schedule", condition: "anything" }, sendLater)).ok, true);
-  const ended = settleParking({ sessions: [], close, alive: () => false });
+  const ended = await settleParking({ sessions: [], close, alive: () => false });
   assert.deepEqual(ended, [{ ok: true, note: "ended-early ended before it ran passe park; it is parked without a handoff." }]);
   assert.deepEqual(parked().map((one) => one.key), [lostKey]);
   console.log("ok   a session that ends before passe schedule runs is parked, not lost");
@@ -209,7 +209,7 @@ try {
   assert.equal((await askToStop(wordedLive, { how: "schedule", condition: "PR 412 merged" }, sendLater)).ok, true);
   assert.equal(scheduleCaller(wordedLive, "gh pr view 412 --json state -q .state | grep -q MERGED", "the PR to land", "Wait for the merge.\n").ok, true);
   assert.deepEqual(read(wordedKey)?.wake, { command: "gh pr view 412 --json state -q .state | grep -q MERGED", waitingOn: "PR 412 merged" });
-  settleParking({ sessions: [wordedLive], close });
+  await settleParking({ sessions: [wordedLive], close });
   console.log("ok   a schedule asked with the user's condition keeps the user's words on the line");
 
   const sleepy = tree("sleepy");
@@ -226,7 +226,7 @@ try {
   assert.deepEqual(scheduled().map((one) => one.key).includes(sleepyKey), false, "not on the line as scheduled until it has parked");
   const parkedNow = parkCaller(sleepyLive, "Pick it up after lunch.\n");
   assert.match(parkedNow.ok ? parkedNow.note : "", /snoozed until/);
-  assert.deepEqual(settleParking({ sessions: [sleepyLive], close }), [{ ok: true, note: "sleepy is scheduled." }]);
+  assert.deepEqual(await settleParking({ sessions: [sleepyLive], close }), [{ ok: true, note: "sleepy is scheduled." }]);
   assert.deepEqual(read(sleepyKey)?.wake, { at: until });
   assert.equal(scheduled().some((one) => one.key === sleepyKey), true);
   console.log("ok   snoozing a running session parks it with the chosen time as its wake");
@@ -252,7 +252,7 @@ try {
   assert.equal(sent.length, 1);
   const parkedOnRelay = parkCaller(relayHeld, "Asked which way. Left: refactor first. Right: ship as is.\n");
   assert.match(parkedOnRelay.ok ? parkedOnRelay.note : "", /relay window stays open/);
-  assert.deepEqual(settleParking({ sessions: [relayHeld], close }), [{ ok: true, note: "asking-the-user is scheduled." }]);
+  assert.deepEqual(await settleParking({ sessions: [relayHeld], close }), [{ ok: true, note: "asking-the-user is scheduled." }]);
   assert.equal(closed.at(-1), "sid-asking");
   assert.equal(waitHost.waiting()!.rowText(read(askingKey)!), "waits for your answer in the relay window which-way");
   console.log("ok   a session idle on its request for half the cache life is asked to park, and its wake is the round");
@@ -284,7 +284,7 @@ try {
   const leftOpen = session(unanswered, "sid-unanswered", { request: { onScreen: false, round: closedRound }, statusUpdatedAt: 0 });
   assert.equal(await parkOnUnansweredRelay(leftOpen, new Set(), sendLater), true);
   assert.equal(parkCaller(leftOpen, "Asked something.\n").ok, true);
-  settleParking({ sessions: [leftOpen], close });
+  await settleParking({ sessions: [leftOpen], close });
   assert.deepEqual(await checkSchedules({ now: Date.now(), everyMs: 60_000, timeoutMs: 30_000, run, records: only(unansweredKey) }), []);
   assert.equal(read(unansweredKey)?.wake, undefined);
   assert.equal(typeof read(unansweredKey)?.parkedAt, "number");
