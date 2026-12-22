@@ -20,7 +20,6 @@ const watchingSince = Date.now();
 export const wentDown = "the machine went down";
 export const endedUnwatched = "it ended while passe was not running";
 export const processGone = "process-gone";
-export const tmuxRestarted = "the tmux server was restarted";
 
 export function bootedAt(now = Date.now(), up = uptime()): number {
   return now - up * 1000;

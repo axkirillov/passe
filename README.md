@@ -872,7 +872,7 @@ removing its server and files, including after a failed assertion.
 
 **The palette lists the command registry.** Passe registers its own commands: New Task, Inbox,
 Tasks, Artifacts, Worktrees, Workflows, Themes, Plugin Settings, Settings, Token Usage, the harness
-updates, Restart tmux Server and Install Update. Plugins add theirs with `commands` (see
+updates and Install Update. Plugins add theirs with `commands` (see
 [Plugins](#plugins)). The Task menu reads the same registry, so the menu and the palette list the
 same commands.
 
@@ -1321,8 +1321,13 @@ export const errorAction = {
    ```
 
    `id` is lowercase letters, digits and hyphens, starting with a letter. `run` gets `{ taskHome,
-   startTask, post, openPalette }`: `startTask` and `post` are the ones `errorAction` and `activity`
-   get, and `openPalette()` opens the palette. It may return nothing, `{ ok: true, note? }` or
+   startTask, post, openPalette, confirm, paneServer }`. `startTask` and `post` work as they do for
+   `errorAction` and `activity`. `openPalette()` opens the palette. `confirm(message, detail, action)`
+   asks for confirmation with Cancel selected. `await paneServer(id)` gives the command a pane
+   backend’s runner and a snapshot of its sessions. The command can mark those sessions lost,
+   undo that change, refresh the line or reopen those conversations with a message.
+
+   `run` may return nothing, `{ ok: true, note? }` or
    `{ ok: false, why }`. A note or a reason shows in Activity.
 
    **Keys are settings here too.** `commands` in the plugin's `plugin.json` maps a command ID to a
@@ -1977,7 +1982,8 @@ and a stray one across fourteen rows is a lot of machine nobody asked for.
 
 ## Restarting the tmux server
 
-**Task ▸ Restart tmux Server…** moves every agent onto a new tmux server, for example after a
+The [tmux plugin](plugins/tmux/README.md) adds **Task ▸ Restart tmux Server…**. It moves
+agents in tmux panes onto a new server, for example after a
 tmux upgrade, and keeps each conversation. A dialog asks first, and says how many agent sessions it
 will reopen.
 
@@ -2002,7 +2008,7 @@ will reopen.
 
 Sessions that are not agents, such as a plain shell, are not reopened. Open relay windows close
 with their pane; the message makes the session open them again. Any session that does not come
-back stays under *was open* with the reason, and Activity lists it. `src/tmux-restart.ts` holds
+back stays under *was open* with the reason, and Activity lists it. `plugins/tmux/restart.ts` holds
 the stop; `src/tmux-restart.proof.ts` runs it against a separate tmux server.
 
 ## archived — sessions whose tree was taken away

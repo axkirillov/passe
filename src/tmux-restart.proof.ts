@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 
 import type { Session } from "./line.ts";
-import { stopServer } from "./tmux-restart.ts";
+import { stopServer } from "../plugins/tmux/restart.ts";
 
 const socket = `passe-restart-proof-${process.pid}`;
 const tmux = (args: string[]) => execFileSync("/opt/homebrew/bin/tmux", ["-L", socket, "-f", "/dev/null", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();

@@ -492,7 +492,18 @@ export type WorktreeReady = { worktree: string; main: string; machine?: string; 
 export type WorktreeHook = { worktreeReady(event: WorktreeReady): void };
 
 export type CommandResult = { ok: true; note?: string } | { ok: false; why: string };
+export type PaneServer = {
+  sessions: Session[];
+  refresh(): void;
+  run: Runner;
+  markLost(reason: string): void;
+  undoLost(reason: string, cause: string): void;
+  reopen(message: string): Promise<string[]>;
+};
+
 export type CommandApi = {
+  confirm(message: string, detail: string, action: string): Promise<boolean>;
+  paneServer(id: string): Promise<PaneServer>;
   taskHome: string;
   startTask(start: unknown): Promise<unknown>;
   post(update: ActivityUpdate): void;

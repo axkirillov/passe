@@ -29,7 +29,7 @@ import { agentName, choiceOf, harnessOf, pickOf, type TaskChoice } from "./agent
 import { taskMenu } from "./app-menu.ts";
 import { ComposeIntake } from "./compose-intake.ts";
 import { passEnv } from "./pass-env.ts";
-import { inServer, serverRestarted, stopServer } from "./tmux-restart.ts";
+import { paneServer } from "./pane-server.ts";
 import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
 import { currentPick, editedCatalog, harnessOwning, modelsTrouble, namedPicksPlugin, oldModelsFile, reloadModels, useNamedPicks, type CatalogEdit } from "./model-config.ts";
 import { migrateModels } from "./model-migration.ts";
@@ -240,7 +240,6 @@ function availableCommands(run: typeof describedOnly, loaded: Plugins, runner: R
     ...run,
     "new-task": card.page ? run["new-task"] : undefined,
     inbox: card.page ? run.inbox : undefined,
-    "restart-tmux": adapters().has("tmux") ? run["restart-tmux"] : undefined,
     workflows: runner && editing ? run.workflows : undefined,
     themes: editing ? run.themes : undefined,
     "plugin-settings": editing ? run["plugin-settings"] : undefined,
@@ -467,7 +466,6 @@ function main() {
   const updating = new Set<string>();
   const updateOffers = new Map<string, string>();
   const offeredHarnessUpdates = new Set<string>();
-  let restartingTmux = false;
   let buildOffered: Newer | undefined;
   let installingBuild = false;
   const guestHostUpdates = new Set<string>();
@@ -2707,7 +2705,16 @@ function main() {
   }
 
   function commandApi(): CommandApi {
-    return { taskHome: taskHome(), startTask: lifecycle.startTask, post, openPalette };
+    return {
+      taskHome: taskHome(), startTask: lifecycle.startTask, post, openPalette,
+      async confirm(message, detail, action) {
+        const { response } = await dialog.showMessageBox({
+          type: "warning", message, detail, buttons: [action, "Cancel"], defaultId: 1, cancelId: 1,
+        });
+        return response === 0;
+      },
+      paneServer: async id => paneServer(id, (await sweepLater()).sessions, refresh, bringBackAll),
+    };
   }
 
   function rebuildCommands(): void {
@@ -2722,7 +2729,6 @@ function main() {
       "plugin-settings": () => editListing("plugin"),
       settings: () => showSettings({ kind: "passe" }),
       usage: () => browse(null, "usage"),
-      "restart-tmux": () => void restartTmux(),
       "install-update": () => void installUpdate(),
     }, loadedPlugins, runner, composeCard, id => void runHarnessUpdate(id));
     const built = registryOf(core, commandSourcesIn(loadedPlugins), commandApi);
@@ -4427,35 +4433,6 @@ function main() {
     }
     refresh();
     return missed;
-  }
-
-  async function restartTmux() {
-    if (restartingTmux) return;
-    const taken = inServer((await sweepLater()).sessions);
-    const sessions = taken.length === 1 ? "1 agent session" : `${taken.length} agent sessions`;
-    const { response } = await dialog.showMessageBox({
-      type: "warning",
-      message: "Restart the tmux server?",
-      detail: `Every tmux session ends now, mid-turn or not. Passe starts a new server and reopens ${sessions} in the same conversation, each told it was restarted. Other tmux sessions are not reopened.`,
-      buttons: ["Restart", "Cancel"],
-      defaultId: 1,
-      cancelId: 1,
-    });
-    if (response !== 0 || restartingTmux) return;
-    restartingTmux = true;
-    const id = randomUUID();
-    try {
-      post({ id, state: "running", title: "Restarting tmux", detail: "Stopping the server…" });
-      const down = await stopServer(taken);
-      refresh();
-      if (!down.ok) return post({ id, state: "attention", title: "tmux was not restarted", detail: down.why, error: "tmux-restart" });
-      post({ id, state: "running", title: "Restarting tmux", detail: `Reopening ${sessions}…` });
-      const missed = await bringBackAll(new Set(down.taken), serverRestarted);
-      if (missed.length === 0) post({ id, state: "success", title: "tmux is restarted", detail: `${sessions} reopened.` });
-      else post({ id, state: "attention", title: "tmux is restarted", detail: `Not reopened, still under WAS OPEN:\n${missed.join("\n")}`, error: "tmux-restart" });
-    } finally {
-      restartingTmux = false;
-    }
   }
 
   async function forgetOne(sessionId: string) {

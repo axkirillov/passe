@@ -4,7 +4,7 @@ import type { Chord } from "./chord.ts";
 import { commandKeysOf, commandOfChord, pluginCommandsOf, registryOf, type CommandApi, type CommandSource } from "./commands.ts";
 import { coreCommands, describedOnly } from "./core-commands.ts";
 
-const api = (): CommandApi => ({ taskHome: "/home", startTask: async () => ({}), post: () => {}, openPalette: () => {} });
+const api = (): CommandApi => ({ taskHome: "/home", startTask: async () => ({}), post: () => {}, openPalette: () => {}, confirm: async () => false, paneServer: async () => { throw new Error("unused"); } });
 const core = coreCommands(describedOnly, [{ id: "pi", label: "Update Pi", run: () => {} }], { "new-task": ["Cmd+N"], inbox: ["Cmd+I"] });
 
 {
@@ -12,7 +12,7 @@ const core = coreCommands(describedOnly, [{ id: "pi", label: "Update Pi", run: (
   assert.deepEqual(problems, []);
   assert.deepEqual(commands.map(c => c.id), [
     "new-task", "inbox", "tasks", "artifacts", "worktrees", "workflows", "themes", "plugin-settings", "settings", "usage",
-    "update-pi", "restart-tmux", "install-update",
+    "update-pi", "install-update",
   ]);
   assert.deepEqual(commands.filter(c => c.keys).map(c => [c.id, c.keys]), [["new-task", ["Cmd+N"]], ["inbox", ["Cmd+I"]]]);
   console.log("ok   passe registers its own commands, with the new task card's ⌘N and ⌘I, and harness updates before the upkeep ones");

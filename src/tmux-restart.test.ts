@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 
 import type { Session } from "./line.ts";
-import { inServer, stopServer, type ServerIo } from "./tmux-restart.ts";
+import { sessionsForBackend } from "./pane-server.ts";
+import { commands, stopServer, type ServerIo } from "../plugins/tmux/restart.ts";
 
 function session(pid: number, extra: Partial<Session> = {}): Session {
   return { agent: "claude", pid, sessionId: `s-${pid}`, cwd: `/w/${pid}`, worktree: `w${pid}`, address: `w${pid}:@1.%1` } as Session;
@@ -37,11 +38,12 @@ function machine(over: Partial<ServerIo> & { dies?: Set<number>; serverLingers?:
 }
 
 {
-  const sessions = [session(1), { ...session(2), address: undefined }, session(3)];
-  assert.deepEqual(inServer(sessions).map((s) => s.pid), [1, 3]);
+  const sessions = [session(1), { ...session(2), address: undefined }, session(3), session(4, { address: "zellij/other" })];
+  const taken = sessionsForBackend("tmux", sessions);
+  assert.deepEqual(taken.map((s) => s.pid), [1, 3]);
   const { io, alive, log } = machine();
   alive.add(1).add(3);
-  const done = await stopServer(sessions, io);
+  const done = await stopServer(taken, io);
   assert.deepEqual(done, { ok: true, taken: ["s-1", "s-3"] });
   assert.deepEqual(log, ["strand 1,3", "SIGCONT 1", "SIGCONT 3", "tmux display-message", "tmux kill-server"]);
   console.log("ok   only sessions in a pane are taken; all can exit even if externally stopped");
@@ -86,4 +88,35 @@ function machine(over: Partial<ServerIo> & { dies?: Set<number>; serverLingers?:
   assert.deepEqual(done, { ok: false, why: "tmux would not stop: permission denied" });
   assert.deepEqual(log, ["strand 1", "SIGCONT 1", "unstrand 1"]);
   console.log("ok   a server that will not stop leaves nothing under WAS OPEN");
+}
+
+{
+  const log: string[] = [];
+  let confirmed = false;
+  const run = () => commands[0].run({
+    taskHome: "",
+    openPalette() {},
+    startTask: async () => ({}),
+    post: update => log.push(update.state),
+    confirm: async () => confirmed,
+    async paneServer(id) {
+      assert.equal(id, "tmux");
+      return {
+        sessions: [],
+        run(args) {
+          log.push(args[0]);
+          throw new Error("no server");
+        },
+        markLost: () => log.push("lost"),
+        undoLost: () => log.push("undo"),
+        refresh: () => log.push("refresh"),
+        reopen: async () => { throw new Error("unexpected reopen"); },
+      };
+    },
+  });
+  await run();
+  assert.deepEqual(log, []);
+  confirmed = true;
+  await run();
+  assert.deepEqual(log, ["running", "lost", "display-message", "undo", "refresh", "attention"]);
 }

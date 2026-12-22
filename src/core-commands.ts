@@ -1,6 +1,6 @@
 import type { Command, CommandGroup } from "./commands.ts";
 
-export type CoreId = "new-task" | "inbox" | "tasks" | "artifacts" | "worktrees" | "workflows" | "themes" | "plugin-settings" | "settings" | "usage" | "restart-tmux" | "install-update";
+export type CoreId = "new-task" | "inbox" | "tasks" | "artifacts" | "worktrees" | "workflows" | "themes" | "plugin-settings" | "settings" | "usage" | "install-update";
 export type HarnessUpdate = { id: string; label: string; run(): void };
 
 const core: { id: CoreId; name: string; says: string; group: CommandGroup }[] = [
@@ -14,7 +14,6 @@ const core: { id: CoreId; name: string; says: string; group: CommandGroup }[] = 
   { id: "plugin-settings", name: "Plugin Settings…", says: "edit the settings plugins describe", group: "passe" },
   { id: "settings", name: "Settings…", says: "passe's own settings", group: "passe" },
   { id: "usage", name: "Token Usage…", says: "tokens and cost by task and model", group: "passe" },
-  { id: "restart-tmux", name: "Restart tmux Server…", says: "move every agent onto a new tmux server and keep each conversation", group: "upkeep" },
   { id: "install-update", name: "Install Update", says: "install the newest passe build from GitHub", group: "upkeep" },
 ];
 
