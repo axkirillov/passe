@@ -17,6 +17,7 @@ export function inboxContext(dir = inboxDir()) {
 export type InboxContext = ReturnType<typeof inboxContext>;
 export type InboxSource = {
   sync?(context: InboxContext & { openRequests(): string[]; manual?: boolean }): Promise<boolean>;
+  blocked?(context: InboxContext, items: InboxItem[]): string[];
   priority?(context: InboxContext, items: InboxItem[]): string[];
   take?(context: InboxContext, text: string): boolean;
 };
@@ -68,5 +69,11 @@ export function orderedInbox(items: InboxItem[], sources: Sources, context: Inbo
       }
     } catch (e) { reportSourceError(name, e); }
   }
-  return [...pinned, ...byId.values()];
+  const blocked = new Set<string>();
+  for (const { name, blocked: ids } of sources) {
+    try {
+      for (const id of ids?.(context, items) ?? []) blocked.add(id);
+    } catch (e) { reportSourceError(name, e); }
+  }
+  return [...pinned, ...byId.values()].map(item => blocked.has(item.id) ? { ...item, blocked: true } : item);
 }

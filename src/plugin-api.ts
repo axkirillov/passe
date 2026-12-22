@@ -340,6 +340,7 @@ export type InboxContext = { taskHome: string; inbox: Inbox };
 export type InboxSyncContext = InboxContext & { openRequests(): string[]; manual?: boolean };
 export type InboxSource = {
   sync?(context: InboxSyncContext): Promise<boolean>;
+  blocked?(context: InboxContext, items: InboxItem[]): string[];
   priority?(context: InboxContext, items: InboxItem[]): string[];
   take?(context: InboxContext, text: string): boolean;
 };
@@ -355,7 +356,7 @@ export type PanelServer = { receive?(message: unknown): unknown; dispose?(): voi
 export type PluginPanel = { id: string; title: string; serve?(api: PanelServeApi): PanelServer | void };
 
 export type Unsubscribe = () => void;
-export type ListedInboxItem = InboxItem & { onTop?: true };
+export type ListedInboxItem = InboxItem & { onTop?: true; blocked?: true };
 export type PanelApi = {
   count(n: number): void;
   hide(hidden: boolean): void;

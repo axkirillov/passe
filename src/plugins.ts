@@ -189,12 +189,12 @@ function composeCardOf(value: unknown, dir: string): PluginComposeCard | string 
 function inboxSourceOf(value: unknown): InboxSource | string | undefined {
   if (value === undefined) return undefined;
   if (!value || typeof value !== "object") return "inboxSource must be an object.";
-  const hooks = ["sync", "priority", "take"] as const;
+  const hooks = ["sync", "priority", "blocked", "take"] as const;
   const source = value as InboxSource;
   for (const hook of hooks) {
     if (source[hook] !== undefined && typeof source[hook] !== "function") return `inboxSource.${hook} must be a function.`;
   }
-  return hooks.some(hook => source[hook]) ? source : "inboxSource needs a sync, priority or take function.";
+  return hooks.some(hook => source[hook]) ? source : "inboxSource needs a sync, priority, blocked or take function.";
 }
 
 function activityOf(value: unknown): PluginActivity | string | undefined {

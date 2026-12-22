@@ -4,20 +4,20 @@ import { keyOf } from "./tickets.ts";
 import { atomic, type InboxItem, type Store } from "./store.ts";
 import { runTwg, type RunTwg } from "./twg.ts";
 
-export type Assigned = { key: string; summary: string; url: string; type?: string };
+export type Assigned = { key: string; summary: string; url: string; type?: string; blocked?: true };
 export type Ledger = Record<string, string>;
 export type Plan = { add: Assigned[]; drop: { key: string; item?: string }[]; mark: { item: string; text: string }[] };
-export type Synced = { added: string[]; removed: string[]; underway: string[]; marked: string[]; orderMoved: boolean };
-export type Syncing = { jql: string; sprintJql: string; firstJql: string; started?: string[]; run?: RunTwg; site: string; inbox: Store; file: string; sprintFile: string; firstFile: string; now?: number };
+export type Synced = { added: string[]; removed: string[]; underway: string[]; marked: string[]; blockedChanged: boolean; orderMoved: boolean };
+export type Syncing = { jql: string; flaggedJql: string; blockedFile: string; sprintJql: string; firstJql: string; started?: string[]; run?: RunTwg; site: string; inbox: Store; file: string; sprintFile: string; firstFile: string; now?: number };
 
 const pageSize = 100;
 const mostPages = 50;
 
-export async function assigned(jql: string, run: RunTwg, site: string): Promise<Assigned[]> {
+export async function assigned(jql: string, run: RunTwg, site: string, links = false): Promise<Assigned[]> {
   const found = new Map<string, Assigned>();
   let after: string | undefined;
   for (let page = 0; page < mostPages; page++) {
-    const reply = parseReply(await run(["jira", "workitem", "query", "--jql", jql, "--fields", "summary,issuetype", "--limit", String(pageSize), ...(after ? ["--after", after] : [])]), site);
+    const reply = parseReply(await run(["jira", "workitem", "query", "--jql", jql, "--fields", links ? "summary,issuetype,issuelinks" : "summary,issuetype", "--limit", String(pageSize), ...(after ? ["--after", after] : [])]), site);
     for (const one of reply.issues) found.set(one.key, one);
     if (!reply.next || reply.next === after) return [...found.values()];
     after = reply.next;
@@ -36,16 +36,28 @@ function parseReply(text: string, site: string): { issues: Assigned[]; next?: st
   return { issues: issues.flatMap((issue) => assignedOf(issue, site)), next };
 }
 
+type Link = {
+  type?: { name?: string; inward?: string };
+  inwardIssue?: { fields?: { status?: { statusCategory?: { key?: string } } } };
+};
+
+function blocksTicket(link: Link): boolean {
+  return !!link.inwardIssue && (link.type?.name === "Blocks" || link.type?.inward === "is blocked by")
+    && link.inwardIssue.fields?.status?.statusCategory?.key !== "done";
+}
+
 function assignedOf(issue: unknown, site: string): Assigned[] {
   if (typeof issue !== "object" || issue === null) return [];
-  const { key, summary, url, issuetype, fields } = issue as { key?: unknown; summary?: unknown; url?: unknown; issuetype?: unknown; fields?: { summary?: unknown; issuetype?: unknown } };
+  const { key, summary, url, issuetype, issuelinks, fields } = issue as { key?: unknown; summary?: unknown; url?: unknown; issuetype?: unknown; issuelinks?: unknown; fields?: { summary?: unknown; issuetype?: unknown; issuelinks?: unknown } };
   if (typeof key !== "string" || !key) return [];
   const upper = key.toUpperCase();
   const said = typeof summary === "string" ? summary : typeof fields?.summary === "string" ? fields.summary : "";
   const type = issueTypeOf(issuetype) ?? issueTypeOf(fields?.issuetype);
   const resolved = typeof url === "string" && url ? url : site ? `https://${site}/browse/${upper}` : "";
   if (!resolved) throw new Error("Jira site is not configured.");
-  return [{ key: upper, summary: said.trim(), url: resolved, ...(type ? { type } : {}) }];
+  const links = issuelinks ?? fields?.issuelinks;
+  const blocked = Array.isArray(links) && links.some(blocksTicket);
+  return [{ ...(blocked ? { blocked: true as const } : {}), key: upper, summary: said.trim(), url: resolved, ...(type ? { type } : {}) }];
 }
 
 function issueTypeOf(said: unknown): string | undefined {
@@ -112,8 +124,10 @@ export function withdraw(key: string, inbox: Store, file: string): boolean {
   return false;
 }
 
-export async function syncInbox({ jql, sprintJql, firstJql, started = [], run = runTwg, site, inbox, file, sprintFile, firstFile, now = Date.now() }: Syncing): Promise<Synced> {
-  const tickets = await assigned(jql, run, site);
+export async function syncInbox({ jql, flaggedJql, blockedFile, sprintJql, firstJql, started = [], run = runTwg, site, inbox, file, sprintFile, firstFile, now = Date.now() }: Syncing): Promise<Synced> {
+  const tickets = await assigned(jql, run, site, true);
+  const flagged = new Set((await assigned(flaggedJql, run, site)).map(ticket => ticket.key));
+  const blocked = tickets.filter(ticket => ticket.blocked || flagged.has(ticket.key)).map(ticket => ticket.key).sort();
   const sprint = (await assigned(sprintJql, run, site)).map((one) => one.key);
   const first = (await assigned(firstJql, run, site)).map((one) => one.key);
   const ledger = readLedger(file);
@@ -133,7 +147,8 @@ export async function syncInbox({ jql, sprintJql, firstJql, started = [], run = 
   if (added.length || planned.drop.length) writeLedger(ledger, file);
   const sprintMoved = saveKeys(sprint, sprintFile);
   const firstMoved = saveKeys(first, firstFile);
-  return { added, removed, underway, marked, orderMoved: sprintMoved || firstMoved };
+  const blockedChanged = saveKeys(blocked, blockedFile);
+  return { added, removed, underway, marked, blockedChanged, orderMoved: sprintMoved || firstMoved };
 }
 
 function saveKeys(keys: string[], file: string): boolean {

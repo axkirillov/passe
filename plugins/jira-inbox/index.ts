@@ -29,9 +29,9 @@ export function jiraSource(run?: RunTwg, settings = settingsFor, now = Date.now)
       if (!config || syncing || (!manual && now() - syncedAt < config.everySeconds * 1000)) return false;
       syncing = true;
       try {
-        const result = await syncInbox({ ...config, inbox, run, now: now(), started: startedKeys(openRequests()), file: join(taskHome, "jira-inbox.json"), sprintFile: join(taskHome, "jira-sprint.json"), firstFile: join(taskHome, "jira-first.json") });
+        const result = await syncInbox({ ...config, inbox, run, now: now(), started: startedKeys(openRequests()), file: join(taskHome, "jira-inbox.json"), blockedFile: join(taskHome, "jira-blocked.json"), sprintFile: join(taskHome, "jira-sprint.json"), firstFile: join(taskHome, "jira-first.json") });
         complaint = undefined;
-        return Boolean(result.added.length || result.removed.length || result.underway.length || result.marked.length || result.orderMoved);
+        return Boolean(result.added.length || result.removed.length || result.underway.length || result.marked.length || result.blockedChanged || result.orderMoved);
       } catch (e) {
         if (manual) throw e;
         const why = e instanceof Error ? e.message : String(e);
@@ -42,6 +42,11 @@ export function jiraSource(run?: RunTwg, settings = settingsFor, now = Date.now)
         syncedAt = now();
         syncing = false;
       }
+    },
+    blocked({ taskHome }: Context, items: InboxItem[]) {
+      if (!settings(taskHome)) return [];
+      const keys = new Set(readKeys(join(taskHome, "jira-blocked.json")));
+      return items.filter(item => keys.has(keyOf(item.text) ?? "")).map(item => item.id);
     },
     priority({ taskHome }: Context, items: InboxItem[]) {
       return settings(taskHome) ? priority(items, readKeys(join(taskHome, "jira-sprint.json")), readKeys(join(taskHome, "jira-first.json"))) : [];

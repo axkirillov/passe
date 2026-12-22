@@ -105,15 +105,17 @@ const home = mkdtempSync(join(tmpdir(), "passe-jira-inbox-"));
 const dir = join(home, "inbox");
 const { inbox } = inboxContext(dir);
 const file = join(home, "jira-inbox.json");
+const blockedFile = join(home, "jira-blocked.json");
 const sprintFile = join(home, "jira-sprint.json");
 const firstFile = join(home, "jira-first.json");
 const now = new Date(2026, 9, 29, 12, 0, 0).getTime();
-let listed = [issue("PROJ-13", "newest"), issue("PROJ-12", "middle"), issue("PROJ-11", "oldest")];
+let listed: (ReturnType<typeof issue> & { issuelinks?: unknown[]; fields?: unknown })[] = [issue("PROJ-13", "newest"), issue("PROJ-12", "middle"), issue("PROJ-11", "oldest")];
 let sprinted: ReturnType<typeof issue>[] = [];
 let firsts: ReturnType<typeof issue>[] = [];
-const run: RunTwg = async (args) => JSON.stringify({ data: { issues: args.includes("sprint") ? sprinted : args.includes("first") ? firsts : listed } });
+let flags: typeof listed = [];
+const run: RunTwg = async (args) => JSON.stringify({ data: { issues: args.includes("flags") ? flags : args.includes("sprint") ? sprinted : args.includes("first") ? firsts : listed } });
 let started: string[] = [];
-const syncing = () => syncInbox({ jql: "x", sprintJql: "sprint", firstJql: "first", started, run, site, inbox, file, sprintFile, firstFile, now });
+const syncing = () => syncInbox({ jql: "x", flaggedJql: "flags", blockedFile, sprintJql: "sprint", firstJql: "first", started, run, site, inbox, file, sprintFile, firstFile, now });
 const sync = async () => { const { added, removed, underway } = await syncing(); return { added, removed, underway }; };
 const titles = () => list(dir).map((item) => item.text.split("\n")[0]);
 try {
@@ -127,6 +129,26 @@ try {
   check("the ledger maps each key to the item made for it", Object.keys(ledger).sort(), ["PROJ-11", "PROJ-12", "PROJ-13"]);
   check("the ledger points at real items", list(dir).map((item) => item.id).sort(), Object.values(ledger).sort());
 
+  const original = listed;
+  const blocker = (key: string) => ({ fields: { status: { statusCategory: { key } } } });
+  const type = { name: "Blocks" };
+  flags = [listed[0]!];
+  listed = [
+    listed[0]!,
+    { ...listed[1]!, issuelinks: [{ type, inwardIssue: blocker("indeterminate") }] },
+    { ...listed[2]!, fields: { issuelinks: [
+      { type, inwardIssue: blocker("done") },
+      { type, outwardIssue: blocker("new") },
+      { type: { name: "Relates" }, inwardIssue: blocker("new") },
+    ] } },
+  ];
+  check("blocking alone updates the panel", (await syncing()).blockedChanged, true);
+  check("flags and unresolved incoming Blocks links count", readSprint(blockedFile), ["PROJ-12", "PROJ-13"]);
+  check("unchanged blockers are quiet", (await syncing()).blockedChanged, false);
+  flags = [];
+  listed = original;
+  check("clearing blockers updates the panel", (await syncing()).blockedChanged, true);
+  check("unblocked items retain their IDs", readLedger(file), ledger);
   check("the same list again changes nothing", await sync(), { added: [], removed: [], underway: [] });
   check("nothing was added twice", list(dir).length, 3);
 
@@ -167,7 +189,7 @@ try {
   check("when Jira lists it soon after, it is not added", await sync(), { added: [], removed: [], underway: [] });
 
   const before = titles().length;
-  await rejects("a failing query leaves the inbox alone", () => syncInbox({ jql: "x", sprintJql: "sprint", firstJql: "first", run: async () => { throw new Error("twg: no network"); }, site, inbox, file, sprintFile, firstFile, now }), /no network/);
+  await rejects("a failing query leaves the inbox alone", () => syncInbox({ jql: "x", flaggedJql: "flags", blockedFile, sprintJql: "sprint", firstJql: "first", run: async () => { throw new Error("twg: no network"); }, site, inbox, file, sprintFile, firstFile, now }), /no network/);
   check("nothing changed on failure", titles().length, before);
 
   check("no sprint file yet means no sprint", readSprint(sprintFile), []);

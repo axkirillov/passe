@@ -404,6 +404,11 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
         if (!Array.isArray(ids) || ids.some(id => typeof id !== "string")) throw new Error("priority must return an array of item IDs.");
         return `pins ${ids.length} item(s).`;
       });
+      if (source.blocked) await run("inboxSource.blocked", () => {
+        const ids = source.blocked!(ctx, ctx.inbox.list());
+        if (!Array.isArray(ids) || ids.some(id => typeof id !== "string")) throw new Error("blocked must return an array of item IDs.");
+        return `marks ${ids.length} item(s) as blocked.`;
+      });
       if (source.take) await run("inboxSource.take", () => {
         const took = source.take!(ctx, "a sample task from passe plugin check");
         if (typeof took !== "boolean") throw new Error("take must return true or false.");

@@ -56,8 +56,8 @@ check("an empty inbox says Jira has nothing", host.textContent.includes("nothing
 refresh().click();
 refresh().click();
 check("refresh is available on an empty inbox and runs once while busy", [refreshes, refresh().disabled, refresh().textContent], [1, true, "refreshing…"]);
-check("the heading offers jira and notes, with jira chosen", ["jira", "notes"].map(name => filter(name).attributes["aria-pressed"]), ["true", "false"]);
-check("all and slack are gone", host.all().filter(one => one.className.split(" ").includes("inbox-filter")).map(one => one.textContent), ["jira", "notes"]);
+check("the heading offers three filters, with jira chosen", ["jira", "blocked", "notes"].map(name => filter(name).attributes["aria-pressed"]), ["true", "false", "false"]);
+check("all and slack are gone", host.all().filter(one => one.className.split(" ").includes("inbox-filter")).map(one => one.textContent), ["jira", "blocked", "notes"]);
 
 const items: InboxItem[] = [
   { id: "20261028-120000-aaaaaaaa", text: "look at the feed\nit retires too early", addedAt: 0 },
@@ -104,3 +104,12 @@ update(tickets);
 check("nothing on top, no line", topEnd().length, 0);
 update(tickets.map(item => ({ ...item, onTop: true as const })));
 check("all on top, no line", topEnd().length, 0);
+
+update([{ ...items[2]!, blocked: true }, tickets[0]!, items[0]!]);
+check("jira excludes blocked tickets", titles(), ["work"]);
+filter("blocked").click();
+check("blocked shows only blocked tickets", titles(), ["feed: batch export"]);
+update(items);
+check("refresh keeps blocked selected after the last blocker clears", host.textContent.includes("no blocked tickets"), true);
+filter("jira").click();
+check("unblocked tickets return to jira", titles(), ["feed: batch export"]);

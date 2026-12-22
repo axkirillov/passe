@@ -993,9 +993,9 @@ item. `e` edits it, `⌫` removes it. `esc` closes the card. With unsaved text i
 `esc` warns and a second one closes, as in ⌘N.
 
 The **INBOX** tab in the left column lists the same items, newest first, with a count on the tab.
-Clicking an item opens the ⌘I card on it; **add ⌘I** opens it empty. **Refresh** rereads saved items and asks installed inbox sources to check now, without changing the selected filter. Two buttons split the list:
-**jira** shows the items that name a ticket, and is chosen when passe starts; **notes** shows every
-other item.
+Clicking an item opens the ⌘I card on it; **add ⌘I** opens it empty. **Refresh** rereads saved items and asks installed inbox sources to check now, without changing the selected filter. **jira** opens by default and shows unblocked tickets. **blocked** shows tickets flagged in Jira or blocked by another ticket whose status category is still open. **notes** shows items without a ticket.
+
+The Jira source uses `jql` to select tickets and `flaggedJql` to identify flagged ones. A custom `jql` must include flagged tickets for them to appear. On refresh, a ticket returns to **jira** when its flag is clear and all incoming Blocks links point to completed issues.
 
 An item that names a ticket, with a key such as `PROJ-123` at the start of its first line or a Jira
 link anywhere in it, shows the key as a button before its title, in the tab and in the card.
@@ -1064,7 +1064,8 @@ Configure the source in `~/.passe/plugins/jira-inbox/plugin.json`. These are the
 ```json
 {
   "everySeconds": 300,
-  "jql": "assignee = currentUser() AND statusCategory != Done AND status NOT IN (\"In Progress\", \"In Review\") AND Flagged is EMPTY ORDER BY updated DESC",
+  "jql": "assignee = currentUser() AND statusCategory != Done AND status NOT IN (\"In Progress\", \"In Review\") ORDER BY updated DESC",
+  "flaggedJql": "assignee = currentUser() AND statusCategory != Done AND Flagged is not EMPTY",
   "sprintJql": "assignee = currentUser() AND sprint in openSprints() AND statusCategory != Done ORDER BY Rank ASC",
   "firstJql": "assignee = currentUser() AND statusCategory != Done AND (creator != currentUser() OR (parent is not EMPTY AND issuetype not in subTaskIssueTypes()))"
 }

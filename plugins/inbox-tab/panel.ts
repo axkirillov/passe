@@ -1,8 +1,8 @@
 import type { ListedInboxItem as Listed, PanelApi, PanelMount } from "passe/plugin-api";
 
-type Source = "jira" | "notes";
+type Source = "jira" | "blocked" | "notes";
 
-const filters: Source[] = ["jira", "notes"];
+const filters: Source[] = ["jira", "blocked", "notes"];
 
 export function createInboxList({ headingOf, age: ago }: Pick<PanelApi["inbox"], "headingOf" | "age">, host: HTMLElement, now: () => number, open: (id?: string) => void, openTicket: (id: string) => void, refresh: () => Promise<void>) {
   let shown: Source = "jira";
@@ -53,11 +53,11 @@ export function createInboxList({ headingOf, age: ago }: Pick<PanelApi["inbox"],
   function update(all: Listed[]): void {
     last = all;
     picker.replaceChildren(...filters.map(filterButton));
-    const items = all.filter(item => (headingOf(item).ticket ? "jira" : "notes") === shown);
+    const items = all.filter(item => (!headingOf(item).ticket ? "notes" : item.blocked ? "blocked" : "jira") === shown);
     if (!items.length) {
       const quiet = document.createElement("span");
       quiet.className = "quiet";
-      quiet.textContent = shown === "jira" ? "nothing from Jira" : "no notes saved for later";
+      quiet.textContent = shown === "jira" ? "nothing from Jira" : shown === "blocked" ? "no blocked tickets" : "no notes saved for later";
       return list.replaceChildren(quiet);
     }
     const rows = items.map(item => {
@@ -97,7 +97,7 @@ export function createInboxList({ headingOf, age: ago }: Pick<PanelApi["inbox"],
 }
 
 const css = `
-.inbox-heading { justify-content: flex-end; padding-top: 10px; }
+.inbox-heading { flex-wrap: wrap; justify-content: flex-end; padding-top: 10px; }
 .inbox-panel .action { font-size: 11px; }
 .inbox-refresh:disabled { color: var(--dim); cursor: default; text-decoration: none; }
 .inbox-error:not(:empty) { padding: 0 var(--gutter) 8px; }
