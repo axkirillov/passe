@@ -80,6 +80,14 @@ async function cardShowing(reason: string) {
   assert.deepEqual(await card('Array.from(document.querySelectorAll("#buttons button .label"), b => b.textContent)'), ["Done", "Not yet"]);
 }
 
+const toggleRecent = () => ask("tracker", `(document.querySelector('[data-activity-control="history"]').click(), true)`);
+const finishedInRecent = async () => {
+  await toggleRecent();
+  const finished = await ask("tracker", 'Array.from(document.querySelectorAll(".activity-item.success"), e => e.textContent)') as string[];
+  await toggleRecent();
+  return finished;
+};
+
 try {
   const doubt = "The delivery log says PROJ-7206 shipped on 9 December, so no session needs to take it.";
   const question = "Then the ticket should be moved to won't do?";
@@ -130,8 +138,9 @@ try {
   assert.doesNotMatch(confirmed.said, /closed without confirmation/);
   assert.doesNotMatch(confirmed.said, /^[-+]{3} /m);
   assert.ok(readFileSync(join(round, "ended.md"), "utf8").startsWith(`# The expo ended the task\n\n${answer}\n`));
-  await wait(async () => (await ask("tracker", 'Array.from(document.querySelectorAll(".activity-item.success"), e => e.textContent)') as string[])
-    .some(text => text.includes("The expo ended the task")), "the Activity note");
+  await wait(async () => (await finishedInRecent()).some(text => text.includes("The expo ended the task")), "the note in Recent");
+  const live = await ask("tracker", 'Array.from(document.querySelectorAll(".activity-item.success"), e => e.textContent)') as string[];
+  assert.equal(live.some(text => text.includes("The expo ended the task")), false, "an ended expo leaves no success in live Activity");
   await pause(2_000);
   assert.equal(inRound("failed.md"), false, "a confirmed round is never marked unrouted");
   assert.equal(inRound("expo-feedback"), false);

@@ -38,7 +38,7 @@ function apiFor(at: Mounted): LinePanelApi {
       (document.head ?? document.body).append(style);
       at.styles.push(style);
     },
-    notify: (words, bad) => passe.notify(words, bad),
+    notify: (words, bad, quiet) => passe.notify(words, bad, quiet),
     copy: (text) => passe.copy(text),
     focus: (address) => passe.focus(address),
     onLine: lines,

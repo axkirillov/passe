@@ -92,7 +92,7 @@ async function askSelectedToStop(session: Session, stop: Stop, send: SendLater, 
     discardStop(request, `the ${verb} message was not sent: ${sent.why}`);
     return { ok: false, why: `${session.worktree} was not asked to ${verb}: ${sent.why}` };
   }
-  if (stop.how === "park") return { ok: true, note: `${session.worktree} is writing its handoff, then it stops.` };
+  if (stop.how === "park") return { ok: true, note: `${session.worktree} is writing its handoff, then it stops.`, quiet: true };
   return { ok: true, note: `${session.worktree} ${stop.asked}` };
 }
 

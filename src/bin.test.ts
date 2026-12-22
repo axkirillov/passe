@@ -89,7 +89,7 @@ try {
   const end = (s: Session) => { ended.push(s.sessionId); return { ok: true }; };
 
   const onMain = await close(session(realpathSync(main), "sid-main"), send, { end });
-  assert.deepEqual(onMain, { ok: true, note: "Closed demo." });
+  assert.deepEqual(onMain, { ok: true, note: "Closed demo.", quiet: true });
   assert.deepEqual(ended, ["sid-main"]);
   assert.deepEqual(sent, [], "the main checkout is not asked for a note");
   assert.equal(allArchived().length, 0, "the main checkout goes nowhere near the bin");
@@ -107,7 +107,7 @@ try {
   at(main, "worktree", "prune");
   ended.length = 0;
   const closedGone = await close(session(goneTree, "sid-gone"), send, { end, now: () => 1_700_000_005_000 });
-  assert.deepEqual(closedGone, { ok: true, note: "Closed gone-on-close." });
+  assert.deepEqual(closedGone, { ok: true, note: "Closed gone-on-close.", quiet: true });
   assert.deepEqual(ended, ["sid-gone"]);
   assert.equal(memberships(goneTaskId).sessions.find((s) => s.sessionId === "sid-gone")?.endedAt, 1_700_000_005_000);
   console.log("ok   closing a session whose worktree is gone ends the session and records task history");
@@ -126,7 +126,7 @@ try {
   console.log("ok   closing a worktree without a pane or with an unanswered request is refused, like archiving");
 
   const asked = await close(session(one, "sid-one"), send, { end });
-  assert.deepEqual(asked, { ok: true, awaitsNote: true, note: `work is writing its handoff, then it goes to the bin for ${binDays} days.` });
+  assert.deepEqual(asked, { ok: true, awaitsNote: true, note: `work is writing its handoff, then it goes to the bin for ${binDays} days.`, quiet: true });
   assert.deepEqual(ended, [], "the session is not ended yet");
   assert.equal(existsSync(one), true, "nor is its worktree taken");
   assert.deepEqual(sent, [["sid-one", archiveMessage(true)]]);
@@ -145,7 +145,7 @@ try {
   assert.equal(readRequest(keyOf(one))!.binned, true, "passe archive keeps the request binned");
   const closedAt = 1_700_000_000_000;
   const settledNow = await settleArchiving({ sessions: [live], close: end, now: () => closedAt });
-  assert.deepEqual(settledNow, [{ ok: true, note: `Closed work — in the bin for ${binDays} days.` }]);
+  assert.deepEqual(settledNow, [{ ok: true, note: `Closed work — in the bin for ${binDays} days.`, quiet: true }]);
   assert.deepEqual(ended, ["sid-one"]);
   assert.equal(existsSync(one), false, "the worktree is gone");
   assert.equal(quiet(main, "show-ref", "--verify", "--quiet", "refs/heads/feat/work"), false, "and the branch with it");

@@ -46,7 +46,7 @@ export const mount: LinePanelMount = (element, api) => {
   staleBar.toggleAttribute("data-hidden", true);
 
   list.before(staleBar);
-  const say = (words: string, bad = false) => api.notify(words, bad);
+  const say = (words: string, bad = false, quiet = false) => api.notify(words, bad, quiet);
 
   let ending: string | null = null;
   let ended: string | null = null;

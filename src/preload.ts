@@ -43,8 +43,8 @@ contextBridge.exposeInMainWorld("passe", {
   pressLineButton(id: string, group: string) {
     return ipcRenderer.invoke("line:button", id, group);
   },
-  notify(words: string, bad = false) {
-    ipcRenderer.send("activity:say", words, bad);
+  notify(words: string, bad = false, quiet = false) {
+    ipcRenderer.send("activity:say", words, bad, quiet);
   },
   onActivity(handler: (update: import("./activity.ts").ActivityUpdate) => void) {
     ipcRenderer.on("line:activity", (_event, update: import("./activity.ts").ActivityUpdate) => handler(update));

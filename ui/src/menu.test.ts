@@ -130,7 +130,7 @@ function fixture() {
     unpark: async (...args: unknown[]) => { unparks.push(args); return result; },
     parkScheduled: async (...args: unknown[]) => { actions.push(["parkScheduled", ...args]); return result; },
     forgetParked: (key: string) => forgotten.push(key),
-    archiveParked: async (key: string) => { archived.push(key); return result; },
+    archiveParked: async (key: string) => { archived.push(key); return { ...result as object, quiet: true }; },
     parkedTask: async (key: string) => { opened.push(["task", key]); return result; },
     parkedLog: async (key: string) => { opened.push(["log", key]); return result; },
     parkedMenu: async (key: string) => rowActions.parked(key === parked.key ? parked : withPr),
@@ -284,7 +284,7 @@ await f.menu.openParked("parked-a", { x: 120, y: 120 });
 f.named("Archive it").click();
 await settle();
 assert.deepEqual(f.archived, ["parked-a"]);
-assert.deepEqual(f.notices, [["done"]]);
+assert.deepEqual(f.notices, [["done", false, true]], "a quiet result stays quiet on its way to Activity");
 for (const [wake, waitGroup] of [[{ command: "false" }, "waiting"], [{ at: 99 }, "scheduled"]] as const) {
   f = fixture();
   f.parked.wake = wake;
@@ -294,7 +294,7 @@ for (const [wake, waitGroup] of [[{ command: "false" }, "waiting"], [{ at: 99 },
   await settle();
   assert.deepEqual(f.actions, [["parkScheduled", "parked-a", "claude", "old"]]);
   assert.deepEqual(f.unparks, []);
-  assert.deepEqual(f.notices, [["done"]]);
+  assert.deepEqual(f.notices, [["done", false, undefined]]);
 }
 f = fixture();
 f.parked.wake = { at: 99 };
@@ -385,7 +385,7 @@ assert.equal(closeItem.getAttribute("aria-haspopup"), null);
 closeItem.click();
 await settle();
 assert.deepEqual(f.actions, [["a", "close"]]);
-assert.deepEqual(f.notices, [["Closed task-a — in the bin for 7 days."]]);
+assert.deepEqual(f.notices, [["Closed task-a — in the bin for 7 days.", false, undefined]]);
 assert.ok(f.scrim.hasAttribute("data-hidden"));
 console.log("ok   closing a session asks nothing and repeats where it went");
 

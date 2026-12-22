@@ -45,7 +45,7 @@ export function activityStore(now: () => number = Date.now, historyLimit = 50) {
     },
     recent,
     live(): Activity[] {
-      return recent().filter(item => !item.dismissed && (item.state !== "success" || now() - item.updatedAt < activityFadeMs));
+      return recent().filter(item => !item.dismissed && (item.state !== "success" || (!item.quiet && now() - item.updatedAt < activityFadeMs)));
     },
     dismiss(id: string) {
       const item = items.get(id);

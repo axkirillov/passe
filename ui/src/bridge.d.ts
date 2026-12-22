@@ -116,7 +116,7 @@ type OfferedAction = import("../../src/plugins.ts").OfferedAction;
 
 type Renamed = { ok: true; named?: string } | { ok: false; why: string };
 
-type Woken = { ok: true; note: string } | { ok: false; why: string };
+type Woken = { ok: true; note: string; quiet?: true } | { ok: false; why: string };
 
 type Ended = { ok: true; note: string } | { ok: false; why: string };
 type Brought = { ok: true; note: string } | { ok: false; why: string };
@@ -132,7 +132,7 @@ declare const passe: {
   act(sessionId: string, act: Act): Promise<Torn | undefined>;
   onSay(handler: (words: string) => void): void;
   pressLineButton(id: string, group: string): Promise<Woken>;
-  notify(words: string, bad?: boolean): void;
+  notify(words: string, bad?: boolean, quiet?: boolean): void;
   onActivity(handler: (update: import("../../src/activity.ts").ActivityUpdate) => void): void;
   takeActivity(id: string, secondary: boolean, record?: string): void;
   dismissActivity(id: string): void;

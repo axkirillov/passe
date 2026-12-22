@@ -178,6 +178,7 @@ try {
   assert.equal(settled.length, 1);
   assert.equal(settled[0]!.ok, true);
   assert.match(settled[0]!.ok ? settled[0]!.note : "", /its worktree and its branch are gone/);
+  assert.equal(settled[0]!.ok && settled[0]!.quiet, true, "a clean archive stays out of live Activity");
   assert.equal(existsSync(one), false, "the worktree is torn down");
   assert.equal(readRequest(keyOf(one)), undefined, "the transient request is dropped");
 

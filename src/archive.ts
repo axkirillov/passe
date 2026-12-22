@@ -79,6 +79,7 @@ export async function archive(session: Session, send: SendLater, binned = false,
     note: binned
       ? `${session.worktree} is writing its handoff, then it goes to the bin for ${binDays} days.`
       : `${session.worktree} is writing its handoff, then its worktree goes.`,
+    quiet: true,
   };
 }
 
@@ -398,18 +399,17 @@ async function takeAway(one: Leaving, now: () => number, ending: Ending, places?
   ending.kept();
   if (historyError) return { ok: false, why: `${one.worktree} is ${verb}, but task history could not be updated: ${historyError}` };
   if (ending.binned) {
-    return { ok: true, note: left ? `Closed ${one.worktree} — in the bin for ${binDays} days, but ${left}` : `Closed ${one.worktree} — in the bin for ${binDays} days.` };
+    return left
+      ? { ok: true, note: `Closed ${one.worktree} — in the bin for ${binDays} days, but ${left}` }
+      : { ok: true, note: `Closed ${one.worktree} — in the bin for ${binDays} days.`, quiet: true };
   }
-  if (held.state.admin) return { ok: true, note: `${one.worktree} is archived. Its original path is free; its checkout, branch and submodule work are kept together.` };
+  if (held.state.admin) return { ok: true, note: `${one.worktree} is archived. Its original path is free; its checkout, branch and submodule work are kept together.`, quiet: true };
   if (missing) {
-    return { ok: true, note: `${one.worktree} is archived; its worktree was already gone.` };
+    return { ok: true, note: `${one.worktree} is archived; its worktree was already gone.`, quiet: true };
   }
-  return {
-    ok: true,
-    note: left
-      ? `${one.worktree} is archived; its worktree is gone, but ${left}`
-      : `${one.worktree} is archived; its worktree and its branch are gone.`,
-  };
+  return left
+    ? { ok: true, note: `${one.worktree} is archived; its worktree is gone, but ${left}` }
+    : { ok: true, note: `${one.worktree} is archived; its worktree and its branch are gone.`, quiet: true };
 }
 
 export type Closing = {
@@ -436,7 +436,7 @@ export async function close(session: Session, send: SendLater, { end = closeSess
         endSession(taskId, session, now());
       } catch {}
     }
-    return { ok: true, note: `Closed ${session.worktree}.` };
+    return { ok: true, note: `Closed ${session.worktree}.`, quiet: true };
   }
   return archive(session, send, true, beforeEnd, endsTask);
 }

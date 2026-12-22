@@ -9,7 +9,7 @@ type Target = { kind: "session"; value: Session } | { kind: "parked"; value: Par
 export function createLineMenu(
   find: (id: string) => Session | undefined,
   findParked: (key: string) => Parked | undefined,
-  say: (words: string, bad?: boolean) => void,
+  say: (words: string, bad?: boolean, quiet?: boolean) => void,
   api: LinePanelApi,
 ) {
   const scrim = document.createElement("div");
@@ -290,7 +290,7 @@ export function createLineMenu(
       const result = await api.act(session.sessionId, action);
       if (!result) return;
       if (!result.ok) say(result.why, true);
-      else if (result.note) say(result.note);
+      else if (result.note) say(result.note, false, result.quiet);
     } catch {
       say(`The action for ${session.worktree} did not complete. Check its state before trying again.`, true);
     }
@@ -308,7 +308,7 @@ export function createLineMenu(
       try {
         const result = await api.archiveParked(parked.key);
         if (!result.ok) say(result.why, true);
-        else say(result.note);
+        else say(result.note, false, result.quiet);
       } catch {
         say(`${parked.worktree} could not be archived. Check its state before trying again.`, true);
       }
@@ -320,7 +320,7 @@ export function createLineMenu(
           ? await api.parkScheduled(parked.key, parked.agent, parked.sessionId)
           : await api.wakeScheduled(parked.key);
         if (!result.ok) say(result.why, true);
-        else say(result.note);
+        else say(result.note, false, result.quiet);
       } catch {
         say(`${parked.worktree} could not be ${action === "parkScheduled" ? "parked" : "woken"}. Check its state before trying again.`, true);
       }

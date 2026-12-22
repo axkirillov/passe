@@ -956,10 +956,10 @@ function main() {
         }
       });
     });
-    ipcMain.on("activity:say", (event, words: unknown, bad: unknown) => {
+    ipcMain.on("activity:say", (event, words: unknown, bad: unknown, quiet: unknown) => {
       if (event.sender !== lineView?.webContents || typeof words !== "string" || !words) return;
       if (typeof bad !== "boolean") return;
-      sayActivity(words, bad);
+      sayActivity(words, bad, quiet === true);
     });
     ipcMain.on("worktrees:activity", (event, update: ActivityUpdate) => {
       if (event.sender !== treesView?.webContents) return;
@@ -1639,7 +1639,7 @@ function main() {
     catch (e) { return { ok: false as const, why: `the task could not be ended: ${e instanceof Error ? e.message : String(e)}` }; }
     await answerCard(file, false);
     endExpoLater(found);
-    post({ id: `ended:${dir}`, state: "success", title: "The expo ended the task", target: tilde(dir), detail: reason });
+    post({ id: `ended:${dir}`, state: "success", title: "The expo ended the task", target: tilde(dir), detail: reason, quiet: true });
     refresh();
     return { ok: true as const };
   }
@@ -4499,10 +4499,11 @@ function main() {
     return done;
   }
 
-  function sayActivity(words: string, bad: boolean) {
+  function sayActivity(words: string, bad: boolean, quiet: boolean) {
     post({
       id: randomUUID(), title: bad ? "Needs attention" : "Done",
       state: bad ? "attention" : "success", detail: words, error: stableError("notice", words),
+      ...(quiet ? { quiet: true as const } : {}),
     });
   }
 
@@ -4542,7 +4543,7 @@ function main() {
     if (ended) void recordDone(ends.session, ends.task);
     if (!ends.activity) return;
     finishedDone.add(ends.activity);
-    if (ended) post({ id: ends.activity, state: "success", title: underway.done, target, detail: result.ok ? result.note : result.why });
+    if (ended) post({ id: ends.activity, state: "success", title: underway.done, target, detail: result.ok ? result.note : result.why, ...(result.ok && result.quiet ? { quiet: true as const } : {}) });
     else post({ id: ends.activity, state: "attention", title: notDone("done"), target, detail: result.ok ? result.note : result.why, error: `done:${ends.session.cwd}` });
   }
 
@@ -4614,7 +4615,7 @@ function main() {
       return { ok: true };
     }
     await recordDone(found, task);
-    post({ id, state: "success", title: underway.done, target, detail: ended.note });
+    post({ id, state: "success", title: underway.done, target, detail: ended.note, ...(ended.quiet ? { quiet: true as const } : {}) });
     return { ok: true };
   }
 
@@ -4693,7 +4694,7 @@ function main() {
     if (!unschedule(record.key)) return { ok: false, why: "that session is no longer scheduled." };
     if (waking || wakePending) openWake();
     refresh();
-    return { ok: true, note: `${record.worktree} is parked.` };
+    return { ok: true, note: `${record.worktree} is parked.`, quiet: true };
   }
 
   async function wakeOne(selected: Parked): Promise<Result> {

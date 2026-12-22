@@ -1,4 +1,4 @@
-export type Result = { ok: true; note: string; awaitsNote?: true } | { ok: false; why: string; uncertain?: true };
+export type Result = { ok: true; note: string; awaitsNote?: true; quiet?: true } | { ok: false; why: string; uncertain?: true };
 
 export type PluginSession = {
   agent: string;
@@ -33,6 +33,7 @@ export type ActivityUpdate = {
   pane?: string;
   error?: string;
   gone?: true;
+  quiet?: true;
 };
 
 export type ErrorReport = { title: string; detail: string; where: string; target?: string; error?: string; item?: string };
@@ -389,7 +390,7 @@ export type PanelApi = {
 };
 export type PanelMount = (element: HTMLElement, api: PanelApi) => void | (() => void);
 
-type Said = { ok: true; note: string } | { ok: false; why: string };
+type Said = { ok: true; note: string; quiet?: true } | { ok: false; why: string };
 export type LinePayload = {
   sessions: LineSession[];
   expos?: LineSession[];
@@ -409,7 +410,7 @@ export type LinePayload = {
 };
 export type LinePanelApi = {
   style(css: string): void;
-  notify(words: string, bad?: boolean): void;
+  notify(words: string, bad?: boolean, quiet?: boolean): void;
   copy(text: string): void;
   focus(address: string): void;
   onLine(handler: (line: LinePayload) => void): Unsubscribe;
@@ -422,7 +423,7 @@ export type LinePanelApi = {
   menu(sessionId: string): Promise<RowMenuItem[]>;
   parkedMenu(key: string): Promise<RowMenuItem[]>;
   openUrl(url: string): void;
-  act(sessionId: string, act: string): Promise<{ ok: true; note?: string } | { ok: false; why: string } | undefined>;
+  act(sessionId: string, act: string): Promise<{ ok: true; note?: string; quiet?: true } | { ok: false; why: string } | undefined>;
   rename(sessionId: string, name: string): Promise<{ ok: true; named?: string } | { ok: false; why: string }>;
   groupMenuOpened(): void;
   menuClosed(): void;

@@ -56,3 +56,16 @@ console.log("ok activity updates retain identity and start time, successes fade,
   assert.equal(taken.startedAt, at);
   console.log("ok taking an offer turns its card into running work, even after it was dismissed");
 }
+
+{
+  let at = 0;
+  const quiet = activityStore(() => at);
+  quiet.update({ id: "end", title: "Ending the task", state: "running", quiet: true });
+  assert.deepEqual(quiet.live().map(item => item.id), ["end"]);
+  quiet.update({ id: "end", title: "Ending the task", state: "success", detail: "tree is archived.", quiet: true });
+  assert.deepEqual(quiet.live(), []);
+  assert.deepEqual(quiet.recent().map(item => item.id), ["end"]);
+  quiet.update({ id: "failed", title: "The task was not ended", state: "attention", quiet: true });
+  assert.deepEqual(quiet.live().map(item => item.id), ["failed"]);
+  console.log("ok a quiet success goes straight to Recent, while running work and failures still show live");
+}
