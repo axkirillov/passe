@@ -2,6 +2,7 @@ import { sourceIn } from "./request-source.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
+import { inspect } from "node:util";
 
 import { askCard as doneCard } from "../plugins/done-card/index.ts";
 import doneCardSettings from "../plugins/done-card/plugin.json" with { type: "json" };
@@ -20,6 +21,7 @@ import { panelFileIn, panelOf, type PluginPanel } from "./panels.ts";
 import { settingsEditorOf } from "./settings-editor-api.ts";
 import { taskHome } from "./paths.ts";
 import { initFileBeside, pluginFolders, type PluginFolders } from "./init-script.ts";
+import { fileStamp, Generation, markBroken, moduleUrl, moduleVersion, pinnedFor } from "./plugin-modules.ts";
 import type { WaitingPlugin } from "./waiting-api.ts";
 import { readSchema, replaces, schemaProblems, settingsFileOf, userSettings } from "./plugin-settings.ts";
 import type { PluginPullRequests, PluginWorkflows, WakeCondition } from "./plugin-api.ts";
@@ -97,7 +99,7 @@ export type Plugins = { plugins: Plugin[]; problems: string[] };
 export type OfferedAction = { label: string; key?: string };
 
 const slugPattern = /^[a-z][a-z0-9-]*$/;
-const activityHooks = ["onReady", "onPost", "onAction", "onDismiss", "onErrorHandled", "onTaskDone"] as const;
+const activityHooks = ["onReady", "onStop", "onPost", "onAction", "onDismiss", "onErrorHandled", "onTaskDone"] as const;
 
 export function pluginsDir(): string {
   return join(taskHome(), "plugins");
@@ -333,9 +335,11 @@ export function keyed(face: AskCardFace, keys: Keymap | undefined): AskCardFace 
 
 export function pluginsStamp(dir = pluginsDir(), init = initFileBeside(dir)): string {
   const stamps: string[] = [];
+  const { folders, generation } = pluginFolders(dir, init);
+  if (pinnedFor(init)) return [generation.id, ...folders.map(folder => `${folder.name}:${fileStamp(join(folder.dir, "plugin.json"))}`)].join(",");
   const initStat = statSync(init, { throwIfNoEntry: false });
   if (initStat) stamps.push(`init:${initStat.mtimeMs}`);
-  for (const { name, dir: folder } of pluginFolders(dir, init).folders) {
+  for (const { name, dir: folder } of folders) {
     try {
       const panel = panelFileIn(folder);
       const settings = statSync(join(folder, "plugin.json"), { throwIfNoEntry: false });
@@ -406,16 +410,28 @@ export function lineNavigationActionOf(value: unknown): LineNavigationAction {
   return { kind: "none" };
 }
 
+const codeKeys = new WeakMap<Plugin, string>();
+
+const loadedFrom = new WeakMap<Plugins, number>();
+
+export function generationOf(loaded: Plugins): number | undefined {
+  return loadedFrom.get(loaded);
+}
+
+export function codeKeyOf(plugin: Plugin): string {
+  return codeKeys.get(plugin) ?? "";
+}
+
 type ModuleLoad = (url: string) => Promise<Record<string, unknown>>;
 
 export async function loadPlugins(dir = pluginsDir(), load: ModuleLoad = (url) => import(url), init = initFileBeside(dir)): Promise<Plugins> {
   return loadSelected(pluginFolders(dir, init), load);
 }
 
-export async function loadSelected({ folders, problems }: PluginFolders, load: ModuleLoad = (url) => import(url)): Promise<Plugins> {
+export async function loadSelected({ folders, problems, generation = new Generation() }: PluginFolders, load: ModuleLoad = (url) => import(url)): Promise<Plugins> {
   const plugins: Plugin[] = [];
   for (const { name, dir: pluginDir, settings } of folders) {
-    const plugin = await loadFolder(name, pluginDir, load, problems, settings);
+    const plugin = await loadFolder(name, pluginDir, load, problems, generation, settings);
     if (plugin) plugins.push(plugin);
   }
   const lines = plugins.filter(plugin => plugin.line);
@@ -440,13 +456,19 @@ export async function loadSelected({ folders, problems }: PluginFolders, load: M
   if (links.length > 1) problems.push(`more than one plugin provides pullRequests: ${links.map(plugin => plugin.name).join(", ")}.`);
   const histories = plugins.filter(plugin => plugin.doneHistory);
   if (histories.length > 1) problems.push(`more than one plugin provides doneHistory: ${histories.map(plugin => plugin.name).join(", ")}.`);
-  return { plugins, problems };
+  const loaded = { plugins, problems };
+  loadedFrom.set(loaded, generation.id);
+  return loaded;
 }
 
-async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, problems: string[], configured?: unknown): Promise<Plugin | undefined> {
+async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, problems: string[], generation: Generation, configured?: unknown): Promise<Plugin | undefined> {
   const entry = join(pluginDir, "index.ts");
   try {
-    let module = await load(`${pathToFileURL(entry).href}?version=${statSync(entry).mtimeMs}`);
+    const codeKey = `${moduleVersion(generation, entry)}:${configured === undefined ? "" : inspect(configured, { depth: Infinity })}`;
+    let module = await load(moduleUrl(generation, entry)).catch((error: unknown) => {
+      markBroken(generation, entry);
+      throw error;
+    });
     if (configured !== undefined && module.configure !== undefined) {
       if (typeof module.configure !== "function") throw new Error("configure must be a function.");
       const provided = await module.configure(configured);
@@ -473,7 +495,7 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     if (typeof history === "string") problems.push(`plugin ${name}: ${history}`);
     const inboxSource = inboxSourceOf(module.inboxSource);
     if (typeof inboxSource === "string") problems.push(`plugin ${name}: ${inboxSource}`);
-    const requests = sourceIn(pluginDir);
+    const requests = sourceIn(pluginDir, generation);
     const contribution = module.lineContribution as LineContribution | undefined;
     if (contribution !== undefined && (!contribution || typeof contribution !== "object"
       || (contribution.groups === undefined && contribution.sender === undefined)
@@ -540,7 +562,7 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     if (typeof commandKeys === "string") problems.push(`plugin ${name}: ${commandKeys}`);
     const skills = join(pluginDir, "skills");
     const skillsDir = existsSync(skills) ? skills : undefined;
-    return {
+    const plugin: Plugin = {
       name,
       dir: pluginDir,
       ...(condition && { wakeCondition: condition }),
@@ -576,6 +598,8 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
       ...(settingsEditor && typeof settingsEditor !== "string" && { settingsEditor }),
       ...(skillsDir && { skillsDir }),
     };
+    codeKeys.set(plugin, codeKey);
+    return plugin;
   } catch (e) {
     problems.push(`plugin ${name} did not load: ${e instanceof Error ? e.message : String(e)}`);
     return undefined;

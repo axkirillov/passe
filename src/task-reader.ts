@@ -24,5 +24,5 @@ export type TaskReads = {
 
 export function taskReader(file: string, create?: (file: string) => Worker) {
   const worker = workerRequests<TaskReads, TaskRead>(file, "Task browser closed.", code => `Task reader exited (${code}). Refresh Tasks to try again.`, create);
-  return { read: worker.request, stop: worker.stop };
+  return { read: worker.request, renew: worker.renew, stop: worker.stop };
 }

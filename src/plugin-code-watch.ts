@@ -1,42 +1,60 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { ActivityUpdate } from "./activity.ts";
-import { initFileBeside, pluginFolders } from "./init-script.ts";
+import { fileStamp } from "./plugin-modules.ts";
 
-export const pluginCodeCheckMs = 15_000;
+export const pluginCodeCheckMs = 2_000;
 export const pluginsChangedCardId = "plugins-changed";
+export const reloadFailedCardId = "plugins-not-reloaded";
 
-const codeFile = /\.(?:[cm]?[jt]s)$/;
+const codeFile = /\.[cm]?[jt]s$/;
+const testFile = /\.test\.[cm]?[jt]s$/;
+const pageFile = /\.(?:html|css)$/;
 
-export function pluginCodeStamp(dir: string): string {
-  const stamps: string[] = [];
-  const walk = (folder: string) => {
+export type PluginFiles = { code: string[]; pages: string[] };
+
+export function pluginFiles(folders: Iterable<string>, extra: Iterable<string> = []): PluginFiles {
+  const code = new Set<string>(extra);
+  const pages = new Set<string>();
+  const walk = (folder: string, top: boolean) => {
     let entries;
     try { entries = readdirSync(folder, { withFileTypes: true }); } catch { return; }
     for (const entry of entries) {
       if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
       const path = join(folder, entry.name);
-      if (entry.isDirectory()) walk(path);
-      else if (entry.isFile() && codeFile.test(entry.name)) {
-        const stat = statSync(path, { throwIfNoEntry: false });
-        if (stat) stamps.push(`${path} ${stat.mtimeMs} ${stat.size}`);
-      }
+      const linked = top && entry.isSymbolicLink() ? statSync(path, { throwIfNoEntry: false }) : undefined;
+      if (entry.isDirectory() || linked?.isDirectory()) walk(path, false);
+      else if (!entry.isFile() && !linked?.isFile()) continue;
+      else if (pageFile.test(entry.name)) pages.add(path);
+      else if (codeFile.test(entry.name) && !testFile.test(entry.name)) code.add(path);
     }
   };
-  walk(dir);
-  const init = initFileBeside(dir);
-  const initStat = statSync(init, { throwIfNoEntry: false });
-  if (initStat) stamps.push(`${init} ${initStat.mtimeMs} ${initStat.size}`);
-  for (const folder of pluginFolders(dir, init).folders) if (!folder.dir.startsWith(join(dir, "/"))) walk(folder.dir);
-  return [...new Set(stamps)].sort().join("\n");
+  for (const folder of folders) walk(folder, true);
+  return { code: [...code].sort(), pages: [...pages].sort() };
+}
+
+export function stampOf(files: readonly string[], stampFor = fileStamp): string {
+  return files.flatMap(file => {
+    const stamp = stampFor(file);
+    return stamp ? [`${file} ${stamp}`] : [];
+  }).join("\n");
+}
+
+export function reloadFailedCard(problems: readonly string[]): ActivityUpdate {
+  return {
+    id: reloadFailedCardId,
+    state: "attention",
+    title: "Plugins did not reload",
+    detail: [...problems, "Passe keeps using the previous plugin code and tries again after the next change."].join("\n"),
+  };
 }
 
 export function pluginsChangedCard(): ActivityUpdate {
   return {
     id: pluginsChangedCardId,
     state: "offer",
-    title: "Plugins changed — restart passe to use them",
-    detail: "Passe keeps running the plugin code it loaded when it started.",
+    title: "Plugins changed — restart passe to finish loading them",
+    detail: "A plugin that changed has background work and no onStop hook, so passe keeps its old Activity code running.",
     action: "Restart",
   };
 }

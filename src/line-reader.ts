@@ -11,18 +11,24 @@ export function lineReader(file: string, create: (file: string) => Worker = (pat
   let worker: Worker | undefined;
   let sequence = 0;
   let stopped = false;
+  let outdated = false;
   let previous: Promise<unknown> = Promise.resolve();
   let pending: Pending | undefined;
 
   function discard(target: Worker, error: Error) {
     if (worker !== target) return;
     worker = undefined;
+    outdated = false;
     if (pending) {
       clearTimeout(pending.deadline);
       pending.reject(error);
       pending = undefined;
     }
     void target.terminate().catch(() => {});
+  }
+
+  function renewIdle() {
+    if (outdated && worker && !pending) discard(worker, new Error("line worker replaced"));
   }
 
   function ready(): Worker {
@@ -41,6 +47,7 @@ export function lineReader(file: string, create: (file: string) => Worker = (pat
       target.unref();
       if (reply.line) request.resolve(reply.line);
       else request.reject(new Error(reply.error ?? "line worker returned no line"));
+      renewIdle();
     });
     target.on("error", (error) => discard(target, error));
     target.on("exit", (code) => discard(target, new Error(`line worker exited (${code})`)));
@@ -78,6 +85,10 @@ export function lineReader(file: string, create: (file: string) => Worker = (pat
         signal.addEventListener("abort", abort, { once: true });
         sent.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
       });
+    },
+    renew(): void {
+      outdated = worker !== undefined;
+      renewIdle();
     },
     stop(): void {
       stopped = true;

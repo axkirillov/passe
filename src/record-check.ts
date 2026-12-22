@@ -273,6 +273,7 @@ export function recordChecker(file: string, create?: (file: string) => Worker) {
         if (stopped) worker.stop();
       }
     },
+    renew: worker.renew,
     stop() {
       stopped = true;
       if (!checking) worker.stop();

@@ -108,7 +108,9 @@ import { defaultsSource, prepareDefaults } from "./default-plugins.ts";
 import { initFileBeside } from "./init-script.ts";
 import { builtCommit, ghRunner, newerBuild, startInstall, startRestart, updateCheckMs, updateOffer, type Newer } from "./app-update.ts";
 import { fseventsdCheckMs, fseventsdFootprint, watchFseventsd } from "./fseventsd-watch.ts";
-import { pluginCodeCheckMs, pluginCodeStamp, pluginsChangedCardId, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
+import { activityRunner } from "./activity-plugins.ts";
+import { pluginCodeCheckMs, pluginsChangedCardId, reloadFailedCard, reloadFailedCardId, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
+import { pluginReloader, type Reload } from "./plugin-reload.ts";
 import { configuredJiraSite, reticket } from "./tickets.ts";
 import { rename as renameTask, type Renamed } from "./rename.ts";
 import { holdScreen, noteClosed, stillHere, sourceOwnsWindow } from "./presence.ts";
@@ -153,7 +155,6 @@ import { randomUUID } from "node:crypto";
 import { stableError, type ActivityUpdate } from "./activity.ts";
 import { errorOf, reportsOf, type ErrorReport } from "./error-report.ts";
 import {
-  activityPluginsIn,
   askCardIn,
   bundledAskCards,
   diffReviewIn,
@@ -193,7 +194,6 @@ import {
   type PluginDiffReview,
   type AskCardResult,
   type AskCardRunResult,
-  type PluginActivity,
   type PluginActivityApi,
   type Plugin,
   type Plugins,
@@ -471,8 +471,14 @@ function main() {
   let installingBuild = false;
   const guestHostUpdates = new Set<string>();
   let fseventsdPosted = false;
-  const pluginCodeLoaded = pluginCodeStamp(pluginsDir());
-  let pluginsChanged = false;
+  let reloadProblems: string[] = [];
+  let composeOutdated = false;
+  let actionsOutdated = false;
+  const plugins = pluginReloader(pluginsDir(), {
+    reloaded: usePluginReload,
+    failed: problems => { reloadProblems = problems; post(reloadFailedCard(problems)); },
+    recovered: () => { reloadProblems = []; post({ id: reloadFailedCardId, state: "attention", title: "", gone: true }); },
+  });
   let updateCards: UpdateCards = { restart: false };
   let configComplaint: string | undefined;
   const loadInboxSources = sourceCache();
@@ -495,20 +501,44 @@ function main() {
   const recovering = new Set<string>();
   const wakesReported = new Set<string>();
   const promptsReported = new Map<string, string>();
-  let activityHooks: { name: string; activity: PluginActivity }[] = [];
   const pluginActivityApi: PluginActivityApi = {
     harnessEnabled: id => harnesses().has(id),
     get taskHome() { return taskHome(); },
     post: (update) => { trackerView?.webContents.send("line:activity", update); },
     settingsProblems: dir => folderSettingsProblems(dir),
   };
-  function syncActivityPlugins(loaded: Plugins): typeof activityHooks {
+  const activities = activityRunner(pluginActivityApi, runActivityHook, () => showUpdates());
+  function syncActivityPlugins(loaded: Plugins) {
     for (const problem of loaded.problems) process.stderr.write(`passe: ${problem}\n`);
-    activityHooks = activityPluginsIn(loaded).map(({ plugin, activity }) => ({ name: plugin.name, activity }));
-    return activityHooks;
+    return activities.sync(loaded);
   }
-  async function reloadActivityPlugins(): Promise<typeof activityHooks> {
+  async function reloadActivityPlugins() {
     return syncActivityPlugins(await loadPlugins());
+  }
+  function usePluginReload({ folders, code }: Reload) {
+    if (code) {
+      for (const worker of [inventoryReads, lineScans, recordChecks, expoEnds, lifecycle]) worker.renew();
+      if (taskReads) {
+        taskReads.renew();
+        void taskReads.read({ kind: "warm" }).catch(() => {});
+      }
+      void reloadActivityPlugins();
+      void refreshTrackerPlugins();
+    }
+    for (const { name, dir } of loadedPlugins.plugins) if (folders.has(dir)) paneViews.get(name)?.view.webContents.reload();
+    const changed = (page?: string) => page !== undefined && [...folders].some(folder => page.startsWith(join(folder, "/")));
+    if (changed(composePage)) composeOutdated = true;
+    if (changed(waitingPage())) {
+      actionsOutdated = true;
+      renewActionsView();
+    }
+  }
+  function renewActionsView() {
+    if (!actionsOutdated || acting) return;
+    actionsOutdated = false;
+    actionsReady = false;
+    actionsView?.webContents.close();
+    actionsView = null;
   }
   function runActivityHook(name: string, run: () => void) {
     try { run(); }
@@ -687,6 +717,7 @@ function main() {
 
   app.whenReady().then(() => {
     const defaults = prepareDefaults(pluginsDir(), initFileBeside(pluginsDir()), defaultsSource(__dirname, build));
+    void plugins.start().catch(e => process.stderr.write(`passe: plugin reloading did not start: ${String(e)}\n`));
     reloadModels();
     protocol.handle(uiScheme, (request) => {
       const file = uiFile(request.url, __dirname);
@@ -1057,7 +1088,7 @@ function main() {
 
     if (!dark) for (const p of updatable()) setInterval(() => void checkHarness(p.model.id), p.updates!.every);
     if (!dark) setInterval(() => void checkBuild(), updateCheckMs);
-    if (!dark) setInterval(checkPluginCode, pluginCodeCheckMs);
+    setInterval(() => void plugins.poll().catch(e => process.stderr.write(`passe: plugin reload failed: ${String(e)}\n`)), pluginCodeCheckMs);
     if (!dark) {
       void checkFseventsd();
       setInterval(() => void checkFseventsd(), fseventsdCheckMs);
@@ -1284,11 +1315,8 @@ function main() {
       promptsReported.clear();
       themeReported = undefined;
       reportTheme();
-      void reloadActivityPlugins().then((plugins) => {
-        for (const { name, activity } of plugins) {
-          if (activity.onReady) runActivityHook(name, () => activity.onReady!(pluginActivityApi));
-        }
-      });
+      void reloadActivityPlugins().then(() => { activities.ready(); showUpdates(); });
+      if (reloadProblems.length) post(reloadFailedCard(reloadProblems));
     });
     if (!dark) view.webContents.once("did-finish-load", () => updatable().forEach(p => void checkHarness(p.model.id)));
     if (!dark) view.webContents.on("did-finish-load", () => {
@@ -1886,7 +1914,7 @@ function main() {
     endWorkflows();
     endBrowse();
     endActions();
-    if (composeView && composePage !== page) {
+    if (composeView && (composePage !== page || composeOutdated && !composeDirty)) {
       if (composing) {
         try {
           win.contentView.removeChildView(composeView);
@@ -2323,7 +2351,7 @@ function main() {
 
   function post(update: ActivityUpdate) {
     let current: ActivityUpdate = update;
-    for (const { name, activity } of activityHooks) {
+    for (const { name, activity } of activities.hooks()) {
       if (!activity.onPost) continue;
       let next: ActivityUpdate | null | undefined;
       try { next = activity.onPost(current, pluginActivityApi); }
@@ -2431,7 +2459,7 @@ function main() {
   }
 
   function showUpdates() {
-    const shown = showUpdateCards(updateCards, { build: buildOffered && updateOffer(buildOffered), pluginsChanged, installing: installingBuild });
+    const shown = showUpdateCards(updateCards, { build: buildOffered && updateOffer(buildOffered), pluginsChanged: activities.needsRestart(), installing: installingBuild });
     updateCards = shown.shown;
     for (const update of shown.posts) post(update);
   }
@@ -2480,11 +2508,6 @@ function main() {
     startInstall(build.tag);
   }
 
-  function checkPluginCode() {
-    pluginsChanged = pluginCodeStamp(pluginsDir()) !== pluginCodeLoaded;
-    showUpdates();
-  }
-
   async function checkFseventsd() {
     const watched = watchFseventsd(fseventsdPosted, await fseventsdFootprint());
     fseventsdPosted = watched.posted;
@@ -2514,7 +2537,7 @@ function main() {
       dir: done.dir,
       pane: done.pane,
     };
-    for (const { name, activity } of activityHooks) {
+    for (const { name, activity } of activities.hooks()) {
       if (activity.onErrorHandled) runActivityHook(name, () => activity.onErrorHandled!(handled, pluginActivityApi));
     }
   }
@@ -2605,6 +2628,7 @@ function main() {
         win.contentView.removeChildView(actionsView);
       } catch {}
     }
+    renewActionsView();
     afterOverlay();
   }
 
@@ -3535,6 +3559,7 @@ function main() {
     });
     view.setBackgroundColor("#00000000");
     composePage = page;
+    composeOutdated = false;
     composeReady = false;
     view.webContents.loadFile(page);
     view.webContents.on("did-finish-load", () => {

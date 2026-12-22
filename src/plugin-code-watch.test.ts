@@ -3,7 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ActivityUpdate } from "./activity.ts";
-import { pluginCodeStamp, pluginsChangedCardId, pluginsChangedNote, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
+import { pluginFiles, stampOf, pluginsChangedCardId, pluginsChangedNote, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
+
+const pluginCodeStamp = (folder: string) => stampOf(pluginFiles([folder]).code);
 
 const dir = mkdtempSync(join(tmpdir(), "passe-plugin-code-"));
 try {

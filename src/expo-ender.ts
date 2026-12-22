@@ -7,14 +7,20 @@ type Waiting = { resolve(): void; reject(error: Error): void };
 export function expoEnder(file: string, create: (file: string) => Worker = (path) => new Worker(path)) {
   let worker: Worker | undefined;
   let sequence = 0;
+  let outdated = false;
   const waiting = new Map<number, Waiting>();
 
   function lose(target: Worker, error: Error) {
     if (worker !== target) return;
     worker = undefined;
+    outdated = false;
     for (const one of waiting.values()) one.reject(error);
     waiting.clear();
     void target.terminate().catch(() => {});
+  }
+
+  function renewIdle() {
+    if (outdated && worker && waiting.size === 0) lose(worker, new Error("the expo worker was replaced"));
   }
 
   function ready(): Worker {
@@ -29,6 +35,7 @@ export function expoEnder(file: string, create: (file: string) => Worker = (path
       if (reply.error === undefined) one.resolve();
       else one.reject(new Error(reply.error));
       if (waiting.size === 0) target.unref();
+      renewIdle();
     });
     target.on("error", (error) => lose(target, error));
     target.on("exit", (code) => lose(target, new Error(`the expo worker exited (${code})`)));
@@ -48,6 +55,10 @@ export function expoEnder(file: string, create: (file: string) => Worker = (path
         try { target.postMessage({ id, ending: { cwd: ending.cwd, address: ending.address, dir: ending.dir } }); }
         catch (error) { lose(target, error instanceof Error ? error : new Error(String(error))); }
       });
+    },
+    renew(): void {
+      outdated = worker !== undefined;
+      renewIdle();
     },
     stop(): void {
       if (worker) lose(worker, new Error("the expo worker stopped"));

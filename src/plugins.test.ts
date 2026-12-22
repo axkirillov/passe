@@ -261,7 +261,7 @@ export const activity = { onPost: "nope" };
     "plugin bad-card: cli.name must be lowercase letters, digits, and hyphens, starting with a letter.",
     'plugin bad-card: askCard.kind must be lowercase letters, digits, and hyphens, starting with a letter.',
     "plugin bad-card: activity.onPost must be a function.",
-    "plugin empty-activity: activity needs at least one of onReady, onPost, onAction, onDismiss, onErrorHandled, onTaskDone.",
+    "plugin empty-activity: activity needs at least one of onReady, onStop, onPost, onAction, onDismiss, onErrorHandled, onTaskDone.",
   ]);
   rmSync(join(dir, "bad-card"), { recursive: true });
   rmSync(join(dir, "empty-activity"), { recursive: true });

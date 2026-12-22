@@ -4,14 +4,20 @@ export function workerRequests<Replies, Request extends { kind: keyof Replies }>
   let worker: Worker | undefined;
   let sequence = 0;
   let stopped = false;
+  let outdated = false;
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
 
   function discard(target: Worker, error: Error) {
     if (worker !== target) return;
     worker = undefined;
+    outdated = false;
     for (const request of pending.values()) request.reject(error);
     pending.clear();
     void target.terminate().catch(() => {});
+  }
+
+  function renewIdle() {
+    if (outdated && worker && !pending.size) discard(worker, new Error(closed));
   }
 
   function ready(): Worker {
@@ -26,6 +32,7 @@ export function workerRequests<Replies, Request extends { kind: keyof Replies }>
       if (reply.error !== undefined) request.reject(new Error(reply.error));
       else request.resolve(reply.value);
       if (!pending.size) target.unref();
+      renewIdle();
     });
     target.on("error", error => discard(target, error));
     target.on("exit", code => discard(target, new Error(exited(code))));
@@ -44,6 +51,10 @@ export function workerRequests<Replies, Request extends { kind: keyof Replies }>
         try { target.postMessage({ id, request }); }
         catch (error) { discard(target, error instanceof Error ? error : new Error(String(error))); }
       });
+    },
+    renew() {
+      outdated = worker !== undefined;
+      renewIdle();
     },
     stop() {
       stopped = true;

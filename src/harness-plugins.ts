@@ -1,11 +1,11 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
-import { createRequire } from "node:module";
 import { basename, join } from "node:path";
 import { harnessHost } from "./harness-host.ts";
 import { machineRunning } from "./machine.ts";
 import { agentDir, taskHome } from "./paths.ts";
 import { pluginsDir } from "./plugins.ts";
 import { initFileBeside, pluginFolders } from "./init-script.ts";
+import { pinnedId, requireModule } from "./plugin-modules.ts";
 import { loadPassConfig, passConfigFile } from "./passe-config.ts";
 import { validHarnessId } from "./harness-models.ts";
 import type { HarnessPlugin, Launch } from "./plugin-api.ts";
@@ -15,10 +15,11 @@ const installedIn = new WeakMap<HarnessPlugin, string>();
 export function loadHarnesses(dir: string, enabled?: string[]) {
   const found = new Map<string, HarnessPlugin>();
   if (enabled?.length === 0) return new Map<string, HarnessPlugin>();
-  for (const { dir: folder } of pluginFolders(dir).folders) {
+  const { folders, generation } = pluginFolders(dir);
+  for (const { dir: folder } of folders) {
     const file = join(folder, "harness.ts");
     if (!existsSync(file)) continue;
-    const plugin: HarnessPlugin = createRequire(file)(file).harnessPlugin;
+    const plugin: HarnessPlugin = requireModule(generation, file).harnessPlugin;
     const model = plugin?.model;
     if (enabled && validHarnessId(model?.id) && !enabled.includes(model.id)) continue;
     if (plugin?.version !== 1 || !validHarnessId(model?.id) || !model.label || !Array.isArray(model.efforts) || !model.efforts.length ||
@@ -41,7 +42,9 @@ export function loadHarnesses(dir: string, enabled?: string[]) {
 let cache: { dir: string; version: string; entries: Map<string, HarnessPlugin> } | undefined;
 export function harnesses() {
   const dir = pluginsDir();
-  const version = [dir, passConfigFile(), initFileBeside(dir)].map(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs).join(":");
+  const id = pinnedId();
+  const watched = id === undefined ? [dir, passConfigFile(), initFileBeside(dir)] : [passConfigFile()];
+  const version = [id, ...watched.map(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs)].join(":");
   if (!cache || dir !== cache.dir || version !== cache.version) {
     let enabled: string[] | undefined;
     try { enabled = loadPassConfig().harnesses; } catch { enabled = cache?.dir === dir ? [...cache.entries.keys()] : undefined; }

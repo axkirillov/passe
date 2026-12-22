@@ -64,6 +64,7 @@ export function windowLifecycle(file: string, invalidate: () => void = () => {},
     retireFirst: (first: FirstLaunch, replacement: string) => dispatch({ kind: "retireFirst", first, replacement }).catch(failed),
     retryFirst: (task: string, record: string) => dispatch({ kind: "retryFirst", task, record }).catch(failed),
     endFirst: (task: string, record: string) => dispatch({ kind: "endFirst", task, record }).catch(failed),
+    renew: worker.renew,
     stop: worker.stop,
   };
 }

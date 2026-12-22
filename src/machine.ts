@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, statSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import { loadPassConfig } from "./passe-config.ts";
 import { pluginsDir } from "./plugins.ts";
 import { initFileBeside, pluginFolders } from "./init-script.ts";
+import { pinnedId, requireModule } from "./plugin-modules.ts";
 
 import type { MachineProvider, OnMachine, Places, RunOptions } from "./plugin-api.ts";
 export type { MachineProvider, OnMachine };
@@ -12,11 +12,12 @@ export type { MachineProvider, OnMachine };
 const methods = { onMachine: true, onMac: true, routeFor: true, places: true, localPlaces: true, treeFor: true, cloneOnto: true, gitArgv: true, macLines: true, makeFolder: true, existsThere: true, machineRunning: true, machineOfPidDomain: true, runWords: true, sessionEnv: true, initialPrompt: true } satisfies Record<Exclude<keyof MachineProvider, "launchPrefix">, true>;
 
 export function loadMachineProvider(dir: string): MachineProvider | undefined {
-  const entries = pluginFolders(dir).folders.filter(folder => existsSync(join(folder.dir, "machine-provider.ts")));
+  const { folders, generation } = pluginFolders(dir);
+  const entries = folders.filter(folder => existsSync(join(folder.dir, "machine-provider.ts")));
   if (!entries.length) return undefined;
   if (entries.length > 1) throw new Error(`more than one plugin provides machines: ${entries.map(folder => folder.name).sort().join(", ")}.`);
   const file = join(entries[0]!.dir, "machine-provider.ts");
-  const { machineProvider } = createRequire(file)(file);
+  const { machineProvider } = requireModule(generation, file);
   for (const method of Object.keys(methods)) {
     if (typeof machineProvider?.[method] !== "function") throw new Error(`${file}: machineProvider needs a ${method} function.`);
   }
@@ -26,7 +27,7 @@ export function loadMachineProvider(dir: string): MachineProvider | undefined {
 let loaded: { dir: string; version?: string; provider?: MachineProvider } | undefined;
 function provider(): MachineProvider | undefined {
   const dir = pluginsDir();
-  const version = [dir, initFileBeside(dir)].map(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs).join(":");
+  const version = pinnedId()?.toString() ?? [dir, initFileBeside(dir)].map(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs).join(":");
   if (loaded?.dir !== dir || loaded.version !== version) loaded = { dir, version, provider: loadMachineProvider(dir) };
   return loaded.provider;
 }

@@ -113,6 +113,7 @@ export type HandledErrors = {
 };
 export type PluginActivity = {
   onReady?(passe: PluginActivityApi): void;
+  onStop?(passe: PluginActivityApi): void;
   onPost?(update: ActivityUpdate, passe: PluginActivityApi): ActivityUpdate | null | undefined;
   onAction?(id: string, passe: PluginActivityApi): void;
   onDismiss?(id: string, passe: PluginActivityApi): void;

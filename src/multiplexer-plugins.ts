@@ -1,5 +1,4 @@
 import { existsSync, statSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { Adapter, AdapterContext, MultiplexerPlugin, PaneAdapter } from "./plugin-api.ts";
 import { hostAddress, hostDetail, hostLive, hostLocation } from "./host-state.ts";
@@ -9,6 +8,7 @@ import { forgetPanes } from "./panes.ts";
 import { searchPath, taskHome } from "./paths.ts";
 import { pluginsDir } from "./plugins.ts";
 import { initFileBeside, pluginFolders } from "./init-script.ts";
+import { pinnedId, requireModule } from "./plugin-modules.ts";
 import { unsettingSessionMarkers, withoutSessionMarkers } from "./session-markers.ts";
 
 function context(): AdapterContext {
@@ -18,10 +18,11 @@ function context(): AdapterContext {
 export function loadMultiplexers(dir: string): Map<string, Adapter> {
   const plugins = new Map<string, MultiplexerPlugin>();
   const owners = new Map<string, string>();
-  for (const { name, dir: folder } of pluginFolders(dir).folders) {
+  const { folders, generation } = pluginFolders(dir);
+  for (const { name, dir: folder } of folders) {
     const file = join(folder, "multiplexer.ts");
     if (!existsSync(file)) continue;
-    const plugin: MultiplexerPlugin = createRequire(file)(file).multiplexerPlugin;
+    const plugin: MultiplexerPlugin = requireModule(generation, file).multiplexerPlugin;
     if (plugin?.version !== 1 || typeof plugin.create !== "function" || typeof plugin.id !== "string" || !/^[a-z][a-z0-9-]*$/.test(plugin.id)) throw new Error(`${file}: expected a version 1 multiplexer plugin.`);
     if (owners.has(plugin.id)) throw new Error(`Both ${owners.get(plugin.id)} and ${name} provide the ${plugin.id} multiplexer.`);
     owners.set(plugin.id, name);
@@ -38,7 +39,7 @@ export function loadMultiplexers(dir: string): Map<string, Adapter> {
 let cache: { dir: string; version?: string; entries: Map<string, Adapter> } | undefined;
 export function adapters(): Map<string, Adapter> {
   const dir = pluginsDir();
-  const version = [dir, initFileBeside(dir)].map(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs).join(":");
+  const version = pinnedId()?.toString() ?? [dir, initFileBeside(dir)].map(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs).join(":");
   if (!cache || dir !== cache.dir || version !== cache.version) cache = { dir, version, entries: loadMultiplexers(dir) };
   return cache.entries;
 }

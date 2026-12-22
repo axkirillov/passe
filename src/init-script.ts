@@ -1,10 +1,8 @@
-import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { threadId } from "node:worker_threads";
 import type { PasseInit } from "./plugin-api.ts";
+import { Generation, pinnedFor, requireModule, type Pinned } from "./plugin-modules.ts";
 
 export const starterDefaults: readonly string[] = ["pi", "session-host", "line", "expo", "settings-editor", "compose"];
 
@@ -18,25 +16,15 @@ export function starterInit(names: readonly string[] = starterDefaults): string 
 }
 
 export type PluginFolder = { name: string; dir: string; settings?: unknown };
-export type PluginFolders = { folders: PluginFolder[]; problems: string[] };
+export type PluginFolders = { folders: PluginFolder[]; problems: string[]; generation?: Generation };
+export type SelectedFolders = PluginFolders & { generation: Generation };
 export type UsedFolders = PluginFolders & { requested: string[] };
 
 export function initFileBeside(pluginsDir: string): string {
   return join(dirname(pluginsDir), "init.ts");
 }
 
-function freshRequire(file: string): Record<string, unknown> {
-  const version = createHash("sha1").update(readFileSync(file)).digest("hex").slice(0, 12);
-  const copy = join(dirname(file), `.${basename(file, ".ts")}-${process.pid}-${threadId}-${version}.ts`);
-  copyFileSync(file, copy);
-  try {
-    return createRequire(copy)(copy);
-  } finally {
-    rmSync(copy, { force: true });
-  }
-}
-
-export function readInit(file: string): UsedFolders {
+export function readInit(file: string, generation = pinnedFor(file)?.generation ?? new Generation()): UsedFolders {
   if (!existsSync(file)) return { folders: [], problems: [], requested: [] };
   const folders: PluginFolder[] = [];
   const requested: string[] = [];
@@ -64,7 +52,7 @@ export function readInit(file: string): UsedFolders {
     },
   };
   try {
-    const module = freshRequire(file);
+    const module = requireModule(generation, file);
     if (typeof module.default !== "function") return fallback(`${name} must export a default function that takes passe.`);
     const synchronous = `${name}'s default function must not be async.`;
     if (module.default.constructor.name === "AsyncFunction") return fallback(synchronous);
@@ -79,12 +67,25 @@ export function readInit(file: string): UsedFolders {
   return { folders, problems, requested };
 }
 
-export function pluginFolders(dir: string, init = initFileBeside(dir)): PluginFolders {
-  const used = readInit(init);
+export function installedDirs(dir: string): string[] {
+  return existsSync(dir) ? readdirSync(dir).sort().filter(name => !name.startsWith(".") && existsSync(join(dir, name, "index.ts"))) : [];
+}
+
+const frozen = new WeakMap<Pinned, SelectedFolders>();
+
+export function pluginFolders(dir: string, init = initFileBeside(dir)): SelectedFolders {
+  const held = pinnedFor(init);
+  if (!held) return selectFolders(dir, init, new Generation(), installedDirs(dir));
+  const selected = frozen.get(held) ?? selectFolders(dir, init, held.generation, held.dirs);
+  frozen.set(held, selected);
+  return { ...selected, folders: [...selected.folders], problems: [...selected.problems] };
+}
+
+function selectFolders(dir: string, init: string, generation: Generation, installed: readonly string[]): SelectedFolders {
+  const used = readInit(init, generation);
   const folders = [...used.folders];
   const problems = [...used.problems];
   const chosen = new Map(used.folders.map(folder => [folder.name, folder]));
-  const installed = existsSync(dir) ? readdirSync(dir).sort().filter(name => !name.startsWith(".") && existsSync(join(dir, name, "index.ts"))) : [];
   for (const name of installed) {
     const folder = { name, dir: join(dir, name) };
     const same = chosen.get(name);
@@ -102,5 +103,5 @@ export function pluginFolders(dir: string, init = initFileBeside(dir)): PluginFo
     }
     else if (resolve(same.dir) !== resolve(folder.dir) && !existsSync(join(folder.dir, ".passe-plugin.json"))) problems.push(`${basename(init)} uses ${same.dir} and ${folder.dir} is also named ${name}; passe loads the one in ${basename(init)}.`);
   }
-  return { folders, problems };
+  return { folders, problems, generation };
 }

@@ -12,17 +12,23 @@ export function roundReader(file: string, create: (file: string) => Worker = (pa
   let worker: Worker | undefined;
   let sequence = 0;
   let stopped = false;
+  let outdated = false;
   const pending = new Map<number, Pending>();
 
   function discard(target: Worker, error: Error) {
     if (worker !== target) return;
     worker = undefined;
+    outdated = false;
     for (const request of pending.values()) {
       request.detach();
       request.reject(error);
     }
     pending.clear();
     void target.terminate().catch(() => {});
+  }
+
+  function renewIdle() {
+    if (outdated && worker && pending.size === 0) discard(worker, new Error("round inventory worker replaced"));
   }
 
   function ready(): Worker {
@@ -38,6 +44,7 @@ export function roundReader(file: string, create: (file: string) => Worker = (pa
       if (reply.inventory) request.resolve(reply.inventory);
       else request.reject(new Error(reply.error ?? "round inventory worker returned no result"));
       if (pending.size === 0) target.unref();
+      renewIdle();
     });
     target.on("error", (error) => discard(target, error));
     target.on("exit", (code) => discard(target, new Error(`round inventory worker exited (${code})`)));
@@ -60,6 +67,10 @@ export function roundReader(file: string, create: (file: string) => Worker = (pa
         try { target.postMessage(id); }
         catch (error) { discard(target, error instanceof Error ? error : new Error(String(error))); }
       });
+    },
+    renew(): void {
+      outdated = worker !== undefined;
+      renewIdle();
     },
     stop(): void {
       stopped = true;
