@@ -5,7 +5,7 @@ import { sessionsForBackend } from "./pane-server.ts";
 import { commands, stopServer, type ServerIo } from "../plugins/tmux/restart.ts";
 
 function session(pid: number, extra: Partial<Session> = {}): Session {
-  return { agent: "claude", pid, sessionId: `s-${pid}`, cwd: `/w/${pid}`, worktree: `w${pid}`, address: `w${pid}:@1.%1` } as Session;
+  return { agent: "claude", pid, sessionId: `s-${pid}`, cwd: `/w/${pid}`, worktree: `w${pid}`, address: `w${pid}:@1.%1`, ...extra } as Session;
 }
 
 function machine(over: Partial<ServerIo> & { dies?: Set<number>; serverLingers?: boolean; respawned?: boolean } = {}) {
@@ -38,7 +38,7 @@ function machine(over: Partial<ServerIo> & { dies?: Set<number>; serverLingers?:
 }
 
 {
-  const sessions = [session(1), { ...session(2), address: undefined }, session(3), session(4, { address: "zellij/other" })];
+  const sessions = [session(1), session(2, { address: undefined }), session(3), session(4, { address: "zellij/other" })];
   const taken = sessionsForBackend("tmux", sessions);
   assert.deepEqual(taken.map((s) => s.pid), [1, 3]);
   const { io, alive, log } = machine();
