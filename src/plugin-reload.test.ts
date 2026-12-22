@@ -54,7 +54,7 @@ const nestedWord = () => {
 try {
   await reloader.start();
   await settle();
-  assert.deepEqual(reloads, [], "nothing reloads while no file changes");
+  assert.equal(reloads.length, 0, "nothing reloads while no file changes");
   assert.equal(await label(), "one");
   assert.equal(harnesses().get("demo")?.model.label, "One");
   const still = (await loadPlugins()).plugins.find(plugin => plugin.name === "still")!.errorAction;
@@ -73,7 +73,7 @@ try {
   assert.deepEqual(harnesses().get("demo")?.launch({} as never).argv, ["two"], "entry files see their new helpers");
   assert.deepEqual(nestedWord(), ["two"], "createRequire inside a plugin sees the new file");
   assert.equal((await loadPlugins()).plugins.find(plugin => plugin.name === "still")!.errorAction, still, "an unchanged plugin keeps its objects");
-  assert.deepEqual(failures, [], "a plugin that was already broken does not block a reload");
+  assert.equal(failures.length, 0, "a plugin that was already broken does not block a reload");
   console.log("ok   a reload replaces changed plugin code and leaves the rest alone");
 
   write("config/demo/launch.ts", `export const launch = ;`);
