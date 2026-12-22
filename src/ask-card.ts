@@ -11,6 +11,11 @@ export type Rect = Size & { x: number; y: number };
 
 export const askCardEdges = { header: 52, footer: 60, frame: 2, widest: 760, widthShare: 0.88, topShare: 0.07, heightShare: 0.8, leastText: 96 };
 
+export function documentStage(now: { card: boolean; closedCardOnPage: boolean; reading: boolean; editing: boolean }): "card" | "aside" | "full" {
+  if (now.card && !now.reading && !now.editing) return "card";
+  return now.card || now.closedCardOnPage ? "aside" : "full";
+}
+
 export const relayTextHeight = `(() => {
   const content = document.querySelector(".cm-content");
   const scroller = document.querySelector(".cm-scroller");

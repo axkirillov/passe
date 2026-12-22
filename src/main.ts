@@ -128,7 +128,7 @@ import type { PastRequest, ReaderProcess, RequestReader } from "./plugin-api.ts"
 import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
-import { askCardLayout, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
+import { askCardLayout, documentStage, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
 import { cardOwner } from "./card-wake.ts";
 import { cardName, closeCard } from "./cards.ts";
 import { forget, restore } from "./restore.ts";
@@ -280,6 +280,7 @@ const settingsSays: Record<Exclude<Target["kind"], "workflow">, string> = {
 
 const pollMs = 120;
 const askCardFitMs = 300;
+const loadAborted = -3;
 const scanMs = 2_000;
 const wakeCheckMs = 5_000;
 const inboxCheckMs = 5_000;
@@ -423,6 +424,7 @@ function main() {
   let askCardView: WebContentsView | null = null;
   let askCardFor: LiveAskCard | null = null;
   let shownFace: AskCardFace | null = null;
+  let closedCardOnPage = false;
   const liveAskCards = new Map<string, LiveAskCard>();
   let pendingCardJump: { source?: string; ticketName?: string; until: number } | null = null;
   let askCardText: number | null = null;
@@ -1444,6 +1446,7 @@ function main() {
         void mountPluginAskCard(created);
       }
     }
+    closedCardOnPage = !next && (closedCardOnPage || !!askCardFor);
     askCardFor = next;
     askCardText = null;
     if (askCardFor) showAskFace();
@@ -1697,7 +1700,14 @@ function main() {
     return view;
   }
 
+  function closedCardGone() {
+    if (!closedCardOnPage) return;
+    closedCardOnPage = false;
+    if (win) layout(win);
+  }
+
   function makeDocView(): WebContentsView {
+    closedCardOnPage = false;
     const view = new WebContentsView({
       webPreferences: { preload: join(__dirname, "document-preload.cjs"), contextIsolation: true, nodeIntegration: false },
     });
@@ -1706,13 +1716,17 @@ function main() {
       noteDocumentLoaded();
       if (cardName(showing) && view.webContents.getURL() === showing) keepKeys();
     });
+    view.webContents.on("dom-ready", () => {
+      if (!cardName(view.webContents.getURL())) closedCardGone();
+    });
     watchResponsive(view, "document");
     view.webContents.on("focus", () => { terminal.leave(); leaveLine(); });
     view.webContents.on("destroyed", () => {
       if (!quitting) dismissed();
     });
-    view.webContents.on("did-fail-load", (_e, code, description, url) => {
+    view.webContents.on("did-fail-load", (_e, code, description, url, isMainFrame) => {
       process.stderr.write(`passe: the document pane would not load ${url} (${code} ${description})\n`);
+      if (isMainFrame && code !== loadAborted) closedCardGone();
     });
     claimKeys(view);
     return view;
@@ -1752,12 +1766,14 @@ function main() {
     tick();
   }
 
-  function placeAskCard(w: BaseWindow, card: Rect) {
+  function placeAskCard(w: BaseWindow, card: Rect, covered: boolean) {
     if (!askCardView || !docView) return;
     const { width, height } = w.getContentBounds();
     askCardView.setBounds({ x: 0, y: 0, width, height });
     const children = w.contentView.children;
-    if (children.at(-2) !== askCardView || children.at(-1) !== docView) {
+    const documentAt = children.indexOf(docView);
+    const placed = documentAt > 0 && children[documentAt - 1] === askCardView && (covered || documentAt === children.length - 1);
+    if (!placed) {
       const typing = docView.webContents.isFocused();
       for (const view of [askCardView, docView]) {
         try {
@@ -1766,6 +1782,7 @@ function main() {
         } catch {}
       }
       if (typing) docView.webContents.focus();
+      if (covered) raiseOverlay();
     }
     whenLoaded(askCardView, () => askCardView?.webContents.send("askCard:place", card));
   }
@@ -1861,14 +1878,15 @@ function main() {
     const documentBounds = { x: documentLeft, y: 0, width: documentWidth, height };
     linkedEditor.sync(documentBounds, covered);
     const terminalHeight = terminal.sync(documentBounds, covered || linkedEditor.active());
-    const carded = !!askCardFor && !covered && !readView && !linkedEditor.active();
+    const stage = documentStage({ card: !!askCardFor, closedCardOnPage, reading: !!readView, editing: linkedEditor.active() });
+    const carded = stage === "card";
     const prompt = carded && !!shownFace?.prompt;
     const documentArea = { x: documentLeft, y: 0, width: documentWidth, height: height - terminalHeight };
     const fitted = carded ? askCardLayout({ width, height }, askCardText, hasCommandSubtitle(shownFace) ? askHeaderHeight : null) : null;
     askCardView?.setVisible(carded);
     docView?.setVisible(!prompt);
-    if (fitted) placeAskCard(w, fitted.card);
-    if (!linkedEditor.active()) docView?.setBounds(fitted ? fitted.text : documentArea);
+    if (fitted) placeAskCard(w, fitted.card, covered);
+    if (!linkedEditor.active()) docView?.setBounds(fitted ? fitted.text : stage === "aside" ? { ...documentArea, x: width } : documentArea);
     if (composing) composeView?.setBounds({ x: 0, y: 0, width, height });
     if (browsing) booksView?.setBounds({ x: 0, y: 0, width, height });
     if (pruning) treesView?.setBounds({ x: 0, y: 0, width, height });
