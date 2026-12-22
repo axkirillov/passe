@@ -442,6 +442,26 @@ try {
   assert.equal(settledFirst.state().index, 1);
   settledFirst.dispose();
 
+  const fast = fixture();
+  await fast.start();
+  const first = fast.current();
+  assert.equal((await endPhase(first, "Ready for design.", undefined, fast.io)).ok, true);
+  const second = fast.current();
+  const queued = await endPhase(second, "Research again.", "research", fast.io);
+  assert.equal(queued.ok, true);
+  assert.equal(fast.spawns().length, 2);
+  assert.equal(fast.state().retiring?.sessionId, first.sessionId);
+  assert.equal(fast.state().next, 0);
+  second.status = "idle";
+  first.status = "idle";
+  await fast.tick();
+  assert.equal(fast.state().retiring, undefined);
+  await fast.tick();
+  assert.equal(fast.state().index, 0);
+  assert.equal(fast.spawns().length, 3);
+  assert.ok(fast.messages.get(fast.current().sessionId)!.includes("Research again."));
+  fast.dispose();
+
   const slow = fixture();
   await slow.start();
   const researcher = slow.current();

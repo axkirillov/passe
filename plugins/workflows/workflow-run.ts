@@ -224,7 +224,7 @@ export function latch(run: Run, index = run.index): string { return join(latchDi
 
 export type PhaseEnd = { ok: true; note: string; final: boolean } | { ok: false; why: string };
 
-export function phaseDone(source: Identity, note: string, next?: string): PhaseEnd {
+export function phaseDone(source: Identity, note: string, next?: string): PhaseEnd & { deferred?: true } {
   const found = forSession(source as Session);
   if (!found || found.status !== "running") return { ok: false, why: "this session has no running workflow phase." };
   const release = lock(found);
@@ -246,6 +246,7 @@ export function phaseDone(source: Identity, note: string, next?: string): PhaseE
     else if (alreadyDone && target !== undefined) delete run.next;
     if (target !== undefined) persist(run);
     const moving = alreadyDone && target === undefined && run.next !== undefined ? run.next : target;
+    if (run.retiring) return { ok: true, final: false, deferred: true, note: `Phase ${run.phases[run.index].name} is done. Passe will continue once the previous session closes and this turn ends. Stop here.` };
     return { ok: true, final: false, note: `phase ${run.phases[run.index].name} ${alreadyDone ? "was already" : "is"} done. ${moveNote(run, moving)} stop here.` };
   } finally { release(); }
 }

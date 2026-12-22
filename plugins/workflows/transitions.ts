@@ -14,7 +14,7 @@ export async function finishPhase(source: Session, note: string, next: string | 
     if (missing) return { ok: false, why: missing };
   }
   const ended = workflows.phaseDone(source, note, next);
-  if (!ended.ok || ended.final) return ended;
+  if (!ended.ok || ended.final || ended.deferred) return ended;
   if (host.heldByRequest(source)) return { ...ended, note: `${ended.note} A request window is open, so the next phase starts once it is answered and this session ends its turn.` };
   const moved = await io.handoff(source, { advance: true, retireAfterTurn: true });
   return moved.ok ? { ok: true, final: false, note: moved.note } : { ok: false, why: `the phase is done, but the next phase did not start: ${moved.why}` };
