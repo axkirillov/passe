@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { slug, taskOf } from "./about.ts";
+import { cardServer } from "./card-wake.ts";
 import { askOf } from "./ask.ts";
 import type { Session } from "./line.ts";
 import { binary, firstLine, runGit } from "./git.ts";
@@ -151,8 +152,8 @@ async function removeUnlocked(
   return { ok: true, note: kept.length ? `the worktree is gone; ${kept.join("; ")}.` : undefined };
 }
 
-export function closeSession(session: Session): Closed {
-  if (!end(session)) {
+export function closeSession(session: Session, keep?: number): Closed {
+  if (!end(session, keep)) {
     return { ok: false, why: `the session in ${session.worktree} would not close and is still running where it was.` };
   }
   return { ok: true, note: `Closed ${session.worktree}.` };
@@ -163,7 +164,7 @@ export function closeNoted(session: Session, request: Parked): Closed {
   if (!still || still.notedAt === undefined || !sameOwner(session, still)) {
     return { ok: false, why: "the request to end it changed before it was closed" };
   }
-  const closed = closeSession(session);
+  const closed = closeSession(session, cardServer(still));
   if (!closed.ok || !session.address || !isHost(session.address)) return closed;
   return { ...closed, exit: inspectHost(session.address) };
 }
@@ -218,15 +219,19 @@ function dropParked(key: string): void {
   if (readParked(key)?.mode === "park") forgetParked(key);
 }
 
-function end(session: Session): boolean {
+function end(session: Session, keep?: number): boolean {
   if (!session.address && (session.host || isHost(session.pane))) return false;
-  const ended = session.address ? endPane(session.address, session.pid) : signal(session.pid);
+  const ended = session.address ? endPane(session.address, session.pid, keep) : signal(session.pid);
   if (ended) harnesses().get(session.agent)?.forget?.(session);
   return ended;
 }
 
-function endPane(address: string, pid: number): boolean {
-  if (!isHost(address)) reapOnceGone(snapshotPane(pid));
+function endPane(address: string, pid: number, keep?: number): boolean {
+  if (!isHost(address)) {
+    const pane = snapshotPane(pid);
+    if (pane && keep) pane.pids = pane.pids.filter(child => child !== keep);
+    reapOnceGone(pane);
+  }
   return killSession(address);
 }
 

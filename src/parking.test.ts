@@ -1,5 +1,8 @@
 import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-catalog.ts";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -208,6 +211,49 @@ try {
   assert.equal(typeof read(keyOf(self))?.notedAt, "number");
   assert.deepEqual(sent.length, 1, "a session that parks itself is sent nothing");
   forget(keyOf(self));
+
+  const { cardCondition, cardOwner, pendingCard } = await import("./card-wake.ts");
+  const { closeCard } = await import("./cards.ts");
+  const { writeAsk, markDeclined, markWorking, writeReply, writeResult } = await import("./ask.ts");
+  waitHost.useWakeConditions([cardCondition, relayFixture.wakeCondition]);
+  for (const action of ["merge", "decline", "feedback", "failure"]) {
+    const cwd = tree("pending-" + action);
+    const owner = session(cwd, "sid-" + action);
+    const file = writeAsk("merge", owner, "Merge this change?");
+    const server = fork(new URL("./session-main.ts", import.meta.url), ["--serve-card"], { detached: true, stdio: "inherit" });
+    const exited = once(server, "exit");
+    try {
+      server.send({ file, cwd, owner: cwd, declinedText: "not yet" });
+      for (let n = 0; n < 200 && !pendingCard(owner.sessionId) && server.exitCode === null; n++) await delay(25);
+      assert.equal(pendingCard(owner.sessionId)?.server, server.pid);
+      assert.equal(pendingCard("different-session"), undefined);
+      assert.equal(parkCaller(owner, "Check the decision.", { command: "false", waitingOn: "merge" }).ok, true);
+      const record = settled(keyOf(cwd))!;
+      assert.equal(cardOwner([record], file)?.cwd, cwd);
+      server.disconnect();
+      if (action === "merge") await delay(1250);
+      assert.equal(cardCondition.status(record), "waiting");
+      if (action === "decline") markDeclined(file);
+      if (action === "feedback") writeReply(file, "Please fix the test");
+      if (action === "merge" || action === "failure") markWorking(file);
+      closeCard(file);
+      if (action === "merge" || action === "failure") {
+        assert.equal(cardCondition.status(record), "waiting");
+        writeResult(file, action === "merge" ? { ok: true, note: "Merged #7" } : { ok: false, why: "Head changed" });
+      }
+      assert.equal((await exited)[0], 0);
+      const waiting = waitHost.waiting()!;
+      const ready = await waiting.check({ now: Date.now(), records: [record] });
+      assert.equal(ready.length, 1);
+      assert.equal(waiting.startsAtOnce(ready[0]), true);
+      assert.match(wakeMessage(record), action === "merge" ? /Merged #7/ : action === "decline" ? /not yet/ : action === "feedback" ? /Please fix the test/ : /Head changed/);
+      assert.deepEqual(await waiting.check({ now: Date.now(), records: ready }), []);
+    } finally {
+      if (server.exitCode === null) server.kill();
+      forget(keyOf(cwd));
+    }
+  }
+  waitHost.useWakeConditions([relayFixture.wakeCondition]);
 
   const book = join(home, "task", "tasks", "a-book", "log");
   mkdirSync(book, { recursive: true });

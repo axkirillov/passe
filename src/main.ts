@@ -129,6 +129,7 @@ import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
 import { askCardLayout, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
+import { cardOwner } from "./card-wake.ts";
 import { cardName, closeCard } from "./cards.ts";
 import { forget, restore } from "./restore.ts";
 import { newestTree, reopenConversation, reopenTask } from "./reopen.ts";
@@ -1479,13 +1480,13 @@ function main() {
         data: readAskData(card.file),
         taskHome: taskHome(),
         session: async () => {
-          const foundSession = await drawnSession(card.sessionId);
+          const foundSession = await drawnSession(card.sessionId) ?? cardOwner(scheduledRecords(), card.file);
           return foundSession
             ? {
                 sessionId: foundSession.sessionId,
                 cwd: foundSession.cwd,
                 worktree: foundSession.worktree,
-                ...(foundSession.named && { named: foundSession.named }),
+                ...("named" in foundSession && typeof foundSession.named === "string" && { named: foundSession.named }),
               }
             : undefined;
         },

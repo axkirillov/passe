@@ -96,7 +96,7 @@ export type AskCardInstance = {
   press(buttonId: string): Promise<AskCardResult> | AskCardResult;
   dispose?(): void;
 };
-export type PluginAskCard = { kind: string; open(ctx: AskCardContext): AskCardInstance };
+export type PluginAskCard = { kind: string; wakeOnAnswer?: boolean; open(ctx: AskCardContext): AskCardInstance };
 
 export type PluginActivityApi = {
   harnessEnabled(id: string): boolean;

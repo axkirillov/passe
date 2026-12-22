@@ -1,3 +1,4 @@
+import { pendingCard } from "./card-wake.ts";
 import { existsSync } from "node:fs";
 
 import { linked, taskOf } from "./about.ts";
@@ -103,6 +104,7 @@ export function parkCaller(session: Session, note: string, wake?: Wake): Result 
   if (asked?.mode === "archive") {
     return { ok: false, why: `${session.worktree} is being archived; run passe archive --message <file.md> instead.` };
   }
+  if (waiting()) wake = pendingCard(session.sessionId) ?? wake;
   const asking = asked ? undefined : askingFor(session);
   if (asking && !asking.ok) return asking;
   const step = noteStep(session, asked ? pendingIntent(asked) : wake ? "schedule" : "park", "passe park ran", asked);

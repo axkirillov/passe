@@ -27,6 +27,7 @@ import { byFile, harnesses } from "./harness-plugins.ts";
 import { requireProfile } from "./harness-models.ts";
 import { defaultHarness } from "./models.ts";
 import { conversationFile } from "./conversation.ts";
+import { requestCard } from "./card-server.ts";
 import { openCard } from "./card-document.ts";
 import { sessionsFromCli } from "./sessions-cli.ts";
 import { framed, liveTransport, parseSend, sendTo } from "./send-cli.ts";
@@ -187,7 +188,8 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
         const guest = onMachine(cwd);
         return guest ? { cwd: "/", argv: runWords(guest.machine, argv, { cwd: guest.inside }) } : { cwd, argv };
       },
-      ask: (options: PluginAskOptions) => ask(options.kind, options.message, options.data, undefined, options.declinedText ?? "not done"),
+      ask: (options: PluginAskOptions) => ask(options.kind, options.message, options.data, undefined, options.declinedText ?? "not done",
+        loaded.plugins.some(p => p.askCard?.kind === options.kind && p.askCard.wakeOnAnswer === true)),
       workflows: workflowCommands,
     };
     if (args[0] === "schedule") {
@@ -409,10 +411,12 @@ async function ask(
   data?: unknown,
   asker?: Pick<Session, "sessionId" | "cwd">,
   declinedText?: string,
+  persistent = false,
 ): Promise<number> {
   const source = asker ?? askOwner(kind, caller());
   const file = writeAsk(kind, source, message, new Date(), data);
   const cwd = askCwd(source.cwd, file);
+  if (persistent) return requestCard({ file, cwd, owner: source.cwd, declinedText });
   const card = await openCard(file, cwd, taskOf(cwd), process.env.PASSE_SESSION);
   const stop = () => {
     card.close();

@@ -1,3 +1,4 @@
+import { cardCondition } from "./card-wake.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -14,7 +15,9 @@ function anyInstalled(dir: string): boolean {
 
 export function initWaiting(loaded?: Plugins, dir = pluginsDir()): Plugins | Promise<Plugins> {
   if (loaded) {
-    useWakeConditions(loaded.plugins.flatMap(p => p.wakeCondition ? [p.wakeCondition] : []));
+    const conditions = loaded.plugins.flatMap(p => p.wakeCondition ? [p.wakeCondition] : []);
+    if (loaded.plugins.some(p => p.askCard?.wakeOnAnswer)) conditions.unshift(cardCondition);
+    useWakeConditions(conditions);
     const plugin = installedWaitingIn(loaded);
     const owner = plugin && loaded.plugins.find(one => one.waiting === plugin);
     const started = plugin && startWaiting(plugin);
