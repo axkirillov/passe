@@ -2853,6 +2853,11 @@ menu keeps it closed when the result arrives. Actions still validate current sta
 running. Each synchronous line scan also uses one pane snapshot for both pane membership
 and transcript binding.
 
+Parking and archiving stop the session in the lifecycle worker, so the window keeps answering
+while the host confirms the exit. The worker rereads the request first and stops nothing if it
+changed. The session is recorded as parked, and an archived worktree is removed, only after the
+exit is confirmed.
+
 Opening a live row's log also reads fresh process and pane snapshots asynchronously.
 An invalidated reading is retried rather than used to choose a log. A newer log,
 page, document or task-history selection cancels the pending lookup, as do closing the

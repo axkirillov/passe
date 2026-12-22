@@ -17,7 +17,7 @@ import { endSession, rememberSession } from "./task-history.ts";
 import { chased, forget as forgetRequest, keyOf, noted, noteText, pendingRequest, read as readRequest, sameOwner, unask, waiting, type EndsTask, type Parked, type Stalled } from "./parked.ts";
 import { askingFor, logOr, running, transcriptOr, workflowHandedTo } from "./parking.ts";
 import type { Places } from "./repo-places.ts";
-import { closeSession, isWorktree, removeTree } from "./teardown.ts";
+import { closeNoted, closeSession, isWorktree, removeTree, type CloseNoted } from "./teardown.ts";
 import { landed, sizeOf, type SendLater, type Sent } from "./send.ts";
 import { abandonStep, beginStep, currentStop, discardStop, finishStep, noteStep, pendingProcessAlive, requestStop, type HostFacts } from "./record-steps.ts";
 import { advanceLeaving } from "./session-record.ts";
@@ -177,7 +177,7 @@ export function archiveCaller(session: Session, note: string): Result {
 
 export type Settling = {
   sessions: Session[];
-  close?: (session: Session) => { ok: boolean; why?: string };
+  close?: CloseNoted;
   alive?: (pid: number) => boolean;
   now?: () => number;
   current?: () => boolean;
@@ -190,7 +190,7 @@ const settling = new Set<string>();
 
 export async function settleArchiving({
   sessions,
-  close = closeSession,
+  close = closeNoted,
   alive = running,
   now = Date.now,
   current = () => true,
@@ -201,7 +201,7 @@ export async function settleArchiving({
   const out: Result[] = [];
   for (const one of waiting("archive")) {
     if (!current()) break;
-    if (!currentStop(one, sessions, hostFacts) || settling.has(one.key)) continue;
+    if (settling.has(one.key) || !currentStop(one, sessions, hostFacts)) continue;
     const settled = await settleOne(one, sessions, close, alive, now, places, hostFacts);
     if (!settled) continue;
     out.push(settled.result);
@@ -229,9 +229,17 @@ async function settleOne(
   }
 
   let ended: boolean | undefined;
+  let facts = hostFacts;
   settling.add(one.key);
   const result = await takeAway(one, now, {
-    ...(live ? { close: () => close(live) } : {}),
+    ...(live ? {
+      close: async () => {
+        const done = await close(live, one);
+        if (one.recordId && done.exit) facts = { ...hostFacts, [one.recordId]: done.exit };
+        return done;
+      },
+    } : {}),
+    asked: () => pendingRequest(one) !== undefined,
     endHistory: true,
     ...(still.binned ? { binned: true as const } : {}),
     note: noteText(one.key) ?? "",
@@ -243,12 +251,12 @@ async function settleOne(
     kept: () => {
       ended = true;
       unask(one);
-      finishStep(one, "archived", still.binned ? "put in the bin" : "archived");
+      finishStep(one, "archived", still.binned ? "put in the bin" : "archived", {}, facts);
     },
     closedWithoutArchive: () => {
       ended = true;
       unask(one);
-      finishStep(one, "ended", "closed without archive; worktree and repository were gone");
+      finishStep(one, "ended", "closed without archive; worktree and repository were gone", {}, facts);
     },
   }, places).finally(() => settling.delete(one.key));
   return { request: still, result, ...(ended !== undefined ? { ended } : {}) };
@@ -272,7 +280,8 @@ export async function archiveParked(record: Parked, now: () => number = Date.now
 
 type Ending = {
   current?: () => boolean;
-  close?: () => { ok: boolean; why?: string };
+  asked?: () => boolean;
+  close?: () => Promise<{ ok: boolean; why?: string }>;
   endHistory: boolean;
   note?: string;
   binned?: true;
@@ -295,7 +304,7 @@ async function takeAway(one: Leaving, now: () => number, ending: Ending, places?
   if (!held.ok) {
     if (missing && ending.closedWithoutArchive) {
       if (ending.close) {
-        const done = ending.close();
+        const done = await ending.close();
         if (!done.ok) {
           return {
             ok: false,
@@ -319,13 +328,17 @@ async function takeAway(one: Leaving, now: () => number, ending: Ending, places?
   }
 
   if (ending.close) {
-    const done = ending.close();
+    const done = await ending.close();
     if (!done.ok) {
       await unpin(held.state.main, [held.state.headRef, held.state.stashRef]);
       return {
         ok: false,
         why: `${one.worktree} wrote its handoff but would not close: ${done.why ?? "unknown"}`,
       };
+    }
+    if (ending.asked && !ending.asked()) {
+      await unpin(held.state.main, [held.state.headRef, held.state.stashRef]);
+      return { ok: false, why: `${one.worktree} closed, but its request changed; its worktree was kept.` };
     }
   }
 

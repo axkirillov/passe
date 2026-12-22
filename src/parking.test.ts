@@ -109,14 +109,14 @@ try {
   assert.equal(memberships(taskId).sessions[0].endedAt, undefined);
 
   const live = session(one, "sid-one");
-  assert.deepEqual(settleParking({ sessions: [live], close: () => ({ ok: true }) }), []);
+  assert.deepEqual(await settleParking({ sessions: [live], close: () => ({ ok: true }) }), []);
   assert.equal(read(keyOf(one))?.parkedAt, undefined);
-  assert.deepEqual(settleParking({ sessions: [live], close: () => ({ ok: true }) }), []);
+  assert.deepEqual(await settleParking({ sessions: [live], close: () => ({ ok: true }) }), []);
   assert.equal(read(keyOf(one))?.parkedAt, undefined);
 
   noted(keyOf(one), "Stopped after the store.\n");
   let closed: string[] = [];
-  const settledLive = settleParking({
+  const settledLive = await settleParking({
     sessions: [live],
     close: (s) => {
       closed.push(s.sessionId);
@@ -129,11 +129,11 @@ try {
   assert.equal(typeof read(keyOf(one))?.parkedAt, "number");
   assert.equal(memberships(taskId).sessions[0].endedAt, read(keyOf(one))?.parkedAt);
 
-  assert.deepEqual(settleParking({ sessions: [live], close: () => ({ ok: true }) }), []);
+  assert.deepEqual(await settleParking({ sessions: [live], close: () => ({ ok: true }) }), []);
 
   await park(session(two, "sid-two"), send);
   noted(keyOf(two), "Half done.\n");
-  const stuck = settleParking({
+  const stuck = await settleParking({
     sessions: [session(two, "sid-two")],
     close: () => ({ ok: false, why: "it would not close" }),
   });
@@ -141,7 +141,7 @@ try {
   assert.equal(stuck[0]!.ok, false);
   assert.equal(read(keyOf(two))?.parkedAt, undefined);
 
-  const yielded = settleParking({
+  const yielded = await settleParking({
     sessions: [session(two, "sid-two")],
     close: () => ({ ok: true }),
   });
@@ -153,10 +153,10 @@ try {
 
   const three = tree("no-note");
   await park(session(three, "sid-three"), send);
-  const still = settleParking({ sessions: [], close: () => ({ ok: true }), alive: () => true });
+  const still = await settleParking({ sessions: [], close: () => ({ ok: true }), alive: () => true });
   assert.deepEqual(still, []);
   assert.equal(read(keyOf(three))?.parkedAt, undefined);
-  const silent = settleParking({
+  const silent = await settleParking({
     sessions: [session(one, "someone-else")],
     close: () => ({ ok: true }),
     alive: () => false,
@@ -175,7 +175,7 @@ try {
     sessionId: "sid-archiving",
     pid: 4_000,
   });
-  const untouched = settleParking({ sessions: [], close: () => ({ ok: true }), alive: () => false });
+  const untouched = await settleParking({ sessions: [], close: () => ({ ok: true }), alive: () => false });
   assert.deepEqual(untouched, []);
   assert.equal(read(keyOf(archiving))?.parkedAt, undefined);
   const refusedPark = parkCaller(session(archiving, "sid-archiving"), "Parking instead.\n");
@@ -197,7 +197,7 @@ try {
   assert.equal(typeof read(keyOf(told))?.notedAt, "number");
   assert.equal(read(keyOf(told))?.scheduling, undefined);
   let toldClosed: string[] = [];
-  settleParking({ sessions: [toldRow], close: (s) => { toldClosed.push(s.sessionId); return { ok: true }; } });
+  await settleParking({ sessions: [toldRow], close: (s) => { toldClosed.push(s.sessionId); return { ok: true }; } });
   assert.deepEqual(toldClosed, ["sid-told"]);
   assert.equal(typeof read(keyOf(told))?.parkedAt, "number");
 
@@ -280,7 +280,7 @@ try {
   const replacedKey = keyOf(replaced);
   await askToParkOnRelay(session(replaced, "sid-old", { agent: "pi", request: { onScreen: false, round: "20261201-121428-stale" } }), "20261201-121428-stale", send);
   assert.equal(read(replacedKey)?.sessionId, "sid-old");
-  const discarded = settleParking({
+  const discarded = await settleParking({
     sessions: [session(replaced, "sid-new", { agent: "claude" })],
     close: () => ({ ok: true }),
     alive: () => false,
@@ -292,7 +292,7 @@ try {
   const movedRelayKey = keyOf(movedRelay);
   await askToParkOnRelay(session(movedRelay, "sid-moved-relay", { request: { onScreen: false, round: "20261201-121428-first" } }), "20261201-121428-first", send);
   assert.equal(read(movedRelayKey)?.wake !== undefined && "relay" in read(movedRelayKey)!.wake!, true);
-  assert.deepEqual(settleParking({
+  assert.deepEqual(await settleParking({
     sessions: [session(movedRelay, "sid-moved-relay", { request: { onScreen: false, round: "20261201-131038-second" } })],
     close: () => ({ ok: true }),
   }), []);
@@ -306,12 +306,12 @@ try {
   writeFileSync(join(home, answeredRound, "sent.md"), "Question\n");
   writeFileSync(join(home, answeredRound, "accepted.md"), "Question\n");
   await askToParkOnRelay(session(answeredRelay, "sid-answered", { request: { onScreen: false, round: answeredRound } }), answeredRound, send);
-  assert.deepEqual(settleParking({
+  assert.deepEqual(await settleParking({
     sessions: [session(answeredRelay, "sid-answered", { status: "busy", request: undefined })],
     close: () => ({ ok: true }),
   }), []);
   assert.equal(read(answeredRelayKey)?.sessionId, "sid-answered", "a busy session finishing its park turn keeps its request park record");
-  assert.deepEqual(settleParking({
+  assert.deepEqual(await settleParking({
     sessions: [session(answeredRelay, "sid-answered", { status: "idle", request: undefined })],
     close: () => ({ ok: true }),
   }), []);

@@ -116,7 +116,7 @@ try {
   strays.push(inside, neighbour);
   assert.ok(await until(() => { const table = readTable(); return table.get(inside)?.ppid === 1 && table.get(neighbour)?.ppid === 1; }, 10_000), "both daemons are orphaned");
 
-  const reaped = strandedNow(worktree);
+  const reaped = await strandedNow(worktree);
   await reapNow(reaped);
   assert.ok(reaped.includes(inside), "the orphan inside the worktree is found by its cwd");
   assert.ok(!reaped.includes(neighbour), "a sibling worktree with a longer name is not inside");

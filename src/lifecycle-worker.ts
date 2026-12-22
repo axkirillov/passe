@@ -5,6 +5,7 @@ import { recoverGuest, resumeExited } from "./guest-recovery.ts";
 import { configureModels } from "./models.ts";
 import { startTask } from "./start-task.ts";
 import { runTask } from "./task.ts";
+import { closeNoted } from "./teardown.ts";
 import type { LifecycleJob } from "./window-lifecycle.ts";
 import { readyPlugins } from "./process-plugins.ts";
 
@@ -22,6 +23,7 @@ function run(request: LifecycleJob) {
     case "retryFirst": return retryFirstLaunch(request.task, request.record);
     case "endFirst": return endFirstLaunch(request.task, request.record);
     case "open": return openSession(request.session);
+    case "close": return closeNoted(request.session, request.request);
     case "retire": return retireRecorded(request.round, request.source, request.target, request.forward);
     case "advance": return advanceRecorded(request.round, request.index, request.source);
   }

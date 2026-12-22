@@ -7,6 +7,8 @@ import { catalog, type Catalog } from "./models.ts";
 import type { Running, Started } from "./task.ts";
 import { taskStartOf, type Started as TaskStarted, type TaskStart } from "./start-task.ts";
 import type { Identity } from "./session-identity.ts";
+import type { Parked } from "./parked.ts";
+import type { Closed } from "./teardown.ts";
 import { workerRequests } from "./worker-requests.ts";
 
 type Job =
@@ -18,10 +20,11 @@ type Job =
   | { kind: "recover"; gone: Gone; automatic: boolean }
   | { kind: "resume"; round: string; record: string }
   | { kind: "open"; session: Omit<OpenRequest, "targeted"> }
+  | { kind: "close"; session: Session; request: Parked }
   | { kind: "retire"; round: string; source: Identity; target: Session; forward: boolean }
   | { kind: "advance"; round: string; index: number; source: Session };
 export type LifecycleJob = Job & { models: Catalog | null };
-type Results = { recover: Restored; resume: Restored; start: Started; startTask: TaskStarted; retryWake: Result; retryFirst: Result; retireFirst: Retirement; endFirst: Result; open: Opened; retire: Result; advance: Result };
+type Results = { recover: Restored; resume: Restored; start: Started; startTask: TaskStarted; retryWake: Result; retryFirst: Result; retireFirst: Retirement; endFirst: Result; open: Opened; close: Closed; retire: Result; advance: Result };
 
 export type LifecycleTiming = { action: Job["kind"]; ms: number; outcome: "ok" | "refused" | "unknown" };
 
@@ -54,6 +57,7 @@ export function windowLifecycle(file: string, invalidate: () => void = () => {},
       if (session.targeted) throw new Error("A targeted workflow launch must run with its handoff.");
       return dispatch({ kind: "open", session }).catch(failed);
     },
+    close: (session: Session, request: Parked): Promise<Closed> => dispatch({ kind: "close", session, request }).catch(failed),
     start: (task: Running) => dispatch({ kind: "start", task }),
     startTask: async (value: unknown): Promise<TaskStarted> => {
       const start = taskStartOf(value);

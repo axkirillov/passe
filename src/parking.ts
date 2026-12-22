@@ -13,7 +13,7 @@ import { workflowsInUse } from "./workflows-use.ts";
 import type { Owner } from "./session-identity.ts";
 import type { Recovery } from "./plugin-api.ts";
 import { endSession, rememberSession, taskIdFor } from "./task-history.ts";
-import { forget, keyOf, noted, notePath, parked, pendingIntent, read, sameOwner, scheduleOn, settled, waiting as waitingStops, wakeOf, type Asking, type Parked, type Wake } from "./parked.ts";
+import { forget, keyOf, noted, notePath, parked, pendingIntent, pendingRequest, read, sameOwner, scheduleOn, settled, waiting as waitingStops, wakeOf, type Asking, type Parked, type Wake } from "./parked.ts";
 import { backendOf } from "./multiplexer.ts";
 import { onMachine } from "./machine.ts";
 import { endUnstartedLaunch, readRecord, recordsAt } from "./session-record.ts";
@@ -24,7 +24,7 @@ import { parkedDir, requestOf, roundDir } from "./paths.ts";
 import { waiting } from "./waiting.ts";
 import type { WaitStop } from "./plugin-api.ts";
 import { parkedPick } from "./rowmenu.ts";
-import { closeSession } from "./teardown.ts";
+import { closeNoted, type CloseNoted } from "./teardown.ts";
 import type { SendLater, Sent } from "./send.ts";
 import { sameParkingSession, withParkingTarget, type ParkingLookup } from "./parking-target.ts";
 import { beginStep, currentStop, discardStop, finishStep, noteStep, pendingProcessAlive, requestStop, type HostFacts } from "./record-steps.ts";
@@ -145,8 +145,9 @@ export function askingFor(session: Session): { ok: true; record: Asking } | { ok
 
 export type Settling = {
   sessions: Session[];
-  close?: (session: Session) => { ok: boolean; why?: string };
+  close?: CloseNoted;
   alive?: (pid: number) => boolean;
+  current?: () => boolean;
   hostFacts?: HostFacts;
 };
 
@@ -159,11 +160,13 @@ export function running(pid: number): boolean {
   }
 }
 
-export function settleParking({ sessions, close = closeSession, alive = running, hostFacts }: Settling): Result[] {
+const closing = new Set<string>();
+
+export async function settleParking({ sessions, close = closeNoted, alive = running, current = () => true, hostFacts }: Settling): Promise<Result[]> {
   const out: Result[] = [];
-  const held = waitingStops("park");
-  if (held.length === 0) return out;
-  for (const one of held) {
+  for (const one of waitingStops("park")) {
+    if (!current()) break;
+    if (closing.has(one.key)) continue;
     if (!currentStop(one, sessions, hostFacts)) continue;
     const live = sessions.find(s => sameOwner(s, one));
     if (one.notedAt === undefined) {
@@ -177,16 +180,26 @@ export function settleParking({ sessions, close = closeSession, alive = running,
       out.push(why ? { ok: false, why } : { ok: true, note: `${one.worktree} ended before it ran passe park; it is parked without a handoff.` });
       continue;
     }
+    let facts = hostFacts;
     if (live) {
-      const done = close(live);
+      closing.add(one.key);
+      let done: Awaited<ReturnType<CloseNoted>>;
+      try { done = await close(live, one); }
+      finally { closing.delete(one.key); }
       if (!done.ok) {
         out.push({ ok: false, why: `${one.worktree} wrote its handoff but would not close: ${done.why ?? "unknown"}` });
         continue;
       }
+      if (one.recordId && done.exit) facts = { ...hostFacts, [one.recordId]: done.exit };
     }
-    finishStep(one, "parked", one.wake ? "scheduled" : "parked");
-    const why = finishParking(one.key);
-    out.push(why ? { ok: false, why } : { ok: true, note: `${one.worktree} is ${one.wake ? "scheduled" : "parked"}.` });
+    const still = pendingRequest(one);
+    if (!still) {
+      out.push({ ok: false, why: `${one.worktree} closed, but its request changed before it was parked.` });
+      continue;
+    }
+    finishStep(still, "parked", still.wake ? "scheduled" : "parked", {}, facts);
+    const why = finishParking(still.key);
+    out.push(why ? { ok: false, why } : { ok: true, note: `${still.worktree} is ${still.wake ? "scheduled" : "parked"}.` });
   }
   return out;
 }

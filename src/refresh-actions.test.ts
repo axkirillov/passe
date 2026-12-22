@@ -130,7 +130,7 @@ for (const invalidatedAt of ["before", "validation", "marked"] as const) {
 
 current = true;
 const archive = vm.runInNewContext(extract("./archive.ts", "settleArchiving"), {
-  closeSession: () => {}, running: () => true, settling: new Set(), currentStop: () => true,
+  closeNoted: () => {}, running: () => true, settling: new Set(), currentStop: () => true,
   waiting: () => [{ key: "one" }, { key: "two" }],
   settleOne: async (one: { key: string }) => { calls.push(one.key); await Promise.resolve(); current = false; return { ok: true }; },
 });
@@ -151,7 +151,7 @@ for (const stopAt of ["unrouted", "ask", "remind", "long-waits", "parking", "arc
     askForMoves: () => record("ask"),
     remindToHandOffAll: () => record("remind"),
     scheduleLongWaits: () => record("long-waits"),
-    settleParking: () => { record("parking"); return []; },
+    settleParking: async () => { record("parking"); return []; }, lifecycle: {},
     settleArchiving: async () => { record("archive"); return []; }, finishDone: () => {},
     chaseEnds: async () => [], sendFromClick: () => {},
     restartsWanted: () => ["one", "two"].map(harnessId => ({ id: harnessId, harnessId, agent: "claude", want: {} })),

@@ -3860,12 +3860,15 @@ function main() {
     scheduleLongWaits(seen);
     phase("caches");
     if (!current()) return true;
-    const parkings = settleParking({ sessions: seen.sessions, hostFacts: seen.hostFacts });
+    void settleParking({ sessions: seen.sessions, close: lifecycle.close, current, hostFacts: seen.hostFacts }).then((results) => {
+      if (results.length === 0) return;
+      for (const result of results) process.stderr.write(`passe: ${result.ok ? result.note : result.why}\n`);
+      if (results.some((result) => result.ok)) refresh();
+    });
     phase("parking");
-    for (const result of parkings) process.stderr.write(`passe: ${result.ok ? result.note : result.why}\n`);
-    if (parkings.length > 0 || !current()) return true;
+    if (!current()) return true;
     let moved = false;
-    void settleArchiving({ sessions: seen.sessions, current, finished: finishDone, hostFacts: seen.hostFacts }).then((results) => {
+    void settleArchiving({ sessions: seen.sessions, close: lifecycle.close, current, finished: finishDone, hostFacts: seen.hostFacts }).then((results) => {
       if (results.length === 0) return;
       for (const result of results) process.stderr.write(`passe: ${result.ok ? result.note : result.why}\n`);
       refresh();

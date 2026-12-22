@@ -55,7 +55,7 @@ assert.equal(readRecord(id)?.state, "live");
 assert.equal(pending(), undefined);
 
 assert.ok((await askToParkOnRelay(row, round, ok)).ok);
-assert.deepEqual(settleParking({ sessions: [{ ...row, request: { onScreen: false, round: "new" } }], close: noClose }), []);
+assert.deepEqual(await settleParking({ sessions: [{ ...row, request: { onScreen: false, round: "new" } }], close: noClose }), []);
 assert.equal(readRecord(id)?.state, "live", "moving past the request releases the step as well as the wake");
 assert.ok(beginLeaving(id, { intent: "handoff", within: 60_000, by: "command" }, entry).ok);
 assert.equal((await askToParkOnRelay(row, round, async () => assert.fail())).ok, false);
@@ -74,7 +74,7 @@ for (const mode of ["park", "archive", "close"]) {
   }
   const replacement = session(mode);
   const sessions = [replacement];
-  assert.deepEqual(settleParking({ sessions, close: noClose }), []);
+  assert.deepEqual(await settleParking({ sessions, close: noClose }), []);
   assert.deepEqual(await settleArchiving({ sessions, close: noClose }), []);
   assert.equal(read(keyOf(source.cwd)), undefined);
   assert.equal(readRecord(source.recordId!)?.state, "live");
@@ -91,7 +91,7 @@ assert.equal(read(keyOf(expired.cwd)), undefined, "replacing an expired archive 
 const finished = session("finished");
 assert.ok((await askToParkOnRelay(finished, round, ok)).ok);
 assert.ok(changeState(finished.recordId!, "parked", entry).ok);
-assert.equal(settleParking({ sessions: [], close: noClose, alive: () => false }).length, 1);
+assert.equal((await settleParking({ sessions: [], close: noClose, alive: () => false })).length, 1);
 assert.ok(changeState(finished.recordId!, "ended", entry).ok);
 const settled = read(keyOf(finished.cwd));
 assert.ok(settled?.parkedAt);

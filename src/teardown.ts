@@ -7,9 +7,9 @@ import { askOf } from "./ask.ts";
 import type { Session } from "./line.ts";
 import { binary, firstLine, runGit } from "./git.ts";
 import { userQueue as queue, type Waiting } from "./user-queue.ts";
-import { forget as forgetParked, read as readParked } from "./parked.ts";
+import { forget as forgetParked, pendingRequest, read as readParked, sameOwner, type Parked } from "./parked.ts";
 import { binary as ghBinary } from "./prs.ts";
-import { isHost } from "./session-host.ts";
+import { inspectHost, isHost, type HostState } from "./session-host.ts";
 import { killSession } from "./multiplexer.ts";
 import { reapNow, reapOnceGone, snapshotPane, strandedNow } from "./reap.ts";
 import { harnessOfRecord } from "./session-record.ts";
@@ -27,7 +27,9 @@ export type Tree = {
 
 export type Torn = { ok: true; note?: string } | { ok: false; why: string };
 
-export type Closed = { ok: true; note: string } | { ok: false; why: string };
+export type Closed = { ok: true; note: string; exit?: HostState } | { ok: false; why: string };
+
+export type CloseNoted = (session: Session, request: Parked) => { ok: boolean; why?: string; exit?: HostState } | Promise<{ ok: boolean; why?: string; exit?: HostState }>;
 
 export type Said = (step: string) => void;
 
@@ -121,7 +123,7 @@ async function removeUnlocked(
     if (!cleaned.ok) return { ok: false, why: firstLine(cleaned.err) || `${tree.worktree} could not be cleaned.` };
   }
 
-  const stranded = discard || tree.dirty === 0 ? strandedNow(tree.worktree) : [];
+  const stranded = discard || tree.dirty === 0 ? await strandedNow(tree.worktree) : [];
   if (stranded.length) {
     said("stopping what was left running in it");
     await reapNow(stranded);
@@ -154,6 +156,16 @@ export function closeSession(session: Session): Closed {
     return { ok: false, why: `the session in ${session.worktree} would not close and is still running where it was.` };
   }
   return { ok: true, note: `Closed ${session.worktree}.` };
+}
+
+export function closeNoted(session: Session, request: Parked): Closed {
+  const still = pendingRequest(request);
+  if (!still || still.notedAt === undefined || !sameOwner(session, still)) {
+    return { ok: false, why: "the request to end it changed before it was closed" };
+  }
+  const closed = closeSession(session);
+  if (!closed.ok || !session.address || !isHost(session.address)) return closed;
+  return { ...closed, exit: inspectHost(session.address) };
 }
 
 async function dropBranch(

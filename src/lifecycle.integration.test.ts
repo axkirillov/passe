@@ -227,7 +227,7 @@ try {
       tmux(["kill-session", "-t", "=" + neighborName]);
       const { parkCaller, settleParking } = await import("./parking.ts");
       assert.ok(parkCaller(successor, "Resume this work from the saved handoff.").ok);
-      const results = settleParking({ sessions: io.sessions() });
+      const results = await settleParking({ sessions: io.sessions() });
       assert.ok(results.some(result => result.ok && result.note.includes(successor.worktree)), JSON.stringify(results));
       assert.equal(readRecord(successor.recordId!)?.state, "parked");
       assert.equal(io.sessions().some(row => row.sessionId === successor.sessionId), false);

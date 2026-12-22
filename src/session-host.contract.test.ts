@@ -176,7 +176,7 @@ async function verifyGuestWake(owner: Session) {
   checkRecords({ line: scan(), panes: { live: undefined, panes: [] }, processes: { args: new Map(), parents: new Map() } });
   const note = "Continue the implementation from this note.";
   assert.ok(parkCaller(owner, note, { at: Date.now() }).ok);
-  const settled = settleParking({ sessions: [owner] });
+  const settled = await settleParking({ sessions: [owner] });
   assert.ok(settled[0]?.ok, JSON.stringify(settled));
   const key = keyOf(cwd);
   const park = checked(key, Date.now(), true)!;

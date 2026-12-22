@@ -1,6 +1,9 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { basename } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { promisify } from "node:util";
+
+const exec = promisify(execFile);
 
 export type Proc = { pid: number; ppid: number; args: string };
 export type Table = Map<number, Proc>;
@@ -16,8 +19,14 @@ export function parseTable(output: string): Table {
   return table;
 }
 
+const tableArgs = ["-axo", "pid=,ppid=,args="];
+
 export function readTable(): Table {
-  return parseTable(execFileSync("ps", ["-axo", "pid=,ppid=,args="], { encoding: "utf8", maxBuffer: 8 << 20, timeout: 5_000 }));
+  return parseTable(execFileSync("ps", tableArgs, { encoding: "utf8", maxBuffer: 8 << 20, timeout: 5_000 }));
+}
+
+async function readTableAsync(): Promise<Table> {
+  return parseTable((await exec("ps", tableArgs, { encoding: "utf8", maxBuffer: 8 << 20, timeout: 5_000 })).stdout);
 }
 
 export function parseCwds(output: string): Map<number, string> {
@@ -30,11 +39,11 @@ export function parseCwds(output: string): Map<number, string> {
   return cwds;
 }
 
-export function readCwds(): Map<number, string> {
+export async function readCwds(): Promise<Map<number, string>> {
   try {
-    return parseCwds(execFileSync("lsof", ["-a", "-d", "cwd", "-u", String(process.getuid?.() ?? ""), "-Fpn"], {
-      encoding: "utf8", maxBuffer: 8 << 20, timeout: 10_000, stdio: ["ignore", "pipe", "ignore"],
-    }));
+    return parseCwds((await exec("lsof", ["-a", "-d", "cwd", "-u", String(process.getuid?.() ?? ""), "-Fpn"], {
+      encoding: "utf8", maxBuffer: 8 << 20, timeout: 10_000,
+    })).stdout);
   } catch (e) {
     const out = (e as { stdout?: string }).stdout;
     return out ? parseCwds(out) : new Map();
@@ -162,6 +171,9 @@ export async function reapNow(pids: readonly number[], graceMs = 2_000): Promise
   return stubborn;
 }
 
-export function strandedNow(dir: string): number[] {
-  try { return strandedIn(readTable(), readCwds(), dir); } catch { return []; }
+export async function strandedNow(dir: string): Promise<number[]> {
+  try {
+    const [table, cwds] = await Promise.all([readTableAsync(), readCwds()]);
+    return strandedIn(table, cwds, dir);
+  } catch { return []; }
 }
