@@ -29,11 +29,15 @@ function enabledHarnesses(): string[] | undefined {
   try { return loadPassConfig().harnesses; } catch { return undefined; }
 }
 
-function entryProblems(dir: string, { folders }: SelectedFolders): string[] {
-  const problems: string[] = [];
-  const attempt = (what: string, load: () => unknown) => {
+function attemptInto(problems: string[]) {
+  return (what: string, load: () => unknown) => {
     try { load(); } catch (error) { problems.push(`${what} did not load: ${message(error)}`); }
   };
+}
+
+function requiredProblems(dir: string): string[] {
+  const problems: string[] = [];
+  const attempt = attemptInto(problems);
   attempt("Machines", () => loadMachineProvider(dir));
   attempt("Harnesses", () => loadHarnesses(dir, enabledHarnesses()));
   attempt("Multiplexers", () => loadMultiplexers(dir));
@@ -41,6 +45,12 @@ function entryProblems(dir: string, { folders }: SelectedFolders): string[] {
   attempt("The handoff", () => loadHandoff(dir));
   attempt("The log", () => loadLog(dir));
   worktreeHooks(dir, warning => problems.push(String(warning)));
+  return problems;
+}
+
+function entryProblems(dir: string, { folders }: SelectedFolders): string[] {
+  const problems = requiredProblems(dir);
+  const attempt = attemptInto(problems);
   for (const folder of folders) {
     for (const file of [panelFileIn(folder.dir), linePanelFileIn(folder.dir)]) if (file) attempt(file, () => compilePanel(file));
   }
@@ -162,6 +172,7 @@ export function pluginReloader(dir: string, hooks: ReloadHooks, init = initFileB
     async start(): Promise<void> {
       const first = candidate();
       use(first);
+      requiredProblems(dir);
       await loadSelected({ ...first.selected, problems: [] });
       first.generation.settle();
       use(first);
