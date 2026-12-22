@@ -23,8 +23,8 @@ when required by the workspace.
 2. Run `passe plugin check <folder>`. Fix every `FAIL` line and run it again until it ends with
    "The plugin is clean."
 3. Show the user what the plugin does and which settings it reads. Install it only when they
-   agree: `passe plugin install <folder>`. Passe imports `index.ts` on demand, so an installed
-   plugin takes effect without a restart.
+   agree: `passe plugin install <folder>`. Passe loads a new or changed plugin by itself within a
+   few seconds. If the code does not load, passe keeps the previous code and Activity says why.
 4. To change an installed plugin, edit the source folder, check it again and run
    `passe plugin update <name>`. Update keeps the user's `plugin.json`.
 
@@ -126,6 +126,11 @@ Where the table says one, two installed plugins offering it is an error that nam
   `"tabs": [...]` in `~/.passe/passe.json`, not the plugin's choice.
 - **`checkSettings` needs a schema.** Without `settings.schema.json` beside `index.ts`, the loader
   refuses it.
+- **`onReady` needs `onStop`.** A reload runs the old copy's `activity.onStop(passe)`, then the new
+  copy's `onReady`. In `onStop`, clear timers and watchers, withdraw cards whose buttons only the old
+  copy can answer, and make sure work still running posts nothing afterwards. Without `onStop`, passe
+  keeps the old copy and asks for a restart. When there is nothing to stop, export an empty one.
+- **Memory does not survive a reload.** Keep anything worth keeping on disk under `passe.taskHome`.
 - **Synchronous hooks stay synchronous.** `line` and its hooks,
   `idleCheck.nudge`, `namedPicks.picks`, `prices.prices`, `doneHistory`, `worktreeReady` and everything in
   `harness.ts`, `multiplexer.ts`, `expo.ts`, `machine-provider.ts`, `handoff.ts` and `log.ts` must

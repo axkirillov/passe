@@ -119,7 +119,7 @@ New-task routing, GUI moves, context handoffs, and archived-session restores use
 lifecycle. There is no external task hook or retired session-manager dependency.
 
 **Harness plugins.** The starter selects [pi](plugins/pi/harness.ts). To add [Claude Code](plugins/claude/harness.ts),
-put `passe.use("./plugins/claude")` in `init.ts` and restart.
+put `passe.use("./plugins/claude")` in `init.ts`.
 Install the [Codex plugin](https://github.com/axkirillov/passe-plugins#provider) with
 `passe plugin install axkirillov/passe-plugins provider`. Each plugin supplies its own launch
 commands, supported models and effort levels, process detection and resume behavior.
@@ -133,17 +133,18 @@ reports the reason. The Codex provider uses this check for PreToolUse approval. 
 By default all installed harnesses are available. To run only Codex, set `"harnesses": ["codex"]`
 in `~/.passe/passe.json` and use `"agent": "codex"` in your models and in the expo's `plugin.json`. Any subset works.
 With an empty array Passe can still display history, but cannot start sessions. Remove catalog
-references to disabled plugins before switching. Restart Passe after changing plugins.
+references to disabled plugins before switching. Restart Passe after changing `harnesses`.
 To replace a harness, change its path. Each harness ID must be unique. Install the original plugin again to resume a conversation whose harness is missing.
 
 **Terminal plugins.** The starter selects [Passe’s session host](plugins/session-host/README.md).
 To add [tmux](plugins/tmux/README.md) or [Zellij](plugins/zellij/README.md), add
-`passe.use("./plugins/tmux")` or `passe.use("./plugins/zellij")` to `init.ts` and restart.
+`passe.use("./plugins/tmux")` or `passe.use("./plugins/zellij")` to `init.ts`.
 Install each terminal executable separately. The first loaded adapter handles new sessions
 unless you select one in `~/.passe/config.json` or with `PASSE_MULTIPLEXER`.
-When plugin code changes while Passe runs, Activity offers a **Restart**, because Passe keeps
-the plugin code it loaded at start. When a new build is offered at the same time, the build card
-takes the restart in with **Install and restart**, since installing replaces the window anyway.
+When plugin code changes while Passe runs, Passe [reloads it](#writing-a-plugin). A plugin with
+background work and no `onStop` hook needs a **Restart**, which Activity offers. When a new build is
+offered at the same time, the build card takes the restart in with **Install and restart**, since
+installing replaces the window anyway.
 Keep the adapter for an existing terminal loaded until that session ends.
 
 Set `"multiplexer": "session-host"` in `~/.passe/config.json`, or set `PASSE_MULTIPLEXER=session-host` for one launcher. The pinned host keeps the screen in libghostty-vt even when no viewer is attached. Existing workers keep their original engine until their runs end. The same setting selects new runs on the Mac and on configured machines. An existing row uses its saved address even after the setting changes. A guest needs its own host executable and a machine runner that forwards stdin and stdout without allocating a terminal. The agent's Passe record and plugins must be visible to the guest, as for other machine launches.
@@ -1246,8 +1247,12 @@ A harness plugin, bundled or installed, keeps its models in `models` and `defaul
 and efforts and refuses a model ID that two harnesses share. An installed harness plugin needs a
 schema that allows those two keys for the settings editor to list it.
 
-Passe imports every plugin's `index.ts` on demand, so an edited plugin takes effect without a
-restart. A folder whose name starts with a dot is skipped.
+Passe reloads plugin code by itself, usually within six seconds of the last edit. That covers
+`init.ts`, every entry file and the files they import. Only changed files and the files that import
+them load again, so an unchanged plugin keeps its memory and timers. A changed plugin loses what it
+kept in memory, so write anything worth keeping to disk. When the new code does not load, Passe keeps
+the previous code and says why under Activity. Changed `.html` and `.css` files reload the plugin's
+pages. Plugins compiled into Passe change only with a new build. A folder whose name starts with a dot is skipped.
 
 A plugin can provide one or more of the capabilities below and may include a `skills/` folder:
 
@@ -1334,7 +1339,11 @@ export const errorAction = {
 
 6. **`activity`**: observes and posts Activity items across passe's lifecycle. Any number of plugins
    may export `activity`, with one or more hooks:
-   - `onReady(passe)` runs when the Activity panel loads.
+   - `onReady(passe)` runs when the Activity panel loads, and again on the new copy after a reload.
+   - `onStop(passe)` runs on the old copy before a changed or removed plugin's code is replaced. Clear
+     timers and watchers, withdraw cards whose buttons the new copy could not answer, and post nothing
+     from work that ends later. A plugin with `onReady` but no `onStop` keeps its old copy running
+     until Passe restarts.
    - `onPost(update, passe)` inspects every Activity update before it reaches the panel; returning
      `null` suppresses it, returning a new update replaces it, and returning `undefined` leaves it
      unchanged.

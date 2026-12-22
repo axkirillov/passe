@@ -43,7 +43,7 @@ const vmApi = runInNewContext(ts.transpileModule(listeners.join(";\n") + ";\n({ 
   trackerView: { webContents: tracker },
   stableError: (kind: string, text: string) => `${kind}:${text}`,
   randomUUID: () => "notice-one",
-  activityHooks,
+  activities: { hooks: () => activityHooks },
   pluginActivityApi,
   reloadActivityPlugins: async () => activityHooks,
   updateOffers: new Map([["update:local", "local"]]),

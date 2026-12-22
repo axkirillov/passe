@@ -33,7 +33,7 @@ export async function openSnoozeCard(source: Session, sessions: () => Session[])
     ipcMain: { handle(_channel: string, handler: typeof run) { run = handler; } },
     win: {}, quitting: false, acting: true, waking: false, wakeSent: "", wakePending: false,
     actionsView: undefined, actionsSource: undefined,
-    afterOverlay() {}, redrawn: async () => {}, refresh() {}, trackerView: undefined,
+    afterOverlay() {}, renewActionsView() {}, redrawn: async () => {}, refresh() {}, trackerView: undefined,
     actingOn: new Map(), cardOf, underway, notDone, randomUUID, process,
     showActions: (show: (v: typeof view) => void) => show(view),
     post(update: ActivityUpdate) { updates.push(update); if (update.state !== "running") complete(); },

@@ -154,7 +154,7 @@ const api = runInContext(ts.transpileModule(functions.join("\n") + "\n({backgrou
 }).outputText, createContext({
   randomUUID: () => `cleanup-${notices.length}`,
   trackerView: { webContents: { send: (_channel: string, item: ActivityUpdate) => notices.push(item) } },
-  activityHooks: [],
+  activities: { hooks: () => [] },
   pluginActivityApi: { taskHome: "", post: (item: ActivityUpdate) => notices.push(item) },
 }));
 const running = api.backgroundCleanup("/fixture/one", () => {}, work);
