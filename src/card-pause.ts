@@ -66,7 +66,7 @@ function visible(cards: QueuedRequest[], pauses: Map<string, number>, shownAnywa
     if (!ask) return [card];
     const until = pauses.get(ask.kind);
     if (!until || !validDeadline(until) || until <= card.at || (until > now && shownAnyway.has(ask.file))) return [card];
-    if (until <= now) return [{ ...card, at: until }];
+    if (until <= now) return [{ ...card, at: until, askedAt: card.at }];
     hidden.push({ ...ask, until });
     return [];
   });

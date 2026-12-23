@@ -130,6 +130,7 @@ import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeRe
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
 import { askCardLayout, documentStage, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
 import { pauseCards, pausedUntil, pauseNotices, queueCard } from "./card-pause.ts";
+import { askWatches, revealAsk } from "./waiting-asks.ts";
 import { cardOwner } from "./card-wake.ts";
 import { cardName, closeCard } from "./cards.ts";
 import { forget, restore } from "./restore.ts";
@@ -634,7 +635,11 @@ function main() {
     }, "the card pause notice");
     return delivered === true;
   });
-  const waitingReads = queueReads(() => readQueue(dark ? undefined : notifyPaused), () => tickTimed(), queue());
+  const askWatch = askWatches();
+  const waitingReads = queueReads(() => {
+    void askWatch.refresh();
+    return readQueue(dark ? undefined : notifyPaused);
+  }, () => tickTimed(), queue());
   let rowMenuUp = false;
   let lineKeyed = false;
   let activeLineNav: PluginLineNavigation | undefined;
@@ -4249,6 +4254,20 @@ function main() {
     if (typeof url === "string" && /^https?:\/\//.test(url)) void shell.openExternal(url);
   }
 
+  function openWaitingAsk(kind: string, file: string): AskCardResult {
+    if (linkedEditor.active()) return { ok: false, why: "Return from Neovim before opening a card." };
+    try {
+      if (!revealAsk(kind, file)) return { ok: false, why: "That card has been answered." };
+    } catch (e) {
+      return { ok: false, why: `The card could not be opened: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    endRead();
+    pendingCardJump = { source: file, until: Date.now() + 15_000 };
+    waitingReads.request();
+    syncAskCard();
+    return { ok: true };
+  }
+
   function useTabs(loaded: Plugins): void {
     let order: string[] | undefined;
     try { order = loadPassConfig().tabs; } catch {}
@@ -4272,6 +4291,7 @@ function main() {
             taskHome: taskHome(),
             send: (message) => trackerView?.webContents.send("panel:message", tab.id, message),
             openUrl: openPanelUrl,
+            asks: { watch: askWatch.watch, open: openWaitingAsk },
           });
           panelServers.set(tab.id, server as PanelServer | undefined);
         } catch (e) { problems.push(`plugin ${tab.plugin}: panel.serve failed: ${e instanceof Error ? e.message : String(e)}`); }

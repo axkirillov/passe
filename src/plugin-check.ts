@@ -570,7 +570,10 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       await run(`panel (${panel.id})`, async () => {
         checkMount(panelFile);
         if (!panel.serve) return `${basename(panelFile)} exports mount; "${panel.title}" adds a ${panel.id} tab.`;
-        const server = panel.serve({ taskHome: home_, send: message => record("panel.serve")("send", message), openUrl: url => record("panel.serve")("openUrl", url) });
+        const server = panel.serve({ taskHome: home_, send: message => record("panel.serve")("send", message), openUrl: url => record("panel.serve")("openUrl", url), asks: {
+          watch(kind) { record("panel.serve")("asks.watch", kind); return () => {}; },
+          open(kind, file) { record("panel.serve")("asks.open", { kind, file }); return { ok: true }; },
+        } });
         if (server && typeof server !== "object") throw new Error("serve must return { receive?, dispose? } or nothing.");
         if (server?.receive) await server.receive({ check: true });
         server?.dispose?.();
