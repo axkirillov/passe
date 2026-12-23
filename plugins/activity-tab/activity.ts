@@ -277,6 +277,7 @@ export function createActivity(host: HTMLElement, now: () => number = Date.now, 
   }
 
   function update(item: ActivityUpdate) {
+    if (item.state === "running" && item.quiet) return;
     if (item.state === "success" && item.quiet) item = { ...item, gone: true };
     const prior = store.recent().find(one => one.id === item.id);
     store.update(item);

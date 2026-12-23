@@ -4594,7 +4594,7 @@ function main() {
       closeRequests(found.cwd, taskOf(found.cwd), found, ask.file);
       if (!await askLeftQueue(ask.file)) throw new Error("The Done card is still open; the session was left running.");
       runner?.workflows.archive(found, true);
-      post({ id, state: "running", title: underway.done, target, detail: keepsHistory ? "archiving" : "closing" });
+      post({ id, state: "running", title: underway.done, quiet: true, target, detail: keepsHistory ? "archiving" : "closing" });
     };
     const endsTask: EndsTask = { activity: id, ...(task ? { task } : {}), session: found };
     let received: Promise<boolean> | undefined;
@@ -4611,7 +4611,7 @@ function main() {
       return ended;
     }
     if (ended.awaitsNote) {
-      post({ id, state: "running", title: underway.done, target, detail: ended.note });
+      post({ id, state: "running", title: underway.done, quiet: true, target, detail: ended.note });
       return { ok: true };
     }
     await recordDone(found, task);

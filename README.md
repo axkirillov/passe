@@ -943,7 +943,8 @@ Each cleanup operation updates one card in place,
 including batch progress; unrelated operations keep separate cards. Other status notices appear
 there too. Running items show elapsed time, successes disappear from the live view after six
 seconds, and failures or partial results stay until dismissed. Dismissal never cancels work.
-The default Activity panel removes progress from both Live and **Recent** when a session ends,
+The default Activity panel skips routine “Ending the task” progress from the Done card.
+It still shows delivery problems and removes progress from both Live and **Recent** when a session ends,
 archives, closes or parks successfully. If something is left behind, such as a branch that was not deleted, the
 notice still shows in the live view.
 

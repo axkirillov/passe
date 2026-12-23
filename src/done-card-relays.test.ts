@@ -51,7 +51,7 @@ const ending = runInNewContext(js, {
   closeRequests: (...args: unknown[]) => { closed.push(args); tickets = tickets.filter((one) => one.source === args[3]); return true; },
   taskOf: () => "task", queue: () => tickets, acceptWaitMs: 1_000, acceptPollMs: 10, setTimeout,
   askToArchive: archive, sendFromClickWatching: () => async (row: Session) => { effects.push(`send:${row.pid}`); return { ok: true }; },
-  notDone, underway, post: (update: ActivityUpdate) => effects.push(update.state),
+  notDone, underway, post: (update: ActivityUpdate) => effects.push(update.quiet ? `quiet ${update.state}` : update.state),
   recordDone: (row: Session) => effects.push(`record:${row.pid}`),
 });
 
@@ -61,7 +61,7 @@ const card: AskCardInstance = { ...opened, face: () => keyed(opened.face(), bund
 assert.equal(card.face().buttons[0]?.disabled, undefined, "another open relay does not disable Done");
 const result = await card.press("done");
 assert.equal(result.ok, true, "Done ends the task while another relay from the session is open");
-assert.deepEqual(effects, ["accept", "finish:100", "running", "send:100", "running"], "the archive goes on after its handoff note");
+assert.deepEqual(effects, ["accept", "finish:100", "quiet running", "send:100", "quiet running"], "the archive goes on after its handoff note");
 assert.equal(closed.length, 1, "the session's other relays are closed once");
 assert.equal(closed[0]![3], file, "the Done card itself is accepted, not killed");
 assert.deepEqual(tickets, [], "no relay from the session is left in the queue");
