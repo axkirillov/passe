@@ -12,7 +12,7 @@ import { openingMessage } from "./handoff-context.ts";
 import { loadHandoff, noHandoffPlugin } from "./handoff-plugins.ts";
 import { defaultModelId, defaultPick, modelFor } from "./models.ts";
 import { preparedMessage } from "./continuation.ts";
-import { claim, dir as logDir, idOf, open as logFor } from "./log.ts";
+import { claim, dir as logDir, idOf, open as logFor, taskAt } from "./log.ts";
 import { allWithoutNotes as archivedRecords } from "./archived.ts";
 import { allWithoutNotes as parkRecords, keyOf, read as readParked, sameOwner, unask } from "./parked.ts";
 import { requestOf, roundIdOf } from "./paths.ts";
@@ -145,7 +145,7 @@ export function launchFlags(request: OpenRequest): string[] {
   return [...model, ...flags, ...(needsEffort ? [effortFlag, pick.effort] : [])];
 }
 
-export type Naming = { harnessId?: string; record?: string };
+export type Naming = { harnessId?: string; record?: string; resumed?: boolean };
 
 export function launchCommand(request: OpenRequest, dirs?: Plugins, naming: Naming = {}): string {
   return paneCommand(launchSpec(request, dirs, naming), request.cwd);
@@ -153,8 +153,13 @@ export function launchCommand(request: OpenRequest, dirs?: Plugins, naming: Nami
 
 function launchSpec(request: OpenRequest, dirs?: Plugins, naming: Naming = {}) {
   const flags = launchFlags(request);
+  const task = (request.log && idOf(request.log)) || taskAt(request.cwd);
   return agentSpec(
-    { agent: request.agent, resume: request.resume, flags, message: request.message, ...(naming.record ? { record: naming.record } : {}) },
+    {
+      agent: request.agent, resume: request.resume, flags, message: request.message, cwd: request.cwd,
+      ...(task ? { task } : {}), ...(naming.record ? { record: naming.record } : {}),
+      ...(naming.resumed === undefined ? {} : { resumed: naming.resumed }),
+    },
     dirs,
     naming.harnessId ? () => naming.harnessId! : undefined,
   );
@@ -218,7 +223,7 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
       launching = { ...launching, resume: transcript };
     }
     const harnessId = !byFile(request.agent) ? request.resume ?? randomUUID() : undefined;
-    const spec = launchSpec(launching, undefined, { harnessId });
+    const spec = launchSpec(launching, undefined, { harnessId, resumed: !!request.resume });
     record = recordLaunch({
       agent: request.agent, cwd, harnessId, address, transcript: address ? reference : undefined, task: (request.log && idOf(request.log)) || undefined,
       previousRecord: request.recoveryOf ?? request.wake?.source, wake: address ? request.wake : undefined, previousHarnessId: (request.previous ?? request.source)?.sessionId, flags: launching.flags,

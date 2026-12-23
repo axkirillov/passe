@@ -15,7 +15,8 @@ import { sourcesIn } from "./inbox-sources.ts";
 import { beginTask, inboxFromCli } from "./inbox-cli.ts";
 import { endPhase, handoffSession, openSession, retryFirstLaunch, retryWorkflow, startSession, transcriptOf } from "./lifecycle.ts";
 import { pickFlags } from "./models.ts";
-import { open as logFor } from "./log.ts";
+import { open as logFor, taskAt } from "./log.ts";
+import { requestRestart } from "./restart-request.ts";
 import { expoEndAsk, expoFeedbackGuide, expoIdentity, recordExpoFeedback, saveExpoReason, readExpo, type Expo } from "./expo.ts";
 import { passEnv } from "./pass-env.ts";
 import { roundDir, roundIdOf, taskHome } from "./paths.ts";
@@ -37,7 +38,7 @@ import { onMachine, runWords } from "./machine.ts";
 import { ensureRecord } from "./record-steps.ts";
 import { harnessOfRecord } from "./session-record.ts";
 import { hostAddress, isHost } from "./session-host.ts";
-import type { WorkflowCommands } from "./plugin-api.ts";
+import type { RestartAsk, WorkflowCommands } from "./plugin-api.ts";
 import { workflowsApi } from "./workflow-services.ts";
 import { workflowChoices, workflowsInUse } from "./workflows-use.ts";
 
@@ -183,7 +184,10 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
     const loaded = starting instanceof Promise ? await starting : starting;
     const pluginApi = {
       taskHome: taskHome(),
-      caller,
+      caller() {
+        const session = caller();
+        return { ...session, taskId: session.taskId ?? taskAt(session.cwd) };
+      },
       commandIn(cwd: string, argv: string[]) {
         const guest = onMachine(cwd);
         return guest ? { cwd: "/", argv: runWords(guest.machine, argv, { cwd: guest.inside }) } : { cwd, argv };
@@ -191,6 +195,7 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
       ask: (options: PluginAskOptions) => ask(options.kind, options.message, options.data, undefined, options.declinedText ?? "not done",
         loaded.plugins.some(p => p.askCard?.kind === options.kind && p.askCard.wakeOnAnswer === true)),
       workflows: workflowCommands,
+      restart: (asked: RestartAsk) => requestRestart(caller(), asked),
     };
     if (args[0] === "schedule") {
       const found = waitingCliIn(loaded, "schedule");

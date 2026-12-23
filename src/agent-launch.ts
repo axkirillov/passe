@@ -6,6 +6,7 @@ import { pluginSkillDirs, type PluginSkillDir } from "./plugins.ts";
 import { recordDir } from "./session-record.ts";
 import { byFile, harnessFor, launchHarness, savedHarness, resumeFlags } from "./harness-plugins.ts";
 import { flagValue } from "./launch-record.ts";
+import { launchAdditions } from "./launch-hooks.ts";
 import { unsettingSessionMarkers } from "./session-markers.ts";
 import { launchPrefix, machineStateEnv, onMachine, runWords, sessionEnv } from "./machine.ts";
 import type { Spec } from "./plugin-api.ts";
@@ -17,6 +18,9 @@ export type AgentStart = {
   flags?: readonly string[];
   message?: string;
   record?: string;
+  cwd?: string;
+  task?: string;
+  resumed?: boolean;
 };
 
 export type Plugins = { extensions?: readonly string[]; agent: string; extra?: readonly PluginSkillDir[] };
@@ -33,8 +37,12 @@ export function recordEnv(id: string): Record<string, string> {
 export function agentSpec(start: AgentStart, dirs: Plugins = plugins(), newSessionId: () => string = randomUUID): Spec {
   const agent = byFile(start.agent) ? savedHarness(start.agent, start.resume) : start.agent;
   const flags = start.resume ? resumeFlags(agent, start.flags) : start.flags ?? [];
+  const added = start.cwd
+    ? launchAdditions({ harness: agent, cwd: start.cwd, ...(start.task && { task: start.task }), resumed: start.resumed ?? !!start.resume })
+    : { flags: [], settings: [] };
   const spec = launchHarness(agent, {
-    role: "session", interactive: true, resume: start.resume, dirs, flags, message: start.message,
+    role: "session", interactive: true, resume: start.resume, dirs, flags: [...flags, ...added.flags], message: start.message,
+    ...(added.settings.length && { settings: added.settings }),
     sessionId: !start.resume && !byFile(agent) ? newSessionId() : undefined,
     model: flagValue(flags, "--model"), effort: flagValue(flags, harnessFor(agent).model.effortFlag),
   });

@@ -36,7 +36,11 @@ export type Act =
   | `wake:${PickModelId}:${PickEffortId}`
   | `url:${string}`;
 
-export type Restart = { flag: string; label: string; choice?: ModelPick; chrome?: true };
+export type Restart = { flag: string; label: string; choice?: ModelPick; chrome?: true; with?: true; message?: string };
+
+export function restartWords(want: Pick<Restart, "label" | "with">): string {
+  return `${want.with || want.label === "Chrome" ? "with" : "at"} ${want.label}`;
+}
 
 export function restartFlag(agent: Session["agent"], effort: PickEffortId): string {
   return `${requireProfile(agent).effortFlag} ${effort}`;

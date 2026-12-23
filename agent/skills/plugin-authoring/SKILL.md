@@ -69,6 +69,7 @@ my-plugin/
   panel.ts             the drawing code for a left-column tab: export mount(element, api)
   skills/<name>/       optional skills passe gives every session
   worktree-hook.ts     optional: export worktreeReady(event)
+  launch.ts            optional: export sessionLaunch(session, passe), adds flags and settings to each session launch
   harness.ts           optional: export harnessPlugin (HarnessPlugin)
   multiplexer.ts       optional: export multiplexerPlugin (MultiplexerPlugin)
   expo.ts              optional: export expoPlugin (ExpoPlugin), replaces the default expo
@@ -83,7 +84,7 @@ lists them all:
 | Export | Type | What it does | How many |
 | --- | --- | --- | --- |
 | `errorAction` | `ErrorAction` | a button on failures; `run(reports, passe)` usually calls `passe.startTask` | one plugin |
-| `cli` | `PluginCli` | `passe <name>`; `run(args, passe)` returns an exit code; `passe.ask` opens an ask document | one per name |
+| `cli` | `PluginCli` | `passe <name>`; `run(args, passe)` returns an exit code; `passe.ask` opens an ask document and `passe.restart` restarts the calling session | one per name |
 | `askCard` | `PluginAskCard` | draws and handles the card for `~/.passe/<kind>-asks/` documents | one per kind |
 | `activity` | `PluginActivity` | watches and posts Activity items | any number |
 | `idleCheck` | `PluginIdleCheck` | what an idle session is asked, and after how long | one, replaces the default |
@@ -132,7 +133,7 @@ Where the table says one, two installed plugins offering it is an error that nam
   keeps the old copy and asks for a restart. When there is nothing to stop, export an empty one.
 - **Memory does not survive a reload.** Keep anything worth keeping on disk under `passe.taskHome`.
 - **Synchronous hooks stay synchronous.** `line` and its hooks,
-  `idleCheck.nudge`, `namedPicks.picks`, `prices.prices`, `doneHistory`, `worktreeReady` and everything in
+  `idleCheck.nudge`, `namedPicks.picks`, `prices.prices`, `doneHistory`, `worktreeReady`, `sessionLaunch` and everything in
   `harness.ts`, `multiplexer.ts`, `expo.ts`, `machine-provider.ts`, `handoff.ts` and `log.ts` must
   not return promises.
 - **A card does work through `ctx.complete(run, activity)`.** Passe closes the card, runs `run`
@@ -159,7 +160,7 @@ strips `panel.ts`, fails it if anything but `import type` is left or `mount` is 
 `serve` a sample message. With a
 `settings.schema.json` it checks `plugin.json` against the schema and then runs `checkSettings` on
 it. It loads the extra entry files and
-calls `worktreeReady`, `harnessPlugin.launch` and `expoPlugin.plan` with sample input.
+calls `worktreeReady`, `sessionLaunch`, `harnessPlugin.launch` and `expoPlugin.plan` with sample input.
 
 Calls the plugin makes to passe, such as `startTask`, `ask`, `complete`, `decline` or `post`, are
 recorded and printed, and none of them run. Read that list: it shows what the plugin would ask

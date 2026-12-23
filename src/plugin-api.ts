@@ -60,7 +60,8 @@ export type WorkflowCommands = {
   endPhase(message: string, next?: string): Promise<PhaseEnd>;
   retryTask(id: string): Promise<WorkflowOutcome>;
 };
-export type PluginCliApi = { taskHome: string; caller(): PluginSession; commandIn?(cwd: string, argv: string[]): { cwd: string; argv: string[] }; ask(options: PluginAskOptions): Promise<number>; workflows?: WorkflowCommands };
+export type PluginCliApi = { taskHome: string; caller(): PluginSession; commandIn?(cwd: string, argv: string[]): { cwd: string; argv: string[] }; ask(options: PluginAskOptions): Promise<number>; workflows?: WorkflowCommands; restart?(asked: RestartAsk): Result };
+export type RestartAsk = { label: string; message: string };
 export type PluginCli = { name: string; summary: string; run(args: string[], passe: PluginCliApi): Promise<number> | number };
 
 export type AskCardButton = { id: string; label: string; key?: string; tone?: "primary" | "default"; disabled?: boolean };
@@ -210,7 +211,7 @@ export type LineSession = PluginSession & LineLinks & {
   childProcess?: boolean;
   backgroundJob?: boolean;
   restarting?: string;
-  pendingRestart?: { flag: string; label: string; choice?: ModelPick; chrome?: true };
+  pendingRestart?: { flag: string; label: string; choice?: ModelPick; chrome?: true; with?: true; message?: string };
   moving?: string | ModelPick;
   handingOff?: string;
   parking?: boolean;
@@ -506,6 +507,11 @@ export type SettingsCheck = (value: unknown) => readonly string[] | Promise<read
 
 export type WorktreeReady = { worktree: string; main: string; machine?: string; how: "created" | "restored" | "rebuilt" };
 export type WorktreeHook = { worktreeReady(event: WorktreeReady): void };
+
+export type LaunchingSession = { harness: string; cwd: string; task?: string; resumed: boolean };
+export type LaunchAddition = { flags?: readonly string[]; settings?: Record<string, unknown> };
+export type LaunchHookApi = { taskHome: string; settings: unknown };
+export type LaunchHook = { sessionLaunch(session: LaunchingSession, passe: LaunchHookApi): LaunchAddition | undefined };
 
 export type CommandResult = { ok: true; note?: string } | { ok: false; why: string };
 export type PaneServer = {
@@ -827,6 +833,7 @@ export type Launch = {
   model?: string;
   effort?: string;
   flags: readonly string[];
+  settings?: readonly Record<string, unknown>[];
   sessionId?: string;
   resume?: string;
   message?: string;

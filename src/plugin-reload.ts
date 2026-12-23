@@ -9,6 +9,7 @@ import { loadPassConfig } from "./passe-config.ts";
 import { pluginFiles, stampOf, type PluginFiles } from "./plugin-code-watch.ts";
 import { capture, during, Generation, pin } from "./plugin-modules.ts";
 import { loadSelected } from "./plugins.ts";
+import { launchHooks } from "./launch-hooks.ts";
 import { worktreeHooks } from "./worktree-hooks.ts";
 
 export type Reload = { folders: Set<string>; code: boolean };
@@ -45,6 +46,7 @@ function requiredProblems(dir: string): string[] {
   attempt("The handoff", () => loadHandoff(dir));
   attempt("The log", () => loadLog(dir));
   worktreeHooks(dir, warning => problems.push(String(warning)));
+  launchHooks(dir, warning => problems.push(String(warning)));
   return problems;
 }
 

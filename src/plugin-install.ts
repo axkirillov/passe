@@ -448,6 +448,7 @@ export async function listInstalledPlugins(dir = pluginsDir()): Promise<{ plugin
     if (plugin.pane && plugin.paneSettings) provides.push(`pane (${plugin.paneSettings.side}, ${plugin.paneSettings.width}px)`);
     if (existsSync(join(plugin.dir, "machine-provider.ts"))) provides.push("machines");
     if (existsSync(join(plugin.dir, "harness.ts"))) provides.push("harness");
+    if (existsSync(join(plugin.dir, "launch.ts"))) provides.push("session launch");
     if (existsSync(join(plugin.dir, "multiplexer.ts"))) provides.push("multiplexer");
     if (existsSync(join(plugin.dir, "expo.ts"))) provides.push("expo");
     if (plugin.doneHistory) provides.push("doneHistory");

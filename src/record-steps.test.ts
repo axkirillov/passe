@@ -91,6 +91,24 @@ steps.restartedRun(restartId, waiting, want as never);
 assert.equal(readRecord(wanted.id)!.state, "starting");
 assert.equal(steps.restartWanted(waiting), undefined, "a restarted session no longer waits to restart");
 
+const { requestRestart, restartAsked } = await import("./restart-request.ts");
+const { restartWords } = await import("./rowmenu.ts");
+const asking = { label: "Artifacts", message: "Restarted with Artifacts." };
+const running = { ...session("h-plugin", 21), model: "claude-opus-5-5", effort: "high" };
+assert.deepEqual(restartAsked(running, asking), { flag: "--model claude-opus-5-5 --effort high", label: "Artifacts", with: true, message: asking.message });
+const picked = { flag: "--effort max", label: "Max" };
+const joined = restartAsked({ ...running, pendingRestart: picked }, asking);
+assert.deepEqual(joined, { flag: "--effort max", label: "Max with Artifacts", message: asking.message }, "a pick that is still waiting is kept");
+assert.equal(restartWords(joined), "at Max with Artifacts");
+assert.equal(restartWords({ label: "Chrome" }), "with Chrome");
+assert.equal(requestRestart(running, asking).ok, true);
+assert.equal(restartWords(steps.restartWanted(running)!), "with Artifacts");
+assert.equal(requestRestart({ ...running, sessionId: "h-paneless", address: undefined }, asking).ok, false);
+const parkingNow = session("h-parking", 22);
+steps.beginStep(parkingNow, "park");
+const refusedRestart = requestRestart(parkingNow, asking);
+assert.ok(!refusedRestart.ok && /park is already under way/.test(refusedRestart.why), "a session that is leaving is not restarted");
+
 const left = session("h-left", 12);
 const leftRecord = steps.ensureRecord(left);
 changeState(leftRecord.id, "live", by, { leftPane: "w:2.2" });

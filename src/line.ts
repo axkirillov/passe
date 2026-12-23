@@ -32,6 +32,7 @@ import { firstLaunchNotice, type FirstLaunch } from "./first-launch.ts";
 import { hostPhaseDetail, inspectHosts, isHost, type HostState, type SlowHost } from "./session-host.ts";
 import { allRecords, expectsHostExit, harnessOfRecord, type SessionRecord } from "./session-record.ts";
 import { lostToBringBack, matchRecords, passeLineage, stepOf, unseenRecords, wentWords } from "./record-rows.ts";
+import { restartWords, type Restart } from "./rowmenu.ts";
 import type { LineBucket as Bucket, LineGone as Gone, LineRequest as RequestDetails, LineSession as Session, OnScreen, Pane, SessionRecord as Record_ } from "./plugin-api.ts";
 export type { Bucket, Gone, RequestDetails, Session, OnScreen, Record_ };
 
@@ -326,7 +327,7 @@ function readRows(
       bucket,
       since: request?.since ?? record.statusUpdatedAt,
       ...(host ? { host } : {}),
-      detail: stalled ? stalledDetail(stalled, closing) : detailOf(bucket, status, request, waitingFor, relaunching, leaving, started, waitStep ?? (scheduling ? "schedule" : parking ? "park" : undefined), closing ? "close" : archiving ? "archive" : undefined, backgroundJob),
+      detail: stalled ? stalledDetail(stalled, closing) : detailOf(bucket, status, request, waitingFor, step.pendingRestart, leaving, started, waitStep ?? (scheduling ? "schedule" : parking ? "park" : undefined), closing ? "close" : archiving ? "archive" : undefined, backgroundJob),
       ...expoOf(expoRounds.get(record.sessionId), record.sessionId),
       ...(record.machine ? { machine: record.machine, ...(!journal ? { record: record.file } : {}) } : {}),
       ...(sessionRecord ? { recordId: sessionRecord.id, taskId: sessionRecord.task, origin: sessionRecord.origin } : {}),
@@ -504,7 +505,7 @@ function detailOf(
   status: string,
   request: RequestDetails | undefined,
   waitingFor: string | undefined,
-  restarting: string | undefined,
+  restarting: Restart | undefined,
   moving: TaskChoice | undefined,
   handingOff: Agent | undefined,
   stopping: "park" | "schedule" | WaitStep | undefined,
@@ -520,7 +521,7 @@ function detailOf(
   const soon = moving
     ? ` · moving to ${agentName(moving)} once you answer`
     : restarting
-      ? ` · restarting ${restarting === "Chrome" ? "with" : "at"} ${restarting}${request ? " once you answer" : ""}`
+      ? ` · restarting ${restartWords(restarting)}${request ? " once you answer" : ""}`
       : "";
   if (bucket === "noWindow") {
     if (request) return "window gone — request still waiting";
