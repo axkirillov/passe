@@ -218,6 +218,8 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
           async session() { note("session"); return { sessionId: sampleSession.sessionId, cwd: sampleSession.cwd, worktree: sampleSession.worktree }; },
           update(face) { note("update", face); },
           async decline() { note("decline"); return { ok: true }; },
+          pausedUntil() { note("pausedUntil"); return undefined; },
+          async queue() { note("queue"); return { ok: true }; },
           async complete(_run, activity) { note("complete", activity); return { ok: true }; },
           openUrl(url) { note("openUrl", url); },
           async reviewDiff(review) { note("reviewDiff", review); return { edited: false }; },

@@ -53,7 +53,7 @@ export type Started = { ok: true; worktree: string; dir: string; task: string; p
 export type PluginApi = { taskHome: string; startTask(start: TaskStart): Promise<Started> };
 export type ErrorAction = { label: string; key?: string; run(reports: ErrorReport[], passe: PluginApi): Promise<Started> | Started };
 
-export type PluginAskOptions = { kind: string; message: string; data?: unknown; declinedText?: string };
+export type PluginAskOptions = { kind: string; message: string; data?: unknown; declinedText?: string; showWhilePaused?: boolean };
 export type WorkflowOutcome = { ok: true; note: string } | { ok: false; why: string };
 export type PhaseEnd = { ok: true; note: string; final: boolean } | { ok: false; why: string };
 export type WorkflowCommands = {
@@ -95,6 +95,8 @@ export type AskCardContext = {
   session(): Promise<AskCardSession | undefined>;
   update(face?: AskCardFace): void;
   decline(): Promise<AskCardResult>;
+  pausedUntil(): number | undefined;
+  queue(): Promise<AskCardResult>;
   complete(run: () => Promise<AskCardRunResult>, activity: AskCardActivity): Promise<AskCardResult>;
   openUrl(url: string): void;
   reviewDiff?(options: DiffReviewOptions): Promise<DiffReviewResult>;

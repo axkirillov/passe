@@ -1303,6 +1303,9 @@ export const errorAction = {
    cards of its kind until a local date and time. The pause survives restarts. Passe sends the pause deadline to each live session
    whose card is hidden, including sessions that submit cards during the pause. It leaves requests
    unanswered, so sessions using `wakeOnAnswer` keep waiting for an individual decision.
+   Pass `showWhilePaused: true` to `ask` to open a new card even during a pause. While
+   `ctx.pausedUntil()` returns a deadline, the card can offer `ctx.queue()`, which hides that card
+   until the deadline. Pausing hides every card already waiting, including these.
    For a decision that
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
    The card shows the prompt in place of the editable document. Use `key` or `clock` for the

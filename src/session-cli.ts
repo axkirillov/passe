@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { type AskKind, awaitResult, reportAnswer, takeDeclined, takeReply, writeAsk } from "./ask.ts";
+import { showWhilePaused } from "./card-pause.ts";
 import { archiveCaller } from "./archive.ts";
 import { saveMessage } from "./continuation.ts";
 import { moveTo } from "./move.ts";
@@ -189,7 +190,7 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
         return guest ? { cwd: "/", argv: runWords(guest.machine, argv, { cwd: guest.inside }) } : { cwd, argv };
       },
       ask: (options: PluginAskOptions) => ask(options.kind, options.message, options.data, undefined, options.declinedText ?? "not done",
-        loaded.plugins.some(p => p.askCard?.kind === options.kind && p.askCard.wakeOnAnswer === true)),
+        loaded.plugins.some(p => p.askCard?.kind === options.kind && p.askCard.wakeOnAnswer === true), options.showWhilePaused),
       workflows: workflowCommands,
     };
     if (args[0] === "schedule") {
@@ -412,9 +413,11 @@ async function ask(
   asker?: Pick<Session, "sessionId" | "cwd">,
   declinedText?: string,
   persistent = false,
+  shownWhilePaused = false,
 ): Promise<number> {
   const source = asker ?? askOwner(kind, caller());
   const file = writeAsk(kind, source, message, new Date(), data);
+  if (shownWhilePaused) showWhilePaused(file);
   const cwd = askCwd(source.cwd, file);
   if (persistent) return requestCard({ file, cwd, owner: source.cwd, declinedText });
   const card = await openCard(file, cwd, taskOf(cwd), process.env.PASSE_SESSION);

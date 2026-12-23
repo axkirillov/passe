@@ -19,7 +19,7 @@ const unexpected = (): never => { throw new Error("unexpected request"); };
 const context = {
   taskHome, sessionId: "session", file: "card.md", session: async () => undefined, update() {},
   openUrl: unexpected, replyAndClose: unexpected, text: unexpected,
-  decline: unexpected, complete: unexpected, endTarget: unexpected, endTask: unexpected,
+  decline: unexpected, pausedUntil: unexpected, queue: unexpected, complete: unexpected, endTarget: unexpected, endTask: unexpected,
 };
 
 async function scenario(mode: "login" | "cancel" | "unchanged" | "failed" | "invalid" | "changed" | "refreshed") {

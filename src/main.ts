@@ -129,7 +129,7 @@ import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
 import { askCardLayout, documentStage, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
-import { pauseCards, pauseNotices } from "./card-pause.ts";
+import { pauseCards, pausedUntil, pauseNotices, queueCard } from "./card-pause.ts";
 import { cardOwner } from "./card-wake.ts";
 import { cardName, closeCard } from "./cards.ts";
 import { forget, restore } from "./restore.ts";
@@ -1517,6 +1517,16 @@ function main() {
           if (askCardFor === card) showAskFace(override && withKeys(override, card.keys));
         },
         decline: () => sendBackAsk(card.file),
+        pausedUntil: () => pausedUntil(card.kind),
+        queue: async () => {
+          try {
+            queueCard(card.file);
+            waitingReads.request();
+            return { ok: true };
+          } catch (e) {
+            return { ok: false, why: e instanceof Error ? e.message : String(e) };
+          }
+        },
         complete: (run, activity) => completeAskCard(card, run, activity),
         openUrl: (url) => {
           if (/^https?:\/\//.test(url)) void shell.openExternal(url);
