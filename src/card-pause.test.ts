@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const home = mkdtempSync(join(tmpdir(), "passe-pause-"));
+process.env.RELAY_QUEUE_DIR = join(home, "queue");
+const { writeAsk } = await import("./ask.ts");
+const { enterCard, cards } = await import("./cards.ts");
+const { pauseCards, visibleCards, readVisibleCards } = await import("./card-pause.ts");
+const { userQueue, readUserQueue, allRequests } = await import("./user-queue.ts");
+const { pendingCard } = await import("./card-wake.ts");
+
+const now = Date.now();
+const until = now + 60000;
+function request(kind: string, sessionId: string, at: number) {
+  const file = writeAsk(kind, { sessionId }, "Ready?");
+  writeFileSync(file + ".persistent", "");
+  enterCard(file, "http://127.0.0.1:8000", sessionId, sessionId, process.pid, at);
+  return file;
+}
+
+const first = request("review", "one", now);
+assert.throws(() => pauseCards("review", now));
+assert.throws(() => pauseCards("review", NaN));
+pauseCards("review", until);
+const second = request("review", "two", now + 1);
+const other = request("other", "three", now + 2);
+assert.deepEqual(userQueue().map(t => t.source), [other]);
+assert.deepEqual(await readUserQueue(), userQueue());
+assert.equal(allRequests().length, 3);
+assert.equal(pendingCard("one")?.card, first);
+assert.equal(pendingCard("two")?.card, second);
+assert.equal(visibleCards(cards(), until - 1).length, 1);
+const released = visibleCards(cards(), until);
+assert.deepEqual(released.map(t => t.source), [first, second, other]);
+assert.deepEqual(released.map(t => t.at), [until, until, now + 2]);
+assert.deepEqual(await readVisibleCards(cards(), until), released);
+assert.equal(pendingCard("one")?.card, first);
+assert.equal(pendingCard("two")?.card, second);

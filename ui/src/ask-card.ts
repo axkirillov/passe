@@ -65,7 +65,48 @@ function renderButton(spec: AskCardButton, error: HTMLElement): HTMLButtonElemen
   return el;
 }
 
-passe.askCard.onSet((face: AskCardFace) => {
+const pause = document.querySelector<HTMLDetailsElement>("#pause")!;
+const until = document.querySelector<HTMLInputElement>("#until")!;
+const pauseError = document.getElementById("pause-error")!;
+const pauseForm = pause.querySelector("form")!;
+let currentFile: string;
+
+function localMinute(date: Date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+pause.addEventListener("toggle", () => {
+  pauseError.textContent = "";
+  if (!pause.open) return;
+  until.min = localMinute(new Date(Date.now() + 60000));
+  until.value = "";
+  document.getElementById("zone")!.textContent = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  until.focus();
+});
+
+document.getElementById("cancel-pause")!.addEventListener("click", () => {
+  pause.open = false;
+  pause.querySelector("summary")!.focus();
+});
+
+pauseForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const date = new Date(until.value);
+  if (!Number.isFinite(date.getTime()) || localMinute(date) !== until.value || date.getTime() <= Date.now()) {
+    pauseError.textContent = "Choose a valid future time in the displayed time zone.";
+    return;
+  }
+  const file = currentFile;
+  const result = await passe.askCard.pause(file, date.getTime());
+  if (file === currentFile && !result.ok) pauseError.textContent = result.why;
+});
+
+passe.askCard.onSet((face: AskCardFace, file) => {
+  pause.hidden = !face.pauseKind || !hasCommandSubtitle(face) || !!face.prompt;
+  if (file !== currentFile || pause.hidden) pause.open = false;
+  currentFile = file;
+  pause.querySelector("summary")!.textContent = face.pauseKind?.label ?? "";
+  document.getElementById("pause-description")!.textContent = face.pauseKind?.description ?? "";
   card.hidden = !!face.prompt;
   prompt.hidden = !face.prompt;
   if (face.prompt) {

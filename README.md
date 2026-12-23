@@ -1298,7 +1298,11 @@ export const errorAction = {
 
 3. **`askCard`**: `{ kind, open(ctx) }` renders and handles the card above `~/.passe/<kind>-asks/`
    documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
-   where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble? }`. For a decision that
+   where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble?, pauseKind? }`.
+   A command card can offer `pauseKind: { label, description }` to hide all current and incoming
+   cards of its kind until a local date and time. The pause survives restarts. It leaves requests
+   unanswered, so sessions using `wakeOnAnswer` keep waiting for an individual decision.
+   For a decision that
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
    The card shows the prompt in place of the editable document. Use `key` or `clock` for the
    icon. Keep `ask`'s message useful for clients that display the document. `ctx` gives `session()`,

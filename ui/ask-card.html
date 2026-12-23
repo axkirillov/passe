@@ -33,6 +33,13 @@
   #subtitle :is(.arguments, .reference) { display: inline-block; width: 100%; padding-left: 2ch; color: var(--fg); }
   #subtitle .reference { color: var(--ref); }
   .with-command #subtitle:focus-visible { outline: 2px solid var(--accent); }
+  #pause { margin-top: 14px; font-size: 13px; }
+  #pause summary { width: fit-content; color: var(--ref); cursor: pointer; font-weight: 600; }
+  #pause p { margin: 8px 0; color: var(--dim); line-height: 1.5; }
+  #pause form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  #until { font: inherit; background: var(--crust); color: var(--title); border: 1px solid var(--line); padding: 6px; border-radius: 6px; }
+  #pause-error { display: block; margin-top: 6px; color: var(--needs); }
+  #pause-error:empty { display: none; }
   #subtitle:empty { display: none; }
   #trouble { flex: 1 1 auto; min-width: 0; color: var(--needs); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #prompt { padding: 0; overflow: auto; overflow-wrap: anywhere; }
@@ -75,7 +82,21 @@
     <div class="prompt-actions"><span id="note"></span><div id="choices"></div></div>
   </section>
   <div id="card">
-    <header><h1 id="heading"></h1><code id="subtitle"></code></header>
+    <header>
+      <h1 id="heading"></h1><code id="subtitle"></code>
+      <details id="pause" hidden>
+        <summary></summary>
+        <p id="pause-description"></p>
+        <form>
+          <label for="until">Resume at</label>
+          <input id="until" type="datetime-local" required aria-describedby="pause-description pause-error">
+          <span id="zone"></span>
+          <button type="submit" class="button end">Pause</button>
+          <button type="button" class="button end" id="cancel-pause">Cancel</button>
+        </form>
+        <span id="pause-error" role="alert"></span>
+      </details>
+    </header>
     <footer>
       <div id="buttons"></div>
       <span id="trouble"></span>

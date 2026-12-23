@@ -129,6 +129,7 @@ import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
 import { askCardLayout, documentStage, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
+import { pauseCards } from "./card-pause.ts";
 import { cardOwner } from "./card-wake.ts";
 import { cardName, closeCard } from "./cards.ts";
 import { forget, restore } from "./restore.ts";
@@ -1074,6 +1075,18 @@ function main() {
       askHeaderHeight = height;
       if (win && hasCommandSubtitle(shownFace)) layout(win);
     });
+    ipcMain.handle("askCard:pause", (event, file: unknown, until: unknown): AskCardResult => {
+      if (event.sender !== askCardView?.webContents || !askCardFor || askCardFor.file !== file || !shownFace?.pauseKind) {
+        return { ok: false, why: "This card can no longer be paused." };
+      }
+      try {
+        pauseCards(askCardFor.kind, until);
+        waitingReads.request();
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, why: error instanceof Error ? error.message : String(error) };
+      }
+    });
     ipcMain.handle("askCard:press", async (_event, buttonId: unknown) => pressAskCard(buttonId));
 
 
@@ -1523,7 +1536,8 @@ function main() {
     const headerChanged = hasCommandSubtitle(shownFace) !== hasCommandSubtitle(face);
     const promptChanged = !!shownFace?.prompt !== !!face.prompt;
     shownFace = face;
-    whenLoaded(askCardView, () => askCardView?.webContents.send("askCard:set", face));
+    const file = askCardFor?.file;
+    whenLoaded(askCardView, () => askCardView?.webContents.send("askCard:set", face, file));
     if ((headerChanged || promptChanged) && win) layout(win);
     if (promptChanged && win) keepKeys();
   }

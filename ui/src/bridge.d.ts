@@ -259,7 +259,8 @@ declare const passe: {
     onWarned(handler: (warned: boolean) => void): void;
   };
   askCard: {
-    onSet(handler: (face: import("../../src/plugins.ts").AskCardFace) => void): void;
+    onSet(handler: (face: import("../../src/plugins.ts").AskCardFace, file: string) => void): void;
+    pause(file: string, until: number): Promise<import("../../src/plugins.ts").AskCardResult>;
     onPlace(handler: (card: { x: number; y: number; width: number; height: number }) => void): void;
     headerHeight(height: number): void;
     press(buttonId: string): Promise<{ ok: true } | { ok: false; why: string }>;

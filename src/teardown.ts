@@ -7,7 +7,7 @@ import { cardServer } from "./card-wake.ts";
 import { askOf } from "./ask.ts";
 import type { Session } from "./line.ts";
 import { binary, firstLine, runGit } from "./git.ts";
-import { userQueue as queue, type Waiting } from "./user-queue.ts";
+import { allRequests as queue, type Waiting } from "./user-queue.ts";
 import { forget as forgetParked, pendingRequest, read as readParked, sameOwner, type Parked } from "./parked.ts";
 import { binary as ghBinary } from "./prs.ts";
 import { inspectHost, isHost, type HostState } from "./session-host.ts";

@@ -69,6 +69,7 @@ export type AskCardFace = {
   heading: string;
   subtitle?: string;
   subtitleKind?: "command";
+  pauseKind?: { label: string; description: string };
   prompt?: AskCardPrompt;
   buttons: AskCardButton[];
   trouble?: string;
