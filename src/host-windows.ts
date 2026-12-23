@@ -6,12 +6,14 @@ import { dimensions } from "./terminal-shell.ts";
 
 export function hostWindows(home: string) {
   const focusWindow = new Map<string, () => void>();
-  return function open(address: string) {
+  const windows = new Map<string, BrowserWindow>();
+  function open(address: string) {
     const focus = focusWindow.get(address);
     if (focus) return focus();
     const window = new BrowserWindow({ width: 900, height: 600, title: address, webPreferences: {
       preload: join(home, "terminal-preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false,
     } });
+    windows.set(address, window);
     const contents = window.webContents;
     let failed = false;
     focusWindow.set(address, () => {
@@ -73,7 +75,16 @@ export function hostWindows(home: string) {
     });
     contents.ipc.on("terminal:close", () => window.close());
     contents.on("render-process-gone", () => window.destroy());
-    window.on("closed", () => { clearTimeout(slow); viewer?.close(); focusWindow.delete(address); });
+    window.on("closed", () => { clearTimeout(slow); viewer?.close(); focusWindow.delete(address); windows.delete(address); });
     void window.loadFile(join(home, "host-terminal.html"));
-  };
+  }
+  function follow(from: string, to: string) {
+    const left = windows.get(from);
+    if (!left) return;
+    const bounds = left.getBounds();
+    open(to);
+    windows.get(to)?.setBounds(bounds);
+    left.close();
+  }
+  return Object.assign(open, { follow });
 }

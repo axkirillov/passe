@@ -1,6 +1,7 @@
 import type { FirstLaunch } from "./first-launch.ts";
 import type { Retirement } from "./retire-launch.ts";
 import type { Opened, OpenRequest, Result, WorkflowTransitions } from "./lifecycle.ts";
+import type { HostedRestart, Restarted } from "./hosted-restart.ts";
 import type { Restored } from "./restore.ts";
 import type { Gone, Session } from "./line.ts";
 import { catalog, type Catalog } from "./models.ts";
@@ -19,12 +20,13 @@ type Job =
   | { kind: "retryWake"; record: string; pane: string }
   | { kind: "recover"; gone: Gone; automatic: boolean }
   | { kind: "resume"; round: string; record: string }
+  | { kind: "restart"; restart: HostedRestart }
   | { kind: "open"; session: Omit<OpenRequest, "targeted"> }
   | { kind: "close"; session: Session; request: Parked }
   | { kind: "retire"; round: string; source: Identity; target: Session; forward: boolean }
   | { kind: "advance"; round: string; index: number; source: Session };
 export type LifecycleJob = Job & { models: Catalog | null };
-type Results = { recover: Restored; resume: Restored; start: Started; startTask: TaskStarted; retryWake: Result; retryFirst: Result; retireFirst: Retirement; endFirst: Result; open: Opened; close: Closed; retire: Result; advance: Result };
+type Results = { recover: Restored; resume: Restored; restart: Restarted; start: Started; startTask: TaskStarted; retryWake: Result; retryFirst: Result; retireFirst: Retirement; endFirst: Result; open: Opened; close: Closed; retire: Result; advance: Result };
 
 export type LifecycleTiming = { action: Job["kind"]; ms: number; outcome: "ok" | "refused" | "unknown" };
 
@@ -53,6 +55,7 @@ export function windowLifecycle(file: string, invalidate: () => void = () => {},
     transitions,
     recover: (gone: Gone, automatic: boolean) => dispatch({ kind: "recover", gone, automatic }).catch(failed),
     resume: (round: string, record: string) => dispatch({ kind: "resume", round, record }).catch(failed),
+    restart: (restart: HostedRestart) => dispatch({ kind: "restart", restart }).catch(failed),
     open: (session: OpenRequest): Promise<Opened> => {
       if (session.targeted) throw new Error("A targeted workflow launch must run with its handoff.");
       return dispatch({ kind: "open", session }).catch(failed);

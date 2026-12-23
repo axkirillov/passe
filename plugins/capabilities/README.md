@@ -13,6 +13,8 @@ until you answer it. The capability stays with the task until the task ends: lat
 wakes, reopened sessions and effort changes have it too. The names are kept in the task's folder,
 in `capabilities.json`.
 
+If a restart fails, run the command again. It restarts a session that is older than its capability.
+
 The plugin is optional and ships with no capabilities. Install it with:
 
 ```sh

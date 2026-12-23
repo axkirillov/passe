@@ -8,7 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { scan, type Session } from "./line.ts";
+import { recordRow, scan, type Session } from "./line.ts";
 import { endPhase, handoffSession, openSession, retryWorkflow, tickWorkflows, transcriptOf, type Runtime } from "./lifecycle.ts";
 import { attachHost, inspectHost, inspectHosts, stopHost } from "./session-host.ts";
 import { pasteLater } from "./send.ts";
@@ -19,6 +19,8 @@ import { parkCaller, retryWake, settleParking } from "./parking.ts";
 import { wakeAsParked as wake } from "./parking.ts";
 import { wakeUpdates } from "./wake-launch.ts";
 import { recoverGuest } from "./guest-recovery.ts";
+import { restartHosted } from "./hosted-restart.ts";
+import { beginStep } from "./record-steps.ts";
 import { allRecords, createRecord, guestRestarted, observeGuestBoot, readRecord, updateRecord } from "./session-record.ts";
 import { checkRecords } from "./record-check.ts";
 import { start, claim } from "./log.ts";
@@ -284,6 +286,34 @@ async function verifyLineClose(other: string) {
   } finally { viewer.close(); }
 }
 
+async function verifyRestart(owner: Session): Promise<Session> {
+  const phase = workflows.read(round)!;
+  const before: Session = { ...owner, workflow: workflows.progress(phase) };
+  const want = { flag: "--effort high", label: "Artifacts", with: true as const };
+  assert.ok(beginStep(before, "restart", { detail: { want } }).ok);
+  const refused = await restartHosted({ session: { ...before, address: `${before.address}0` }, want }, io);
+  assert.equal(refused.ok, false);
+  assert.equal(inspectHost(before.address!).phase, "ready", "a restart that cannot confirm its session stops nothing");
+
+  const restarted = await restartHosted({ session: before, want, message: "Carry on." }, io);
+  assert.ok(restarted.ok, JSON.stringify(restarted));
+  const after = restarted.session;
+  assert.equal(after.sessionId, before.sessionId, "the conversation is kept");
+  assert.notEqual(after.address, before.address);
+  assert.equal(inspectHost(before.address!).phase, "ended");
+  assert.equal(readRecord(before.recordId!)?.state, "ended");
+  assert.equal(readRecord(after.recordId!)?.previous, before.recordId);
+  assert.equal(readRecord(after.recordId!)?.effort, "high");
+  assert.equal(recordRow(readRecord(after.recordId!)!).model, "claude-opus-5-5", "an effort change keeps the model");
+  const line = scan();
+  assert.equal(line.sessions.filter(one => one.sessionId === before.sessionId).length, 1);
+  assert.ok(!line.gone.some(one => one.record === before.recordId), "the replaced run is not lost");
+  const now = workflows.read(round)!;
+  assert.deepEqual([now.status, now.index, now.owner?.address], ["running", phase.index, after.address]);
+  console.log("ok a restart reopens the same conversation in a new run and keeps its workflow phase");
+  return after;
+}
+
 async function verifyDelayedTurnEnd() {
   const tree = guest ? join(files, delayedInside) : delayedInside;
   mkdirSync(delayedInside, { recursive: true });
@@ -418,7 +448,7 @@ exec "$0.online" "$@"
   assert.equal(committed.pending, undefined);
   assert.equal(committed.retiring?.address, source.address);
   assert.ok(!existsSync(join(round, "workflow.lock")));
-  const successor = scan().sessions.find(s => s.address === committed.owner?.address)!;
+  let successor = scan().sessions.find(s => s.address === committed.owner?.address)!;
   assert.ok(successor.host?.ready);
   assert.notEqual(successor.pid, source.pid);
   assert.notEqual(successor.address, source.address);
@@ -442,6 +472,7 @@ exec "$0.online" "$@"
   assert.equal(inspectHost(successor.address!).phase, "ready");
   console.log("ok interruption after ownership transfer leaves the lock free and the successor in charge; recovery stops only the source");
   await verifyLineClose(successor.address!);
+  successor = await verifyRestart(successor);
   let last = successor;
   if (guest) {
     const old = readRecord(successor.recordId!)!;

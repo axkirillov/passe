@@ -1,5 +1,5 @@
 import type { PluginCli } from "passe/plugin-api";
-import { grant, granted, revoke } from "./granted.ts";
+import { grant, granted, grantedAt, revoke } from "./granted.ts";
 import { capabilitiesOf, settingsFrom } from "./settings.ts";
 
 const usage = "usage: passe restart --with <capability>, or passe restart to list the capabilities.";
@@ -35,19 +35,21 @@ export function restartCli(settings: () => unknown): PluginCli {
       const session = passe.caller();
       if (session.agent !== capability.harness) throw new Error(`${capability.label} is for ${capability.harness} sessions, and this is a ${session.agent} session.`);
       if (!session.taskId) throw new Error("this session has no task, and a capability belongs to a task.");
-      if (granted(passe.taskHome, session.taskId).includes(name)) {
+      const had = granted(passe.taskHome, session.taskId).includes(name);
+      if (had && (session.startedAt === undefined || session.startedAt >= grantedAt(passe.taskHome, session.taskId))) {
         console.log(`passe: this task already has ${capability.label}; nothing was restarted.`);
         return 0;
       }
-      grant(passe.taskHome, session.taskId, name);
+      if (!had) grant(passe.taskHome, session.taskId, name);
+      const takeBack = () => { if (!had) revoke(passe.taskHome, session.taskId!, name); };
       let asked: ReturnType<typeof passe.restart>;
       try { asked = passe.restart({ label: capability.label, message: restartMessage(capability.label) }); }
       catch (error) {
-        revoke(passe.taskHome, session.taskId, name);
+        takeBack();
         throw error;
       }
       if (!asked.ok) {
-        revoke(passe.taskHome, session.taskId, name);
+        takeBack();
         throw new Error(asked.why);
       }
       console.log(`passe: ${asked.note} End your turn now; Passe sends a message when the session is back.`);

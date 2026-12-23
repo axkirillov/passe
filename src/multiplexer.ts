@@ -58,7 +58,7 @@ export function focus(address: string, attach: (address: string) => void): void 
 
 export function respawn(address: string, command: string, cwd: string): Respawned {
   const adapter = adapterFor(addressBackend(address));
-  return adapter.kind === "run" ? { ok: false, why: "A hosted run cannot be respawned. Use handoff for a new run." } : adapter.respawn(address, command, cwd);
+  return adapter.kind === "run" ? { ok: false, why: "A hosted run cannot be respawned in place." } : adapter.respawn(address, command, cwd);
 }
 
 export function killSession(address: string): boolean {

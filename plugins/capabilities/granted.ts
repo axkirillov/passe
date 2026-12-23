@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 function fileOf(taskHome: string, task: string): string {
@@ -15,6 +15,10 @@ export function granted(taskHome: string, task: string): string[] {
   const names: unknown = JSON.parse(text);
   if (!Array.isArray(names) || names.some(name => typeof name !== "string")) throw new Error(`${fileOf(taskHome, task)} must be a list of names.`);
   return names;
+}
+
+export function grantedAt(taskHome: string, task: string): number {
+  return statSync(fileOf(taskHome, task)).mtimeMs;
 }
 
 export function grant(taskHome: string, task: string, name: string): void {

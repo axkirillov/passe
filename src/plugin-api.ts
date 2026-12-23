@@ -16,6 +16,7 @@ export type PluginSession = {
   effort?: string;
   machine?: string;
   record?: string;
+  startedAt?: number;
   workflow?: { name: string; phase: string; status: string; why?: string };
 };
 
