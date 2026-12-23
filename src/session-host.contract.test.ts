@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { scan, type Session } from "./line.ts";
-import { handoffSession, openSession, retryWorkflow, tickWorkflows, type Runtime } from "./lifecycle.ts";
+import { endPhase, handoffSession, openSession, retryWorkflow, tickWorkflows, transcriptOf, type Runtime } from "./lifecycle.ts";
 import { attachHost, inspectHost, inspectHosts, stopHost } from "./session-host.ts";
 import { pasteLater } from "./send.ts";
 import { archiveCaller, archiveMessage, close, settleArchiving } from "./archive.ts";
@@ -47,6 +47,7 @@ const guestHome = join(root, "guest-home");
 const guestRunner = join(root, "guest-runner");
 const inside = join(root, "worktree");
 const closeInside = join(root, "close-target");
+const delayedInside = join(root, "delayed-turn");
 const files = join(root, "mounted-files");
 const cwd = guest ? join(files, inside) : inside;
 const id = "20261209-100000-host-contract";
@@ -79,17 +80,19 @@ const hostCli = join(bin, "passe-session-host");
 mkdirSync(cwd, { recursive: true });
 mkdirSync(taskHome(), { recursive: true });
 seedModels(taskHome());
-writeFileSync(join(bin, "claude"), `#!${process.execPath}
+const agentScript = `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
-const id = process.argv[process.argv.indexOf(process.argv.includes('--resume') ? '--resume' : '--session-id') + 1];
+const pi = path.basename(process.argv[1]) === 'pi';
+const id = pi ? require('node:crypto').randomUUID() : process.argv[process.argv.indexOf(process.argv.includes('--resume') ? '--resume' : '--session-id') + 1];
 const dir = process.env.PASSE_SESSION_DIR;
 const saved = JSON.parse(fs.readFileSync(path.join(dir, 'record.json')));
 if (saved.run.pane !== ${JSON.stringify(guest ? 'session-host/machine/box/' : 'session-host/local/')} + process.env.SESSION_HOST_RUN) process.exit(3);
-if (![${JSON.stringify(inside)}, ${JSON.stringify(closeInside)}].includes(process.cwd()) || saved.run.machine !== ${guest ? "'box'" : "undefined"}) process.exit(4);
+if (!${JSON.stringify([inside, closeInside, delayedInside])}.includes(process.cwd()) || saved.run.machine !== ${guest ? "'box'" : "undefined"}) process.exit(4);
 if (process.env.SESSION_HOST_STATE !== ${JSON.stringify(guest ? join(guestHome, ".local/state/passe-session-host") : join(taskHome(), "host-runs"))}) process.exit(5);
-const transcript = path.join(${JSON.stringify(root)}, 'projects', process.cwd().replace(/[^A-Za-z0-9-]/g, '-'), id + '.jsonl');
+const transcript = pi ? process.argv[process.argv.indexOf('--session') + 1] : path.join(${JSON.stringify(root)}, 'projects', process.cwd().replace(/[^A-Za-z0-9-]/g, '-'), id + '.jsonl');
 fs.mkdirSync(path.dirname(transcript), { recursive: true });
+if (pi) fs.appendFileSync(transcript, JSON.stringify({ type: 'session', id, cwd: process.cwd() }) + '\\n');
 fs.appendFileSync(transcript, JSON.stringify({ message: { role: 'user', content: process.argv.at(-1) } }) + '\\n');
 process.stdin.setRawMode(true);
 process.stdout.write('\\x1b[?1049h\\x1b[?2004hCHILD=' + process.pid + '\\r\\n');
@@ -99,9 +102,17 @@ process.stdin.on('data', data => {
 });
 setTimeout(async () => {
   const { writeReport } = await import(${JSON.stringify(new URL("../agent/hooks/session-report.mjs", import.meta.url).href)});
-  writeReport(dir, { pid: process.pid, harnessId: id, transcript, activity: process.cwd() === ${JSON.stringify(closeInside)} ? undefined : 'idle', ended: false });
+  const report = activity => writeReport(dir, { pid: process.pid, harnessId: id, transcript, activity, ended: false });
+  if (process.cwd() !== ${JSON.stringify(delayedInside)}) return report(process.cwd() === ${JSON.stringify(closeInside)} ? undefined : 'idle');
+  report('busy');
+  const turn = setInterval(() => {
+    if (!fs.existsSync(path.join(dir, 'end-turn'))) return;
+    clearInterval(turn);
+    report('idle');
+  }, 50);
 }, 350);
-`, { mode: 0o755 });
+`;
+for (const agent of ["claude", "pi"]) writeFileSync(join(bin, agent), agentScript, { mode: 0o755 });
 
 async function reopen(sessionId: string, pid: number, interaction: string) {
   const electron = createRequire(import.meta.url)("electron") as string;
@@ -273,6 +284,78 @@ async function verifyLineClose(other: string) {
   } finally { viewer.close(); }
 }
 
+async function verifyDelayedTurnEnd() {
+  const tree = guest ? join(files, delayedInside) : delayedInside;
+  mkdirSync(delayedInside, { recursive: true });
+  mkdirSync(tree, { recursive: true });
+  const task = "20261209-110000-delayed-turn";
+  const taskRound = roundDir(task);
+  const log = start(task, "Return a review while implement ends its turn");
+  mkdirSync(taskRound, { recursive: true });
+  writeFileSync(join(taskRound, "worktree"), tree + "\n");
+  claim(tree, task);
+  writeFileSync(join(workflowsDir(), "delayed-turn.yaml"), `phases:
+  - { name: implement, agent: claude, model: opus, effort: medium, instruction: Implement the task. }
+  - { name: review, agent: pi, model: openai-codex/gpt-6.2-astra, effort: high, instruction: Review the implementation. }
+`);
+  const opened = await openSession({ cwd: tree, agent: "claude", log }, io);
+  assert.ok(opened.ok, JSON.stringify(opened));
+  const implementer = opened.session;
+  workflows.adopt(workflows.create(taskRound, log, snapshot("delayed-turn")), implementer);
+
+  const launched = () => allRecords().filter(record => record.run.worktree === tree);
+  const row = (address: string) => scan().sessions.find(session => session.address === address);
+  const owner = () => row(workflows.read(taskRound)!.owner!.address!)!;
+  const tick = () => tickWorkflows(scan().sessions, io, () => true, workflows.runs([task]));
+  const endTurn = async (session: Session) => {
+    writeFileSync(join(taskHome(), "sessions", session.recordId!, "end-turn"), "");
+    const until = Date.now() + 5000;
+    while (row(session.address!)?.status !== "idle" && Date.now() < until) await delay(50);
+    assert.equal(row(session.address!)?.status, "idle");
+  };
+
+  const handedOver = await endPhase(implementer, "Ready for review.", undefined, io);
+  assert.ok(handedOver.ok, JSON.stringify(handedOver));
+  const reviewer = owner();
+  assert.equal(reviewer.agent, "pi");
+  assert.notEqual(reviewer.address, implementer.address);
+  assert.equal(row(implementer.address!)?.status, "busy");
+
+  const findings = "Address the review findings.";
+  const returned = await endPhase(reviewer, findings, "implement", io);
+  assert.ok(returned.ok, JSON.stringify(returned));
+  await endTurn(reviewer);
+  await tick();
+  await tick();
+  const waiting = workflows.read(taskRound)!;
+  assert.equal(waiting.status, "running", waiting.why);
+  assert.equal(waiting.owner?.address, reviewer.address);
+  assert.equal(waiting.retiring?.address, implementer.address);
+  assert.equal(inspectHost(implementer.address!).phase, "ready", "an unfinished turn is not cut off");
+  assert.equal(launched().length, 2, "no successor starts beside the retiring host");
+
+  await endTurn(implementer);
+  await tick();
+  assert.equal(inspectHost(implementer.address!).phase, "ended");
+  assert.equal(workflows.read(taskRound)?.retiring, undefined);
+  for (let i = 0; i < 3; i++) await tick();
+
+  const resumed = workflows.read(taskRound)!;
+  assert.equal(resumed.status, "running", resumed.why);
+  assert.equal(resumed.phases[resumed.index].name, "implement");
+  assert.equal(resumed.pending, undefined);
+  assert.equal(resumed.retiring, undefined);
+  assert.equal(launched().length, 3, "exactly one successor starts");
+  assert.equal(inspectHost(reviewer.address!).phase, "ended");
+  const successor = owner();
+  assert.deepEqual(scan().sessions.filter(session => session.cwd === tree).map(session => session.address), [successor.address]);
+  assert.equal(successor.agent, "claude");
+  assert.equal(successor.host?.phase, "ready");
+  assert.ok(![implementer.address, reviewer.address].includes(successor.address));
+  assert.ok(readFileSync(transcriptOf(successor), "utf8").includes(findings), "the successor receives the review");
+  console.log("ok a review returned during a delayed turn waits for the original host to retire, then starts exactly one successor");
+}
+
 try {
   let sawStarted = false;
   const log = start(id, "Exercise host handoff");
@@ -427,6 +510,7 @@ exec "$0.online" "$@"
     last = await verifyGuestWake(last);
     console.log("ok Retry seals an interrupted guest wake and resumes the parked workflow once");
   }
+  await verifyDelayedTurnEnd();
   assert.ok(stopHost(last.address!));
   const line = scan();
   assert.match(line.gone.find(g => g.sessionId === last.recordId)?.went ?? "", /^exited \(code/);
