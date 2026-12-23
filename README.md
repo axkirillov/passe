@@ -1412,7 +1412,10 @@ export const errorAction = {
    `group` names one of the line's groups. Right-click a nonempty group's chip to see its actions
    without switching groups. When you choose the action, Passe reads the line again and passes
    the group's live sessions. Each row has `worktree` and `park()`, which checks the session is
-   still in the group before requesting its handoff. No open relay is accepted. Return
+   still in the group before requesting its handoff. When there is nothing to ask, the refusal also has
+   `skipped`: `"left-group"` if the session left the group, or `"in-transition"` if it is already parking,
+   closing, handing off or changing in another way. A refusal without `skipped` is a failure. Use the
+   field, not the wording of `why`, to tell them apart. No open relay is accepted. Return
    `{ ok: true, note }` or `{ ok: false, why }` for Activity. Install
    `passe plugin install axkirillov/passe-plugins park-working` to add **Park all** to the
    **Working** group's menu. This includes working sessions in triage workflows.

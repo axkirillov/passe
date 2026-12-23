@@ -314,7 +314,9 @@ export type PluginRowActions = {
 };
 
 export type LineButtonFace = { id: string; label: string; group: string };
-export type LineButtonRow = { worktree: string; park(): Promise<Result> };
+export type LineParkSkip = "left-group" | "in-transition";
+export type LineParkResult = Result | { ok: false; why: string; skipped: LineParkSkip };
+export type LineButtonRow = { worktree: string; park(): Promise<LineParkResult> };
 export type LineButton = Omit<LineButtonFace, "id"> & { run(rows: readonly LineButtonRow[]): Result | Promise<Result> };
 
 export type UsageFact = { label: string; value: string };
