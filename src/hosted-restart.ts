@@ -1,0 +1,61 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { taskOf } from "./about.ts";
+import { conversationFile } from "./conversation.ts";
+import { byFile } from "./harness-plugins.ts";
+import { openSession, runtime, type Runtime } from "./lifecycle.ts";
+import type { Session } from "./line.ts";
+import { dir, taskAt } from "./log.ts";
+import { roundDir } from "./paths.ts";
+import { abandonStep, finishStep, restartRecord } from "./record-steps.ts";
+import { restartWords, type Restart } from "./rowmenu.ts";
+import { inspectHost, stopHost } from "./session-host.ts";
+import { workflowsInUse } from "./workflows-use.ts";
+
+export type HostedRestart = { session: Session; want: Restart; message?: string };
+export type Restarted = { ok: true; session: Session } | { ok: false; why: string };
+
+const stopWithin = 20_000;
+
+export async function restartHosted({ session: source, want, message }: HostedRestart, io: Runtime = runtime): Promise<Restarted> {
+  let releaseWorkflow: (() => void) | undefined;
+  let stopped = false;
+  try {
+    const live = io.sessions();
+    const session = live.find(one => one.address === source.address && one.sessionId === source.sessionId);
+    if (!session?.address || !session.recordId) throw new Error("the session is no longer running.");
+    if (session.request) throw new Error("the session has an open request again.");
+    const cwd = io.validate(session.cwd);
+    if (live.some(one => one.address !== session.address && taskOf(one.cwd) === cwd)) throw new Error("another session is running in this worktree.");
+    const resume = byFile(session.agent) ? conversationFile(session.agent, session.sessionId, session.cwd) : session.sessionId;
+    if (!resume) throw new Error("the session has no transcript to resume.");
+    const task = session.taskId ?? taskAt(session.cwd);
+    const recovery = task && session.workflow ? await workflowsInUse()?.workflows.recover(roundDir(task), session, false) : undefined;
+    releaseWorkflow = recovery?.release;
+
+    if (!restartRecord(session, want)) throw new Error("the restart could not be recorded.");
+    await stop(session.address);
+    stopped = true;
+    finishStep(session, "ended", `restarting ${restartWords(want)} in a new run`, { leaving: null });
+    const opened = await openSession({
+      recoveryOf: session.recordId, cwd, agent: session.agent, resume, resumeId: session.sessionId, message,
+      flags: want.flag.split(/\s+/).filter(Boolean), ...(task ? { log: dir(task) } : {}),
+    }, io);
+    if (!opened.ok) throw new Error(opened.why);
+    recovery?.ready(opened.session);
+    return { ok: true, session: opened.session };
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    if (!stopped) abandonStep(source, `would not restart ${restartWords(want)}: ${why}`, {}, ["restart"]);
+    return { ok: false, why: stopped ? `the session was stopped, but its conversation did not reopen: ${why}` : why };
+  } finally { releaseWorkflow?.(); }
+}
+
+async function stop(address: string): Promise<void> {
+  if (stopHost(address)) return;
+  const until = Date.now() + stopWithin;
+  while (Date.now() < until) {
+    if (inspectHost(address).phase === "ended") return;
+    await delay(100);
+  }
+  throw new Error(`${address} has not confirmed exit.`);
+}

@@ -66,7 +66,7 @@ export function expectsHostExit(record: SessionRecord): boolean {
   if (record.state !== "leaving" || !leaving) return false;
   const { intent, step } = leaving;
   return (step === "noted" && (intent === "park" || intent === "schedule" || intent === "archive" || intent === "close"))
-    || (step === "closed" && intent === "close");
+    || (step === "closed" && (intent === "close" || intent === "restart"));
 }
 
 export function isHandedOffProcess(previous: SessionRecord | undefined, seen: Pick<SessionRecord, "agent" | "harnessId" | "run">): boolean {

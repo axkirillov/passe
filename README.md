@@ -2328,6 +2328,11 @@ reply being written is lost and written again.
 
 `cutOff`, `keep` and `due` in `src/restarts.ts` hold these rules.
 
+A session-host run cannot be started again in place. Passe stops it and resumes the conversation
+in a new run in the same worktree, which also takes over the session's workflow phase. If its
+terminal window is open, the new run's window replaces it. Passe refuses the restart, and stops
+nothing, while another session runs in the worktree. `src/hosted-restart.ts` holds this.
+
 ### With Chrome
 
 Every Claude model under **Switch to** has a twin, **Opus 5.5 with Chrome** beside **Opus 5.5**,

@@ -70,6 +70,15 @@ try {
   const before = asked.length;
   assert.equal(await cli.run(["--with=artifact"], api()), 0);
   assert.equal(asked.length, before, "asking again restarts nothing");
+  assert.equal(await cli.run(["--with", "artifact"], api({ ...session, startedAt: Date.now() + 60_000 })), 0);
+  assert.equal(asked.length, before, "a session started since the grant already has it");
+  const older = api({ ...session, startedAt: 1 });
+  assert.equal(await cli.run(["--with", "artifact"], older), 0);
+  assert.equal(asked.length, before + 1, "a session older than the grant restarts again");
+  answer = { ok: false, why: "a park is already under way" };
+  assert.throws(() => cli.run(["--with", "artifact"], older), /already under way/);
+  assert.deepEqual(granted(taskHome, task), ["artifact"], "a refused retry keeps the grant");
+  answer = { ok: true, note: "this session restarts in a moment." };
   assert.equal(await cli.run(["--with", "browser"], api()), 0);
   assert.deepEqual(granted(taskHome, task), ["artifact", "browser"]);
   assert.deepEqual(launchAdditions({ harness: "claude", cwd: root, task, resumed: true }), { flags: ["--browser"], settings: [{ browser: true }] });

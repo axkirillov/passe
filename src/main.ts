@@ -4201,8 +4201,27 @@ function main() {
     catch (e) { process.stderr.write(`passe: ${session.worktree} restarted, but its workflow did not keep ${choice.model} ${choice.effort}: ${String(e)}\n`); }
   }
 
+  const hostedRestarts = new Set<string>();
+
+  function relaunchHosted(session: Session, address: string, want: Restart, message: string | undefined): boolean {
+    if (hostedRestarts.has(address)) return false;
+    hostedRestarts.add(address);
+    void lifecycle.restart({ session, want, message }).then(done => {
+      if (done.ok) attachRun.follow(address, done.session.address!);
+      else {
+        process.stderr.write(`passe: ${session.worktree} would not restart ${restartWords(want)}: ${done.why}\n`);
+        post({ id: `restart:${session.sessionId}`, state: "attention", title: `Could not restart ${restartWords(want)}`, target: session.worktree, detail: done.why, error: `restart:${session.sessionId}` });
+      }
+    }).finally(() => {
+      hostedRestarts.delete(address);
+      refresh();
+    });
+    return true;
+  }
+
   function relaunch(session: Session, want: Restart, message: string | undefined): boolean {
     if (!session.address) return false;
+    if (isHost(session.address)) return relaunchHosted(session, session.address, want, message);
     const record = restartRecord(session, want);
     const resumed = sessionResumeCommand(session, want.flag, message, undefined, record);
     if (!resumed) {
