@@ -4227,8 +4227,8 @@ function main() {
     panelServers.clear();
     const next: Tab[] = [];
     for (const tab of chosen.tabs) {
-      let module: string | undefined;
-      try { if (tab.file) module = compilePanel(tab.file); }
+      let module: string;
+      try { module = compilePanel(tab.file); }
       catch (e) {
         problems.push(`plugin ${tab.plugin}: its panel did not load: ${e instanceof Error ? e.message : String(e)}`);
         continue;
@@ -4243,7 +4243,7 @@ function main() {
           panelServers.set(tab.id, server as PanelServer | undefined);
         } catch (e) { problems.push(`plugin ${tab.plugin}: panel.serve failed: ${e instanceof Error ? e.message : String(e)}`); }
       }
-      next.push({ id: tab.id, title: tab.title, plugin: tab.plugin, ...(module && { module }) });
+      next.push({ id: tab.id, title: tab.title, plugin: tab.plugin, module });
     }
     tabs = next;
     trackerView?.webContents.send("tabs:list", tabs);

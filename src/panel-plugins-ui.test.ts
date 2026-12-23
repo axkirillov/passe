@@ -127,6 +127,12 @@ export function mount(element: HTMLElement, api: Api): void {
   });
   console.log("ok   a tab ID no plugin provides is named under Activity");
 
+  const init = join(taskHome(), "init.ts");
+  writeFileSync(init, readFileSync(init, "utf8").replace('passe.use("./plugins/activity-tab");', ""));
+  await tabsBecome("");
+  assert.equal(await ask("document.getElementById('activity-panel')"), null);
+  console.log("ok   disabling Activity leaves no built-in renderer");
+
   assert.doesNotMatch(errors, /uncaughtException|unhandledRejection/);
 } finally {
   if (child.exitCode === null) {

@@ -269,7 +269,7 @@ const tabsCode = buildSync({
   bundle: true, write: false, format: "iife", platform: "browser", loader: { ".css": "text" },
 }).outputFiles[0].text;
 runInContext(tabsCode, context);
-tabsHandler(["activity", "inbox", "done"].map(id => ({ id, title: id, plugin: `${id}-tab` })));
+tabsHandler(["activity", "inbox", "done"].map(id => ({ id, title: id, plugin: `${id}-tab`, module: id })));
 await new Promise(resolve => setImmediate(resolve));
 assert.deepEqual(tablist.children.map(tab => tab.id), ["activity-tab", "inbox-tab", "done-tab"]);
 for (const panel of element("top").children.filter(child => child.dataset.panel)) elements.set(panel.dataset.panel, panel);

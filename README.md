@@ -935,9 +935,9 @@ is gone says `forgotten` and is never in the lot. `src/worktrees.ts` decides all
 The left column starts with **ACTIVITY**, with Limits below. Add `passe.use("./plugins/inbox-tab")` or `passe.use("./plugins/done-tab")` in `init.ts` to show the optional tabs. The Done tab needs a history provider.
 The starter installs [activity-tab](plugins/activity-tab/panel.ts). Its `panel.ts` controls
 filtering, grouping, layout, actions and styles. Edit it to reload the tab in place, or run
-`passe plugin update activity-tab` to refresh it from its source. Existing configurations
-without that entry use the copy shipped with Passe. Add `passe.use("./plugins/activity-tab")`
-to `init.ts` and restart once to install a separately editable copy. To replace, drop or add tabs, see **`panel`** under [Plugins](#plugins). Activity itself, the stream of updates that
+`passe plugin update activity-tab` to refresh it from its source. To enable Activity in an existing
+configuration, add `passe.use("./plugins/activity-tab")` to `init.ts` and restart once.
+Without an Activity plugin the tab is absent. To replace, drop or add tabs, see **`panel`** under [Plugins](#plugins). Activity itself, the stream of updates that
 `activity` plugins post to and watch, stays in passe.
 Click a tab to switch; there is no key. Each section scrolls independently; the tabs use at most half
 the available height. The session list on the right stays separate. New activity does not switch the
@@ -1548,9 +1548,9 @@ plugin's settings.
    and when to call `dismiss(id)` or `clearCompleted()`. The `activity.stableError(kind, text)`
    helper creates a grouping key for similar errors.
 
-   Another tab with ID `activity` replaces the default Activity plugin. New IDs appear
-   after Activity in plugin load order. Two installed plugins with one ID are an error under Activity that names both; the default, if
-   there is one, stays. To choose and order the tabs, list their IDs in `~/.passe/passe.json`:
+   Tabs appear in plugin load order. To replace Activity, load a different panel with
+   ID `activity` in place of `activity-tab`. Passe omits tabs with conflicting IDs and
+   reports the plugins involved. To choose and order the tabs, list their IDs in `~/.passe/passe.json`:
 
    ```json
    { "tabs": ["inbox", "activity"] }

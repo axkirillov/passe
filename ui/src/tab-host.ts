@@ -113,7 +113,7 @@ function apiFor(id: string, at: Mounted): PanelApi {
 }
 
 function keyOf(tab: Tab): string {
-  return `${tab.title}\0${tab.plugin}\0${tab.module ?? ""}`;
+  return `${tab.title}\0${tab.plugin}\0${tab.module}`;
 }
 
 function unmount(id: string): void {

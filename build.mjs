@@ -7,9 +7,6 @@ const dev = process.argv.includes("--dev");
 
 rmSync("dist", { recursive: true, force: true });
 
-mkdirSync("dist/activity-tab", { recursive: true });
-copyFileSync("plugins/activity-tab/panel.ts", "dist/activity-tab/panel.ts");
-
 const relayDocument = "@axkirillov/relay-document";
 cpSync(realpathSync(`node_modules/${relayDocument}`), `dist/node_modules/${relayDocument}`, { recursive: true });
 

@@ -14,26 +14,23 @@ const ids = (installed: PanelPlugin[], order?: string[]) => {
 };
 const plugin = (name: string, id: string): PanelPlugin => ({ name, panel: { id, title: id }, panelFile: `/plugins/${name}/panel.ts` });
 
-assert.deepEqual(ids([]), { tabs: ["activity:activity-tab"], problems: [] });
-console.log("ok   with nothing installed, only Activity is present");
-
-assert.deepEqual(ids([plugin("later", "inbox"), plugin("notes", "notes"), plugin("alerts", "alerts")]).tabs,
-  ["activity:activity-tab", "inbox:later", "notes:notes", "alerts:alerts"]);
-console.log("ok   optional tabs follow Activity in plugin order");
-
+assert.deepEqual(ids([]), { tabs: [], problems: [] });
 const installedActivity = plugin("activity-tab", "activity");
 assert.equal(chooseTabs([installedActivity]).tabs[0].file, installedActivity.panelFile);
-assert.deepEqual(ids([installedActivity, plugin("custom", "activity")]), { tabs: ["activity:custom"], problems: [] });
+assert.deepEqual(ids([plugin("custom", "activity")]), { tabs: ["activity:custom"], problems: [] });
+assert.deepEqual(ids([plugin("later", "inbox"), installedActivity, plugin("notes", "notes")]).tabs,
+  ["inbox:later", "activity:activity-tab", "notes:notes"]);
+console.log("ok   only loaded panels appear, in plugin order");
 
 const clash = ids([plugin("one", "inbox"), plugin("two", "inbox"), plugin("three", "extra"), plugin("four", "extra")]);
-assert.deepEqual(clash.tabs, ["activity:activity-tab"]);
+assert.deepEqual(clash.tabs, []);
 assert.deepEqual(clash.problems, [
   'more than one plugin provides the "inbox" tab: one, two.',
   'more than one plugin provides the "extra" tab: three, four.',
 ]);
-console.log("ok   two plugins with one tab ID are named, the default stays and a new ID is left out");
+console.log("ok   two plugins with one tab ID are named, and conflicting tabs are left out");
 
-assert.deepEqual(ids([plugin("notes", "notes")], ["notes", "activity", "missing"]), {
+assert.deepEqual(ids([installedActivity, plugin("notes", "notes")], ["notes", "activity", "missing"]), {
   tabs: ["notes:notes", "activity:activity-tab"],
   problems: ['tabs in passe.json names "missing", which no plugin provides.'],
 });

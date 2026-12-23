@@ -5,20 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { agentDir } from "./paths.ts";
-import { panel as activityPanel } from "../plugins/activity-tab/index.ts";
-
 import type { PanelServer, PluginPanel } from "./plugin-api.ts";
 export type { PanelServeApi, PanelServer, PluginPanel } from "./plugin-api.ts";
 
 export type LinePanelRef = { plugin: string; module?: string };
-export type Tab = { id: string; title: string; plugin: string; module?: string };
+export type Tab = { id: string; title: string; plugin: string; module: string };
 export type PanelPlugin = { name: string; panel?: PluginPanel; panelFile?: string };
-export type Chosen = { id: string; title: string; plugin: string; panel: PluginPanel; file?: string };
-
-export const bundledPanels: { name: string; panel: PluginPanel }[] = [
-  { name: "activity-tab", panel: activityPanel },
-];
+export type Chosen = { id: string; title: string; plugin: string; panel: PluginPanel; file: string };
 
 const idPattern = /^[a-z][a-z0-9-]*$/;
 
@@ -41,7 +34,7 @@ export function panelFileIn(dir: string): string | undefined {
   return ["panel.ts", "panel.js"].map((name) => join(dir, name)).find((file) => existsSync(file));
 }
 
-export function chooseTabs(installed: readonly PanelPlugin[], order?: readonly string[], bundled = bundledPanels): { tabs: Chosen[]; problems: string[] } {
+export function chooseTabs(installed: readonly PanelPlugin[], order?: readonly string[]): { tabs: Chosen[]; problems: string[] } {
   const problems: string[] = [];
   const offering = new Map<string, PanelPlugin[]>();
   for (const plugin of installed) {
@@ -49,26 +42,16 @@ export function chooseTabs(installed: readonly PanelPlugin[], order?: readonly s
     offering.set(plugin.panel.id, [...offering.get(plugin.panel.id) ?? [], plugin]);
   }
   const byId = new Map<string, Chosen>();
-  for (const { name, panel } of bundled) {
-    const providers = offering.get(panel.id) ?? [];
-    const installedDefault = providers.find(plugin => plugin.name === name);
-    const file = installedDefault?.panelFile ?? join(agentDir(), "..", "dist", name, "panel.ts");
-    const chosen = installedDefault?.panel ?? panel;
-    byId.set(panel.id, { id: panel.id, title: chosen.title, plugin: name, panel: chosen, file });
-    if (installedDefault) offering.set(panel.id, providers.filter(plugin => plugin !== installedDefault));
-  }
-  const natural = bundled.map(({ panel }) => panel.id);
   for (const [id, plugins] of offering) {
-    if (!plugins.length) continue;
-    if (!natural.includes(id)) natural.push(id);
     if (plugins.length > 1) {
       problems.push(`more than one plugin provides the "${id}" tab: ${plugins.map((plugin) => plugin.name).join(", ")}.`);
       continue;
     }
     const [plugin] = plugins;
+    if (!plugin.panelFile) continue;
     byId.set(id, { id, title: plugin.panel!.title, plugin: plugin.name, panel: plugin.panel!, file: plugin.panelFile });
   }
-  const wanted = order ?? natural;
+  const wanted = order ?? byId.keys();
   const tabs: Chosen[] = [];
   for (const id of wanted) {
     const tab = byId.get(id);
