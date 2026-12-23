@@ -9,11 +9,11 @@ const listeners: string[] = [];
 function visit(node: ts.Node) {
   if (ts.isCallExpression(node) && node.expression.getText(source) === "ipcMain.on"
     && ["\"activity:say\"", "\"worktrees:activity\"", "\"activity:take\"", "\"activity:dismiss\""].includes(node.arguments[0]?.getText(source) ?? "")) listeners.push(node.getText(source));
-  if (ts.isFunctionDeclaration(node) && ["sayActivity", "post", "runActivityHook", "resolveFirst"].includes(node.name?.text ?? "")) listeners.push(node.getText(source));
+  if (ts.isFunctionDeclaration(node) && ["sayActivity", "post", "runActivityHook", "resolveFirst", "announced"].includes(node.name?.text ?? "")) listeners.push(node.getText(source));
   ts.forEachChild(node, visit);
 }
 visit(source);
-assert.equal(listeners.length, 8);
+assert.equal(listeners.length, 9);
 const handlers = new Map<string, (...args: any[]) => void>();
 const line = {};
 const trees = {};
@@ -35,7 +35,7 @@ const pluginActivityApi = {
   post: (update: unknown) => sent.push(["line:activity", update]),
 };
 const stderrLines: string[] = [];
-const vmApi = runInNewContext(ts.transpileModule(listeners.join(";\n") + ";\n({ post })", {
+const vmApi = runInNewContext(ts.transpileModule(listeners.join(";\n") + ";\n({ post, announced })", {
   compilerOptions: { target: ts.ScriptTarget.ES2022 },
 }).outputText, {
   ipcMain: { on: (name: string, handler: (...args: any[]) => void) => handlers.set(name, handler) },
@@ -107,6 +107,12 @@ say({ sender: line }, "tree is archived", false, true);
 assert.equal(sent.pop()![1].quiet, true, "a quiet notice keeps its mark on the way to the panel");
 say({ sender: line }, "tree is archived", false, "yes");
 assert.equal(sent.pop()![1].quiet, undefined);
+activityHooks.push({ name: "filter", activity: { onPost: (item: any) => item.title === "Done" ? null : undefined } });
+vmApi.announced({ ok: true, note: "tree is waking" });
+assert.equal(sent.length, 2, "a plugin can hide a notice that passe announces itself");
+activityHooks.pop();
+vmApi.announced({ ok: true, note: "tree is waking" });
+assert.deepEqual([sent[2][0], sent[2][1].title, sent.pop()![1].detail], ["line:activity", "Done", "tree is waking"]);
 const report = handlers.get("worktrees:activity")!;
 const update = { id: "cleanup", title: "Cleanup", state: "running" };
 report({ sender: trees }, update);

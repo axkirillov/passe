@@ -2308,7 +2308,7 @@ function main() {
           return tell("attention", words.failed, done.why);
         }
         tell("success", words.title, done.note);
-        trackerView?.webContents.send("line:say", done.note);
+        sayActivity(done.note, false, false);
       })
       .catch((e: unknown) => tell("attention", words.failed, e instanceof Error ? e.message : String(e)))
       .finally(() => {
@@ -2653,7 +2653,7 @@ function main() {
   }
 
   function announced(done: Result): Result {
-    if (done.ok) trackerView?.webContents.send("line:say", done.note);
+    if (done.ok) sayActivity(done.note, false, false);
     return done;
   }
 
@@ -2727,7 +2727,7 @@ function main() {
       if (done && !done.ok) return tell("attention", notDone(act, done), done.why);
       const note = done && "note" in done ? done.note : undefined;
       tell(done && "awaitsNote" in done && done.awaitsNote ? "running" : "success", underway[act], note ?? "Finished.");
-      if (note) trackerView?.webContents.send("line:say", note);
+      if (note) sayActivity(note, false, false);
     } catch (e) {
       tell("attention", notDone(act), e instanceof Error ? e.message : String(e));
     } finally {
@@ -4750,7 +4750,7 @@ function main() {
         if (!done.ok && "failedWake" in done) return post({ id, state: "attention", title: "", gone: true });
         if (!done.ok) return tell("attention", "It was not woken", done.why);
         tell("success", "Waking", done.note);
-        trackerView?.webContents.send("line:say", done.note);
+        sayActivity(done.note, false, false);
       })
       .catch((e: unknown) => tell("attention", "It was not woken", e instanceof Error ? e.message : String(e)))
       .finally(() => {
