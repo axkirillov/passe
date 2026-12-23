@@ -29,7 +29,8 @@ export async function restartHosted({ session: source, want, message }: HostedRe
     const resume = byFile(session.agent) ? conversationFile(session.agent, session.sessionId, session.cwd) : session.sessionId;
     if (!resume) throw new Error("the session has no transcript to resume.");
     const task = session.taskId ?? taskAt(session.cwd);
-    const recovery = task && session.workflow ? await workflowsInUse()?.workflows.recover(roundDir(task), session, false) : undefined;
+    const inWorkflow = source.workflow && source.workflow.status !== "completed";
+    const recovery = task && inWorkflow ? await workflowsInUse()?.workflows.recover(roundDir(task), session, false) : undefined;
     releaseWorkflow = recovery?.release;
 
     if (!restartRecord(session, want)) throw new Error("the restart could not be recorded.");

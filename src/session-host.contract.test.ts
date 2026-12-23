@@ -286,10 +286,11 @@ async function verifyLineClose(other: string) {
   } finally { viewer.close(); }
 }
 
-async function verifyRestart(before: Session): Promise<Session> {
+async function verifyRestart(owner: Session): Promise<Session> {
+  const phase = workflows.read(round)!;
+  const before: Session = { ...owner, workflow: workflows.progress(phase) };
   const want = { flag: "--effort high", label: "Artifacts", with: true as const };
   assert.ok(beginStep(before, "restart", { detail: { want } }).ok);
-  const phase = workflows.read(round)!;
   const refused = await restartHosted({ session: { ...before, address: `${before.address}0` }, want }, io);
   assert.equal(refused.ok, false);
   assert.equal(inspectHost(before.address!).phase, "ready", "a restart that cannot confirm its session stops nothing");
