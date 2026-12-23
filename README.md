@@ -1313,7 +1313,9 @@ export const errorAction = {
    the card is off screen or still loading. `endTarget()` says which session ending
    the task would end: `{ kind: "ready" }`, `{ kind: "successor", id, label }` after a move, or
    `moving` or `unavailable` while none is confirmed. `endTask(seen)` ends the task when the target
-   is still the one the card drew, and otherwise redraws the card.
+   is still the one the card drew, and otherwise redraws the card. Set `quiet: true` on the
+   `activity` passed to `complete` to drop the card from Activity once `run` succeeds, with no
+   `doneTitle` notice.
 
    **Keys are settings.** A button has a letter only when the plugin's `plugin.json` names one in
    `keys`, which maps button IDs to one lowercase letter or digit, pressed with ⌘. A `key` in the

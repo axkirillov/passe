@@ -80,7 +80,7 @@ export type DiffReviewResult = { edited: true; diff: string } | { edited: false 
 export type DiffReviewOptions = { content: string; name?: string; cwd?: string };
 export type DiffReviewContext = { env: NodeJS.ProcessEnv; shown(source: string): void };
 export type PluginDiffReview = { open(options: DiffReviewOptions, ctx: DiffReviewContext): Promise<DiffReviewResult> };
-export type AskCardActivity = { title: string; detail: string; doneTitle: string };
+export type AskCardActivity = { title: string; detail: string; doneTitle: string; quiet?: true };
 export type AskCardSession = { sessionId: string; cwd: string; worktree: string; named?: string };
 export type EndTarget =
   | { kind: "ready" }

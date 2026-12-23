@@ -1643,7 +1643,7 @@ function main() {
       .then((result) => {
         post(
           result.ok
-            ? { id, state: "success", title: activity.doneTitle, detail: result.note.split("\n")[0] ?? "", target }
+            ? { id, state: "success", title: activity.doneTitle, detail: result.note.split("\n")[0] ?? "", target, ...(activity.quiet ? { quiet: true as const } : {}) }
             : { id, state: "running", title: "", gone: true },
         );
         refresh();
