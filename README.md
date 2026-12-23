@@ -943,8 +943,8 @@ Each cleanup operation updates one card in place,
 including batch progress; unrelated operations keep separate cards. Other status notices appear
 there too. Running items show elapsed time, successes disappear from the live view after six
 seconds, and failures or partial results stay until dismissed. Dismissal never cancels work.
-Ending, archiving, closing or parking a session goes straight to **Recent** when it succeeds, since
-the line already shows it. If something is left behind, such as a branch that was not deleted, the
+The default Activity panel removes progress from both Live and **Recent** when a session ends,
+archives, closes or parks successfully. If something is left behind, such as a branch that was not deleted, the
 notice still shows in the live view.
 
 Click **Recent** to see earlier results. **Needs attention**
@@ -1372,7 +1372,7 @@ export const errorAction = {
    use it on a staged build before it swaps the build in. `post` sends an `ActivityUpdate` straight to the
    panel without re-entering `onPost`, including quiet `state: "tracked"` items (accent-coloured,
    optional `icon`, not counted in the tab badge, no `×`, supporting `pane` and an `action` button).
-   `quiet: true` on a `success` sends it straight to **Recent**; other states ignore it. An `onPost`
+   `quiet: true` on a `success` removes the card from both views in the default panel. Other states ignore it. An `onPost`
    hook can set it on any update.
 
 7. **`line`**: one plugin draws the session line. The starter loads [line](plugins/line/README.md).

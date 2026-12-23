@@ -34,6 +34,23 @@ Object.assign(globalThis, {
 });
 const { createActivity } = await import("./activity.ts");
 
+{
+  const panel = new Element();
+  const counts: number[] = [];
+  const view = createActivity(panel as unknown as HTMLElement, Date.now, undefined, undefined, { onCount: count => counts.push(count) });
+  const ending = { id: "end", title: "Ending the task" };
+  view.update({ ...ending, state: "running" });
+  assert.equal(counts.at(-1), 1);
+  panel.all().find(el => el.dataset.activityControl === "history")!.click();
+  view.update({ ...ending, state: "success", quiet: true, detail: "tree is archived." });
+  assert.equal(counts.at(-1), 0);
+  assert.equal(panel.all().some(el => el.tag === "article"), false);
+  assert.doesNotMatch(panel.textContent, /tree is archived/);
+  view.update({ ...ending, state: "success", detail: "Branch could not be deleted" });
+  assert.match(panel.children[0].textContent, /Branch could not be deleted/);
+  view.dispose();
+}
+
 const host = new Element();
 const fixed: Activity[] = [];
 const activity = createActivity(host as unknown as HTMLElement, () => 1_000, items => fixed.push(...items));

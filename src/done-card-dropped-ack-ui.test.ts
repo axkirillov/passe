@@ -185,9 +185,9 @@ async function ask(view: string, js: string): Promise<unknown> {
   return JSON.parse(output.slice(at).split("\n").find(line => line.startsWith(prefix))!.slice(prefix.length));
 }
 const toggleRecent = () => ask("tracker", `(document.querySelector('[data-activity-control="history"]').click(), true)`);
-const finishedInRecent = async () => {
+const itemsInRecent = async () => {
   await toggleRecent();
-  const finished = await ask("tracker", 'Array.from(document.querySelectorAll(".activity-item.success"), e => e.textContent)') as string[];
+  const finished = await ask("tracker", 'Array.from(document.querySelectorAll(".activity-item"), e => e.textContent)') as string[];
   await toggleRecent();
   return finished;
 };
@@ -252,7 +252,7 @@ try {
   await writeNote(keeping);
   await wait(() => archivedRecords().some(one => one.sessionId === keeping.session.sessionId), "the archived session");
   await wait(() => completions().length > 0, "the Done history entry for the archive");
-  await wait(async () => about(kept, await finishedInRecent()).some(text => text.includes("Ending the task")), "Recent success for the archive");
+  await wait(async () => about(kept, await itemsInRecent()).length === 0, "archive removed from Recent");
   assert.deepEqual(about(kept, await activity("success")), [], "the archive leaves no success in live Activity");
   await pause(3_000);
   const keptRecords = archivedRecords().filter(one => one.sessionId === keeping.session.sessionId);
@@ -277,7 +277,7 @@ try {
   await writeNote(closing);
   await wait(() => binned().some(one => one.sessionId === row.sessionId), "the worktree in the bin");
   await wait(() => completions().length > 1, "the Done history entry for the close");
-  await wait(async () => about("close-binned", await finishedInRecent()).some(text => text.includes("Ending the task")), "Recent success for the close");
+  await wait(async () => about("close-binned", await itemsInRecent()).length === 0, "close removed from Recent");
   assert.deepEqual(about("close-binned", await activity("success")), [], "the close leaves no success in live Activity");
   await pause(3_000);
   assert.equal(binned().filter(one => one.sessionId === row.sessionId).length, 1, "the session is closed once");

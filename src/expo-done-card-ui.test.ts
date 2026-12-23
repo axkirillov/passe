@@ -138,7 +138,7 @@ try {
   assert.doesNotMatch(confirmed.said, /closed without confirmation/);
   assert.doesNotMatch(confirmed.said, /^[-+]{3} /m);
   assert.ok(readFileSync(join(round, "ended.md"), "utf8").startsWith(`# The expo ended the task\n\n${answer}\n`));
-  await wait(async () => (await finishedInRecent()).some(text => text.includes("The expo ended the task")), "the note in Recent");
+  assert.equal((await finishedInRecent()).some(text => text.includes("The expo ended the task")), false, "no expo success in Recent");
   const live = await ask("tracker", 'Array.from(document.querySelectorAll(".activity-item.success"), e => e.textContent)') as string[];
   assert.equal(live.some(text => text.includes("The expo ended the task")), false, "an ended expo leaves no success in live Activity");
   await pause(2_000);
