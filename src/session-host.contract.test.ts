@@ -304,6 +304,7 @@ async function verifyRestart(owner: Session): Promise<Session> {
   assert.equal(readRecord(before.recordId!)?.state, "ended");
   assert.equal(readRecord(after.recordId!)?.previous, before.recordId);
   assert.equal(readRecord(after.recordId!)?.effort, "high");
+  assert.equal(after.model, before.model, "an effort change keeps the model");
   const line = scan();
   assert.equal(line.sessions.filter(one => one.sessionId === before.sessionId).length, 1);
   assert.ok(!line.gone.some(one => one.record === before.recordId), "the replaced run is not lost");

@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { taskOf } from "./about.ts";
 import { conversationFile } from "./conversation.ts";
 import { byFile } from "./harness-plugins.ts";
-import { openSession, runtime, type Runtime } from "./lifecycle.ts";
+import { flagsCarried, openSession, runtime, type Runtime } from "./lifecycle.ts";
 import type { Session } from "./line.ts";
 import { dir, taskAt } from "./log.ts";
 import { roundDir } from "./paths.ts";
@@ -39,7 +39,7 @@ export async function restartHosted({ session: source, want, message }: HostedRe
     finishStep(session, "ended", `restarting ${restartWords(want)} in a new run`, { leaving: null });
     const opened = await openSession({
       recoveryOf: session.recordId, cwd, agent: session.agent, resume, resumeId: session.sessionId, message,
-      flags: want.flag.split(/\s+/).filter(Boolean), ...(task ? { log: dir(task) } : {}),
+      flags: restartFlags(session, want), ...(task ? { log: dir(task) } : {}),
     }, io);
     if (!opened.ok) throw new Error(opened.why);
     recovery?.ready(opened.session);
@@ -49,6 +49,12 @@ export async function restartHosted({ session: source, want, message }: HostedRe
     if (!stopped) abandonStep(source, `would not restart ${restartWords(want)}: ${why}`, {}, ["restart"]);
     return { ok: false, why: stopped ? `the session was stopped, but its conversation did not reopen: ${why}` : why };
   } finally { releaseWorkflow?.(); }
+}
+
+function restartFlags(session: Session, want: Restart): string[] {
+  const asked = want.flag.split(/\s+/).filter(Boolean);
+  if (asked.some(flag => flag === "--model" || flag.startsWith("--model="))) return asked;
+  return [...flagsCarried({ ...session, effort: undefined }, session.agent), ...asked];
 }
 
 async function stop(address: string): Promise<void> {
