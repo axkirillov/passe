@@ -3,12 +3,13 @@ import { taskOf } from "./about.ts";
 import { conversationFile } from "./conversation.ts";
 import { byFile } from "./harness-plugins.ts";
 import { flagsCarried, openSession, runtime, type Runtime } from "./lifecycle.ts";
-import type { Session } from "./line.ts";
+import { recordRow, type Session } from "./line.ts";
 import { dir, taskAt } from "./log.ts";
 import { roundDir } from "./paths.ts";
 import { abandonStep, finishStep, restartRecord } from "./record-steps.ts";
 import { restartWords, type Restart } from "./rowmenu.ts";
 import { inspectHost, stopHost } from "./session-host.ts";
+import { readRecord } from "./session-record.ts";
 import { workflowsInUse } from "./workflows-use.ts";
 
 export type HostedRestart = { session: Session; want: Restart; message?: string };
@@ -33,13 +34,14 @@ export async function restartHosted({ session: source, want, message }: HostedRe
     const recovery = task && inWorkflow ? await workflowsInUse()?.workflows.recover(roundDir(task), session, false) : undefined;
     releaseWorkflow = recovery?.release;
 
+    const flags = restartFlags(session, want);
     if (!restartRecord(session, want)) throw new Error("the restart could not be recorded.");
     await stop(session.address);
     stopped = true;
     finishStep(session, "ended", `restarting ${restartWords(want)} in a new run`, { leaving: null });
     const opened = await openSession({
       recoveryOf: session.recordId, cwd, agent: session.agent, resume, resumeId: session.sessionId, message,
-      flags: restartFlags(session, want), ...(task ? { log: dir(task) } : {}),
+      flags, ...(task ? { log: dir(task) } : {}),
     }, io);
     if (!opened.ok) throw new Error(opened.why);
     recovery?.ready(opened.session);
@@ -54,7 +56,9 @@ export async function restartHosted({ session: source, want, message }: HostedRe
 function restartFlags(session: Session, want: Restart): string[] {
   const asked = want.flag.split(/\s+/).filter(Boolean);
   if (asked.some(flag => flag === "--model" || flag.startsWith("--model="))) return asked;
-  return [...flagsCarried({ ...session, effort: undefined }, session.agent), ...asked];
+  const record = session.model ? undefined : readRecord(session.recordId!);
+  const { model, provider } = record ? recordRow(record) : session;
+  return [...flagsCarried({ agent: session.agent, model, provider }, session.agent), ...asked];
 }
 
 async function stop(address: string): Promise<void> {

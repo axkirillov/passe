@@ -8,7 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { scan, type Session } from "./line.ts";
+import { recordRow, scan, type Session } from "./line.ts";
 import { endPhase, handoffSession, openSession, retryWorkflow, tickWorkflows, transcriptOf, type Runtime } from "./lifecycle.ts";
 import { attachHost, inspectHost, inspectHosts, stopHost } from "./session-host.ts";
 import { pasteLater } from "./send.ts";
@@ -304,7 +304,7 @@ async function verifyRestart(owner: Session): Promise<Session> {
   assert.equal(readRecord(before.recordId!)?.state, "ended");
   assert.equal(readRecord(after.recordId!)?.previous, before.recordId);
   assert.equal(readRecord(after.recordId!)?.effort, "high");
-  assert.equal(after.model, before.model, "an effort change keeps the model");
+  assert.equal(recordRow(readRecord(after.recordId!)!).model, "claude-opus-5-5", "an effort change keeps the model");
   const line = scan();
   assert.equal(line.sessions.filter(one => one.sessionId === before.sessionId).length, 1);
   assert.ok(!line.gone.some(one => one.record === before.recordId), "the replaced run is not lost");
