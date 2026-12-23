@@ -15,6 +15,10 @@ const write = (name: string, files: Record<string, string>) => {
 };
 
 try {
+  const activityTab = await checkPlugin(new URL("../plugins/activity-tab", import.meta.url).pathname);
+  assert.ok(activityTab.clean, formatReport(activityTab));
+  assert.ok(activityTab.findings.some(one => one.what === "panel (activity)" && one.ok));
+
   const init = join(home, "config", "init.ts");
   assert.equal((await checkPlugin(init)).clean, false);
   mkdirSync(join(home, "config", "hello"), { recursive: true });

@@ -6,7 +6,7 @@ import { join } from "node:path";
 const home = mkdtempSync(join(tmpdir(), "passe-defaults-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { defaultsSource, prepareDefaults, starterDefaults, starterInit } = await import("./default-plugins.ts");
-const { readInstallMeta } = await import("./plugin-install.ts");
+const { readInstallMeta, updatePlugins } = await import("./plugin-install.ts");
 const { pluginFolders } = await import("./init-script.ts");
 
 const config = join(home, "config");
@@ -39,6 +39,10 @@ try {
   assert.match(recovered.problems.join(" "), /broken.*starter defaults/);
   assert.match(readFileSync(init, "utf8"), /broken/, "a broken script stays available for repair");
   writeFileSync(init, starterInit());
+  writeFileSync(join(local, "activity-tab", "panel.ts"), "export function mount() {}");
+  updatePlugins("activity-tab", { dir: plugins });
+  assert.equal(readInstallMeta(join(plugins, "activity-tab"))?.managedByInit, true);
+  assert.ok(existsSync(join(plugins, "activity-tab", "panel.ts")));
   const again = prepareDefaults(plugins, init, { kind: "local", dir: local });
   assert.deepEqual(again, { wroteStarter: false, installed: [], updated: [], problems: [] }, "nothing happens when all is there");
   console.log("ok a second launch changes nothing");

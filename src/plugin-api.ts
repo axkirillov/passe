@@ -36,6 +36,16 @@ export type ActivityUpdate = {
   quiet?: true;
 };
 
+export type Activity = ActivityUpdate & { startedAt: number; updatedAt: number; dismissed: boolean };
+
+export type ActivityStore = {
+  update(item: ActivityUpdate): void;
+  recent(): Activity[];
+  live(): Activity[];
+  dismiss(id: string): void;
+  clearCompleted(): void;
+};
+
 export type ErrorReport = { title: string; detail: string; where: string; target?: string; error?: string; item?: string };
 
 export type TaskStart = { request: string; worktree: string; repo: string; model?: string };
@@ -367,6 +377,8 @@ export type PanelApi = {
   openUrl(url: string): void;
   focus(pane: string): void;
   activity: {
+    store: ActivityStore;
+    stableError(kind: string, text: string): string;
     onUpdate(handler: (update: ActivityUpdate) => void): Unsubscribe;
     onSay(handler: (words: string) => void): Unsubscribe;
     take(id: string, secondary: boolean, record?: string): void;

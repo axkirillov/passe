@@ -1,7 +1,5 @@
-import type { ActivityUpdate } from "./plugin-api.ts";
-export type { ActivityUpdate };
-
-export type Activity = ActivityUpdate & { startedAt: number; updatedAt: number; dismissed: boolean };
+import type { Activity, ActivityUpdate } from "./plugin-api.ts";
+export type { Activity, ActivityUpdate };
 
 export const activityFadeMs = 6_000;
 

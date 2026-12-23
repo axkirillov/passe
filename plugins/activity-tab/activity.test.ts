@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { Activity } from "../../src/activity.ts";
+import { activityStore, stableError, type Activity } from "../../src/activity.ts";
 
 class Element {
   tag: string;
@@ -32,7 +32,10 @@ Object.assign(globalThis, {
   document: { createElement: (tag: string) => new Element(tag), activeElement: null },
   setInterval: () => 0,
 });
-const { createActivity } = await import("./activity.ts");
+const { createActivity: create } = await import("./panel.ts");
+function createActivity(host: HTMLElement, now: () => number, fix?: Parameters<typeof create>[3], act?: Parameters<typeof create>[4], options?: Parameters<typeof create>[5]) {
+  return create({ store: activityStore(now), stableError }, host, now, fix, act, options);
+}
 
 {
   const panel = new Element();

@@ -259,10 +259,11 @@ const tabsCode = buildSync({
   stdin: {
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
     contents: `
-      import { bundled } from "./tabs.ts";
+      import { startTabs } from "./tab-host.ts";
+      import { mount as activity } from "../../plugins/activity-tab/panel.ts";
       import { mount as inbox } from "../../plugins/inbox-tab/panel.ts";
       import { mount as done } from "../../plugins/done-tab/panel.ts";
-      Object.assign(bundled, { "inbox-tab": inbox, "done-tab": done });
+      startTabs(async tab => ({ activity, inbox, done })[tab.id]);
     `,
   },
   bundle: true, write: false, format: "iife", platform: "browser", loader: { ".css": "text" },

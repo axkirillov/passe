@@ -21,6 +21,10 @@ assert.deepEqual(ids([plugin("later", "inbox"), plugin("notes", "notes"), plugin
   ["activity:activity-tab", "inbox:later", "notes:notes", "alerts:alerts"]);
 console.log("ok   optional tabs follow Activity in plugin order");
 
+const installedActivity = plugin("activity-tab", "activity");
+assert.equal(chooseTabs([installedActivity]).tabs[0].file, installedActivity.panelFile);
+assert.deepEqual(ids([installedActivity, plugin("custom", "activity")]), { tabs: ["activity:custom"], problems: [] });
+
 const clash = ids([plugin("one", "inbox"), plugin("two", "inbox"), plugin("three", "extra"), plugin("four", "extra")]);
 assert.deepEqual(clash.tabs, ["activity:activity-tab"]);
 assert.deepEqual(clash.problems, [

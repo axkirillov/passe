@@ -22,8 +22,8 @@ The core keeps only what every setup needs and nothing else can own:
 - the event bus that plugins watch and post to (what Activity shows);
 - the `passe` command as a frame for subcommands.
 
-On first launch the starter selects Pi, the session host, Line, Expo, the settings editor
-and Compose. Passe installs these defaults automatically. Activity, waiting and the Done
+On first launch the starter selects Pi, the session host, Line, Expo, the settings editor,
+Activity and Compose. Passe installs these defaults automatically. Waiting and the Done
 card are available in Passe. Add other features such as Inbox, the Done tab, workflows
 and Relay as needed. See [Plugins](#plugins).
 
@@ -933,8 +933,11 @@ is gone says `forgotten` and is never in the lot. `src/worktrees.ts` decides all
 ## Activity — status without taking focus
 
 The left column starts with **ACTIVITY**, with Limits below. Add `passe.use("./plugins/inbox-tab")` or `passe.use("./plugins/done-tab")` in `init.ts` to show the optional tabs. The Done tab needs a history provider.
-Activity is built in. A plugin can
-replace, drop or add tabs; see **`panel`** under [Plugins](#plugins). Activity itself, the stream of updates that
+The starter installs [activity-tab](plugins/activity-tab/panel.ts). Its `panel.ts` controls
+filtering, grouping, layout, actions and styles. Edit it to reload the tab in place, or run
+`passe plugin update activity-tab` to refresh it from its source. Existing configurations
+without that entry use the copy shipped with Passe. Add `passe.use("./plugins/activity-tab")`
+to `init.ts` and restart once to install a separately editable copy. To replace, drop or add tabs, see **`panel`** under [Plugins](#plugins). Activity itself, the stream of updates that
 `activity` plugins post to and watch, stays in passe.
 Click a tab to switch; there is no key. Each section scrolls independently; the tabs use at most half
 the available height. The session list on the right stays separate. New activity does not switch the
@@ -1172,6 +1175,7 @@ export default function (passe) {
   passe.use("./plugins/expo");
   passe.use("./plugins/settings-editor");
   passe.use("./plugins/compose");
+  passe.use("./plugins/activity-tab");
 }
 ```
 
@@ -1185,7 +1189,8 @@ or replace code you edited, Passe leaves the folder alone and reports the confli
 
 Remove a path from `init.ts` to stop loading a folder Passe installed for you. Its files stay
 in place so you can restore the path later. Plugins you install with `passe plugin install`
-load independently and follow `passe plugin update`.
+load independently and follow `passe plugin update`. A named `passe plugin update <name>`
+also works for defaults and keeps them under the control of `init.ts`.
 
 #### Installed plugins
 
@@ -1538,7 +1543,12 @@ plugin's settings.
    `serve({ taskHome, send, openUrl })` runs in passe when the tab is chosen and returns
    `{ receive?(message), dispose?() }`.
 
-   An installed tab with ID `activity` replaces the built-in Activity tab. New IDs appear
+   Each tab can use `activity.store` to retain items across renderer changes. The plugin
+   chooses which updates to put into the store, whether to display `live()` or `recent()`,
+   and when to call `dismiss(id)` or `clearCompleted()`. The `activity.stableError(kind, text)`
+   helper creates a grouping key for similar errors.
+
+   Another tab with ID `activity` replaces the default Activity plugin. New IDs appear
    after Activity in plugin load order. Two installed plugins with one ID are an error under Activity that names both; the default, if
    there is one, stays. To choose and order the tabs, list their IDs in `~/.passe/passe.json`:
 

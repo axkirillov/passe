@@ -376,10 +376,7 @@ export function updatePlugins(
     if (!existsSync(join(pluginDir, "index.ts"))) throw new Error(`plugin "${target}" is not installed.`);
     const meta = readInstallMeta(pluginDir);
     if (!meta) throw new Error(`plugin "${target}" has no install record; reinstall it with passe plugin install <source>.`);
-    if (meta.managedByInit) {
-      if (name) throw new Error(`Passe updates "${target}" with the app. Remove its path from init.ts to disable it.`);
-      continue;
-    }
+    if (meta.managedByInit && !name) continue;
     entries.push({ name: target, meta });
   }
 
@@ -393,7 +390,7 @@ export function updatePlugins(
       if (!existsSync(join(entry.meta.source, "index.ts"))) {
         throw new Error(`local source for plugin "${entry.name}" no longer exists: ${entry.meta.source}`);
       }
-      results.push(installPluginDir(entry.meta.source, join(destRoot, entry.name), { kind: "local", source: entry.meta.source }, now, options.force));
+      results.push(installPluginDir(entry.meta.source, join(destRoot, entry.name), { kind: "local", source: entry.meta.source, managedByInit: entry.meta.managedByInit }, now, options.force));
     } else {
       const list = gitGroups.get(entry.meta.source) ?? [];
       list.push(entry);
@@ -411,7 +408,7 @@ export function updatePlugins(
         if (!inside(repoDir, srcDir) || !existsSync(join(srcDir, "index.ts"))) {
           throw new Error(`plugin "${target}" was not found in ${build ?? url}${meta.subpath ? `/${meta.subpath}` : ""}.`);
         }
-        results.push(installPluginDir(srcDir, join(destRoot, target), { kind: "git", source: url, subpath: meta.subpath, build }, now, options.force));
+        results.push(installPluginDir(srcDir, join(destRoot, target), { kind: "git", source: url, subpath: meta.subpath, build, managedByInit: meta.managedByInit, commit: meta.commit }, now, options.force));
       }
     } finally {
       rmSync(stage, { recursive: true, force: true });

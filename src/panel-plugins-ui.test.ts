@@ -1,7 +1,7 @@
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,6 +64,15 @@ const text = (selector: string) => ask(`document.querySelector(${JSON.stringify(
 try {
   await tabsBecome("activity-tab");
   const { installPlugins, removePlugin } = await import("./plugin-install.ts");
+  const activityFile = join(taskHome(), "plugins", "activity-tab", "panel.ts");
+  const original = readFileSync(activityFile, "utf8");
+  await wait(async () => await ask("!!document.querySelector('.activity-panel')") ? true : undefined);
+  writeFileSync(activityFile, original.replace('element.classList.add("activity-panel")', 'element.classList.add("activity-panel", "reloaded")'));
+  await wait(async () => await ask("!!document.querySelector('.activity-panel.reloaded')") ? true : undefined);
+  writeFileSync(activityFile, original);
+  await wait(async () => await ask("!!document.querySelector('.activity-panel:not(.reloaded)')") ? true : undefined);
+  console.log("ok   the installed Activity renderer reloads in place");
+
   installPlugins("./plugins", ["inbox-tab"]);
   await tabsBecome("activity-tab,inbox-tab");
   removePlugin("inbox-tab");
