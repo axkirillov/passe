@@ -8,8 +8,8 @@ export type { Waiting };
 
 const ranks = { top: 0, normal: 1 } as const;
 
-function inOrder(waiting: Waiting[]): Waiting[] {
-  return waiting.sort((a, b) => ranks[a.rank] - ranks[b.rank] || a.at - b.at || a.pid - b.pid);
+export function inOrder(waiting: Waiting[]): Waiting[] {
+  return waiting.sort((a, b) => ranks[a.rank] - ranks[b.rank] || a.at - b.at || (a.askedAt ?? a.at) - (b.askedAt ?? b.at) || a.pid - b.pid);
 }
 
 export function userQueue(): Waiting[] {

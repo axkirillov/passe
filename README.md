@@ -1305,7 +1305,8 @@ export const errorAction = {
    unanswered, so sessions using `wakeOnAnswer` keep waiting for an individual decision.
    Pass `showWhilePaused: true` to `ask` to open a new card even during a pause. While
    `ctx.pausedUntil()` returns a deadline, the card can offer `ctx.queue()`, which hides that card
-   until the deadline. Pausing hides every card already waiting, including these.
+   until the deadline. Pausing hides every card already waiting, including these. When the pause ends, the cards
+   return in the order they were requested.
    For a decision that
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
    The card shows the prompt in place of the editable document. Use `key` or `clock` for the
@@ -1553,8 +1554,12 @@ plugin's settings.
      `open`, `openTicket`, `refresh`) and `done` (`onItems`, `open`, `openLink`), the same events and
      actions the default tabs use. Each `on…` returns a function that stops it.
 
-   `serve({ taskHome, send, openUrl })` runs in passe when the tab is chosen and returns
-   `{ receive?(message), dispose?() }`.
+   `serve({ taskHome, send, openUrl, asks })` runs in passe when the tab is chosen and returns
+   `{ receive?(message), dispose?() }`. `asks.watch(kind, handler)` calls the handler with
+   `{ pausedUntil?, asks }`, now and after each change, until the function it returns is called.
+   `asks` holds every waiting card of that kind, oldest first, each with its `file`, `sessionId`, `data`, the time
+   `at` which it was requested and whether a pause keeps it `hidden`. `asks.open(kind, file)` brings one card on
+   screen, even during a pause, and leaves the others hidden.
 
    Each tab can use `activity.store` to retain items across renderer changes. The plugin
    chooses which updates to put into the store, whether to display `live()` or `recent()`,

@@ -367,7 +367,17 @@ export type PaneSide = "left" | "right";
 export type PaneSettings = { side: PaneSide; order: number; width: number; shown: boolean };
 export type PluginPane = { page: string };
 
-export type PanelServeApi = { taskHome: string; send(message: unknown): void; openUrl(url: string): void };
+export type WaitingAsk = { file: string; sessionId: string; at: number; hidden: boolean; data?: unknown };
+export type WaitingAsks = { pausedUntil?: number; asks: WaitingAsk[] };
+export type PanelServeApi = {
+  taskHome: string;
+  send(message: unknown): void;
+  openUrl(url: string): void;
+  asks: {
+    watch(kind: string, handler: (waiting: WaitingAsks) => void): Unsubscribe;
+    open(kind: string, file: string): AskCardResult;
+  };
+};
 export type PanelServer = { receive?(message: unknown): unknown; dispose?(): void };
 export type PluginPanel = { id: string; title: string; serve?(api: PanelServeApi): PanelServer | void };
 
@@ -1254,6 +1264,7 @@ export type PasseInit = {
 export type QueuedRequest = {
   name: string;
   at: number;
+  askedAt?: number;
   pid: number;
   client?: number;
   rank: "top" | "normal";

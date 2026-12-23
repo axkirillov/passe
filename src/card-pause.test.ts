@@ -8,7 +8,7 @@ process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { writeAsk } = await import("./ask.ts");
 const { enterCard, cards } = await import("./cards.ts");
 const { pauseCards, pausedUntil, queueCard, showWhilePaused, visibleCards, readVisibleCards } = await import("./card-pause.ts");
-const { userQueue, readUserQueue, allRequests } = await import("./user-queue.ts");
+const { userQueue, readUserQueue, allRequests, inOrder } = await import("./user-queue.ts");
 const { pendingCard } = await import("./card-wake.ts");
 
 const now = Date.now();
@@ -35,6 +35,10 @@ assert.equal(visibleCards(cards(), until - 1).length, 1);
 const released = visibleCards(cards(), until);
 assert.deepEqual(released.map(t => t.source), [first, second, other]);
 assert.deepEqual(released.map(t => t.at), [until, until, now + 2]);
+assert.deepEqual(inOrder([
+  { ...released[0]!, name: "late", askedAt: now + 9, pid: 1 },
+  { ...released[0]!, name: "early", askedAt: now, pid: 2 },
+]).map(t => t.name), ["early", "late"]);
 assert.deepEqual(await readVisibleCards(cards(), until), released);
 assert.equal(pendingCard("one")?.card, first);
 assert.equal(pendingCard("two")?.card, second);
