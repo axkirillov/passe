@@ -57,7 +57,7 @@ await notify(hidden);
 await pauseNotices(deliver)(hidden);
 assert.deepEqual(notices, ["one", "two", "two"]);
 await readVisibleCards(cards(), until, cards => { hidden = cards; });
-assert.deepEqual(hidden, []);
+assert.equal(hidden.length, 0);
 
 const insistent = request("review", "four", now + 3);
 showWhilePaused(insistent);
