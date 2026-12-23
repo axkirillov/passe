@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Capabilities",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "capabilities": {
+      "description": "What passe restart --with <name> can turn on for a task.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "harness"],
+        "properties": {
+          "label": { "description": "The name shown on the session's row and in its restart message.", "type": "string", "minLength": 1 },
+          "harness": { "description": "The harness it applies to, such as claude.", "type": "string", "minLength": 1 },
+          "says": { "description": "When a session needs it. Shown by passe restart.", "type": "string" },
+          "with": { "$ref": "#/definitions/addition", "description": "Added to sessions of a task that has the capability." },
+          "without": { "$ref": "#/definitions/addition", "description": "Added to every other session, to keep the capability off." }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "addition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "settings": { "description": "Settings merged into those Passe gives the harness.", "type": "object" },
+        "flags": { "description": "Command-line words.", "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    }
+  }
+}

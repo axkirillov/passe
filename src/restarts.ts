@@ -2,6 +2,7 @@ import { byFile } from "./harness-plugins.ts";
 import { agentSpec, paneCommand, type Plugins } from "./agent-launch.ts";
 import { conversationFile } from "./conversation.ts";
 import type { Session } from "./line.ts";
+import { taskAt } from "./log.ts";
 import type { Restart } from "./rowmenu.ts";
 
 export const restarted =
@@ -26,18 +27,20 @@ export function cutOff(session: Pick<Session, "agent" | "status" | "childProcess
   return afterRequest || session.status !== "idle" || (byFile(session.agent) && session.childProcess === true);
 }
 
-export function resumeCommand(agent: string, target: string, flag: string, message?: string, dirs?: Plugins, cwd?: string, record?: string): string {
+export function resumeCommand(agent: string, target: string, flag: string, message?: string, dirs?: Plugins, cwd?: string, record?: string, task?: string): string {
   const flags = flag.split(/\s+/).filter(Boolean);
-  return paneCommand(agentSpec({ agent, resume: target, flags, message, ...(record ? { record } : {}) }, dirs), cwd);
+  return paneCommand(agentSpec({ agent, resume: target, flags, message, ...(record ? { record } : {}), ...(cwd ? { cwd } : {}), ...(task ? { task } : {}) }, dirs), cwd);
 }
 
 export function sessionResumeCommand(
-  session: Pick<Session, "agent" | "sessionId"> & Partial<Pick<Session, "cwd">>,
+  session: Pick<Session, "agent" | "sessionId"> & Partial<Pick<Session, "cwd" | "taskId">>,
   flag: string,
   message?: string,
   transcript: (sessionId: string) => string | undefined = id => conversationFile(session.agent, id, session.cwd ?? ""),
   record?: string,
 ): string | undefined {
   const target = byFile(session.agent) ? transcript(session.sessionId) : session.sessionId;
-  return target ? resumeCommand(session.agent, target, flag, message, undefined, session.cwd, record) : undefined;
+  if (!target) return undefined;
+  const task = session.taskId ?? (session.cwd ? taskAt(session.cwd) : undefined);
+  return resumeCommand(session.agent, target, flag, message, undefined, session.cwd, record, task);
 }

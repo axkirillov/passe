@@ -53,7 +53,7 @@ import { waiting, waitingPage, waitingSteps, type StopAsk } from "./waiting.ts";
 import { initWaiting } from "./waiting-load.ts";
 import { waitingSend } from "./waiting-host.ts";
 import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
-import { restartFor, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
+import { restartFor, restartWords, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
 import { answerGap, chromeRestarted, cutOff, due, keep, restarted, sessionResumeCommand } from "./restarts.ts";
 import { allRecords, guestRestarted } from "./session-record.ts";
@@ -3946,8 +3946,8 @@ function main() {
       const session = seen.sessions.find((s) => s.sessionId === wanted.harnessId);
       if (!session) continue;
       if (!session.address) {
-        abandonStep(session, `lost its pane before it could restart at ${wanted.want.label}`, {}, ["restart"]);
-        process.stderr.write(`passe: ${session.worktree} lost its pane before it could restart at ${wanted.want.label}.\n`);
+        abandonStep(session, `lost its pane before it could restart ${restartWords(wanted.want)}`, {}, ["restart"]);
+        process.stderr.write(`passe: ${session.worktree} lost its pane before it could restart ${restartWords(wanted.want)}.\n`);
         continue;
       }
       const next = keep(wanted, session.request !== undefined, now);
@@ -4169,7 +4169,7 @@ function main() {
       return refresh();
     }
     if (!sessionResumeCommand(session, next.flag)) {
-      process.stderr.write(`passe: ${session.worktree} has no transcript to resume at ${want.label}.\n`);
+      process.stderr.write(`passe: ${session.worktree} has no transcript to resume ${restartWords(want)}.\n`);
       return refresh();
     }
     forgetMove(session);
@@ -4179,7 +4179,7 @@ function main() {
   }
 
   function restartNow(session: Session, want: Restart, afterRequest: boolean): boolean {
-    const message = cutOff(session, afterRequest) ? (want.chrome ? chromeRestarted : restarted) : undefined;
+    const message = cutOff(session, afterRequest) ? want.message ?? (want.chrome ? chromeRestarted : restarted) : undefined;
     if (!relaunch(session, want, message)) return false;
     if (session.workflow && want.choice) keepChoice(session, want.choice);
     return true;
@@ -4201,8 +4201,8 @@ function main() {
     const record = restartRecord(session, want);
     const resumed = sessionResumeCommand(session, want.flag, message, undefined, record);
     if (!resumed) {
-      abandonStep(session, `lost the transcript it would restart at ${want.label}`, {}, ["restart"]);
-      process.stderr.write(`passe: ${session.worktree} lost the transcript it would restart at ${want.label}.\n`);
+      abandonStep(session, `lost the transcript it would restart ${restartWords(want)}`, {}, ["restart"]);
+      process.stderr.write(`passe: ${session.worktree} lost the transcript it would restart ${restartWords(want)}.\n`);
       return false;
     }
     const sent = respawn(session.address, resumed, session.cwd);
@@ -4210,8 +4210,8 @@ function main() {
       restartedRun(record, session, want);
       return true;
     }
-    abandonStep(session, `would not restart at ${want.label}: ${sent.why}`, {}, ["restart"]);
-    process.stderr.write(`passe: ${session.worktree} would not restart at ${want.label}: ${sent.why}\n`);
+    abandonStep(session, `would not restart ${restartWords(want)}: ${sent.why}`, {}, ["restart"]);
+    process.stderr.write(`passe: ${session.worktree} would not restart ${restartWords(want)}: ${sent.why}\n`);
     return false;
   }
 

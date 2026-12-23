@@ -136,6 +136,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
     const { readLineFilters } = await import("./line-filters.ts");
     const { inboxContext } = await import("./inbox-sources.ts");
     const { worktreeHooks } = await import("./worktree-hooks.ts");
+    const { additionOf, launchHooks } = await import("./launch-hooks.ts");
     const { loadHarnesses } = await import("./harness-plugins.ts");
     const { loadMultiplexers } = await import("./multiplexer-plugins.ts");
     const { loadExpo } = await import("./expo-plugins.ts");
@@ -189,6 +190,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
         taskHome: home_,
         caller: () => { note("caller"); return { ...sampleSession }; },
         async ask(asked) { note("ask", asked); return 0; },
+        restart(asked) { note("restart", asked); return { ok: true, note: "a real run would restart the session." }; },
       };
       await run(`cli (passe ${cli.name} --help)`, async () => {
         const code = await cli.run(["--help"], api);
@@ -448,6 +450,20 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
         mkdirSync(main, { recursive: true });
         for (const hook of hooks) hook.worktreeReady({ worktree, main, how: "created" });
         return "worktreeReady ran on an empty sample worktree.";
+      });
+    }
+
+    if (entry("launch.ts")) {
+      await run("launch.ts", () => {
+        const warnings: string[] = [];
+        const hooks = launchHooks(dir, line => warnings.push(line)).filter(hook => hook.plugin === name);
+        if (warnings.length) throw new Error(warnings.join(" "));
+        for (const hook of hooks) {
+          for (const resumed of [false, true]) {
+            additionOf(hook.sessionLaunch({ harness: "claude", cwd: join(home, "worktree"), task: "check", resumed }, { taskHome: home_, settings: hook.settings() }));
+          }
+        }
+        return "sessionLaunch answered for a new and a resumed sample session.";
       });
     }
 

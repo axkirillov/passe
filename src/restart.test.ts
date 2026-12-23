@@ -151,6 +151,7 @@ try {
     "mid-turn · restarting at Max",
   );
   check("and the level rides on the row itself", leaving(busy, "still-working", "restart", restartingAt("Max"), () => row("still-working")?.restarting), "Max");
+  check("a restart a plugin asked for names what it adds", leaving(busy, "still-working", "restart", { want: { flag: "", label: "Artifacts", with: true } }, () => row("still-working")?.detail), "mid-turn · restarting with Artifacts");
   check("a queued Chrome restart reads naturally", leaving(busy, "still-working", "restart", restartingAt("Chrome"), () => row("still-working")?.detail), "mid-turn · restarting with Chrome");
   check(
     "a row with nothing queued is untouched",

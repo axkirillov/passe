@@ -2,7 +2,7 @@ import type { Agent } from "./agent.ts";
 import { launcher } from "./launch-record.ts";
 import { inspectHost, isHost, type HostState } from "./session-host.ts";
 import type { Session } from "./line.ts";
-import type { Restart } from "./rowmenu.ts";
+import { restartWords, type Restart } from "./rowmenu.ts";
 import { ask, completedStop, followsStep, keyOf, ownsRequest, pendingRequest, read as readStop, sameOwner, unask, type Asking, type Parked } from "./parked.ts";
 import {
   advanceLeaving, allRecords, beginLeaving, cancelStop, changeState, createRecord, current, readRecord, recordOfHarness, recordsThatMayLeave, startRun,
@@ -201,7 +201,7 @@ export function restartWanted(session: Identity): Restart | undefined {
 }
 
 export function wantRestart(session: Session, want: Restart): void {
-  quietStep(session, "restart", { detail: { want }, cause: `restart at ${want.label} asked` });
+  quietStep(session, "restart", { detail: { want }, cause: `restart ${restartWords(want)} asked` });
 }
 
 export function restartAnswered(id: string, answered: number): void {
@@ -213,7 +213,7 @@ export function restartAnswered(id: string, answered: number): void {
 }
 
 export function restartRecord(session: Session, want: Restart): string | undefined {
-  return quietStep(session, "restart", { step: "closed", detail: { want }, cause: `restarting at ${want.label}` });
+  return quietStep(session, "restart", { step: "closed", detail: { want }, cause: `restarting ${restartWords(want)}` });
 }
 
 export function restartedRun(id: string | undefined, session: Session, want: Restart): void {
@@ -226,7 +226,7 @@ export function restartedRun(id: string | undefined, session: Session, want: Res
       ...(record.run.machine ? { machine: record.run.machine } : {}),
       ...(session.address ? { pane: session.address } : {}),
       startedAt: Date.now(),
-    }, { cause: `restarted at ${want.label}`, by: launcher() });
+    }, { cause: `restarted ${restartWords(want)}`, by: launcher() });
   });
 }
 

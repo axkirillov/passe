@@ -111,6 +111,11 @@ export function claimed(task: string): string | undefined {
   }
 }
 
+export function taskAt(cwd: string): string | undefined {
+  const tree = taskOf(cwd);
+  return claimed(tree) ?? roundFor(tree);
+}
+
 export function claim(task: string, id: string): void {
   mkdirSync(logAtDir(), { recursive: true });
   writeFileSync(join(logAtDir(), slug(task)), id + "\n");

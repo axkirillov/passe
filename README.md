@@ -1095,6 +1095,10 @@ remember the choice; it starts on today. Rows cannot be removed: it is a record.
 Each row is one file, `~/.passe/done/<id>.json`, holding `{ name, ticket: { key, url }, task?, doneAt }`.
 The plugin uses existing records in place. Changes to the folder update the tab. Removing the plugin does not delete the records; reinstalling it shows them again.
 
+## Capabilities
+
+Install the [capabilities plugin](plugins/capabilities/README.md) with `passe plugin install axkirillov/passe/plugins/capabilities` to keep a harness feature off until a session needs it. The session runs `passe restart --with <name>`, keeps its conversation, and has the feature until its task ends. The plugin's settings list the capabilities; it ships with none.
+
 ## Login requests
 
 Install the [login plugin](plugins/login/README.md) with `passe plugin install axkirillov/passe/plugins/login` and configure checks and login commands in `~/.passe/plugins/login/plugin.json`. Sessions use `passe login --list` and `passe login <name>`. If access has expired, one **Log in** button serves all sessions waiting for the same login. Passe checks access again before reporting success.
@@ -1490,6 +1494,21 @@ plugin's settings.
    files such as `AGENTS.md` and skills into local worktrees, and the `machines` plugin into a
    machine's worktrees.
 
+**`launch.ts`**: a file beside `index.ts` exporting `sessionLaunch(session, passe)`. Passe calls it
+each time it starts, resumes or restarts a session, but not for the expo. `session` is
+`{ harness, cwd, task?, resumed }` and `passe` is `{ taskHome, settings }`, where `settings` are the
+plugin's own, from `init.ts` or `plugin.json`. It returns `{ flags?, settings? }` or `undefined`.
+Passe adds the `flags` to the command line and hands the `settings` to the harness plugin. The
+Claude harness merges them, joining lists, into the one `--settings` value Claude reads; pi ignores
+them. The function is synchronous. A hook that throws, or a file that does not load, never stops
+the launch; passe prints `passe: plugin <name>: <why>` instead.
+
+A plugin command can also call `passe.restart({ label, message })` to restart the session that ran
+it. The conversation, model and effort stay. An open request is answered first, and an effort the
+user picked meanwhile is kept. `label` names what the restart adds, as in `restarting with
+Artifacts`, and `message` is the resumed session's first prompt. It returns `{ ok: true, note }` or
+`{ ok: false, why }`. The [capabilities](plugins/capabilities/README.md) plugin uses both.
+
 12. **`skills/`**: passe passes every installed plugin's `skills/` directory to Claude sessions
    (`--plugin-dir`) and pi sessions (`PASSE_PLUGIN_SKILLS`).
 
@@ -1651,7 +1670,7 @@ shipped with passe, so an editor or `tsc` can check the plugin. It leaves an exi
 and reports every problem the loader finds. Then it calls each export with sample input and
 checks what comes back: the ask card's face and each button, `cli.run(["--help"])`, the Activity
 hooks, the line hooks, `usage`, `inboxSource`, `doneHistory`, `palette.rows` with sample commands (it lists
-`commands` and their keys without running them), and the `worktree-hook.ts`,
+`commands` and their keys without running them), and the `worktree-hook.ts`, `launch.ts`,
 `harness.ts`, `multiplexer.ts`, `expo.ts`, `machine-provider.ts`, `handoff.ts` and `log.ts` entries. For a `pane` it
 reports where the pane goes, or why the loader refuses it: a page that does not exist or a bad
 `pane` entry in `plugin.json`. For a `panel` it strips `panel.ts` and fails it if anything but

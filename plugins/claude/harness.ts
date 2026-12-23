@@ -31,6 +31,25 @@ export function sessionSettings(): string {
   return join(host.agentDir(), "session-settings.json");
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+
+export function mergeSettings(base: Record<string, unknown>, more: Record<string, unknown>): Record<string, unknown> {
+  const merged = { ...base };
+  for (const [key, value] of Object.entries(more)) {
+    const had = merged[key];
+    merged[key] = isObject(had) && isObject(value) ? mergeSettings(had, value)
+      : Array.isArray(had) && Array.isArray(value) ? [...had, ...value.filter(one => !had.includes(one))]
+      : value;
+  }
+  return merged;
+}
+
+function settingsArgument(files: readonly string[], added: readonly Record<string, unknown>[]): string[] {
+  if (!added.length && files.length <= 1) return files.flatMap(file => ["--settings", file]);
+  const read = files.map(file => JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>);
+  return ["--settings", JSON.stringify([...read, ...added].reduce(mergeSettings, {}))];
+}
+
 export function reportingSettings(id: string): string {
   try {
     let base: Record<string, unknown> = {};
@@ -68,7 +87,7 @@ export const harnessPlugin: HarnessPlugin = {
     }
     return last;
   },
-  launch({ role, dirs, flags, model, effort, sessionId, resume, commands, interactive, message, record }) {
+  launch({ role, dirs, flags, settings, model, effort, sessionId, resume, commands, interactive, message, record }) {
     const env = {};
     const isolatedEnv = { ENABLE_CLAUDEAI_MCP_SERVERS: "false" };
     if (role === "expo") return { argv: [
@@ -78,10 +97,9 @@ export const harnessPlugin: HarnessPlugin = {
       "--disallowed-tools=Agent,Task,Workflow,Write,Edit,NotebookEdit", message!,
     ], env: isolatedEnv };
     if (resume && !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,127}$/.test(resume)) throw new Error("the Claude resume reference must be a session id, not flags or a path.");
-    const loaded = [...dirs.extensions ?? [], dirs.agent].filter(Boolean).flatMap(dir => {
-      const settings = join(dir, "session-settings.json");
-      return ["--plugin-dir", dir, ...(existsSync(settings) ? ["--settings", settings] : [])];
-    });
+    const sources = [...dirs.extensions ?? [], dirs.agent].filter(Boolean);
+    const files = sources.map(dir => join(dir, "session-settings.json")).filter(file => existsSync(file));
+    const loaded = [...sources.flatMap(dir => ["--plugin-dir", dir]), ...settingsArgument(files, settings ?? [])];
     const extra = (dirs.extra ?? []).filter(entry => entry.manifest ?? existsSync(join(entry.pluginDir, ".claude-plugin", "plugin.json"))).flatMap(entry => ["--plugin-dir", entry.pluginDir]);
     return { argv: ["claude", ...(resume ? ["--resume", resume] : ["--session-id", sessionId!]), ...loaded, ...extra, ...flags, ...(message ? [message] : [])], env };
   },
