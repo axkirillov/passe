@@ -38,3 +38,23 @@ assert.deepEqual(released.map(t => t.at), [until, until, now + 2]);
 assert.deepEqual(await readVisibleCards(cards(), until), released);
 assert.equal(pendingCard("one")?.card, first);
 assert.equal(pendingCard("two")?.card, second);
+
+const { pauseNotices } = await import("./card-pause.ts");
+const notices: string[] = [];
+const deliver = async (id: string, message: string) => {
+  notices.push(id);
+  assert.match(message, /review card is queued/);
+  assert.ok(message.includes(new Date(until).toString()));
+  return id !== "two" || notices.filter(one => one === id).length > 1;
+};
+let hidden: import("./card-pause.ts").PausedCard[] = [];
+await readUserQueue(cards => { hidden = cards; });
+assert.deepEqual(hidden.map(card => card.file), [first, second]);
+const notify = pauseNotices(deliver);
+await Promise.all([notify(hidden), notify(hidden)]);
+assert.deepEqual(notices.sort(), ["one", "two"]);
+await notify(hidden);
+await pauseNotices(deliver)(hidden);
+assert.deepEqual(notices, ["one", "two", "two"]);
+await readVisibleCards(cards(), until, cards => { hidden = cards; });
+assert.deepEqual(hidden, []);

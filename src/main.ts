@@ -129,7 +129,7 @@ import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
 import { askCardLayout, documentStage, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
-import { pauseCards } from "./card-pause.ts";
+import { pauseCards, pauseNotices } from "./card-pause.ts";
 import { cardOwner } from "./card-wake.ts";
 import { cardName, closeCard } from "./cards.ts";
 import { forget, restore } from "./restore.ts";
@@ -625,7 +625,16 @@ function main() {
   const tickTimed = timed("tick", tick);
   const refreshTickets = timed("ticket refresh", reticket);
   const readInboxRequests = timed("inbox requests", openSessionRequests);
-  const waitingReads = queueReads(() => readQueue(), () => tickTimed(), queue());
+  const notifyPaused = pauseNotices(async (sessionId, message) => {
+    const session = line?.sessions.find(row => row.sessionId === sessionId);
+    if (!session?.address) return false;
+    const delivered = await inTurn(sessionId, async send => {
+      const result = await send(session, message);
+      return result.ok || result.uncertain;
+    }, "the card pause notice");
+    return delivered === true;
+  });
+  const waitingReads = queueReads(() => readQueue(dark ? undefined : notifyPaused), () => tickTimed(), queue());
   let rowMenuUp = false;
   let lineKeyed = false;
   let activeLineNav: PluginLineNavigation | undefined;

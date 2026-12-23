@@ -1300,7 +1300,8 @@ export const errorAction = {
    documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
    where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble?, pauseKind? }`.
    A command card can offer `pauseKind: { label, description }` to hide all current and incoming
-   cards of its kind until a local date and time. The pause survives restarts. It leaves requests
+   cards of its kind until a local date and time. The pause survives restarts. Passe sends the pause deadline to each live session
+   whose card is hidden, including sessions that submit cards during the pause. It leaves requests
    unanswered, so sessions using `wakeOnAnswer` keep waiting for an individual decision.
    For a decision that
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
