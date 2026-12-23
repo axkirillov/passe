@@ -7,7 +7,7 @@ const home = mkdtempSync(join(tmpdir(), "passe-pause-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { writeAsk } = await import("./ask.ts");
 const { enterCard, cards } = await import("./cards.ts");
-const { pauseCards, visibleCards, readVisibleCards } = await import("./card-pause.ts");
+const { pauseCards, pausedUntil, queueCard, showWhilePaused, visibleCards, readVisibleCards } = await import("./card-pause.ts");
 const { userQueue, readUserQueue, allRequests } = await import("./user-queue.ts");
 const { pendingCard } = await import("./card-wake.ts");
 
@@ -57,4 +57,26 @@ await notify(hidden);
 await pauseNotices(deliver)(hidden);
 assert.deepEqual(notices, ["one", "two", "two"]);
 await readVisibleCards(cards(), until, cards => { hidden = cards; });
-assert.deepEqual(hidden, []);
+assert.equal(hidden.length, 0);
+
+const insistent = request("review", "four", now + 3);
+showWhilePaused(insistent);
+const sources = () => visibleCards(cards(), now + 10).map(t => t.source);
+assert.equal(pausedUntil("review"), until);
+assert.equal(pausedUntil("review", until), undefined);
+assert.equal(pausedUntil("other"), undefined);
+assert.deepEqual(sources(), [other, insistent]);
+await readVisibleCards(cards(), now + 10, cards => { hidden = cards; });
+assert.deepEqual(hidden.map(card => card.file), [first, second]);
+assert.deepEqual(await readVisibleCards(cards(), now + 10), visibleCards(cards(), now + 10));
+queueCard(insistent);
+assert.deepEqual(sources(), [other]);
+await readVisibleCards(cards(), now + 10, cards => { hidden = cards; });
+assert.deepEqual(hidden.map(card => card.file), [first, second, insistent]);
+assert.deepEqual(visibleCards(cards(), until).map(t => t.source), [first, second, other, insistent]);
+assert.throws(() => queueCard(other), /pause has ended/);
+
+showWhilePaused(insistent);
+assert.deepEqual(sources(), [other, insistent]);
+pauseCards("review", until + 1);
+assert.deepEqual(sources(), [other]);
