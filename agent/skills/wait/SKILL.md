@@ -39,7 +39,7 @@ Omit `--every` to use the configured interval. Set `--every <N><m|h|d>` (minimum
 
 ### Wake command patterns
 
-The command must exit 0 once the work can proceed (including on actionable failure) and non-zero otherwise. Always test the command from the scheduler's worktree and machine before scheduling; verify it does not prompt or exit 0 on empty or error output. If the condition is already met, act now instead of parking.
+The command must exit 0 once the work can proceed (including on actionable failure) and non-zero otherwise. Always test the command from the scheduler's worktree and machine before scheduling; verify it does not prompt or exit 0 on empty or error output. If the condition is already met, act now instead of parking. Because wake commands run via `zsh -c` outside an agent session, using `gh` here is expected (inside a session, continue using `passe pr` per `pr-ledger`).
 
 | Waiting for | Command |
 | --- | --- |
