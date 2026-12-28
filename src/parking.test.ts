@@ -214,7 +214,7 @@ try {
   forget(keyOf(self));
 
   const { cardCondition, cardLine, cardOwner, cardsOf, closeCardsOf, pendingCard } = await import("./card-wake.ts");
-  const { cardNews, closedUnanswered, readCardRecord, readOutcome, told } = await import("./card-outcome.ts");
+  const { cardNews, closedUnanswered, readCardRecord, readOutcome, told: markTold } = await import("./card-outcome.ts");
   const { closeCard } = await import("./cards.ts");
   const { writeAsk, markDeclined, markWorking, writeReply, writeResult } = await import("./ask.ts");
   waitHost.useWakeConditions([cardCondition, relayFixture.wakeCondition]);
@@ -270,14 +270,14 @@ try {
       assert.match(wakeMessage(record), said);
       if (action === "killed" || action === "ended") assert.equal(readOutcome(file), closedUnanswered);
       assert.deepEqual(cardNews(), [file]);
-      told([file]);
+      markTold([file]);
       if (!onCard) assert.doesNotMatch(wakeMessage(record), said, "an outcome is told once");
       assert.match(cardsOf(owner).map(cardLine).join(), said);
       assert.deepEqual(await waiting.check({ now: Date.now(), records: ready }), []);
     } finally {
       asker.kill("SIGKILL");
       closeCardsOf(owner);
-      told([file]);
+      markTold([file]);
       forget(keyOf(cwd));
     }
   }

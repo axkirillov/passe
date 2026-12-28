@@ -63,7 +63,8 @@ export function closeCardsOf(holder: CardHolder): void {
 
 export type CardState = { file: string; kind: string; title: string; news: boolean } & (
   | { state: "queued"; until: number }
-  | { state: "waiting" | "working" }
+  | { state: "waiting" }
+  | { state: "working" }
   | { state: "settled"; outcome: string }
 );
 
