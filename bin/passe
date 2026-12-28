@@ -36,7 +36,7 @@ usage: passe                        the window
                                       park this session; <file.md> is the note for whoever opens it next
        passe park <worktree>        ask that running session to write its note and park
        passe unpark <worktree>      bring a parked or scheduled session back on the model it was parked on
-       passe card status            this session's cards and their state: queued until a time, on screen, or the outcome
+       passe card status            this session's cards and their state: queued during a pause, on screen, or the outcome
        passe send <worktree> --message <file.md | text>
                                       deliver the text to that running session as its next turn
        passe schedule '<command>' --waiting-on '<words>' [--every 30m|2h|1d] --message <file.md>

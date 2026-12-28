@@ -39,11 +39,11 @@ function dismissedBlock(round: string, detail: string): boolean {
 
 export function workflowActivityUpdates(
   runs: readonly Run[], launches: readonly FirstLaunch[], blocked: Map<string, Block>, first: Map<string, FirstLaunch>, shown: (path: string) => string,
-  replacements: Record<string, string> = {}, resumable: Record<string, string> = {},
+  replacements: Record<string, string> = {}, resumable: Record<string, string> = {}, heldAddresses: ReadonlySet<string> = new Set(),
 ): ActivityUpdate[] {
   const byRound = new Map(runs.map(run => [run.round, run]));
   const byAddress = new Map(launches.map(launch => [launch.pane, launch]));
-  const combined = new Set<Run>();
+  const combined = new Set(runs.filter(run => run.orphaned !== undefined && !run.pending && !!run.owner?.address && heldAddresses.has(run.owner.address)));
   for (const [pane, launch] of byAddress) {
     const run = byRound.get(launch.round);
     const owners = runs.filter(other => other.pending?.target === pane);

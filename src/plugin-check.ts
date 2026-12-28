@@ -220,7 +220,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
           async session() { note("session"); return { sessionId: sampleSession.sessionId, cwd: sampleSession.cwd, worktree: sampleSession.worktree }; },
           update(face) { note("update", face); },
           async decline() { note("decline"); return { ok: true }; },
-          pausedUntil() { note("pausedUntil"); return undefined; },
+          paused() { note("paused"); return false; },
           async queue() { note("queue"); return { ok: true }; },
           async complete(_run, activity) { note("complete", activity); return { ok: true }; },
           openUrl(url) { note("openUrl", url); },
@@ -573,6 +573,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
         const server = panel.serve({ taskHome: home_, send: message => record("panel.serve")("send", message), openUrl: url => record("panel.serve")("openUrl", url), asks: {
           watch(kind) { record("panel.serve")("asks.watch", kind); return () => {}; },
           open(kind, file) { record("panel.serve")("asks.open", { kind, file }); return { ok: true }; },
+          resume(kind) { record("panel.serve")("asks.resume", kind); return { ok: true }; },
         } });
         if (server && typeof server !== "object") throw new Error("serve must return { receive?, dispose? } or nothing.");
         if (server?.receive) await server.receive({ check: true });

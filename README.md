@@ -106,7 +106,7 @@ passe open --repo /absolute/repository --create-work-tree semantic-name --agent 
 asks another running session to park, as the row menu's Park does; `unpark <worktree>` brings a
 parked or scheduled session back on the model it was parked on, as Wake now does.
 `card status` prints the cards of the calling session, and of the sessions it continues, that outlive a session, with
-their state: queued until a time, on screen, or closed with the outcome.
+their state: queued during a pause, on screen, or closed with the outcome.
 `send <worktree> --message <file.md | text>` delivers the file's text, or the text itself, to another running session as its
 next turn. A message sent from inside a session says which session wrote it. Passe refuses when the session is parked,
 scheduled, not running, on its way out, or waiting on an unanswered relay; for an idle session it waits until the message
@@ -154,7 +154,7 @@ Set `"multiplexer": "session-host"` in `~/.passe/config.json`, or set `PASSE_MUL
 
 Passe saves `session-host/local/<UUID>` or `session-host/machine/<encoded-machine-name>/<UUID>` before sending the executable, arguments and environment directly to that host. Keep the installed host and its state while any run may be live: `~/.passe/host-runs` on the Mac, `~/.local/state/passe-session-host` in the guest. Keep the configured machine name bound to the same guest. Click a row to attach to that exact terminal. Passe's session-host viewer draws its screen with a packaged libghostty-vt WebAssembly engine, including screens from older host workers. It does not open the Ghostty app. Closing the terminal window detaches; it does not stop or replace the child. `started` means the PTY child exists, not that the agent is ready. `ready` comes from the session-start report. `stopping` is not exit: the host reports the exit code and signal separately. A disconnected host has an unknown outcome. Line actions such as Close send their instruction to that run alone. Passe uses its open viewer or temporarily attaches if the viewer is closed. If another client controls the terminal, the action is refused. A host write is not an agent receipt: Close still waits for the agent’s handoff note before binning a worktree. In-place respawn is not supported on this backend.
 
-**After a Linux guest restarts**, Passe reopens previously active session-host conversations one at a time. It must have seen the original run ready, then read the same Linux machine ID and a different boot ID while checking that run. A disconnect, missing PID or missing boot information is not enough. This works with existing guest host executables; if you installed the session-host adapter separately, update that adapter too.
+**After a Linux guest restarts**, Passe reopens previously active session-host conversations one at a time. It must have seen the original run ready, then read the same Linux machine ID and a different boot ID while checking that run. A disconnect, missing PID or missing boot information is not enough. The host needs Node on the PATH of the machine's configured `run` command; a login shell's PATH does not apply. If Node is missing there, Activity shows one error for the machine and holds back the missing-session alerts of its workflows until the check works again, plus one minute for recovery. This works with existing guest host executables; if you installed the session-host adapter separately, update that adapter too.
 
 The new process resumes the saved conversation in its worktree. For a workflow, Passe verifies the old owner and transfers the same phase to the ready successor before asking the agent to continue. The instruction asks it to check interrupted actions and present any pending decision again. A restart is not approval. Parked or scheduled sessions stay asleep. An ambiguous handoff, completed phase or unconfirmed recovery needs review rather than another automatic launch.
 
@@ -1307,7 +1307,7 @@ export const errorAction = {
    documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
    where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble?, pauseKind? }`.
    A command card can offer `pauseKind: { label, description }` to hide all current and incoming
-   cards of its kind until a local date and time. The pause survives restarts. Passe sends the pause deadline to each live session
+   cards of its kind until the user resumes them. The pause has no end time and survives restarts. Passe tells each live session
    whose card is hidden, including sessions that submit cards during the pause. It leaves requests
    unanswered, so sessions using `wakeOnAnswer` keep waiting for an individual decision.
    Set `wakeOnAnswer: true` to keep the card open after its session stops, whatever wake condition
@@ -1316,8 +1316,8 @@ export const errorAction = {
    session as if its own condition were met. The session, or the one that continues its work, gets
    the outcome in its wake message or as its next turn. A handoff lists the open cards and their state.
    Pass `showWhilePaused: true` to `ask` to open a new card even during a pause. While
-   `ctx.pausedUntil()` returns a deadline, the card can offer `ctx.queue()`, which hides that card
-   until the deadline. Pausing hides every card already waiting, including these. When the pause ends, the cards
+   `ctx.paused()` is true, the card can offer `ctx.queue()`, which hides that card
+   until the pause ends. A panel ends it with `asks.resume(kind)`, so offer that wherever you offer `pauseKind`. Pausing hides every card already waiting, including these. When the pause ends, the cards
    return in the order they were requested.
    For a decision that
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
@@ -1583,10 +1583,10 @@ Artifacts`, and `message` is the resumed session's first prompt. It returns `{ o
 
    `serve({ taskHome, send, openUrl, asks })` runs in passe when the tab is chosen and returns
    `{ receive?(message), dispose?() }`. `asks.watch(kind, handler)` calls the handler with
-   `{ pausedUntil?, asks }`, now and after each change, until the function it returns is called.
+   `{ paused, asks }`, now and after each change, until the function it returns is called.
    `asks` holds every waiting card of that kind, oldest first, each with its `file`, `sessionId`, `data`, the time
    `at` which it was requested and whether a pause keeps it `hidden`. `asks.open(kind, file)` brings one card on
-   screen, even during a pause, and leaves the others hidden.
+   screen, even during a pause, and leaves the others hidden. `asks.resume(kind)` ends the pause.
 
    Each tab can use `activity.store` to retain items across renderer changes. The plugin
    chooses which updates to put into the store, whether to display `live()` or `recent()`,

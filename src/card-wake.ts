@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { askOf } from "./ask.ts";
 import { bodyOf } from "./front-matter.ts";
 import { cardNews, isNews, isPersistent, readCardRecord, settledOutcome } from "./card-outcome.ts";
-import { pausedUntil, visibleCards } from "./card-pause.ts";
+import { visibleCards } from "./card-pause.ts";
 import { cards } from "./cards.ts";
 import { taskHome } from "./paths.ts";
 import type { PendingStart, WakeCondition } from "./plugin-api.ts";
@@ -62,7 +62,7 @@ export function closeCardsOf(holder: CardHolder): void {
 }
 
 export type CardState = { file: string; kind: string; title: string; news: boolean } & (
-  | { state: "queued"; until: number }
+  | { state: "queued" }
   | { state: "waiting" }
   | { state: "working" }
   | { state: "settled"; outcome: string }
@@ -92,8 +92,7 @@ export function cardsOf(holder: CardHolder): CardState[] {
     const card = { file, kind, title: titleOf(file), news: isNews(file) };
     const ticket = open.find(one => one.source === file);
     if (ticket) {
-      const until = visible.has(ticket.name) ? undefined : pausedUntil(kind);
-      return until ? { ...card, state: "queued", until } : { ...card, state: "waiting" };
+      return { ...card, state: visible.has(ticket.name) ? "waiting" : "queued" };
     }
     const server = readCardRecord(file).server;
     if (server === undefined && existsSync(file + ".working")) return { ...card, state: "working" };
@@ -104,7 +103,7 @@ export function cardsOf(holder: CardHolder): CardState[] {
 
 export function cardLine(card: CardState): string {
   const name = `${card.kind} card${card.title ? ` “${card.title}”` : ""}`;
-  if (card.state === "queued") return `${name}: queued until ${new Date(card.until).toString()}. It returns on its own and still needs an answer.`;
+  if (card.state === "queued") return `${name}: queued until the user resumes these cards. It still needs an answer.`;
   if (card.state === "waiting") return `${name}: on screen, waiting for an answer.`;
   if (card.state === "working") return `${name}: answered; its result is not in yet.`;
   return `${name}: ${card.outcome.trim()}`;

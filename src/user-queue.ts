@@ -21,6 +21,6 @@ export function allRequests(): Waiting[] {
 }
 
 export async function readUserQueue(onPaused?: OnPaused): Promise<Waiting[]> {
-  const [requests, waitingCards] = await Promise.all([requestSource()?.queue.read() ?? [], readCards().then(cards => readVisibleCards(cards, Date.now(), onPaused))]);
+  const [requests, waitingCards] = await Promise.all([requestSource()?.queue.read() ?? [], readCards().then(cards => readVisibleCards(cards, onPaused))]);
   return inOrder([...requests, ...waitingCards]);
 }

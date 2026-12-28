@@ -19,6 +19,7 @@ assert.deepEqual(supportFrom('{"capabilities":["launch-trace"]}\n'), { state: "c
 assert.equal(supportFrom('{"capabilities":[]}').state, "outdated");
 assert.deepEqual(supportFailure({ code: 1, stderr: "Usage: passe-session-host launch|status|seal|stop|attach RUN or ready [RUN]\n" }), { state: "outdated", why: "predates launch tracing" });
 assert.deepEqual(supportFailure({ code: 127, stderr: "" }), { state: "outdated", why: "is not installed" });
+assert.deepEqual(supportFailure({ code: 127, stderr: "env: 'node': No such file or directory\n" }), { state: "unreachable", why: "could not find Node on its PATH" }, "an installed host without Node does not ask for a host update");
 assert.equal(supportFailure({ code: null, signal: "SIGKILL", stderr: "" }).state, "unreachable", "a timed-out guest is not reported as outdated");
 assert.equal(supportFailure({ code: 255, stderr: "ssh: connect to host" }).state, "unreachable");
 
