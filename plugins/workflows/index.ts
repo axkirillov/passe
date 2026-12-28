@@ -36,7 +36,7 @@ export const workflows: PluginWorkflows<Run> = {
   endPhase: (source, note, next, passe) => finishPhase(source, note, next, passe.sessions),
   retry: (round, target, passe) => retryRun(round, passe.sessions, target),
   line: (line, runs) => withWorkflows(line, runs),
-  activity: (input, passe) => workflowActivityUpdates(input.runs, input.launches, reported, input.first, passe.shown, input.replacements, input.resumable),
+  activity: (input, passe) => workflowActivityUpdates(input.runs, input.launches, reported, input.first, passe.shown, input.replacements, input.resumable, input.heldAddresses),
   act(id, secondary, record, passe) {
     const block = reported.get(id);
     if (!block) return false;

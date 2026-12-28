@@ -17,11 +17,12 @@ import { wakeUpdates } from "./wake-launch.ts";
 import { roundDir } from "./paths.ts";
 import { wentDown } from "./record-check.ts";
 import { slowHostChanges } from "./slow-log.ts";
+import { machineProblemTracker } from "./machine-problems.ts";
 
 const source = ts.createSourceFile("main.ts", readFileSync(new URL("./main.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
 const main = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "main") as ts.FunctionDeclaration;
 const names = new Set(["beat", "freshLine", "refresh", "redraw", "push", "sweepLater", "sweepAsync", "scanArgs", "reportSlowHosts"]);
-const state = new Set(["beating", "lineReading", "passeStartedAt", "takenAtStart", "readProblem", "inventoryReads", "lineReads", "slowHostPlaces"]);
+const state = new Set(["beating", "lineReading", "passeStartedAt", "takenAtStart", "readProblem", "inventoryReads", "lineReads", "slowHostPlaces", "machineProblems"]);
 const selected = main.body!.statements.filter(node =>
   ts.isFunctionDeclaration(node) ? names.has(node.name?.text ?? "") :
     ts.isVariableStatement(node) && node.declarationList.declarations.some(one => state.has(one.name.getText(source))));
@@ -56,7 +57,7 @@ function fixture() {
     lineButtons: [], lineFilters: [], activeLine: lineWith(() => ({ sender: { group: "relay" } })), senderOf, lineGroups: () => [], reportPrLinks() {}, refreshTrackerPlugins() {}, refreshQueue, timed: (_job: string, fn: unknown) => fn, phase: () => {},
     __dirname: "/fixture", join: (...parts: string[]) => parts.join("/"),
     roundReader: () => ({ read: () => { throw new Error("use the paired fixture reader"); } }),
-    scanKey, slowHostChanges, recordSlow: async () => {},
+    scanKey, slowHostChanges, machineProblemTracker, recordSlow: async () => {},
     readRefreshSnapshot: (signal: AbortSignal) => new Promise<RefreshReading>((resolve, reject) => reads.push({ resolve, reject, signal, epoch, started: now })),
     stale: () => { epoch++; },
     withRunner: (_runner: unknown, seen: Line, runs?: RefreshReading["inventory"]["workflows"]) => { if (runs) displayedWorkflows.push(runs); return seen; },
@@ -65,7 +66,7 @@ function fixture() {
     guarded: (_runner: unknown, hook: string, fallback: unknown, call: (workflows: unknown) => unknown) => hook !== "activity" ? fallback : call({
       activity: (input: WorkflowActivity<import("../plugins/workflows/workflow-run.ts").Run>) => {
         reportedWorkflows.push(input.runs);
-        return workflowActivityUpdates(input.runs, input.launches, new Map(), input.first, (path: string) => path, input.replacements, input.resumable);
+        return workflowActivityUpdates(input.runs, input.launches, new Map(), input.first, (path: string) => path, input.replacements, input.resumable, input.heldAddresses);
       },
     }),
     firstLaunchUpdates: () => [],

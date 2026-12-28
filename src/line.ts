@@ -29,7 +29,7 @@ import { machineOfPidDomain, machineRunning, namesAHost, onMac, onMachine } from
 import { activeHost, hostRows } from "./host-rows.ts";
 import { wakeNotice, type FailedWake } from "./wake-launch.ts";
 import { firstLaunchNotice, type FirstLaunch } from "./first-launch.ts";
-import { hostPhaseDetail, inspectHosts, isHost, type HostState, type SlowHost } from "./session-host.ts";
+import { hostPhaseDetail, inspectHosts, isHost, type HostState, type MachineProblem, type SlowHost } from "./session-host.ts";
 import { allRecords, expectsHostExit, harnessOfRecord, type SessionRecord } from "./session-record.ts";
 import { lostToBringBack, matchRecords, passeLineage, stepOf, unseenRecords, wentWords } from "./record-rows.ts";
 import { restartWords, type Restart } from "./rowmenu.ts";
@@ -75,6 +75,7 @@ export type LineWaitGroup = { id: string; title: string };
 export type Line = {
   hostFacts?: Record<string, HostState>;
   slowHosts?: SlowHost[];
+  machineProblems?: MachineProblem[];
   sessions: Session[];
   onScreen?: OnScreen;
   expos?: Session[];
@@ -147,10 +148,10 @@ export async function workerLine({ processes, panes, args }: LineScan, phase: (n
   const sessionRecords = allRecords();
   const hosts = sessionRecords.filter(activeHost).map(record => record.run.pane);
   phase("host status");
-  const { states, slow } = await inspectHosts(hosts, undefined, spawnMs);
+  const { states, slow, problems } = await inspectHosts(hosts, undefined, spawnMs);
   phase("session rows");
   const line = readRows(processes, panes, args[0], sessionRecords, address => states.get(address)!);
-  return slow.length ? { ...line, slowHosts: slow } : line;
+  return { ...line, ...(slow.length ? { slowHosts: slow } : {}), ...(problems.length ? { machineProblems: problems } : {}) };
 }
 
 export function withLinks(line: Line): Line {

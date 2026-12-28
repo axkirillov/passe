@@ -47,7 +47,8 @@ export function confirmLaunchFailure(address: string): HostState {
 }
 
 export type SlowHost = { place: string; unanswered: number; ms: number };
-export type HostInspection = { states: Map<string, HostState>; slow: SlowHost[] };
+export type MachineProblem = { machine: string; detail: string; addresses: string[] };
+export type HostInspection = { states: Map<string, HostState>; slow: SlowHost[]; problems: MachineProblem[] };
 
 const lanesPerPlace = 4;
 
@@ -70,6 +71,7 @@ export async function inspectHosts(addresses: string[], signal: AbortSignal = ne
   }
   const states = new Map<string, HostState>();
   const slow: SlowHost[] = [];
+  const problems: MachineProblem[] = [];
   await Promise.all([...places].map(async ([place, members]) => {
     const began = Date.now();
     const budget = new AbortController();
@@ -90,6 +92,8 @@ export async function inspectHosts(addresses: string[], signal: AbortSignal = ne
         states.set(address, state);
       }
     })).finally(() => clearTimeout(timer));
+    const detail = members.map(address => states.get(address)?.machineProblem).find(problem => problem !== undefined);
+    if (detail !== undefined && !signal.aborted) problems.push({ machine: placeName(place), detail, addresses: members });
     const unanswered = members.filter(address => !states.has(address));
     if (!unanswered.length || signal.aborted) return;
     const name = placeName(place);
@@ -98,7 +102,7 @@ export async function inspectHosts(addresses: string[], signal: AbortSignal = ne
     slow.push({ place: name, unanswered: unanswered.length, ms: Date.now() - began });
   }));
   signal.throwIfAborted();
-  return { states, slow };
+  return { states, slow, problems };
 }
 
 export const launchHost = (address: string, cwd: string, argv: string[], env: Record<string, string>) => provider(addressBackend(address)).launch(address, cwd, argv, env);
