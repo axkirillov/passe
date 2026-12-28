@@ -42,6 +42,7 @@ check("a document named before the window was put away does not come back", show
   null,
 ]);
 check("and one that arrived after the close is the head as usual", shown(2_500, null), ["third", null]);
+check("a document older than the close is on screen once it is asked for", shown(2_500, first.name), ["first", "1000"]);
 check("a name still in the queue after a close is honoured", shown(1_500, third.name), ["third", "3000"]);
 
 check("naming the head changes nothing about which document it is", shown(0, first.name), ["first", "1000"]);

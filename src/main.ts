@@ -1191,6 +1191,8 @@ function main() {
 
   function shut() {
     putAwayAt = Date.now();
+    asked = null;
+    pendingCardJump = null;
     noteClosed(showing);
   }
 
