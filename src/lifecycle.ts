@@ -1,3 +1,5 @@
+import { told } from "./card-outcome.ts";
+import { cardReport } from "./card-wake.ts";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -419,6 +421,8 @@ export async function handoffSession(
       kind: "handoff", log, task: request, transcript,
       note: preparedMessage(source), unread: answersPrompt(source.unread ?? []),
     });
+    const report = cardReport(source);
+    if (report.text) message = [message, report.text].filter(Boolean).join("\n\n");
     let launchId: string | undefined;
     if (run) {
       ({ agent, flags, prompt: message, launchId } = run.launch(cwd, message, chosen));
@@ -438,6 +442,7 @@ export async function handoffSession(
       abandonStep(source, result.why, launched ? { leftPane: launched } : {}, ["handoff", "move"]);
       return result;
     }
+    told(report.files);
     run?.ready(result.session);
     advanceStep(source, "successor-ready", `successor ${result.session.address ?? result.session.sessionId} is ready`, { detail: { successor: result.session.sessionId } });
     const afterTurn = !!run && !!options.retireAfterTurn;

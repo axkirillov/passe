@@ -100,7 +100,7 @@ export function pauseNotices(deliver: (sessionId: string, message: string) => Pr
     const marker = file + ".pause-notice";
     const previous = await readFile(marker, "utf8").catch(() => "");
     if (previous === String(until) || tracked.get(file) !== until || until <= Date.now()) return;
-    const message = `Passe: Your ${kind} card is queued. Reviews are paused until ${new Date(until).toString()}. The card will return automatically and still needs an answer. No need to resubmit.`;
+    const message = `Passe: Your ${kind} card is queued. Reviews are paused until ${new Date(until).toString()}. The card will return automatically and still needs an answer, also if this session parks or hands over. No need to resubmit. passe card status prints its state.`;
     if (await deliver(sessionId, message).catch(() => false)) {
       await writeFile(marker, String(until)).catch(() => {});
     } else if (tracked.get(file) === until) {

@@ -629,6 +629,7 @@ export type WakeCondition = {
   stopped?(record: PendingStart): string;
   abandoned?(record: PendingStart, session: WaitingSession): boolean;
   immediate?: boolean;
+  interrupts?(record: PendingStart): boolean;
   offer?(api: WaitingApi, session: WaitingSession, asked: Set<string>, send: SendLater): Promise<boolean>;
 };
 export type WaitingApi = {

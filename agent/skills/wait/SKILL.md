@@ -12,6 +12,10 @@ Estimate the wait duration before starting:
 - **Within your prompt-cache lifetime** (under an hour on 1-hour Claude or Codex; under 5–10 minutes on Pi/Gemini or 5-minute Claude): wait in place with a background command that exits as soon as the event completes.
 - **Longer than your cache lifetime, or unknown duration:** schedule the session with `passe schedule` and stop. Passe blocks in-session sleeps and wakeups past the cache limit. If an in-place wait passes that limit, stop it and schedule instead.
 
+## Open cards
+
+A merge card, and any other card whose plugin wakes on an answer, stays open when you park or schedule on another condition. Its answer wakes you as well. Never ask again to keep a card alive: run `passe card status` to see whether it is queued, on screen or closed.
+
 ## Scheduling this session
 
 1. Write a markdown handoff note starting with `Why wake: ` followed by one sentence explaining what happens if the work waits and what to check on resume (shown on the wake card), then the wait condition, next steps, and loose ends.

@@ -95,7 +95,7 @@ import {
   title as logTitle,
   writtenAt as logWrittenAt,
 } from "./log.ts";
-import { forget as forgetParked, keyOf as parkKeyOf, read as parkedRecord, sameOwner, scheduled as scheduledRecords, unschedule, type Parked } from "./parked.ts";
+import { forget as forgetParked, keyOf as parkKeyOf, read as parkedRecord, sameOwner, scheduled as scheduledRecords, settledParks, unschedule, type Parked } from "./parked.ts";
 import { askToStop, parkCurrentSession, settleParking, unpark as unparkSession, wakeAsParked as wakeScheduled } from "./parking.ts";
 import { sameParkingSession } from "./parking-target.ts";
 import { pricesPlugin, pricesProblems, usePrices } from "./prices.ts";
@@ -131,7 +131,8 @@ import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts
 import { askCardLayout, documentStage, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
 import { pauseCards, pausedUntil, pauseNotices, queueCard } from "./card-pause.ts";
 import { askWatches, revealAsk } from "./waiting-asks.ts";
-import { cardOwner } from "./card-wake.ts";
+import { cardNews, outcomeAt, settledOutcome, told } from "./card-outcome.ts";
+import { cardOwner, closeCardsOf } from "./card-wake.ts";
 import { cardName, closeCard } from "./cards.ts";
 import { forget, restore } from "./restore.ts";
 import { newestTree, reopenConversation, reopenTask } from "./reopen.ts";
@@ -285,6 +286,8 @@ const askCardFitMs = 300;
 const loadAborted = -3;
 const scanMs = 2_000;
 const wakeCheckMs = 5_000;
+const cardAskerReadsMs = 5_000;
+const cardNewsKeptMs = 30 * 24 * 60 * 60_000;
 const inboxCheckMs = 5_000;
 
 const binCheckMs = 60 * 60 * 1000;
@@ -613,6 +616,7 @@ function main() {
   const lastSeenOnRequest = new Map<string, number>();
   const askedToParkOnRequest = new Set<string>();
   const longWaitErrors = new Map<string, string>();
+  const tellingCards = new Set<string>();
   const askedForMove = new Set<string>();
   const moveErrors = new Map<string, string>();
   let everShown = false;
@@ -1109,6 +1113,7 @@ function main() {
     setInterval(tickTimed, pollMs);
     setInterval(() => void beat(), scanMs);
     if (!dark) setInterval(() => void checkWakes(), wakeCheckMs);
+    if (!dark) setInterval(() => void tellCardAnswers(), wakeCheckMs);
     if (!dark) {
       void inboxSync.poll();
       setInterval(inboxSync.poll, inboxCheckMs);
@@ -1508,7 +1513,7 @@ function main() {
         data: readAskData(card.file),
         taskHome: taskHome(),
         session: async () => {
-          const foundSession = await drawnSession(card.sessionId) ?? cardOwner(scheduledRecords(), card.file);
+          const foundSession = await drawnSession(card.sessionId) ?? cardOwner(line?.sessions ?? [], card.file) ?? cardOwner(settledParks(), card.file);
           return foundSession
             ? {
                 sessionId: foundSession.sessionId,
@@ -4620,6 +4625,7 @@ function main() {
   }
 
   async function recordDone(found: Session, task: ReturnType<typeof taskIdFor>) {
+    closeCardsOf(found);
     try {
       const loaded = await loadPlugins();
       for (const { name, activity } of syncActivityPlugins(loaded)) {
@@ -4835,6 +4841,28 @@ function main() {
 
   function occupiedParkKeys(current: Line | null): Set<string> {
     return new Set((current?.sessions ?? []).map((session) => parkKeyOf(session.cwd)));
+  }
+
+  async function tellCardAnswers() {
+    for (const file of cardNews()) {
+      if (settledOutcome(file) === undefined || tellingCards.has(file)) continue;
+      const age = Date.now() - (outcomeAt(file) ?? Date.now());
+      if (age > cardNewsKeptMs) told([file]);
+      if (age < cardAskerReadsMs || age > cardNewsKeptMs) continue;
+      const session = cardOwner([...line?.sessions ?? []].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)), file);
+      if (!session?.address || session.parking || session.archiving) continue;
+      tellingCards.add(file);
+      const message = `Passe: Your ${askOf(file)!.kind} card has closed. Its outcome: ${settledOutcome(file)!.trim()}`;
+      try {
+        const delivered = await inTurn(session.sessionId, async send => {
+          const result = await send(session, message);
+          return result.ok || result.uncertain;
+        }, "the card outcome");
+        if (delivered === true) told([file]);
+      } catch (e) {
+        process.stderr.write(`passe: the card outcome was not delivered: ${String(e)}\n`);
+      } finally { tellingCards.delete(file); }
+    }
   }
 
   async function checkWakes() {

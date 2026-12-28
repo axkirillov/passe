@@ -30,6 +30,7 @@ import { requireProfile } from "./harness-models.ts";
 import { defaultHarness } from "./models.ts";
 import { conversationFile } from "./conversation.ts";
 import { requestCard } from "./card-server.ts";
+import { cardLine, cardsOf } from "./card-wake.ts";
 import { openCard } from "./card-document.ts";
 import { sessionsFromCli } from "./sessions-cli.ts";
 import { framed, liveTransport, parseSend, sendTo } from "./send-cli.ts";
@@ -207,6 +208,12 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
     if (args[0] === "unpark") {
       if (args.length !== 2 || args[1]!.startsWith("-")) throw new Error(unparkUsage);
       return report(await unparkNamed(args[1]!));
+    }
+    if (args[0] === "card") {
+      if (args.length !== 2 || args[1] !== "status") throw new Error("usage: passe card status — this session's cards and their state.");
+      const mine = cardsOf(caller());
+      console.log(mine.length ? mine.map(cardLine).join("\n") : "passe: this session has no cards that outlive it.");
+      return 0;
     }
     if (args[0] === "send") return await sendFromCli(args.slice(1));
     if (args[0] === "archive") return report(archiveCaller(caller(), messageOnly("archive", args.slice(1))));
@@ -424,7 +431,7 @@ async function ask(
   const file = writeAsk(kind, source, message, new Date(), data);
   if (shownWhilePaused) showWhilePaused(file);
   const cwd = askCwd(source.cwd, file);
-  if (persistent) return requestCard({ file, cwd, owner: source.cwd, declinedText });
+  if (persistent) return requestCard({ file, cwd, declinedText });
   const card = await openCard(file, cwd, taskOf(cwd), process.env.PASSE_SESSION);
   const stop = () => {
     card.close();

@@ -1,4 +1,5 @@
-import { pendingCard } from "./card-wake.ts";
+import { told } from "./card-outcome.ts";
+import { cardReport, pendingCard } from "./card-wake.ts";
 import { existsSync } from "node:fs";
 
 import { linked, taskOf } from "./about.ts";
@@ -104,7 +105,7 @@ export function parkCaller(session: Session, note: string, wake?: Wake): Result 
   if (asked?.mode === "archive") {
     return { ok: false, why: `${session.worktree} is being archived; run passe archive --message <file.md> instead.` };
   }
-  if (waiting()) wake = pendingCard(session.sessionId) ?? wake;
+  if (!wake && !asked?.wake && waiting()) wake = pendingCard(session.sessionId, session.recordId);
   const asking = asked ? undefined : askingFor(session);
   if (asking && !asking.ok) return asking;
   const step = noteStep(session, asked ? pendingIntent(asked) : wake ? "schedule" : "park", "passe park ran", asked);
@@ -214,11 +215,11 @@ function finishParking(key: string): string | undefined {
   catch (e) { return `${record.worktree} is parked, but task history could not be updated: ${e instanceof Error ? e.message : String(e)}`; }
 }
 
-export function wakeMessage(record: Parked): string {
+export function wakeMessage(record: Parked, report = cardReport(record, record.wake).text): string {
   const note = notePath(record.key);
   const transcript = record.transcript && existsSync(record.transcript) ? record.transcript : undefined;
   const head = openingMessage({ kind: "wake", log: record.log, task: record.task, transcript });
-  return `${head ? `${head}\n\n` : ""}${note} is the instruction the parked session left for whoever picks it up — start there.${waiting()?.wokenBecause(record) ?? ""}`;
+  return `${head ? `${head}\n\n` : ""}${note} is the instruction the parked session left for whoever picks it up — start there.${waiting()?.wokenBecause(record) ?? ""}${report ? `\n\n${report}` : ""}`;
 }
 
 function samePark(selected: Parked, current: Parked | undefined): current is Parked {
@@ -286,8 +287,11 @@ export async function retryWake(id: string, pane: string, io: Runtime = runtime)
 
 async function launchWake(record: Parked, choice: ModelPick, launch: typeof openSession, workflow?: Recovery): Promise<Result> {
   let message: string;
+  let reported: string[];
   try {
-    message = wakeMessage(record);
+    const report = cardReport(record, record.wake);
+    reported = report.files;
+    message = wakeMessage(record, report.text);
     const id = record.log ? idOf(record.log) : undefined;
     if (id) {
       rememberSession(id, { ...record, startedAt: record.askedAt }, record.transcript);
@@ -307,6 +311,7 @@ async function launchWake(record: Parked, choice: ModelPick, launch: typeof open
     flags: pickFlags(choice),
   });
   if (!result.ok) return result;
+  told(reported);
   if (!samePark(record, read(record.key))) return { ok: false, why: "A new session started, but the parking record changed and was kept." };
   workflow?.ready(result.session);
   forget(record.key);
