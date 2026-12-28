@@ -6,7 +6,7 @@ import { front } from "./front.ts";
 import type { Waiting } from "@axkirillov/relay-contract/queue";
 
 const source = ts.createSourceFile("main.ts", readFileSync(new URL("./main.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
-const names = ["tick", "shelve", "logOnScreen"];
+const names = ["tick", "shelve", "logOnScreen", "shut"];
 const functions = new Map<string, string>();
 function visit(node: ts.Node): void {
   if (ts.isFunctionDeclaration(node) && node.name && names.includes(node.name.text)) functions.set(node.name.text, node.getText(source));
@@ -32,7 +32,7 @@ function rig() {
       request: () => { reads++; latest = waiting.map(row => ({ ...row })); },
       latest: () => latest,
     }, front,
-    asked: null, putAwayAt: 0, showing: ticket.url, docReady: true,
+    asked: null, pendingCardJump: null, noteClosed: () => {}, putAwayAt: 0, showing: ticket.url, docReady: true,
     readingPage: { source: book, log: { id: "book" } },
     asking: false, paletting: false, acting: false, composing: false, editing: false, browsing: false,
     pruning: false, settling: false, readView: null, askCardFor: null,
@@ -93,5 +93,19 @@ assert.equal(vm.runInContext("logOnScreen()", covered.context), true, "a log pre
 covered.context.readingPage = { source: "/fixture/artifact.md" };
 assert.equal(vm.runInContext("logOnScreen()", covered.context), false, "an artifact is not a log");
 assert.equal(covered.reads(), 2);
+
+const reopened = rig();
+vm.runInContext("shut()", reopened.context);
+reopened.tick();
+assert.equal(reopened.empty(), 1, "closing the window puts the waiting card away");
+reopened.context.asked = ticket.name;
+reopened.context.showing = null;
+reopened.tick();
+reopened.tick();
+assert.deepEqual(reopened.shown, [ticket.url], "a card opened after the close stays on screen");
+assert.equal(reopened.empty(), 1);
+vm.runInContext("shut()", reopened.context);
+reopened.tick();
+assert.equal(reopened.empty(), 2, "closing the window again puts the opened card away");
 
 console.log("ok   a queue tick shares one snapshot without changing log transitions");
