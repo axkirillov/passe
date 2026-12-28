@@ -4,27 +4,43 @@ import { join } from "node:path";
 import { askOf, asksDir, type Ask } from "./ask.ts";
 import type { QueuedRequest } from "./plugin-api.ts";
 
-const deadlineFile = (kind: string) => join(asksDir(kind), ".paused-until");
+type Pause = { since: number; ended?: number };
+
+const pauseFile = (kind: string) => join(asksDir(kind), ".pause");
 const showSuffix = ".show-while-paused";
 const showMark = (file: string) => file + showSuffix;
-const validDeadline = (until: number) => Number.isSafeInteger(until) && until > 0 && until <= 8.64e15;
+const validTime = (at: unknown): at is number => typeof at === "number" && Number.isSafeInteger(at) && at > 0;
+
+function parsePause(text: string): Pause | undefined {
+  const { since, ended } = JSON.parse(text) ?? {};
+  if (!validTime(since)) return undefined;
+  return { since, ...(validTime(ended) && { ended }) };
+}
+
+function readPause(kind: string): Pause | undefined {
+  try { return parsePause(readFileSync(pauseFile(kind), "utf8")); } catch { return undefined; }
+}
+
+function writePause(kind: string, pause: Pause) {
+  const file = pauseFile(kind);
+  const temp = file + "." + process.pid;
+  writeFileSync(temp, JSON.stringify(pause));
+  renameSync(temp, file);
+}
+
+const active = (pause: Pause | undefined): pause is Pause => !!pause && pause.ended === undefined;
 
 export function showWhilePaused(file: string) {
   writeFileSync(showMark(file), "");
 }
 
-export function pausedUntil(kind: string, now = Date.now()): number | undefined {
-  try {
-    const until = Number(readFileSync(deadlineFile(kind), "utf8"));
-    return validDeadline(until) && until > now ? until : undefined;
-  } catch {
-    return undefined;
-  }
+export function isPaused(kind: string): boolean {
+  return active(readPause(kind));
 }
 
 export function queueCard(file: string) {
   const ask = askOf(file);
-  if (!ask || !pausedUntil(ask.kind)) throw new Error("The pause has ended, so this card stays open.");
+  if (!ask || !isPaused(ask.kind)) throw new Error("The pause has ended, so this card stays open.");
   rmSync(showMark(ask.file), { force: true });
 }
 
@@ -33,77 +49,67 @@ function hideWaitingCards(kind: string) {
   for (const name of readdirSync(dir)) if (name.endsWith(showSuffix)) rmSync(join(dir, name), { force: true });
 }
 
-export function pauseCards(kind: string, until: unknown) {
-  if (typeof until !== "number" || !Number.isSafeInteger(until) || until <= Date.now() || until > 8.64e15) {
-    throw new Error("Choose a date and time in the future.");
-  }
-  const file = deadlineFile(kind);
-  const temp = file + "." + process.pid;
-  writeFileSync(temp, String(until));
+export function pauseCards(kind: string, now = Date.now()) {
+  if (isPaused(kind)) return;
   hideWaitingCards(kind);
-  renameSync(temp, file);
+  writePause(kind, { since: now });
 }
 
-function deadlines(cards: QueuedRequest[]) {
-  const pauses = new Map<string, number>();
-  for (const card of cards) {
-    const ask = askOf(card.source);
-    if (ask) pauses.set(ask.kind, 0);
-  }
-  return pauses;
+export function resumeCards(kind: string, now = Date.now()) {
+  const pause = readPause(kind);
+  if (active(pause)) writePause(kind, { ...pause, ended: now });
 }
 
-export type PausedCard = Ask & { until: number };
+type Pauses = Map<string, Pause | undefined>;
+
+const kindsOf = (cards: QueuedRequest[]) => [...new Set(cards.flatMap(card => askOf(card.source)?.kind ?? []))];
+
+export type PausedCard = Ask & { since: number };
 export type OnPaused = (cards: PausedCard[]) => void;
 
-const pausedAsks = (cards: QueuedRequest[], pauses: Map<string, number>, now: number) =>
-  cards.flatMap(card => askOf(card.source) ?? []).filter(ask => pauses.get(ask.kind)! > now);
+const pausedAsks = (cards: QueuedRequest[], pauses: Pauses) =>
+  cards.flatMap(card => askOf(card.source) ?? []).filter(ask => active(pauses.get(ask.kind)));
 
-function visible(cards: QueuedRequest[], pauses: Map<string, number>, shownAnyway: Set<string>, now: number, onPaused?: OnPaused) {
+function visible(cards: QueuedRequest[], pauses: Pauses, shownAnyway: Set<string>, onPaused?: OnPaused) {
   const hidden: PausedCard[] = [];
   const shown = cards.flatMap(card => {
     const ask = askOf(card.source);
-    if (!ask) return [card];
-    const until = pauses.get(ask.kind);
-    if (!until || !validDeadline(until) || until <= card.at || (until > now && shownAnyway.has(ask.file))) return [card];
-    if (until <= now) return [{ ...card, at: until, askedAt: card.at }];
-    hidden.push({ ...ask, until });
+    const pause = ask && pauses.get(ask.kind);
+    if (!ask || !pause) return [card];
+    if (pause.ended !== undefined) return pause.ended <= card.at ? [card] : [{ ...card, at: pause.ended, askedAt: card.at }];
+    if (shownAnyway.has(ask.file)) return [card];
+    hidden.push({ ...ask, since: pause.since });
     return [];
   });
   onPaused?.(hidden);
   return shown;
 }
 
-export function visibleCards(cards: QueuedRequest[], now = Date.now()) {
-  const pauses = deadlines(cards);
-  for (const kind of pauses.keys()) {
-    try { pauses.set(kind, Number(readFileSync(deadlineFile(kind), "utf8"))); } catch {}
-  }
-  const shownAnyway = pausedAsks(cards, pauses, now).filter(ask => existsSync(showMark(ask.file)));
-  return visible(cards, pauses, new Set(shownAnyway.map(ask => ask.file)), now);
+export function visibleCards(cards: QueuedRequest[]) {
+  const pauses: Pauses = new Map(kindsOf(cards).map(kind => [kind, readPause(kind)]));
+  const shownAnyway = pausedAsks(cards, pauses).filter(ask => existsSync(showMark(ask.file)));
+  return visible(cards, pauses, new Set(shownAnyway.map(ask => ask.file)));
 }
 
-export async function readVisibleCards(cards: QueuedRequest[], now = Date.now(), onPaused?: OnPaused) {
-  const pauses = deadlines(cards);
-  await Promise.all([...pauses.keys()].map(async kind => {
-    try { pauses.set(kind, Number(await readFile(deadlineFile(kind), "utf8"))); } catch {}
-  }));
+export async function readVisibleCards(cards: QueuedRequest[], onPaused?: OnPaused) {
+  const pauses: Pauses = new Map(await Promise.all(kindsOf(cards).map(async kind =>
+    [kind, await readFile(pauseFile(kind), "utf8").then(parsePause).catch(() => undefined)] as const)));
   const shownAnyway = new Set<string>();
-  await Promise.all(pausedAsks(cards, pauses, now).map(ask => access(showMark(ask.file)).then(() => shownAnyway.add(ask.file), () => {})));
-  return visible(cards, pauses, shownAnyway, now, onPaused);
+  await Promise.all(pausedAsks(cards, pauses).map(ask => access(showMark(ask.file)).then(() => shownAnyway.add(ask.file), () => {})));
+  return visible(cards, pauses, shownAnyway, onPaused);
 }
 
 export function pauseNotices(deliver: (sessionId: string, message: string) => Promise<boolean>) {
   const tracked = new Map<string, number>();
 
-  async function notify({ file, kind, sessionId, until }: PausedCard) {
+  async function notify({ file, kind, sessionId, since }: PausedCard) {
     const marker = file + ".pause-notice";
     const previous = await readFile(marker, "utf8").catch(() => "");
-    if (previous === String(until) || tracked.get(file) !== until || until <= Date.now()) return;
-    const message = `Passe: Your ${kind} card is queued. Reviews are paused until ${new Date(until).toString()}. The card will return automatically and still needs an answer. No need to resubmit.`;
+    if (previous === String(since) || tracked.get(file) !== since) return;
+    const message = `Passe: Your ${kind} card is queued. Reviews are paused until the user resumes them. The user can answer this card from the queue at any time, and it still needs an answer. No need to resubmit.`;
     if (await deliver(sessionId, message).catch(() => false)) {
-      await writeFile(marker, String(until)).catch(() => {});
-    } else if (tracked.get(file) === until) {
+      await writeFile(marker, String(since)).catch(() => {});
+    } else if (tracked.get(file) === since) {
       tracked.delete(file);
     }
   }
@@ -112,8 +118,8 @@ export function pauseNotices(deliver: (sessionId: string, message: string) => Pr
     const pending = new Set(cards.map(card => card.file));
     for (const file of tracked.keys()) if (!pending.has(file)) tracked.delete(file);
     await Promise.all(cards.map(async card => {
-      if (tracked.get(card.file) === card.until) return;
-      tracked.set(card.file, card.until);
+      if (tracked.get(card.file) === card.since) return;
+      tracked.set(card.file, card.since);
       await notify(card);
     }));
   };

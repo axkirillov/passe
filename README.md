@@ -1304,12 +1304,12 @@ export const errorAction = {
    documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
    where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble?, pauseKind? }`.
    A command card can offer `pauseKind: { label, description }` to hide all current and incoming
-   cards of its kind until a local date and time. The pause survives restarts. Passe sends the pause deadline to each live session
+   cards of its kind until the user resumes them. The pause has no end time and survives restarts. Passe tells each live session
    whose card is hidden, including sessions that submit cards during the pause. It leaves requests
    unanswered, so sessions using `wakeOnAnswer` keep waiting for an individual decision.
    Pass `showWhilePaused: true` to `ask` to open a new card even during a pause. While
-   `ctx.pausedUntil()` returns a deadline, the card can offer `ctx.queue()`, which hides that card
-   until the deadline. Pausing hides every card already waiting, including these. When the pause ends, the cards
+   `ctx.paused()` is true, the card can offer `ctx.queue()`, which hides that card
+   until the pause ends. A panel ends it with `asks.resume(kind)`, so offer that wherever you offer `pauseKind`. Pausing hides every card already waiting, including these. When the pause ends, the cards
    return in the order they were requested.
    For a decision that
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
@@ -1575,10 +1575,10 @@ Artifacts`, and `message` is the resumed session's first prompt. It returns `{ o
 
    `serve({ taskHome, send, openUrl, asks })` runs in passe when the tab is chosen and returns
    `{ receive?(message), dispose?() }`. `asks.watch(kind, handler)` calls the handler with
-   `{ pausedUntil?, asks }`, now and after each change, until the function it returns is called.
+   `{ paused, asks }`, now and after each change, until the function it returns is called.
    `asks` holds every waiting card of that kind, oldest first, each with its `file`, `sessionId`, `data`, the time
    `at` which it was requested and whether a pause keeps it `hidden`. `asks.open(kind, file)` brings one card on
-   screen, even during a pause, and leaves the others hidden.
+   screen, even during a pause, and leaves the others hidden. `asks.resume(kind)` ends the pause.
 
    Each tab can use `activity.store` to retain items across renderer changes. The plugin
    chooses which updates to put into the store, whether to display `live()` or `recent()`,
