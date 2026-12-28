@@ -19,7 +19,7 @@ import type { Identity } from "./session-identity.ts";
 import { workflowsInUse } from "./workflows-use.ts";
 import { unsettingSessionMarkers } from "./session-markers.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
-import { inspectHost, isHost, launchHost, newHostAddress, stopHost, type HostState } from "./session-host.ts";
+import { inspectHosts, isHost, launchHost, newHostAddress, stopHost, type HostState } from "./session-host.ts";
 import { recordFailed, recordLaunch, recordProcess } from "./launch-record.ts";
 import { recordDir, type SessionRecord } from "./session-record.ts";
 import { readStateText } from "./state-file.ts";
@@ -27,6 +27,7 @@ import { byFile, harnessFor, harnesses, launchHarness, legacyAgent } from "./har
 
 export const expoLimit = 5 * 60_000;
 export const failedStartGrace = 2 * 60_000;
+const inspectionBudgetMs = 3_000;
 
 export type Expo = { pid: number; sessionId: string; started: number; cwd: string; agent: Agent; address?: string };
 export type ExpoCandidate = Expo & { dir: string };
@@ -321,13 +322,11 @@ export function closeExpoPane(address: string): void {
   catch {}
 }
 
-export function expoCandidates(names: readonly string[] = roundIds()): ObservedExpo[] {
-  return names.flatMap((name) => {
-    const found = pending(roundDir(name));
-    if (!found) return [];
-    const hostPhase = found.address && isHost(found.address) ? inspectHost(found.address).phase : null;
-    return [{ ...found, hostPhase }];
-  });
+export async function expoCandidates(names: readonly string[] = roundIds(), budgetMs = inspectionBudgetMs): Promise<ObservedExpo[]> {
+  const found = names.flatMap((name) => pending(roundDir(name)) ?? []);
+  const hosted = found.flatMap(({ address }) => address && isHost(address) ? [address] : []);
+  const { states } = await inspectHosts(hosted, undefined, budgetMs);
+  return found.map((one) => ({ ...one, hostPhase: one.address ? states.get(one.address)?.phase ?? null : null }));
 }
 
 export type Verdict = "running" | "exited" | "overdue" | "failed";

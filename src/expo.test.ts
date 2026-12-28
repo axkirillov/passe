@@ -43,7 +43,7 @@ try {
   round("20261029-110005-anonymous", { "accepted.md": "a task\n", "expo.json": JSON.stringify({ pid: 4242, started }) + "\n" });
   round("20261029-110006-no-pid", { "accepted.md": "a task\n", "expo.json": JSON.stringify({ pid: 0, sessionId: "x", started }) + "\n" });
 
-  const candidates = O.expoCandidates();
+  const candidates = (await O.expoCandidates());
   assert.deepEqual(candidates, [{ pid: 4242, sessionId: "pending", started, cwd: expoCwd, agent: "claude", dir: pending, hostPhase: null }], "only an unrouted, unfailed, readable expo is watched");
   const [candidate] = candidates;
 
@@ -68,7 +68,7 @@ try {
   assert.equal(O.verdict(candidate, gone, started), "running", "a failed round is no longer watched");
 
   const ended = round("20261029-110008-ended", { "accepted.md": "a note\nsecond line\n", "expo.json": expo("ended") });
-  assert.ok(O.expoCandidates().some((one) => one.sessionId === "ended"));
+  assert.ok((await O.expoCandidates()).some((one) => one.sessionId === "ended"));
   const asked = O.expoEndAsk("a note\n\nsecond line\n", "It is a note, not work.");
   assert.match(asked, /^# No session needed\n/);
   assert.match(asked, /## Why\n\nIt is a note, not work\.\n/);
@@ -80,7 +80,7 @@ try {
   const endedNote = readFileSync(join(ended, "ended.md"), "utf8");
   assert.match(endedNote, /^# The expo ended the task\n\nIt is a note, not work\.\n/);
   assert.ok(endedNote.includes(join(ended, "accepted.md")));
-  assert.ok(!O.expoCandidates().some((one) => one.sessionId === "ended"), "an ended round is not watched for a route");
+  assert.ok(!(await O.expoCandidates()).some((one) => one.sessionId === "ended"), "an ended round is not watched for a route");
 
   const overdue = round("20261029-110007-overdue", { "accepted.md": "a task\n", "expo.json": expo("overdue") });
   O.markUnrouted(overdue, "overdue");
@@ -138,7 +138,7 @@ try {
   assert.deepEqual(O.readExpo(real), spawned);
   assert.equal(JSON.parse(readFileSync(join(home, "claude.json"), "utf8")).projects[realTree].hasTrustDialogAccepted, true, "the expo's folder is trusted, so no trust prompt stops it");
 
-  const [interactive] = O.expoCandidates(["20261029-110009-real"]);
+  const [interactive] = await O.expoCandidates(["20261029-110009-real"]);
   assert.equal(O.verdict(interactive, alive, spawned.started + O.expoLimit * 10), "running", "an interactive expo has no time or idle limit");
   assert.equal(O.verdict(interactive, gone, started), "exited");
   const failedStart = join(real, "handoff-failed");

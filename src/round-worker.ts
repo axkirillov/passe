@@ -6,6 +6,6 @@ import { readRoundInventory } from "./round-inventory.ts";
 const ready = readyPlugins();
 
 parentPort!.on("message", async (id: number) => {
-  try { await ready; parentPort!.postMessage({ id, inventory: readRoundInventory() }); }
+  try { await ready; parentPort!.postMessage({ id, inventory: await readRoundInventory() }); }
   catch (error) { parentPort!.postMessage({ id, error: String(error) }); }
 });

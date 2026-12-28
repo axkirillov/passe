@@ -2953,8 +2953,9 @@ The window log names the pending work on a refresh timeout.
 
 Each refresh also reads the round inventory in a worker, alongside the process and pane
 reads. Workflow display, workflow candidates and expo candidates share one round listing;
-no inventory is cached across refreshes. The worker checks the host status of each unrouted
-expo. Redraw uses that result without waiting for a host command. Before acting, it rereads
+no inventory is cached across refreshes. The worker checks the host status of unrouted
+expos up to four at a time. The batch has three seconds, and an expo that does not answer in
+time counts as still running. Redraw uses that result without waiting for a host command. Before acting, it rereads
 the round to confirm the same run is still unrouted. Workflow transitions reread state under
 their existing locks. Read failures retain the last display; cancellation terminates the worker and rejects
 its outstanding reads, and a later request can start a new worker. Shutdown stops it too.
