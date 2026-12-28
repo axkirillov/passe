@@ -129,7 +129,7 @@ import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
 import { askCardLayout, documentStage, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
-import { pauseCards, pausedUntil, pauseNotices, queueCard } from "./card-pause.ts";
+import { isPaused, pauseCards, pauseNotices, queueCard, resumeCards } from "./card-pause.ts";
 import { askWatches, revealAsk } from "./waiting-asks.ts";
 import { cardOwner } from "./card-wake.ts";
 import { cardName, closeCard } from "./cards.ts";
@@ -1089,12 +1089,12 @@ function main() {
       askHeaderHeight = height;
       if (win && hasCommandSubtitle(shownFace)) layout(win);
     });
-    ipcMain.handle("askCard:pause", (event, file: unknown, until: unknown): AskCardResult => {
+    ipcMain.handle("askCard:pause", (event, file: unknown): AskCardResult => {
       if (event.sender !== askCardView?.webContents || !askCardFor || askCardFor.file !== file || !shownFace?.pauseKind) {
         return { ok: false, why: "This card can no longer be paused." };
       }
       try {
-        pauseCards(askCardFor.kind, until);
+        pauseCards(askCardFor.kind);
         waitingReads.request();
         return { ok: true };
       } catch (error) {
@@ -1522,7 +1522,7 @@ function main() {
           if (askCardFor === card) showAskFace(override && withKeys(override, card.keys));
         },
         decline: () => sendBackAsk(card.file),
-        pausedUntil: () => pausedUntil(card.kind),
+        paused: () => isPaused(card.kind),
         queue: async () => {
           try {
             queueCard(card.file);
@@ -4273,6 +4273,17 @@ function main() {
     if (typeof url === "string" && /^https?:\/\//.test(url)) void shell.openExternal(url);
   }
 
+  function resumeWaitingAsks(kind: string): AskCardResult {
+    try {
+      resumeCards(kind);
+    } catch (e) {
+      return { ok: false, why: `The cards could not be resumed: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    waitingReads.request();
+    if (askCardFor?.kind === kind) showAskFace();
+    return { ok: true };
+  }
+
   function openWaitingAsk(kind: string, file: string): AskCardResult {
     if (linkedEditor.active()) return { ok: false, why: "Return from Neovim before opening a card." };
     try {
@@ -4310,7 +4321,7 @@ function main() {
             taskHome: taskHome(),
             send: (message) => trackerView?.webContents.send("panel:message", tab.id, message),
             openUrl: openPanelUrl,
-            asks: { watch: askWatch.watch, open: openWaitingAsk },
+            asks: { watch: askWatch.watch, open: openWaitingAsk, resume: resumeWaitingAsks },
           });
           panelServers.set(tab.id, server as PanelServer | undefined);
         } catch (e) { problems.push(`plugin ${tab.plugin}: panel.serve failed: ${e instanceof Error ? e.message : String(e)}`); }

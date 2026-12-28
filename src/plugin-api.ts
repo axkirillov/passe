@@ -97,7 +97,7 @@ export type AskCardContext = {
   session(): Promise<AskCardSession | undefined>;
   update(face?: AskCardFace): void;
   decline(): Promise<AskCardResult>;
-  pausedUntil(): number | undefined;
+  paused(): boolean;
   queue(): Promise<AskCardResult>;
   complete(run: () => Promise<AskCardRunResult>, activity: AskCardActivity): Promise<AskCardResult>;
   openUrl(url: string): void;
@@ -370,7 +370,7 @@ export type PaneSettings = { side: PaneSide; order: number; width: number; shown
 export type PluginPane = { page: string };
 
 export type WaitingAsk = { file: string; sessionId: string; at: number; hidden: boolean; data?: unknown };
-export type WaitingAsks = { pausedUntil?: number; asks: WaitingAsk[] };
+export type WaitingAsks = { paused: boolean; asks: WaitingAsk[] };
 export type PanelServeApi = {
   taskHome: string;
   send(message: unknown): void;
@@ -378,6 +378,7 @@ export type PanelServeApi = {
   asks: {
     watch(kind: string, handler: (waiting: WaitingAsks) => void): Unsubscribe;
     open(kind: string, file: string): AskCardResult;
+    resume(kind: string): AskCardResult;
   };
 };
 export type PanelServer = { receive?(message: unknown): unknown; dispose?(): void };

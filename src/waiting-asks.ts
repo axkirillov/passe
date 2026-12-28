@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { askOf } from "./ask.ts";
-import { pausedUntil, readVisibleCards, showWhilePaused } from "./card-pause.ts";
+import { isPaused, readVisibleCards, showWhilePaused } from "./card-pause.ts";
 import { cards, readCards } from "./cards.ts";
 import type { WaitingAsk, WaitingAsks } from "./plugin-api.ts";
 
@@ -13,14 +13,13 @@ export async function waitingAsks(kind: string): Promise<WaitingAsks> {
     const data: unknown = await readFile(`${file}.data.json`, "utf8").then(JSON.parse).catch(() => undefined);
     return { file, sessionId, at: card.at, hidden: !shown.has(card.name), data };
   }));
-  const until = pausedUntil(kind);
-  return { ...(until && { pausedUntil: until }), asks };
+  return { paused: isPaused(kind), asks };
 }
 
 export function revealAsk(kind: string, file: string): boolean {
   const ask = askOf(file);
   if (ask?.kind !== kind || !cards().some(card => card.source && askOf(card.source)?.file === ask.file)) return false;
-  if (pausedUntil(kind)) showWhilePaused(ask.file);
+  if (isPaused(kind)) showWhilePaused(ask.file);
   return true;
 }
 
