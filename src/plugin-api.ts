@@ -772,6 +772,7 @@ export type HostState = {
   phase: "unknown-run" | "started" | "ready" | "stopping" | "ended" | "launch-error" | "outcome-unknown";
   pid?: number; ready?: boolean; exitCode?: number; signal?: number | null; reason?: string; stop?: string;
   launch?: LaunchTrace;
+  machineProblem?: string;
 };
 export type HostSupport = { state: "current" } | { state: "outdated"; why: string } | { state: "unreachable"; why: string };
 export type HostUpdate = { ok: true } | { ok: false; why: string };
@@ -1157,6 +1158,7 @@ export type WorkflowActivity<Run = WorkflowRow> = {
   first: Map<string, FirstLaunch>;
   replacements?: Record<string, string>;
   resumable?: Record<string, string>;
+  heldAddresses?: ReadonlySet<string>;
 };
 
 export type Harness = Session["agent"];

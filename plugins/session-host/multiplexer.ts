@@ -30,8 +30,16 @@ export function supportFrom(out: string): HostSupport {
   return { state: "outdated", why: "does not report launch tracing" };
 }
 
+export function nodeMissing(error: unknown): boolean {
+  const { code, status, stderr } = (error ?? {}) as { code?: unknown; status?: unknown; stderr?: unknown };
+  return (code === 127 || status === 127) && typeof stderr === "string" && /^env: .*\bnode\b/m.test(stderr);
+}
+
+const nodeMissingDetail = (machine: string) => `passe-session-host is installed on ${machine}, but Node is not on the PATH of the command Passe runs there.`;
+
 export function supportFailure(error: unknown): HostSupport {
   const { code, stderr } = (error ?? {}) as { code?: unknown; stderr?: unknown };
+  if (nodeMissing(error)) return { state: "unreachable", why: "could not find Node on its PATH" };
   if (code === 127) return { state: "outdated", why: "is not installed" };
   if (code === 1 && typeof stderr === "string" && stderr.startsWith("Usage: passe-session-host")) return { state: "outdated", why: "predates launch tracing" };
   return { state: "unreachable", why: `did not answer${runnerExitDetail({ ...(error as object), status: code })}` };
@@ -114,11 +122,19 @@ function createHost({ hostAddress, hostLocation, hostDetail, hostLive, searchPat
   function failed(op: string, address: string, error: unknown): never {
     const { machine } = hostLocation(address);
     const { code, status } = error as { code?: string | number; status?: number };
+    if (nodeMissing(error)) throw new Error(nodeMissingDetail(machine ?? "the local machine"));
     if ((!machine && code === "ENOENT") || status === 127 || code === 127) {
       throw new Error(`Install passe-session-host on ${machine ?? "the local machine"} and make sure its runner can find it.`);
     }
     if (machine) throw new Error(`Could not confirm ${op} on ${machine} for ${address}${runnerExitDetail(error)}.`);
     throw error;
+  }
+
+  function unanswered(address: string, error: unknown): HostState {
+    const { machine } = hostLocation(address);
+    if (!machine || !nodeMissing(error)) return failed("status", address, error);
+    const machineProblem = nodeMissingDetail(machine);
+    return { phase: "outcome-unknown", reason: machineProblem, machineProblem };
   }
 
   function request(op: string, address: string, spec?: object): HostState {
@@ -135,7 +151,7 @@ function createHost({ hostAddress, hostLocation, hostDetail, hostLive, searchPat
       const result = exec(file, args, { cwd: "/", env: environment(), encoding: "utf8", signal, killSignal: "SIGKILL" });
       result.child.stdin?.end();
       return response("status", address, (await result).stdout);
-    } catch (error) { return failed("status", address, error); }
+    } catch (error) { return unanswered(address, error); }
   }
 
   function inspectHost(address: string): HostState {

@@ -58,6 +58,7 @@ import { commandOf, headless, round, speak, type Reading, type Seen } from "./he
 import { answerGap, chromeRestarted, cutOff, due, keep, restarted, sessionResumeCommand } from "./restarts.ts";
 import { allRecords, guestRestarted } from "./session-record.ts";
 import { adapters } from "./multiplexer-plugins.ts";
+import { machineProblemTracker } from "./machine-problems.ts";
 import { checkGuestHosts, checkedFileName, guestHostId, guestHostPrefix, guestMachines, hostNotice, hostSource, readChecked, writeChecked } from "./guest-host-check.ts";
 import { recordChecker, wentDown } from "./record-check.ts";
 import { abandonStep, beginStep, restartAnswered, restartRecord, restartedRun, restartsWanted, restartWanted, wantRestart } from "./record-steps.ts";
@@ -500,6 +501,7 @@ function main() {
   });
   const unroutedReported = new Set<string>();
   const slowHostPlaces = new Set<string>();
+  const machineProblems = machineProblemTracker();
   const firstReported = new Map<string, FirstLaunch>();
   const recovering = new Set<string>();
   const wakesReported = new Set<string>();
@@ -3878,6 +3880,7 @@ function main() {
     lineReading = reading;
     readProblem = undefined;
     reportSlowHosts(seen.slowHosts ?? []);
+    for (const update of machineProblems.read(seen.machineProblems ?? [], seen.slowHosts ?? [])) post(update);
     push();
     void reportPrLinks(seen);
     phase("push");
@@ -3885,7 +3888,7 @@ function main() {
       if (unroutedReported.delete(round)) post({ id: `failed:${round}`, state: "attention", title: "", gone: true });
     }
     const launches = line.firstLaunches ?? [];
-    const activity = { runs: reading.inventory.workflows, launches, first: firstReported, replacements: reading.inventory.replacements, resumable: reading.inventory.resumable };
+    const activity = { runs: reading.inventory.workflows, launches, first: firstReported, replacements: reading.inventory.replacements, resumable: reading.inventory.resumable, heldAddresses: machineProblems.heldAddresses() };
     const updates = guarded<ActivityUpdate[] | undefined>(runner, "activity", undefined, workflows => workflows.activity(activity, flows));
     for (const update of updates ?? firstLaunchUpdates(launches, firstReported)) post(update);
     for (const update of wakeUpdates(line.failedWakes ?? [], wakesReported)) post(update);
