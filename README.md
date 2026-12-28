@@ -95,6 +95,7 @@ passe schedule <worktree>… --at '<time>'
 passe schedule <worktree>… --until '<command>' --waiting-on '<plain words>' [--every <span>]
 passe schedule <worktree>… --when '<plain words>'
 passe unpark <worktree>
+passe card status
 passe send <worktree> --message <file.md | text>
 passe move /existing/worktree
 passe open /existing/worktree --agent pi --resume SESSION_ID
@@ -104,6 +105,8 @@ passe open --repo /absolute/repository --create-work-tree semantic-name --agent 
 `handoff` starts fresh and needs a message: where the session stopped and what comes next. `park <worktree>`
 asks another running session to park, as the row menu's Park does; `unpark <worktree>` brings a
 parked or scheduled session back on the model it was parked on, as Wake now does.
+`card status` prints the cards of the calling session, and of the sessions it continues, that outlive a session, with
+their state: queued during a pause, on screen, or closed with the outcome.
 `send <worktree> --message <file.md | text>` delivers the file's text, or the text itself, to another running session as its
 next turn. A message sent from inside a session says which session wrote it. Passe refuses when the session is parked,
 scheduled, not running, on its way out, or waiting on an unanswered relay; for an idle session it waits until the message
@@ -1307,6 +1310,11 @@ export const errorAction = {
    cards of its kind until the user resumes them. The pause has no end time and survives restarts. Passe tells each live session
    whose card is hidden, including sessions that submit cards during the pause. It leaves requests
    unanswered, so sessions using `wakeOnAnswer` keep waiting for an individual decision.
+   Set `wakeOnAnswer: true` to keep the card open after its session stops, whatever wake condition
+   the session parks on. The card closes when it is answered or its task ends, and Passe writes
+   `<ask file>.outcome` either way, also when the card's process dies. An answer wakes a parked
+   session as if its own condition were met. The session, or the one that continues its work, gets
+   the outcome in its wake message or as its next turn. A handoff lists the open cards and their state.
    Pass `showWhilePaused: true` to `ask` to open a new card even during a pause. While
    `ctx.paused()` is true, the card can offer `ctx.queue()`, which hides that card
    until the pause ends. A panel ends it with `asks.resume(kind)`, so offer that wherever you offer `pauseKind`. Pausing hides every card already waiting, including these. When the pause ends, the cards
@@ -3267,5 +3275,6 @@ a line, Passe leaves the contribution unused.
 An exported `wakeCondition` identifies saved requests with `matches(wake)`. Its `status(record)`
 returns `waiting`, `ready` or `cancel`. The latter keeps the session parked and clears the
 condition. Supply `row`, `why` and `message` for the status, wake prompt and resumed session.
-Set `immediate` to wake without another prompt. The waiting host must be enabled for these
+Set `immediate` to wake without another prompt. `interrupts(record)` returns true to wake a session
+at once that is parked on another condition. The waiting host must be enabled for these
 checks to run.

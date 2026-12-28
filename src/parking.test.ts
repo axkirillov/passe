@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import type { Session } from "./line.ts";
 import type { Opened, OpenRequest, Runtime } from "./lifecycle.ts";
@@ -212,47 +213,89 @@ try {
   assert.deepEqual(sent.length, 1, "a session that parks itself is sent nothing");
   forget(keyOf(self));
 
-  const { cardCondition, cardOwner, pendingCard } = await import("./card-wake.ts");
+  const { cardCondition, cardLine, cardOwner, cardsOf, closeCardsOf, pendingCard } = await import("./card-wake.ts");
+  const { cardNews, closedUnanswered, readCardRecord, readOutcome, told: markTold } = await import("./card-outcome.ts");
   const { closeCard } = await import("./cards.ts");
+  const { pauseCards, resumeCards } = await import("./card-pause.ts");
   const { writeAsk, markDeclined, markWorking, writeReply, writeResult } = await import("./ask.ts");
   waitHost.useWakeConditions([cardCondition, relayFixture.wakeCondition]);
-  for (const action of ["merge", "decline", "feedback", "failure"]) {
+  const until = async (what: string, met: () => boolean) => {
+    for (let n = 0; n < 400 && !met(); n++) await delay(25);
+    assert.ok(met(), what);
+  };
+  const module = (name: string) => new URL(name, import.meta.url);
+  const askFromChild = (file: string, cwd: string) => fork(module("./fixture-ask-card.ts"), [file, cwd, fileURLToPath(module("./session-main.ts"))], { stdio: "inherit" });
+
+  for (const action of ["merge", "decline", "feedback", "failure", "killed", "ended"]) {
     const cwd = tree("pending-" + action);
     const owner = session(cwd, "sid-" + action);
     const file = writeAsk("merge", owner, "Merge this change?");
-    const server = fork(new URL("./session-main.ts", import.meta.url), ["--serve-card"], { detached: true, stdio: "inherit" });
-    const exited = once(server, "exit");
+    const asker = askFromChild(file, cwd);
     try {
-      server.send({ file, cwd, owner: cwd, declinedText: "not yet" });
-      for (let n = 0; n < 200 && !pendingCard(owner.sessionId) && server.exitCode === null; n++) await delay(25);
-      assert.equal(pendingCard(owner.sessionId)?.server, server.pid);
+      await until("the card opens", () => !!pendingCard(owner.sessionId));
+      const server = readCardRecord(file).server!;
+      assert.equal(pendingCard(owner.sessionId)?.server, server);
       assert.equal(pendingCard("different-session"), undefined);
-      assert.equal(parkCaller(owner, "Check the decision.", { command: "false", waitingOn: "merge" }).ok, true);
+      assert.match(cardsOf(owner).map(cardLine).join(), /merge card “Merge this change\?”: on screen/);
+      pauseCards("merge");
+      assert.match(cardsOf(owner).map(cardLine).join(), /queued until the user resumes these cards/);
+      resumeCards("merge");
+      const onCard = action === "decline";
+      assert.equal(parkCaller(owner, "Check the decision.", onCard ? undefined : { command: "false", waitingOn: "merge" }).ok, true);
       const record = settled(keyOf(cwd))!;
+      assert.equal(!!record.wake && "card" in record.wake, onCard, "a session keeps the condition it asked for");
       assert.equal(cardOwner([record], file)?.cwd, cwd);
-      server.disconnect();
-      if (action === "merge") await delay(1250);
-      assert.equal(cardCondition.status(record), "waiting");
+      const left = once(asker, "exit");
+      asker.kill("SIGKILL");
+      await left;
+      await delay(1250);
+      assert.equal(running(server), true, "the card outlives the command that asked");
+      assert.equal(readOutcome(file), undefined);
+      const waiting = waitHost.waiting()!;
+      assert.deepEqual(await waiting.check({ now: Date.now(), records: [record] }), []);
+      if (!onCard) assert.match(wakeMessage(record), /on screen, waiting for an answer/);
       if (action === "decline") markDeclined(file);
       if (action === "feedback") writeReply(file, "Please fix the test");
       if (action === "merge" || action === "failure") markWorking(file);
-      closeCard(file);
+      if (action === "killed") process.kill(server, "SIGKILL");
+      else if (action === "ended") closeCardsOf(owner);
+      else closeCard(file);
       if (action === "merge" || action === "failure") {
-        assert.equal(cardCondition.status(record), "waiting");
+        await delay(500);
+        assert.equal(readOutcome(file), undefined);
         writeResult(file, action === "merge" ? { ok: true, note: "Merged #7" } : { ok: false, why: "Head changed" });
       }
-      assert.equal((await exited)[0], 0);
-      const waiting = waitHost.waiting()!;
-      const ready = await waiting.check({ now: Date.now(), records: [record] });
+      await until("the server stops", () => !running(server));
+      cardsOf(owner);
+      const ready = await waiting.check({ now: Date.now(), records: [read(keyOf(cwd))!] });
       assert.equal(ready.length, 1);
-      assert.equal(waiting.startsAtOnce(ready[0]), true);
-      assert.match(wakeMessage(record), action === "merge" ? /Merged #7/ : action === "decline" ? /not yet/ : action === "feedback" ? /Please fix the test/ : /Head changed/);
+      assert.equal(waiting.startsAtOnce(ready[0]!), true);
+      const said = { merge: /Merged #7/, decline: /not yet/, feedback: /Please fix the test/, failure: /Head changed/, killed: /closed without an answer/, ended: /closed without an answer/ }[action]!;
+      assert.match(wakeMessage(record), said);
+      if (action === "killed" || action === "ended") assert.equal(readOutcome(file), closedUnanswered);
+      assert.deepEqual(cardNews(), [file]);
+      markTold([file]);
+      if (!onCard) assert.doesNotMatch(wakeMessage(record), said, "an outcome is told once");
+      assert.match(cardsOf(owner).map(cardLine).join(), said);
       assert.deepEqual(await waiting.check({ now: Date.now(), records: ready }), []);
     } finally {
-      if (server.exitCode === null) server.kill();
+      asker.kill("SIGKILL");
+      closeCardsOf(owner);
+      markTold([file]);
       forget(keyOf(cwd));
     }
   }
+
+  const answered = session(tree("answered-in-place"), "sid-answered-in-place");
+  const inPlace = writeAsk("merge", answered, "Merge this change?");
+  const reader = askFromChild(inPlace, answered.cwd);
+  const readerLeft = once(reader, "exit");
+  await until("the card opens", () => !!pendingCard(answered.sessionId));
+  markWorking(inPlace);
+  closeCard(inPlace);
+  writeResult(inPlace, { ok: false, why: "Head changed" });
+  assert.equal((await readerLeft)[0], 1, "the command that asked reports the outcome");
+  assert.deepEqual(cardNews(), [], "the command that asked has told the session");
   waitHost.useWakeConditions([relayFixture.wakeCondition]);
 
   const book = join(home, "task", "tasks", "a-book", "log");

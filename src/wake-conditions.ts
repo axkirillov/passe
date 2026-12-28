@@ -2,6 +2,7 @@ import type { PendingStart, PluginWaiting, WaitingApi, WakeCondition } from "./p
 
 export function extendWaiting(base: PluginWaiting, api: WaitingApi, conditions: readonly WakeCondition[]): PluginWaiting {
   const match = (record: PendingStart) => conditions.find(condition => condition.matches(record.wake));
+  const interrupted = (record: PendingStart) => conditions.some(condition => condition.interrupts?.(record));
   return {
     ...base,
     groupOf: record => match(record) ? "waiting" : base.groupOf(record),
@@ -9,8 +10,13 @@ export function extendWaiting(base: PluginWaiting, api: WaitingApi, conditions: 
     rowText: record => match(record)?.row(record) ?? base.rowText(record),
     historyLabel: record => match(record)?.row(record) ?? base.historyLabel(record),
     stopped: record => match(record)?.stopped?.(record) ?? base.stopped(record),
-    wokenBecause: record => match(record)?.message(record) ?? base.wokenBecause(record),
-    startsAtOnce: record => match(record)?.immediate ?? base.startsAtOnce(record),
+    wokenBecause: record => {
+      const condition = match(record);
+      if (condition && condition.status(record) === "ready") return condition.message(record);
+      if (interrupted(record)) return " An answered card woke it. Its own wake condition may not be met yet, so check it.";
+      return condition?.message(record) ?? base.wokenBecause(record);
+    },
+    startsAtOnce: record => match(record)?.immediate || interrupted(record) || base.startsAtOnce(record),
     abandoned: (record, live) => match(record)?.abandoned?.(record, live) ?? base.abandoned(record, live),
     wakeDetail(record) {
       const shown = base.wakeDetail(record);
@@ -23,6 +29,11 @@ export function extendWaiting(base: PluginWaiting, api: WaitingApi, conditions: 
       const ready: PendingStart[] = [];
       for (const record of records) {
         const condition = match(record);
+        if (record.readyAt === undefined && !run.busy?.has(record.key) && interrupted(record)) {
+          const woken = api.pending.checked(record.key, run.now, true);
+          if (woken?.readyAt !== undefined) ready.push(woken);
+          continue;
+        }
         if (!condition) {
           others.push(record);
           continue;

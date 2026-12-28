@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import type { QueuedRequest as Waiting } from "./plugin-api.ts";
 
+import { closeUnanswered, isPersistent } from "./card-outcome.ts";
 import { taskHome } from "./paths.ts";
 
 export type CardTicket = { file: string; url: string; pid: number; since: number; session?: string; task: string };
@@ -80,6 +81,7 @@ export function cards(alive = isAlive): Waiting[] {
     if (!match) continue;
     const file = join(cardsDir(), name);
     if (!alive(Number(match[2]))) {
+      try { closeDead(name, readFileSync(file, "utf8")); } catch {}
       rmSync(file, { force: true });
       continue;
     }
@@ -98,12 +100,18 @@ export async function readCards(alive = isAlive): Promise<Waiting[]> {
     if (!match) return undefined;
     const file = join(cardsDir(), name);
     if (!alive(Number(match[2]))) {
+      await readFile(file, "utf8").then(text => closeDead(name, text)).catch(() => {});
       await rm(file, { force: true });
       return undefined;
     }
     try { return waitingOf(name, await readFile(file, "utf8")); } catch { return undefined; }
   }));
   return inOrder(read.filter((entry): entry is Waiting => entry !== undefined));
+}
+
+function closeDead(name: string, text: string): void {
+  const file = waitingOf(name, text)?.source;
+  if (file && isPersistent(file)) closeUnanswered(file);
 }
 
 const answerFile = (file: string) => `${file}.answer`;
