@@ -78,11 +78,11 @@ try {
   assert.doesNotMatch(plainText(scan()), /passe task retry/);
   const reported = new Map();
   const blocked = new Map<string, Block>();
-  const updates = () => {
-    const inventory = readRoundInventory();
+  const updates = async () => {
+    const inventory = await readRoundInventory();
     return workflowActivityUpdates(inventory.workflows as workflow.Run[], scan().firstLaunches ?? [], blocked, reported, path => path, inventory.replacements);
   };
-  assert.deepEqual(updates().map(update => update.action), [undefined]);
+  assert.deepEqual((await updates()).map(update => update.action), [undefined]);
   const retire = () => retireFirstLaunch(first, replacement, io);
   host.inspect = () => exit;
   host.sealLaunch = () => assert.fail("an exited agent must not be sealed or retried");
@@ -92,16 +92,16 @@ try {
   other.skipped = other.phases.map(p => p.name);
   workflow.persist(other);
   assert.equal(retire().ok, false, "a skipped workflow is not a replacement");
-  assert.deepEqual(updates(), []);
+  assert.deepEqual(await updates(), []);
   delete other.skipped;
   other.completed = other.phases.map(p => p.name);
   workflow.persist(other);
   writeFileSync(join(later, "accepted.md"), "Different work");
   assert.equal(retire().ok, false);
-  assert.deepEqual(updates(), []);
+  assert.deepEqual(await updates(), []);
   writeFileSync(join(later, "accepted.md"), request);
-  assert.deepEqual(updates().map(update => update.action), ["Retire"]);
-  assert.deepEqual(updates(), []);
+  assert.deepEqual((await updates()).map(update => update.action), ["Retire"]);
+  assert.deepEqual(await updates(), []);
   const unlock = workflow.lockRound(later);
   try { assert.equal(retire().ok, false, "a changing replacement cannot authorize retirement"); }
   finally { unlock(); }
@@ -154,7 +154,7 @@ try {
   assert.equal(workflow.read(later)?.status, "completed");
   assert.match(readFileSync(join(round, "ended.md"), "utf8"), new RegExp(replacement));
   assert.ok(existsSync(join(round, "superseded", "workflow-state.json")));
-  assert.deepEqual(updates().map(update => update.gone), [true]);
+  assert.deepEqual((await updates()).map(update => update.gone), [true]);
   assert.equal(retire().ok, false);
   assert.equal(createWorktree(main, "original", root), cwd);
 } finally {

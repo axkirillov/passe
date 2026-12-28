@@ -39,7 +39,7 @@ syncBuiltinESMExports();
 const reader = roundReader(join(home, "round-worker.cjs"));
 function round(id: string) { const dir = roundDir(id); fs.mkdirSync(dir, { recursive: true }); return dir; }
 try {
-  assert.deepEqual(readRoundInventory(), { workflows: [], expos: [], routedExpos: [] });
+  assert.deepEqual(await readRoundInventory(), { workflows: [], expos: [], routedExpos: [] });
   const running = W.create(round("active"), join(home, "log"), snapshot("feature"));
   running.status = "running";
   W.persist(running);
@@ -50,18 +50,18 @@ try {
   fs.writeFileSync(join(round("bad-expo"), "expo.json"), "not json");
   fs.mkdirSync(join(tasksHome(), "no-round"));
   listings = 0;
-  const inventory = readRoundInventory();
+  const inventory = await readRoundInventory();
   assert.equal(listings, 1, "workflow and expo discovery share one directory listing");
   assert.deepEqual(inventory.expos, [{ ...expo, agent: "claude", dir: orchestrated, hostPhase: null }]);
   assert.equal(inventory.workflows.length, 2);
   assert.deepEqual(inventory.workflows.find(run => run.id === "active"), running);
   assert.equal(inventory.workflows.find(run => run.id === "bad-workflow")?.status, "blocked");
   denied = tasksHome();
-  assert.throws(readRoundInventory, /inventory denied/);
+  await assert.rejects(readRoundInventory, /inventory denied/);
   assert.deepEqual(roundIds(), [], "existing tolerant callers retain their behavior");
   denied = undefined;
   statDenied = running.round;
-  assert.throws(readRoundInventory, /round denied/);
+  await assert.rejects(readRoundInventory, /round denied/);
   assert.ok(!roundIds().includes("active"));
   statDenied = undefined;
 

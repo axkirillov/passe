@@ -1,7 +1,7 @@
 import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,10 +16,44 @@ const { doneTarget, endTargetOf } = await import("./done-target.ts");
 const { doneFace } = await import("../plugins/done-card/index.ts");
 const targetFace = (target: Parameters<typeof endTargetOf>[0]) => doneFace(endTargetOf(target));
 const { slowHostChanges } = await import("./slow-log.ts");
+const { expoCandidates, verdict } = await import("./expo.ts");
+const { roundDir } = await import("./paths.ts");
 
 const host = adapterFor("session-host");
 assert.ok(host.kind === "run");
 const { inspect, inspectAsync } = host;
+
+async function expoInspection() {
+  const addresses = Array.from({ length: 7 }, () => hostAddress(randomUUID()));
+  const names = addresses.map((address, n) => {
+    const name = `expo-${n}`;
+    mkdirSync(roundDir(name), { recursive: true });
+    writeFileSync(join(roundDir(name), "expo.json"), JSON.stringify({ pid: 5000 + n, sessionId: name, started: 1000, cwd: home, address }));
+    return name;
+  });
+  let probing = 0;
+  let most = 0;
+  host.inspect = () => assert.fail("expos are not inspected one after another");
+  host.inspectAsync = async (address) => {
+    most = Math.max(most, ++probing);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    probing--;
+    return address === addresses[0] ? { phase: "ended", ready: false } : { phase: "ready", ready: true };
+  };
+  const observed = await expoCandidates(names);
+  assert.equal(most, 4, "waiting expos are checked four at a time");
+  assert.deepEqual(observed.map(one => one.sessionId), names);
+  assert.deepEqual(observed.map(one => one.hostPhase), ["ended", ...Array(6).fill("ready")]);
+  assert.equal(verdict(observed[0]!), "exited");
+
+  host.inspectAsync = (_address, signal) => new Promise((_resolve, reject) =>
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  const stalled = await expoCandidates(names, 50);
+  assert.ok(stalled.every(one => one.hostPhase === "outcome-unknown"), "an expo that does not answer in time does not fail the inventory");
+  assert.ok(stalled.every(one => verdict(one) === "running"), "a missing answer is not proof that an expo exited");
+  host.inspect = inspect;
+  for (const name of names) rmSync(roundDir(name), { recursive: true });
+}
 const entry = { cause: "fixture", by: "window" as const };
 const local = hostAddress(randomUUID());
 const guests = Array.from({ length: 6 }, () => hostAddress(randomUUID(), "box"));
@@ -37,6 +71,7 @@ function hostedRecord(address: string, pid: number, machine?: string) {
 }
 
 try {
+  await expoInspection();
   host.inspectAsync = async (address, signal) => {
     if (address === local) return { phase: "ready", ready: true, pid: localPid };
     guestProbes.push(signal);
