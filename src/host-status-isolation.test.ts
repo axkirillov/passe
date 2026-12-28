@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { RunAdapter } from "./plugin-api.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-host-status-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
@@ -23,7 +24,7 @@ const host = adapterFor("session-host");
 assert.ok(host.kind === "run");
 const { inspect, inspectAsync } = host;
 
-async function expoInspection() {
+async function expoInspection(host: RunAdapter) {
   const addresses = Array.from({ length: 7 }, () => hostAddress(randomUUID()));
   const names = addresses.map((address, n) => {
     const name = `expo-${n}`;
@@ -71,7 +72,7 @@ function hostedRecord(address: string, pid: number, machine?: string) {
 }
 
 try {
-  await expoInspection();
+  await expoInspection(host);
   host.inspectAsync = async (address, signal) => {
     if (address === local) return { phase: "ready", ready: true, pid: localPid };
     guestProbes.push(signal);
