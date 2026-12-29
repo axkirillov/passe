@@ -17,6 +17,12 @@ say() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*"; }
 held() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['pid'])" "${1:-$window}" 2>/dev/null || true; }
 presence=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('presence',''))" "$window" 2>/dev/null || true)
 [ "$presence" = "$window" ] && presence=""
+heldByAnotherPasse() {
+  case "$(/bin/ps -ww -o command= -p "$(held)" 2>/dev/null)" in
+    *passe.cjs*|*/Passe.app/Contents/MacOS/Electron*) return 0 ;;
+  esac
+  return 1
+}
 giveUp() {
   say "FAILED — $1"
   [ "$(held)" = "$$" ] && rm -f "$window"
@@ -84,6 +90,15 @@ say "Passe starting as $new through launchd, at $(/bin/ps -o pri= -p "$new" | tr
 i=0
 while [ "$i" -lt 200 ]; do
   if ! kill -0 "$new" 2>/dev/null; then
+    tries=0
+    while [ "$tries" -lt 30 ]; do
+      if heldByAnotherPasse; then
+        say "Passe $new exited because another Passe, $(held), already holds the window"
+        exit 0
+      fi
+      sleep 0.1
+      tries=$((tries + 1))
+    done
     say "Passe exited after $((i * 100))ms without taking the window"
     break
   fi

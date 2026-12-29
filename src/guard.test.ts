@@ -38,6 +38,13 @@ const legacyWindow = (file: string) => file === windowFile() ? { why: "missing" 
 check("upgrade a Passe window that only holds the source file", moveFor(readWindow(legacyWindow, () => pass).held), "takeover");
 check("leave the current Passe window alone", moveFor(readWindow(() => ({ pid: 70958 }), () => pass).held), null);
 check("leave unrelated applications alone", moveFor(readWindow(legacyWindow, () => "/Applications/Safari.app/Contents/MacOS/Safari").held), null);
+{
+  const claimant = "/bin/sh /Users/x/Applications/Passe.app/Contents/Resources/passe/bin/takeover";
+  const claims = [85056, 12836];
+  const look = readWindow(() => ({ pid: claims.shift()! }), (pid) => (pid === 12836 ? claimant : null));
+  check("a window killed by a takeover during the look is left to the takeover", moveFor(look.held), null);
+  check("a window that is really gone is still replaced", moveFor(readWindow(() => ({ pid: 85056 }), () => null).held), "start");
+}
 check("an empty slot is filled", moveFor("nobody"), "start");
 check("relay's shell is upgraded", moveFor("source"), "takeover");
 check("passe is left alone", moveFor("passe"), null);

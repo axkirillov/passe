@@ -37,6 +37,7 @@ const oldWindow = Number(execFileSync(process.execPath, ["-e", launchOrphan], { 
 const marker = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
 let pids: { helper: number; expo: number } | undefined;
 let doomed: ReturnType<typeof spawn> | undefined;
+let rival: ReturnType<typeof spawn> | undefined;
 try {
   assert.ok(oldWindow && marker.pid);
   for (let i = 0; i < 100 && !existsSync(children); i++) await new Promise(resolve => setTimeout(resolve, 50));
@@ -74,8 +75,19 @@ try {
   assert.equal(alive(doomed.pid!), false);
   assert.equal(JSON.parse(readFileSync(seen, "utf8")).pid, run.pid);
   console.log("takeover holds the request source's presence file while the new window starts, so the source does not put up its own");
+
+  rival = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", "passe.cjs"], { stdio: "ignore" });
+  const exited = Number(execFileSync(process.execPath, ["-e", "console.log(process.pid)"], { encoding: "utf8" }));
+  rmSync(presence);
+  writeFileSync(join(bin, "relay"), "#!/bin/sh\n", { mode: 0o755 });
+  writeFileSync(join(bin, "launch-window.py"), `from pathlib import Path\nPath(${JSON.stringify(presence)}).write_text('{"pid":${rival.pid}}')\nprint(${exited})\n`);
+  const yielded = execFileSync("/bin/sh", [join(bin, "takeover")], { env, encoding: "utf8" });
+
+  assert.ok(yielded.includes(`another Passe, ${rival.pid}, already holds the window`), yielded);
+  assert.equal(existsSync(join(home, ".relay/takeover-failed.md")), false);
+  console.log("takeover reports no failure when another Passe already holds the window");
 } finally {
-  for (const pid of [oldWindow, marker.pid, pids?.helper, pids?.expo, doomed?.pid]) {
+  for (const pid of [rival?.pid, oldWindow, marker.pid, pids?.helper, pids?.expo, doomed?.pid]) {
     try {
       if (pid) process.kill(pid, "SIGKILL");
     } catch {}
