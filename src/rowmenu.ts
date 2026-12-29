@@ -28,12 +28,14 @@ export type Act =
   | "snooze"
   | "parkScheduled"
   | "wakeNow"
+  | "wakeNowWith"
   | "models"
   | `pick:${PickModelId}:${PickEffortId}`
   | `pick:${PickModelId}:${PickEffortId}:chrome`
   | `move:${PickModelId}:${PickEffortId}`
   | `move:${PickModelId}:${PickEffortId}:chrome`
   | `wake:${PickModelId}:${PickEffortId}`
+  | `wakeWith:${PickModelId}:${PickEffortId}`
   | `url:${string}`;
 
 export type Restart = { flag: string; label: string; choice?: ModelPick; chrome?: true; with?: true; message?: string };

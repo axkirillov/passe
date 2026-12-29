@@ -98,7 +98,7 @@ import {
   title as logTitle,
   writtenAt as logWrittenAt,
 } from "./log.ts";
-import { forget as forgetParked, keyOf as parkKeyOf, read as parkedRecord, sameOwner, scheduled as scheduledRecords, settledParks, unschedule, type Parked } from "./parked.ts";
+import { forget as forgetParked, keyOf as parkKeyOf, leaveMessage, read as parkedRecord, sameOwner, scheduled as scheduledRecords, settledParks, unschedule, type Parked, type WakeWords } from "./parked.ts";
 import { askToStop, parkCurrentSession, settleParking, unpark as unparkSession, wakeAsParked as wakeScheduled } from "./parking.ts";
 import { sameParkingSession } from "./parking-target.ts";
 import { pricesPlugin, pricesProblems, usePrices } from "./prices.ts";
@@ -872,10 +872,10 @@ function main() {
     ipcMain.on("line:forget", (_event, sessionId: unknown) => {
       if (typeof sessionId === "string" && sessionId) void forgetOne(sessionId);
     });
-    ipcMain.handle("parked:unpark", async (_event, key: unknown, choice: unknown) => unparkOne(key, currentPick(choice)));
+    ipcMain.handle("parked:unpark", async (_event, key: unknown, choice: unknown, message: unknown) => unparkOne(key, currentPick(choice), typed(message)));
     ipcMain.on("parked:forget", (_event, key: unknown) => forgetParkedRow(key));
     ipcMain.handle("parked:archive", async (_event, key: unknown) => archiveParkedRow(key));
-    ipcMain.handle("scheduled:wake", async (_event, key: unknown) => wakeAside(key));
+    ipcMain.handle("scheduled:wake", async (_event, key: unknown, message: unknown) => wakeAside(key, undefined, true, typed(message)));
     ipcMain.handle("scheduled:park", (_event, key: unknown, agent: unknown, sessionId: unknown) => parkScheduled(key, { agent, sessionId }));
     ipcMain.on("scheduled:ask", () => openWake(true));
     ipcMain.on("line:openPr", (_event, sessionId: unknown) => {
@@ -4161,6 +4161,8 @@ function main() {
   }
 
   function parkedMenuItems(key: unknown): Item[] {
+    rowMenuUp = true;
+    keepKeys();
     if (typeof key !== "string" || !key) return [];
     const row = line?.parked.find((one) => one.key === key) ?? line?.scheduled.find((one) => one.key === key);
     if (!row) return [];
@@ -4824,7 +4826,11 @@ function main() {
     return session;
   }
 
-  async function unparkOne(key: unknown, choice: ModelPick | null): Promise<Result> {
+  function typed(message: unknown): WakeWords | undefined {
+    return typeof message === "string" ? { text: message } : undefined;
+  }
+
+  async function unparkOne(key: unknown, choice: ModelPick | null, message?: WakeWords): Promise<Result> {
     if (typeof key !== "string" || !key) return { ok: false, why: "no parked session was named." };
     if (!choice) return { ok: false, why: "choose a supported model and effort." };
     const record = parkedRecord(key);
@@ -4832,7 +4838,7 @@ function main() {
       refresh();
       return { ok: false, why: "that session is not parked any more." };
     }
-    const done = await unparkSession(record, choice, lifecycle.open);
+    const done = await unparkSession(record, choice, lifecycle.open, message);
     if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
     refresh();
     return done;
@@ -4882,13 +4888,17 @@ function main() {
     return done;
   }
 
-  function wakeAside(key: unknown, who?: Conversation, updateCard = true): Result {
+  function wakeAside(key: unknown, who?: Conversation, updateCard = true, message?: WakeWords): Result {
     const record = scheduledSession(key, who);
     if (!record) {
       refresh();
       return { ok: false, why: "that session is no longer available to wake." };
     }
-    if (wakingKeys.has(record.key)) return { ok: true, note: `${record.worktree} is already waking.` };
+    if (wakingKeys.has(record.key)) {
+      if (message?.text.trim()) return { ok: false, why: `${record.worktree} is already waking. Your message was not sent.` };
+      return { ok: true, note: `${record.worktree} is already waking.` };
+    }
+    if (message) leaveMessage(record.key, message);
     wakingKeys.add(record.key);
     if (updateCard) openWake();
     const id = randomUUID();

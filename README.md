@@ -105,7 +105,7 @@ passe park <worktree>
 passe schedule <worktree>… --at '<time>'
 passe schedule <worktree>… --until '<command>' --waiting-on '<plain words>' [--every <span>]
 passe schedule <worktree>… --when '<plain words>'
-passe unpark <worktree>
+passe unpark <worktree> [--message <file.md | text>]
 passe card status
 passe send <worktree> --message <file.md | text>
 passe move /existing/worktree
@@ -115,7 +115,8 @@ passe open --repo /absolute/repository --create-work-tree semantic-name --agent 
 
 `handoff` starts fresh and needs a message: where the session stopped and what comes next. `park <worktree>`
 asks another running session to park, as the row menu's Park does; `unpark <worktree>` brings a
-parked or scheduled session back on the model it was parked on, as Wake now does.
+parked or scheduled session back on the model it was parked on, as Wake now does. With `--message` the new session
+also gets the file's text, or the text itself, after its note; one sent from inside a session says which session wrote it.
 `card status` prints the cards of the calling session, and of the sessions it continues, that outlive a session, with
 their state: queued, on screen, or closed with the outcome.
 `send <worktree> --message <file.md | text>` delivers the file's text, or the text itself, to another running session as its
@@ -2638,6 +2639,10 @@ these actions.
 - **Wake now** or `passe unpark <worktree>` starts a fresh session with the handoff prompt
   and note on the saved model and effort. Choose another model and effort from the menu
   to override them. An unavailable model falls back to the harness default.
+- **Wake with a message…** or `passe unpark <worktree> --message <file.md | text>` does the same
+  and adds your message after the note. In the field, `↵` wakes, `⇧↵` adds a line and `Esc` goes back.
+  If the wake fails, passe keeps the message for the next wake or **Retry**, and shows it when you open the field again.
+  Send an empty field to wake without it.
 - **Forget** removes the pending start and keeps the note and worktree on disk.
 - **Archive it** saves the Git state and removes the worktree. See
   [Archiving a parked session](#archiving-a-parked-session).

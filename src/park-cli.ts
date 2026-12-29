@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { scan, type Line } from "./line.ts";
 import type { Result } from "./lifecycle.ts";
 import { park, wakeAsParked as wake } from "./parking.ts";
-import { read } from "./parked.ts";
+import { read, type Parked, type WakeWords } from "./parked.ts";
 import { readRecord } from "./session-record.ts";
 import { pasteLater, type SendLater } from "./send.ts";
 
@@ -24,7 +24,7 @@ export function parkingSources(sessions: Line["sessions"]): Line["sessions"] {
   });
 }
 
-export const unparkUsage = "usage: passe unpark <worktree> — bring a parked or scheduled session back on the model it was parked on";
+export const unparkUsage = "usage: passe unpark <worktree> [--message <file.md | text>] — bring a parked or scheduled session back on the model it was parked on, with the file's text, or the text itself, as a message";
 
 export function pick<T extends Named>(rows: readonly T[], target: string, what: string, lister = `passe sessions ${what}`): T {
   const path = resolve(target);
@@ -42,7 +42,7 @@ export async function parkOther(target: string, line: Line = scan(), send: SendL
   return park(session, send);
 }
 
-export async function unparkNamed(target: string, line: Line = scan(), bringBack: typeof wake = wake): Promise<Result> {
+export async function unparkNamed(target: string, message?: WakeWords, line: Line = scan(), bringBack: (record: Parked, message?: WakeWords) => Promise<Result> = (record, words) => wake(record, undefined, words)): Promise<Result> {
   const row = pick([...line.parked, ...line.scheduled], target, "parked");
-  return bringBack(read(row.key) ?? row);
+  return bringBack(read(row.key) ?? row, message);
 }

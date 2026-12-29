@@ -45,7 +45,7 @@ function family(items: Item[], name: string) {
 }
 
 assert.deepEqual(labels(parkedItems()), ["Open", "—", "Opus 5.5", "Fable 5.2", "Astra", "6.2 Sol", "—", "Archive it", "Forget", "—", "Copy name"]);
-assert.deepEqual(labels(scheduledItems()), ["Open", "—", "Wake now", "Park it", "Archive it", "Forget", "—", "Copy name"]);
+assert.deepEqual(labels(scheduledItems()), ["Open", "—", "Wake now", "Wake with a message…", "Park it", "Archive it", "Forget", "—", "Copy name"]);
 assert.deepEqual(labels(submenu(parkedItems(), "Open").items), ["Task", "Log"]);
 const prLink = { label: "PR #3586", url: "https://example.test/pull/3586" };
 const ticketLink = { label: "PROJ-6378", url: "https://example.atlassian.net/browse/PROJ-6378" };
@@ -70,8 +70,9 @@ assert.equal(action(wasOpus, "wake:opus:max")?.checked, false);
 const wasAstra = parkedItems(undefined, { agent: "pi", model: "gpt-6.2-astra", effort: "high" });
 assert.equal(submenu(wasAstra, "Astra").checked, true);
 assert.equal(action(submenu(wasAstra, "Astra").items, "wake:astra:high")?.checked, true);
-assert.deepEqual(labels(wasOpus).slice(0, 3), ["Wake now", "Open", "—"]);
+assert.deepEqual(labels(wasOpus).slice(0, 4), ["Wake now", "Wake with a message…", "Open", "—"]);
 assert.equal(wasOpus[0].kind === "act" && wasOpus[0].act, "wake:opus:xhigh");
+assert.equal(wasOpus[1].kind === "act" && wasOpus[1].act, "wakeWith:opus:xhigh");
 assert.equal(wasAstra[0].kind === "act" && wasAstra[0].act, "wake:astra:high");
 const wasUnknown = parkedItems(undefined, { agent: "pi", model: "gone-model" });
 assert.equal(wasUnknown[0].kind === "act" && wasUnknown[0].act, "wake:sol:medium");
@@ -279,8 +280,8 @@ assert.deepEqual(letters(family(rowItems(session(everything)), "Claude").items),
 assert.deepEqual(letters(submenu(rowItems(session()), "More").items), ["r", "e"]);
 assert.deepEqual(letters(submenu(family(rowItems(session()), "Claude").items, "Opus 5.5").items), ["m", "h", "x", "a"]);
 assert.deepEqual(letters(family(rowItems(session()), "GPT").items), ["a", "s"]);
-assert.deepEqual(letters(parkedItems(linksOf({ pr: { number: 12, url: "https://example.test/12" }, ticket: ticketed.ticket }), { agent: "claude", model: "claude-opus-5-5", effort: "max" })), ["w", "o", "p", "f", "a", "s", "r", "g", "c"]);
-assert.deepEqual(letters(scheduledItems()), ["o", "w", "p", "a", "f", "c"]);
+assert.deepEqual(letters(parkedItems(linksOf({ pr: { number: 12, url: "https://example.test/12" }, ticket: ticketed.ticket }), { agent: "claude", model: "claude-opus-5-5", effort: "max" })), ["w", "m", "o", "p", "f", "a", "s", "r", "g", "c"]);
+assert.deepEqual(letters(scheduledItems()), ["o", "w", "m", "p", "a", "f", "c"]);
 console.log("ok   each item takes the first letter of its label that is still free on its page");
 
 const alphabet = [..."abcdefghijklmnopqrstuvwxyz"].map((letter): Item => ({ kind: "act", label: letter, act: "copyName" }));

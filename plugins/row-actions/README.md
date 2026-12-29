@@ -31,7 +31,7 @@ item may carry `key` (the letter that chooses it) and `checked`. See `PluginRowA
 | Row | Operations |
 |---|---|
 | live session | `task`, `log`, `show`, `rename`, `first`, `revive`, `park`, `snooze`, `schedule`, `archive`, `askEndAgain`, `done`, `close`, `copyName`, `models`, `pick:<model>:<effort>[:chrome]`, `move:<model>:<effort>[:chrome]` |
-| parked or scheduled | `parkedTask`, `parkedLog`, `wake:<model>:<effort>`, `wakeNow`, `parkScheduled`, `archiveParked`, `forgetParked`, `copyName`, `models` |
+| parked or scheduled | `parkedTask`, `parkedLog`, `wake:<model>:<effort>`, `wakeNow`, `wakeWith:<model>:<effort>` and `wakeNowWith` (ask for a message first), `parkScheduled`, `archiveParked`, `forgetParked`, `copyName`, `models` |
 | expo | `closeExpo`, `copyName` |
 | any | `url:<address>` opens an `http` or `https` address in the browser |
 

@@ -15,6 +15,8 @@ export type EndsTask = { activity?: string; task?: string; session: Session };
 
 export type Wake = { readonly [field: string]: unknown };
 
+export type WakeWords = { text: string; from?: string };
+
 export type Parked = {
   key: string;
   mode: Mode;
@@ -45,11 +47,12 @@ export type Parked = {
   transcriptFrom?: number;
   resentAt?: number;
   stalled?: Stalled;
+  message?: WakeWords;
 };
 
 export type Stalled = "missing" | "ignored";
 
-export type Asking = Omit<Parked, "key" | "askedAt" | "notedAt" | "parkedAt" | "note" | "checkedAt" | "readyAt" | "resentAt" | "stalled">;
+export type Asking = Omit<Parked, "key" | "askedAt" | "notedAt" | "parkedAt" | "note" | "checkedAt" | "readyAt" | "resentAt" | "stalled" | "message">;
 
 export function keyOf(cwd: string): string {
   return slug(taskOf(cwd));
@@ -116,6 +119,15 @@ export function unschedule(key: string): Parked | undefined {
   const { wake: _wake, checkedAt: _checked, readyAt: _ready, scheduling: _scheduling, waitRequest: _request, ...rest } = record;
   write(rest);
   return rest;
+}
+
+export function leaveMessage(key: string, message: WakeWords): Parked | undefined {
+  const record = read(key);
+  if (!record) return undefined;
+  const { message: _message, ...rest } = record;
+  const next: Parked = message.text.trim() ? { ...rest, message } : rest;
+  write(next);
+  return next;
 }
 
 export function checked(key: string, now: number, ready: boolean): Parked | undefined {
@@ -263,7 +275,15 @@ function sound(value: unknown): Parked | undefined {
     ...(typeof one.transcriptFrom === "number" ? { transcriptFrom: one.transcriptFrom } : {}),
     ...(typeof one.resentAt === "number" ? { resentAt: one.resentAt } : {}),
     ...(one.stalled === "missing" || one.stalled === "ignored" ? { stalled: one.stalled } : {}),
+    ...(wakeWordsOf(one.message) ? { message: wakeWordsOf(one.message) } : {}),
   };
+}
+
+function wakeWordsOf(value: unknown): WakeWords | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { text, from } = value as { text?: unknown; from?: unknown };
+  if (typeof text !== "string" || !text.trim()) return undefined;
+  return { text, ...(typeof from === "string" && from ? { from } : {}) };
 }
 
 function endsTaskOf(value: unknown): EndsTask | undefined {
