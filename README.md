@@ -117,7 +117,7 @@ passe open --repo /absolute/repository --create-work-tree semantic-name --agent 
 asks another running session to park, as the row menu's Park does; `unpark <worktree>` brings a
 parked or scheduled session back on the model it was parked on, as Wake now does.
 `card status` prints the cards of the calling session, and of the sessions it continues, that outlive a session, with
-their state: queued during a pause, on screen, or closed with the outcome.
+their state: queued, on screen, or closed with the outcome.
 `send <worktree> --message <file.md | text>` delivers the file's text, or the text itself, to another running session as its
 next turn. A message sent from inside a session says which session wrote it. Passe refuses when the session is parked,
 scheduled, not running, on its way out, or waiting on an unanswered relay; for an idle session it waits until the message
@@ -1323,19 +1323,19 @@ export const errorAction = {
 
 3. **`askCard`**: `{ kind, open(ctx) }` renders and handles the card above `~/.passe/<kind>-asks/`
    documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
-   where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble?, pauseKind? }`.
-   A command card can offer `pauseKind: { label, description }` to hide all current and incoming
-   cards of its kind until the user resumes them. The pause has no end time and survives restarts. Passe tells each live session
-   whose card is hidden, including sessions that submit cards during the pause. It leaves requests
+   where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble?, queueKind? }`.
+   A command card can offer `queueKind: { label, description }` to hide all current and incoming
+   cards of its kind in a queue until the user turns it off. The queue has no end time and survives restarts. Passe tells each live session
+   whose card is hidden, including sessions that submit cards while the queue is on. It leaves requests
    unanswered, so sessions using `wakeOnAnswer` keep waiting for an individual decision.
    Set `wakeOnAnswer: true` to keep the card open after its session stops, whatever wake condition
    the session parks on. The card closes when it is answered or its task ends, and Passe writes
    `<ask file>.outcome` either way, also when the card's process dies. An answer wakes a parked
    session as if its own condition were met. The session, or the one that continues its work, gets
    the outcome in its wake message or as its next turn. A handoff lists the open cards and their state.
-   Pass `showWhilePaused: true` to `ask` to open a new card even during a pause. While
-   `ctx.paused()` is true, the card can offer `ctx.queue()`, which hides that card
-   until the pause ends. A panel ends it with `asks.resume(kind)`, so offer that wherever you offer `pauseKind`. Pausing hides every card already waiting, including these. When the pause ends, the cards
+   Pass `showWhileQueueing: true` to `ask` to open a new card even while the queue is on. While
+   `ctx.queueing()` is true, the card can offer `ctx.queue()`, which hides that card
+   until the queue is turned off. A panel turns it off with `asks.stopQueue(kind)`, so offer that wherever you offer `queueKind`. Turning the queue on hides every card already waiting, including these. When it is turned off, the cards
    return in the order they were requested.
    For a decision that
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
@@ -1601,10 +1601,10 @@ Artifacts`, and `message` is the resumed session's first prompt. It returns `{ o
 
    `serve({ taskHome, send, openUrl, asks })` runs in passe when the tab is chosen and returns
    `{ receive?(message), dispose?() }`. `asks.watch(kind, handler)` calls the handler with
-   `{ paused, asks }`, now and after each change, until the function it returns is called.
+   `{ queueing, asks }`, now and after each change, until the function it returns is called.
    `asks` holds every waiting card of that kind, oldest first, each with its `file`, `sessionId`, `data`, the time
-   `at` which it was requested and whether a pause keeps it `hidden`. `asks.open(kind, file)` brings one card on
-   screen, even during a pause, and leaves the others hidden. `asks.resume(kind)` ends the pause.
+   `at` which it was requested and whether the queue keeps it `hidden`. `asks.open(kind, file)` brings one card on
+   screen, even while the queue is on, and leaves the others hidden. `asks.stopQueue(kind)` turns the queue off.
 
    Each tab can use `activity.store` to retain items across renderer changes. The plugin
    chooses which updates to put into the store, whether to display `live()` or `recent()`,
