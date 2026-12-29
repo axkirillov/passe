@@ -22,6 +22,7 @@ const sent: any[][] = [];
 const hookEvents: string[] = [];
 const updates: [string, string][] = [];
 const guestUpdates: string[] = [];
+const hostRetries: string[] = [];
 const resolutions: string[] = [];
 let restarts = 0;
 const retries: string[] = [];
@@ -92,6 +93,7 @@ const vmApi = runInNewContext(ts.transpileModule(listeners.join(";\n") + ";\n({ 
   tilde: (path: string) => path,
   refresh: () => {},
   retryWake: (record: string) => retries.push(record),
+  updateHostAndRetry: (record: string) => hostRetries.push(record),
   process: { stderr: { write: (text: string) => stderrLines.push(text) } },
 });
 const say = handlers.get("activity:say")!;
@@ -156,6 +158,9 @@ const take = handlers.get("activity:take")!;
 take({ sender: line }, "retry-wake:wrong");
 take({ sender: tracker }, "retry-wake:attempt");
 assert.deepEqual(retries, ["attempt"]);
+take({ sender: line }, "retry-wake:wrong", true);
+take({ sender: tracker }, "retry-wake:attempt", true);
+assert.deepEqual([retries, hostRetries], [["attempt"], ["attempt"]], "the second button on a refused wake updates its host first");
 const dismiss = handlers.get("activity:dismiss")!;
 take({ sender: line }, "update:local");
 take({ sender: tracker }, "update:local");

@@ -128,7 +128,7 @@ import { taskIdFor, type Conversation, type TaskHistory } from "./task-history.t
 import { artifactPage, everyArtifact, markdownFile, opensInChrome, taskOfArtifact } from "./artifacts.ts";
 import { requireWorktree } from "./worktree.ts";
 import { confirmLanded, moved, plainWorktrees, treeAt, worktrees, type Pruned, type Tree } from "./worktrees.ts";
-import type { PastRequest, ReaderProcess, RequestReader } from "./plugin-api.ts";
+import type { HostUpdate, PastRequest, ReaderProcess, RequestReader } from "./plugin-api.ts";
 import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
@@ -482,7 +482,7 @@ function main() {
   const offeredHarnessUpdates = new Set<string>();
   let buildOffered: Newer | undefined;
   let installingBuild = false;
-  const guestHostUpdates = new Set<string>();
+  const guestHostUpdates = new Map<string, Promise<HostUpdate>>();
   let fseventsdPosted = false;
   let reloadProblems: string[] = [];
   let composeOutdated = false;
@@ -974,7 +974,10 @@ function main() {
         if (typeof record === "string" && typeof secondary === "boolean") void resolveFirst(id.slice("successor:".length), record, secondary);
         return;
       }
-      if (secondary) return;
+      if (secondary) {
+        if (id.startsWith("retry-wake:")) void updateHostAndRetry(id.slice("retry-wake:".length));
+        return;
+      }
       if (id.startsWith(guestHostPrefix)) void updateGuestHost(id.slice(guestHostPrefix.length));
       else if (updateOffers.has(id)) void runHarnessUpdate(updateOffers.get(id)!, id);
       else if (id === updateCards.build?.id && buildOffered) installBuild(buildOffered);
@@ -2499,7 +2502,7 @@ function main() {
         refusedRetries.delete(record);
         post({ id, state: "success", title: "Waking", target: wake.worktree, detail: result.note });
       } else {
-        const outdated = await offerOutdatedHost(wake.pane);
+        const outdated = await outdatedHost(wake.pane);
         if (!wakesReported.has(record)) return;
         const tries = (refusedRetries.get(record) ?? 0) + 1;
         refusedRetries.set(record, tries);
@@ -2509,6 +2512,22 @@ function main() {
       wakingKeys.delete(wake.key);
       refresh();
     }
+  }
+
+  async function updateHostAndRetry(record: string) {
+    const wake = line?.failedWakes?.find(one => one.record === record);
+    const machine = wake && machineOfPane(wake.pane);
+    if (!wake || !machine || !wakesReported.has(record)) return retryWake(record);
+    if (wakingKeys.has(wake.key)) return;
+    wakingKeys.add(wake.key);
+    post({ id: `retry-wake:${record}`, state: "running", title: `Updating passe-session-host on ${machine}`, target: wake.worktree });
+    let updated: HostUpdate;
+    try { updated = await updateGuestHost(machine); }
+    catch (error) { updated = { ok: false, why: error instanceof Error ? error.message : String(error) }; }
+    finally { wakingKeys.delete(wake.key); }
+    if (updated.ok) return retryWake(record);
+    if (wakesReported.has(record)) post(refusedRetry(wake, `The update failed: ${updated.why}`, refusedRetries.get(record) ?? 1, machine));
+    refresh();
   }
 
   async function resolveFirst(pane: string, record: string, end: boolean) {
@@ -2599,27 +2618,34 @@ function main() {
     if (next.length !== checked.length) writeChecked(file, build, next);
   }
 
-  async function offerOutdatedHost(pane: string): Promise<string | undefined> {
+  async function outdatedHost(pane: string): Promise<string | undefined> {
     const machine = machineOfPane(pane);
     const found = machine ? await sessionHostAdapter()?.hostSupport?.(machine) : undefined;
-    if (!machine || found?.state !== "outdated") return;
-    if (!guestHostUpdates.has(machine)) post(hostNotice(machine, found.why));
-    return machine;
+    return found?.state === "outdated" ? machine : undefined;
   }
 
-  async function updateGuestHost(machine: string) {
-    if (guestHostUpdates.has(machine)) return;
+  function updateGuestHost(machine: string): Promise<HostUpdate> {
+    const underWay = guestHostUpdates.get(machine);
+    if (underWay) return underWay;
+    const started = installGuestHost(machine).finally(() => guestHostUpdates.delete(machine));
+    guestHostUpdates.set(machine, started);
+    return started;
+  }
+
+  async function installGuestHost(machine: string): Promise<HostUpdate> {
     const id = guestHostId(machine);
     const update = sessionHostAdapter()?.updateHost;
     const source = hostSource(__dirname);
-    if (!update || !source) return post({ id, state: "attention", title: `Could not update passe-session-host on ${machine}`, detail: "This passe has no session host to install." });
-    guestHostUpdates.add(machine);
+    if (!update || !source) {
+      const why = "This passe has no session host to install.";
+      post({ id, state: "attention", title: `Could not update passe-session-host on ${machine}`, detail: why });
+      return { ok: false, why };
+    }
     post({ id, state: "running", title: `Updating passe-session-host on ${machine}` });
-    try {
-      const done = await update(machine, source, build ?? `unbuilt-${Date.now()}`);
-      if (done.ok) post({ id, state: "success", title: `passe-session-host on ${machine} is updated`, detail: "New launches there record how far they got." });
-      else post({ ...hostNotice(machine, "did not update"), title: `passe-session-host on ${machine} did not update`, detail: done.why });
-    } finally { guestHostUpdates.delete(machine); }
+    const done = await update(machine, source, build ?? `unbuilt-${Date.now()}`);
+    if (done.ok) post({ id, state: "success", title: `passe-session-host on ${machine} is updated`, detail: "New launches there record how far they got." });
+    else post({ ...hostNotice(machine, "did not update"), title: `passe-session-host on ${machine} did not update`, detail: done.why });
+    return done;
   }
 
   async function installUpdate() {
