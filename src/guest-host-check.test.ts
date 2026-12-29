@@ -15,7 +15,8 @@ assert.deepEqual(guestMachines([
   {},
 ]), ["passe-linux"], "only guests that run session-host runs are checked, once each");
 
-assert.deepEqual(supportFrom('{"capabilities":["launch-trace","ready-retry","seal-ended-worker"]}\n'), { state: "current" });
+assert.deepEqual(supportFrom('{"capabilities":["launch-trace","ready-retry","seal-ended-worker","exit-retry"]}\n'), { state: "current" });
+assert.deepEqual(supportFrom('{"capabilities":["launch-trace","ready-retry","seal-ended-worker"]}\n'), { state: "outdated", why: "does not retry an exit it could not save" });
 assert.deepEqual(supportFrom('{"capabilities":["launch-trace","ready-retry"]}\n'), { state: "outdated", why: "cannot confirm a launch that failed after its agent started, so Retry is refused" });
 assert.deepEqual(supportFrom('{"capabilities":["launch-trace"]}\n'), { state: "outdated", why: "does not retry a readiness report it could not save" });
 assert.equal(supportFrom('{"capabilities":[]}').state, "outdated");

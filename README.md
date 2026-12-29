@@ -117,7 +117,7 @@ passe open --repo /absolute/repository --create-work-tree semantic-name --agent 
 asks another running session to park, as the row menu's Park does; `unpark <worktree>` brings a
 parked or scheduled session back on the model it was parked on, as Wake now does.
 `card status` prints the cards of the calling session, and of the sessions it continues, that outlive a session, with
-their state: queued during a pause, on screen, or closed with the outcome.
+their state: queued, on screen, or closed with the outcome.
 `send <worktree> --message <file.md | text>` delivers the file's text, or the text itself, to another running session as its
 next turn. A message sent from inside a session says which session wrote it. Passe refuses when the session is parked,
 scheduled, not running, on its way out, or waiting on an unanswered relay; for an idle session it waits until the message
@@ -994,9 +994,10 @@ The build writes the commit it came from to `dist/build.json`. Every 5 minutes, 
 loads, the window asks GitHub with `gh` for the latest release and compares the two commits. When
 the release is ahead, a card says *A new passe build has 3 new commits*, with the newest subjects
 under it, merges left out. Its **Install** button is the same as **Task → Install Update**: both
-run `bin/install-build`, which downloads the zip with `gh`, moves the old `~/Applications/Passe.app`
-to the Trash, puts the new one in its place, links `~/.local/bin/passe` to it, restarts the guard
-and replaces the window. When a newer build comes out, a new card replaces the old one, so × keeps
+run `bin/install-build`, which downloads the zip with `gh`, swaps the new app with the old
+`~/Applications/Passe.app` in one step, moves the old one to the Trash, links `~/.local/bin/passe` to
+the new one, restarts the guard and replaces the window. The app is never missing from its folder:
+without it a running window can crash, and macOS then stops the sessions that window started. When a newer build comes out, a new card replaces the old one, so × keeps
 one build quiet, not the next. **Task → Install Update** with no card checks right away and says
 when passe is up to date.
 
@@ -1332,19 +1333,19 @@ export const errorAction = {
 
 3. **`askCard`**: `{ kind, open(ctx) }` renders and handles the card above `~/.passe/<kind>-asks/`
    documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
-   where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble?, pauseKind? }`.
-   A command card can offer `pauseKind: { label, description }` to hide all current and incoming
-   cards of its kind until the user resumes them. The pause has no end time and survives restarts. Passe tells each live session
-   whose card is hidden, including sessions that submit cards during the pause. It leaves requests
+   where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble?, queueKind? }`.
+   A command card can offer `queueKind: { label, description }` to hide all current and incoming
+   cards of its kind in a queue until the user turns it off. The queue has no end time and survives restarts. Passe tells each live session
+   whose card is hidden, including sessions that submit cards while the queue is on. It leaves requests
    unanswered, so sessions using `wakeOnAnswer` keep waiting for an individual decision.
    Set `wakeOnAnswer: true` to keep the card open after its session stops, whatever wake condition
    the session parks on. The card closes when it is answered or its task ends, and Passe writes
    `<ask file>.outcome` either way, also when the card's process dies. An answer wakes a parked
    session as if its own condition were met. The session, or the one that continues its work, gets
    the outcome in its wake message or as its next turn. A handoff lists the open cards and their state.
-   Pass `showWhilePaused: true` to `ask` to open a new card even during a pause. While
-   `ctx.paused()` is true, the card can offer `ctx.queue()`, which hides that card
-   until the pause ends. A panel ends it with `asks.resume(kind)`, so offer that wherever you offer `pauseKind`. Pausing hides every card already waiting, including these. When the pause ends, the cards
+   Pass `showWhileQueueing: true` to `ask` to open a new card even while the queue is on. While
+   `ctx.queueing()` is true, the card can offer `ctx.queue()`, which hides that card
+   until the queue is turned off. A panel turns it off with `asks.stopQueue(kind)`, so offer that wherever you offer `queueKind`. Turning the queue on hides every card already waiting, including these. When it is turned off, the cards
    return in the order they were requested.
    For a decision that
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
@@ -1611,10 +1612,10 @@ Artifacts`, and `message` is the resumed session's first prompt. It returns `{ o
 
    `serve({ taskHome, send, openUrl, asks })` runs in passe when the tab is chosen and returns
    `{ receive?(message), dispose?() }`. `asks.watch(kind, handler)` calls the handler with
-   `{ paused, asks }`, now and after each change, until the function it returns is called.
+   `{ queueing, asks }`, now and after each change, until the function it returns is called.
    `asks` holds every waiting card of that kind, oldest first, each with its `file`, `sessionId`, `data`, the time
-   `at` which it was requested and whether a pause keeps it `hidden`. `asks.open(kind, file)` brings one card on
-   screen, even during a pause, and leaves the others hidden. `asks.resume(kind)` ends the pause.
+   `at` which it was requested and whether the queue keeps it `hidden`. `asks.open(kind, file)` brings one card on
+   screen, even while the queue is on, and leaves the others hidden. `asks.stopQueue(kind)` turns the queue off.
 
    Each tab can use `activity.store` to retain items across renderer changes. The plugin
    chooses which updates to put into the store, whether to display `live()` or `recent()`,
@@ -3187,7 +3188,8 @@ Every ten seconds, after a scan, a separate worker compares each `starting`, `li
 record with the machine (`src/record-check.ts`). Only one check runs at a time. Replacing a
 stalled Line worker cannot interrupt a record update. The first report moves `starting` to `live`. A
 process that is gone, or whose start time changed, makes the record `ended` when its report says it
-ended and `lost` otherwise. These differences are written to the journal once when they appear and
+ended and `lost` otherwise. That also settles a session on this Mac whose host died without saving
+an exit. On another machine such a session stays unconfirmed. These differences are written to the journal once when they appear and
 once when they end:
 
 | Difference | Meaning |

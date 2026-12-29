@@ -260,7 +260,7 @@ declare const passe: {
   };
   askCard: {
     onSet(handler: (face: import("../../src/plugins.ts").AskCardFace, file: string) => void): void;
-    pause(file: string): Promise<import("../../src/plugins.ts").AskCardResult>;
+    queue(file: string): Promise<import("../../src/plugins.ts").AskCardResult>;
     onPlace(handler: (card: { x: number; y: number; width: number; height: number }) => void): void;
     headerHeight(height: number): void;
     press(buttonId: string): Promise<{ ok: true } | { ok: false; why: string }>;

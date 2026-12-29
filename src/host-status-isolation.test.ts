@@ -29,7 +29,7 @@ async function expoInspection(host: RunAdapter) {
   const names = addresses.map((address, n) => {
     const name = `expo-${n}`;
     mkdirSync(roundDir(name), { recursive: true });
-    writeFileSync(join(roundDir(name), "expo.json"), JSON.stringify({ pid: 5000 + n, sessionId: name, started: 1000, cwd: home, address }));
+    writeFileSync(join(roundDir(name), "expo.json"), JSON.stringify({ pid: process.pid, sessionId: name, started: 1000, cwd: home, address }));
     return name;
   });
   let probing = 0;
