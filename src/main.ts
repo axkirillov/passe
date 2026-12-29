@@ -3674,7 +3674,9 @@ function main() {
 
   function claimKeys(view: WebContentsView) {
     view.webContents.on("before-mouse-event", (_event, mouse) => {
-      if (mouse.type === "mouseDown" && view !== lineView) movedByHandAt = Date.now();
+      if (mouse.type !== "mouseDown" || view === lineView) return;
+      movedByHandAt = Date.now();
+      keyLine(false);
     });
     view.webContents.on("before-input-event", (event, input) => {
       if (input.type === "keyDown" && (input.meta || input.control)) movedByHandAt = Date.now();
@@ -3698,7 +3700,8 @@ function main() {
         terminal.close(view);
         return;
       }
-      const askButton = askCardFor && !rowMenuUp && (view === docView || view === askCardView) ? askKey((shownFace ?? askCardFor.face()).buttons, input) : undefined;
+      const keyedOverCard = view === lineView && lineKeyed && !readView && !linkedEditor.active();
+      const askButton = askCardFor && !rowMenuUp && (view === docView || view === askCardView || keyedOverCard) ? askKey((shownFace ?? askCardFor.face()).buttons, input) : undefined;
       if (askButton === "hold") return event.preventDefault();
       if (askButton) {
         event.preventDefault();
