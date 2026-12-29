@@ -105,8 +105,10 @@ every session. Click a ready row to show the card again. The row menu also offer
 Waking opens a fresh session with the handoff prompt, note and reason for waking.
 Activity shows progress. If a host cannot confirm a launch, choose **Retry** on
 **It was not woken**. Passe checks the original run on that host and seals an unused
-worker slot before allowing a retry. If the host is unreachable, the run is missing
-or the worker may still start, Passe keeps the note.
+worker slot before allowing a retry. It also allows one when the worker is known to have
+exited and no process of that run is left. If the host is unreachable, the run is missing
+or the worker may still start, Passe keeps the note and the card says
+**Retry did not wake it** with the reason.
 
 ## Background jobs and unanswered relays
 
