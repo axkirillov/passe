@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Line, ParkedRow, Session } from "./line.ts";
-import { framed, parseSend, sendTo, sendUsage, type Transport } from "./send-cli.ts";
+import { framed, parseSend, parseTarget, sendTo, sendUsage, type Transport } from "./send-cli.ts";
 
 const session = (cwd: string, extra: Partial<Session> = {}): Session =>
   ({ agent: "claude", pid: 4_000, sessionId: cwd, cwd, name: "?", repo: cwd.split("/").at(-2), worktree: cwd.split("/").pop()!, status: "idle", first: false, address: `tmux:%${cwd.length}`, ...extra }) as Session;
@@ -31,6 +31,9 @@ const file = join(dir, "note.md");
 writeFileSync(file, "Draft the Slack message for IT.\n");
 assert.deepEqual(parseSend(["key-rotation", "--message", file]), { target: "key-rotation", message: "Draft the Slack message for IT.\n" });
 assert.deepEqual(parseSend(["--message=Please check the deploy.", "key-rotation"]), { target: "key-rotation", message: "Please check the deploy." });
+assert.deepEqual(parseTarget(["key-rotation"], "how"), { target: "key-rotation" });
+assert.deepEqual(parseTarget(["key-rotation", "--message", file], "how"), { target: "key-rotation", message: "Draft the Slack message for IT.\n" });
+assert.throws(() => parseTarget([], "how"), /^Error: how$/);
 assert.throws(() => parseSend(["key-rotation"]), (e: Error) => e.message === sendUsage);
 assert.throws(() => parseSend(["a", "b", "--message", "x"]), (e: Error) => e.message === sendUsage);
 assert.throws(() => parseSend(["a", "--message", "x", "--message", "y"]), (e: Error) => e.message === sendUsage);
@@ -68,8 +71,8 @@ console.log("ok   a message from a session says which session wrote it");
 {
   const seen: Seen = { pasted: [] };
   const io = transport(seen);
-  assert.deepEqual(await sendTo("rotate-key", "x", line([], [parkedRow("/w/shop/rotate-key")]), io), { ok: false, why: "rotate-key is parked, not running; nothing was sent. passe unpark rotate-key brings it back, then send again." });
-  assert.deepEqual(await sendTo("rotate-key", "x", line([], [], [parkedRow("/w/shop/rotate-key")]), io), { ok: false, why: "rotate-key is scheduled, not running; nothing was sent. passe unpark rotate-key brings it back, then send again." });
+  assert.deepEqual(await sendTo("rotate-key", "x", line([], [parkedRow("/w/shop/rotate-key")]), io), { ok: false, why: "rotate-key is parked, not running; nothing was sent. passe unpark rotate-key --message <file.md | text> wakes it with the message." });
+  assert.deepEqual(await sendTo("rotate-key", "x", line([], [], [parkedRow("/w/shop/rotate-key")]), io), { ok: false, why: "rotate-key is scheduled, not running; nothing was sent. passe unpark rotate-key --message <file.md | text> wakes it with the message." });
   await assert.rejects(sendTo("nowhere", "x", line([session("/w/shop/rotate-key")]), io), /no running session is nowhere; passe sessions lists them\./);
   assert.deepEqual(await sendTo("rotate-key", "x", line([session("/w/shop/rotate-key", { parking: true })]), io), { ok: false, why: "rotate-key is being parked; nothing was sent." });
   assert.deepEqual(await sendTo("rotate-key", "x", line([session("/w/shop/rotate-key", { address: undefined })]), io), { ok: false, why: "rotate-key has no pane to send to; nothing was sent." });

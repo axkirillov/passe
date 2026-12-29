@@ -27,9 +27,9 @@ assert.deepEqual(await parkOther("pace", line([session("/w/passe/pace")]), unsen
 console.log("ok   parking another session leaves one already stopping alone and refuses one without a pane");
 
 const woken: string[] = [];
-const done = await unparkNamed("pace", line([], [parkedRow("/w/passe/pace")]), async (record) => { woken.push(record.key); return { ok: true, note: `${record.worktree} is back.` }; });
+const done = await unparkNamed("pace", { text: "CI is green." }, line([], [parkedRow("/w/passe/pace")]), async (record, message) => { woken.push(record.key); assert.deepEqual(message, { text: "CI is green." }); return { ok: true, note: `${record.worktree} is back.` }; });
 assert.deepEqual([done, woken], [{ ok: true, note: "pace is back." }, ["key-pace"]]);
-await assert.rejects(unparkNamed("feed", line([session("/w/passe/feed")], [])), /no parked session is feed/);
+await assert.rejects(unparkNamed("feed", undefined, line([session("/w/passe/feed")], [])), /no parked session is feed/);
 console.log("ok   unpark wakes the named parked session and never a running one");
 
 console.log("\nall ok");

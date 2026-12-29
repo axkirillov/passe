@@ -129,6 +129,7 @@ function fixture() {
     copy: (text: string) => copied.push(text),
     act: async (...args: unknown[]) => { actions.push(args); if (failAction) throw Error("fixture failure"); return result; },
     unpark: async (...args: unknown[]) => { unparks.push(args); return result; },
+    wakeScheduled: async (...args: unknown[]) => { actions.push(["wakeScheduled", ...args]); return result; },
     parkScheduled: async (...args: unknown[]) => { actions.push(["parkScheduled", ...args]); return result; },
     forgetParked: (key: string) => forgotten.push(key),
     archiveParked: async (key: string) => { archived.push(key); return { ...result as object, quiet: true }; },
@@ -161,7 +162,7 @@ function fixture() {
   };
   return {
     menu, panel, scrim, body, window, size, requests, actions, parked, unparks, forgotten, archived, opened, renames, notices, targets, buttons, named, plain,
-    field: () => panel.all(node => node.tag === "input")[0],
+    field: () => panel.all(node => node.tag === "input" || node.tag === "textarea")[0],
     closed: () => closed,
     copied,
     active: () => active,
@@ -270,7 +271,7 @@ console.log("ok   Copy name puts the title the row shows on the clipboard, for l
 f = fixture();
 await f.menu.openParked("parked-a", { x: 120, y: 120 });
 assert.match(f.panel.textContent, /parked-taskpasse · claude · parked/);
-assert.deepEqual(f.buttons().map(button => f.plain(button.children[1])), ["Wake now", "Open", "Opus 5.5", "Fable 5.2", "Astra", "6.2 Sol", "Archive it", "Forget", "Copy name"]);
+assert.deepEqual(f.buttons().map(button => f.plain(button.children[1])), ["Wake now", "Wake with a message…", "Open", "Opus 5.5", "Fable 5.2", "Astra", "6.2 Sol", "Archive it", "Forget", "Copy name"]);
 f.named("Astra").click();
 f.named("XHigh").click();
 await settle();
@@ -312,7 +313,7 @@ for (const [label, kind] of [["Task", "task"], ["Log", "log"]]) {
 }
 f = fixture();
 await f.menu.openParked("parked-pr", { x: 120, y: 120 });
-assert.deepEqual(f.buttons().map(button => f.plain(button.children[1])).slice(0, 2), ["Wake now", "Open"]);
+assert.deepEqual(f.buttons().map(button => f.plain(button.children[1])).slice(0, 3), ["Wake now", "Wake with a message…", "Open"]);
 f.named("Open").click();
 assert.deepEqual(f.buttons().map(button => f.plain(button.children[1])).slice(1), ["Task", "Log", "PR #3586", "PROJ-6378"]);
 f.named("PR #3586").click();
@@ -336,6 +337,46 @@ f.named("Open").click();
 f.named("PROJ-6378").click();
 assert.deepEqual(f.opened, [["url", "https://example.atlassian.net/browse/PROJ-6378"]]);
 console.log("ok   parked rows choose a complete revival configuration or are forgotten from their menu");
+
+f = fixture();
+f.setResult({ ok: false, why: "no pane was free" });
+await f.menu.openParked("parked-pr", { x: 120, y: 120 });
+f.press("m");
+assert.equal(f.panel.getAttribute("role"), "dialog");
+assert.equal(f.active(), f.field());
+f.field().value = "CI is green.";
+f.field().dispatch("input");
+f.press("Enter", { shiftKey: true });
+f.press("Enter", { isComposing: true });
+await settle();
+assert.deepEqual(f.unparks, [], "a new line and an unfinished composition send nothing");
+f.press("Escape");
+assert.equal(f.onButton(), "Wake with a message…");
+f.press("m");
+assert.equal(f.field().value, "CI is green.", "going back keeps what was typed");
+f.press("Enter");
+await settle();
+assert.deepEqual(JSON.parse(JSON.stringify(f.unparks)), [["parked-pr", { model: "fable", effort: "xhigh" }, "CI is green."]]);
+assert.deepEqual(f.notices, [["no pane was free", true]]);
+f.setResult({ ok: true, note: "done" });
+await f.menu.openParked("parked-pr", { x: 120, y: 120 });
+f.press("m");
+assert.equal(f.field().value, "CI is green.", "a refused wake keeps what was typed");
+f.named("Wake").click();
+await settle();
+await f.menu.openParked("parked-pr", { x: 120, y: 120 });
+f.press("m");
+assert.equal(f.field().value, "", "a wake that went through clears the draft");
+f = fixture();
+Object.assign(f.parked, { wake: { at: 99 }, waitGroup: "scheduled", message: { text: "Saved earlier." } });
+await f.menu.openParked("parked-a", { x: 120, y: 120 });
+f.press("m");
+assert.equal(f.field().value, "Saved earlier.", "the message of a failed wake comes back");
+f.press("Enter");
+await settle();
+assert.deepEqual(f.actions, [["wakeScheduled", "parked-a", "Saved earlier."]]);
+assert.deepEqual(f.unparks, []);
+console.log("ok   a parked or scheduled row wakes with a typed message, which survives going back and a failed wake");
 
 f = fixture();
 Object.assign(f.targets[0], { agent: "claude", model: "claude-opus-5-5", effort: "max" });
@@ -572,7 +613,7 @@ f.press("m");
 f.press("r");
 assert.equal(f.panel.getAttribute("role"), "dialog");
 assert.equal(f.panel.getAttribute("aria-modal"), "true");
-assert.equal(f.panel.getAttribute("aria-describedby"), "menu-rename-hint");
+assert.equal(f.panel.getAttribute("aria-describedby"), "menu-field-hint");
 let entry = f.field();
 assert.ok(entry, "the rename page has a field");
 assert.equal(entry.type, "text");

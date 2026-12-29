@@ -57,7 +57,7 @@ try {
     sessions.push({ agent: "pi", sessionId: randomUUID(), pid: ready.pid, cwd, worktree: "wake", address, status: "busy", host: ready } as Session);
     return ready;
   };
-  const wake = () => unpark(park, choice, request => openSession(request, io));
+  const wake = () => unpark(park, choice, request => openSession(request, io), { text: "CI is green." });
   assert.equal((await wake()).ok, false);
   const [old] = recordsAt(cwd);
   const pane = old.run.pane!;
@@ -103,7 +103,7 @@ try {
   assert.equal(seals, 6);
   state = { phase: "launch-error", ready: true };
   assert.equal((await retry()).ok, false);
-  assert.deepEqual(read(key), park);
+  assert.deepEqual(read(key), { ...park, message: { text: "CI is green." } });
   assert.equal(launches.length, 1);
   state = { phase: "launch-error" };
   checkRecords({ ...machine, line: scan() });
@@ -118,6 +118,7 @@ try {
   assert.equal(launches[1].at(-1), launches[0].at(-1));
   assert.ok(launches[1].at(-1)?.includes(notePath(key)));
   assert.ok(launches[1].at(-1)?.includes(log));
+  assert.ok(launches[1].at(-1)?.endsWith("CI is green."), "a retry sends the message again");
   assert.equal(recordsAt(cwd).at(-1)?.model, old.model);
   assert.equal(recordsAt(cwd).at(-1)?.effort, old.effort);
   assert.equal(read(key), undefined);

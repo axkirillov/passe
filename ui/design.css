@@ -337,4 +337,5 @@ input::placeholder, textarea::placeholder { color: var(--dim); }
 .menu-section { display: block; padding: 4px 12px 2px 30px; font-weight: 600; overflow-wrap: anywhere; }
 .panel .sep { display: block; height: 1px; margin: 5px 0; background: var(--line); }
 .panel .menu-field { width: calc(100% - 24px); margin: 10px 12px 6px; }
+.panel textarea.menu-field { resize: none; line-height: 1.45; }
 .menu-path { display: block; margin: 0 12px 10px; color: var(--dim); font-size: 11px; overflow-wrap: anywhere; }

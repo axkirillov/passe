@@ -100,7 +100,7 @@ sessions out of a decision already submitted.
 The card waits for other overlays to close and leaves other apps focused. When it opens
 automatically it ignores keys for the first 0.6 seconds. It stays until you decide on
 every session. Click a ready row to show the card again. The row menu also offers
-**Wake now**, **Park it**, **Archive it** and **Forget**.
+**Wake now**, **Wake with a message…**, **Park it**, **Archive it** and **Forget**.
 
 Waking opens a fresh session with the handoff prompt, note and reason for waking.
 Activity shows progress. If a host cannot confirm a launch, choose **Retry** on

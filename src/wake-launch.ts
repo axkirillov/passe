@@ -14,7 +14,7 @@ export function wakeFingerprint(park: Parked): string | undefined {
   if (park.mode !== "park" || park.parkedAt === undefined || park.notedAt === undefined || !note?.trim()) return;
   return createHash("sha256").update(JSON.stringify([
     park.cwd, park.agent, park.sessionId, park.recordId, park.askedAt, park.parkedAt, park.notedAt,
-    park.log, park.task, park.transcript, park.wake, note,
+    park.log, park.task, park.transcript, park.wake, note, ...(park.message ? [park.message] : []),
   ])).digest("hex");
 }
 
