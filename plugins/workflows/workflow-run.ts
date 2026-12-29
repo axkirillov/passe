@@ -44,7 +44,7 @@ export function routed(round: string, expo: Identity): void {
   try { release = lock(run); } catch { return; }
   try {
     const current = read(round)!;
-    if (current.status === "routing" && !current.owner) { current.owner = expo; persist(current); }
+    if (current.status === "routing") { current.owner = expo; persist(current); }
   } finally { release(); }
 }
 

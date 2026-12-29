@@ -105,6 +105,20 @@ try {
   assert.equal(git(local, "rev-parse", "HEAD"), git(lonely, "rev-parse", "main"), "a repo without origin branches from its local main");
   git(lonely, "branch", "master");
   assert.throws(() => baseBranch(lonely), /ambiguous/);
+  const broken = join(home, "broken");
+  mkdirSync(broken);
+  git(broken, "init", "-b", "main");
+  writeFileSync(join(broken, ".gitattributes"), "*.txt filter=broken\n");
+  writeFileSync(join(broken, "one.txt"), "one\n");
+  git(broken, "add", ".");
+  git(broken, ...who, "commit", "-m", "initial");
+  git(broken, "config", "filter.broken.smudge", "echo 'No space left on device' >&2; false");
+  git(broken, "config", "filter.broken.required", "true");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.throws(() => createWorktree(broken, "full", central), /Not enough space for a new worktree.*Git stopped: .*No space left on device/);
+    assert.equal(git(broken, "branch", "--list", "feat/full"), "", "a failed checkout leaves no branch behind");
+    assert.ok(!existsSync(join(central, "broken", "full")));
+  }
   const outside = join(home, "outside");
   mkdirSync(outside);
   const linked = repo("linked", "main");

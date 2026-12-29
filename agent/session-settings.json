@@ -1,6 +1,7 @@
 {
+  "crossSessionInbound": "refuse",
   "permissions": {
     "denyInsteadOfPrompting": true,
-    "deny": ["Agent", "Task", "Workflow"]
+    "deny": ["Agent", "Task", "Workflow", "SendMessage", "ListAgents"]
   }
 }

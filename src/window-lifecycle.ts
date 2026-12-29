@@ -15,6 +15,7 @@ import { workerRequests } from "./worker-requests.ts";
 type Job =
   | { kind: "start"; task: Running }
   | { kind: "startTask"; start: TaskStart }
+  | { kind: "retryRouting"; round: string }
   | { kind: "retireFirst"; first: FirstLaunch; replacement: string }
   | { kind: "retryFirst" | "endFirst" | "routeLate"; task: string; record: string }
   | { kind: "retryWake"; record: string; pane: string }
@@ -26,7 +27,7 @@ type Job =
   | { kind: "retire"; round: string; source: Identity; target: Session; forward: boolean }
   | { kind: "advance"; round: string; index: number; source: Session };
 export type LifecycleJob = Job & { models: Catalog | null };
-type Results = { recover: Restored; resume: Restored; restart: Restarted; start: Started; startTask: TaskStarted; retryWake: Result; retryFirst: Result; retireFirst: Retirement; endFirst: Result; routeLate: Result; open: Opened; close: Closed; retire: Result; advance: Result };
+type Results = { recover: Restored; resume: Restored; restart: Restarted; start: Started; startTask: TaskStarted; retryRouting: Started; retryWake: Result; retryFirst: Result; retireFirst: Retirement; endFirst: Result; routeLate: Result; open: Opened; close: Closed; retire: Result; advance: Result };
 
 export type LifecycleTiming = { action: Job["kind"]; ms: number; outcome: "ok" | "refused" | "unknown" };
 
@@ -67,6 +68,7 @@ export function windowLifecycle(file: string, invalidate: () => void = () => {},
       if (typeof start === "string") return { ok: false, why: start };
       return dispatch({ kind: "startTask", start }).catch(failed);
     },
+    retryRouting: (round: string): Promise<Started> => dispatch({ kind: "retryRouting", round }).catch(failed),
     retryWake: (record: string, pane: string) => dispatch({ kind: "retryWake", record, pane }).catch(failed),
     retireFirst: (first: FirstLaunch, replacement: string) => dispatch({ kind: "retireFirst", first, replacement }).catch(failed),
     retryFirst: (task: string, record: string) => dispatch({ kind: "retryFirst", task, record }).catch(failed),
