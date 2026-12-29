@@ -205,16 +205,29 @@ export function endUnstartedLaunch(seen: SessionRecord, hostExit: HostState, cau
 }
 
 export function changeState(id: string, to: RecordState, entry: Entry, patch: Partial<SessionRecord> = {}, now = Date.now()): Changed {
-  return amend(id, entry, now, (record) => {
-    if (record.state === to) return { ...record, ...patch };
-    if (!allowed[record.state].includes(to)) return `${record.state} cannot become ${to}`;
-    const successor = to === "ended" ? handoffSuccessor(record) : undefined;
-    const next: SessionRecord = { ...record, ...(to === "leaving" ? {} : { leaving: null }), ...patch, state: to, since: now };
-    if (successor !== undefined) next.handedToHarness = successor;
-    if (next.run.hostExit?.phase === "ended" && (to === "parked" || to === "archived" || to === "ended") && expectsHostExit(record)) {
-      next.run = { ...next.run, expectedExit: true };
-    }
-    return next;
+  return amend(id, entry, now, (record) => changedTo(record, to, patch, now));
+}
+
+function changedTo(record: SessionRecord, to: RecordState, patch: Partial<SessionRecord>, now: number): SessionRecord | string {
+  if (record.state === to) {
+    const next = { ...record, ...patch };
+    return record.run.expectedExit && next.run.pane === record.run.pane ? { ...next, run: { ...next.run, expectedExit: true } } : next;
+  }
+  if (!allowed[record.state].includes(to)) return `${record.state} cannot become ${to}`;
+  const successor = to === "ended" ? handoffSuccessor(record) : undefined;
+  const next: SessionRecord = { ...record, ...(to === "leaving" ? {} : { leaving: null }), ...patch, state: to, since: now };
+  if (successor !== undefined) next.handedToHarness = successor;
+  if (next.run.hostExit?.phase === "ended" && (to === "parked" || to === "archived" || to === "ended") && expectsHostExit(record)) {
+    next.run = { ...next.run, expectedExit: true };
+  }
+  return next;
+}
+
+export function settleHostExit(seen: SessionRecord, hostExit: HostState, stateAfter: (record: SessionRecord) => RecordState, reason: string, now: number): Changed {
+  return amend(seen.id, { cause: reason, by: "check" }, now, record => {
+    if (record.runs !== seen.runs || record.run.pane !== seen.run.pane) return "the observed run is no longer current";
+    if (!current.includes(record.state)) return `the session is already ${record.state}`;
+    return changedTo(record, stateAfter(record), { run: { ...record.run, hostExit }, reason, differences: {} }, now);
   });
 }
 

@@ -8,7 +8,7 @@ import { listed, type Reading as PaneReading } from "./panes.ts";
 import { hostDetail, isHost } from "./session-host.ts";
 import { isProvisionalSessionId } from "./journal.ts";
 import {
-  allRecords, changeState, createRecord, current, isHandedOffProcess, observeGuestBoot, readReport, recordOfHarness, recoverInterruptedEnd, startTimeSlackMs, updateRecord,
+  allRecords, changeState, createRecord, current, isHandedOffProcess, observeGuestBoot, readReport, recordOfHarness, recoverInterruptedEnd, settleHostExit, startTimeSlackMs, updateRecord,
   steps, type Difference, type Entry, type Leaving, type Report, type SessionRecord, type Step,
 } from "./session-record.ts";
 
@@ -75,8 +75,7 @@ function checkOne(record: SessionRecord, machine: RecordSnapshot, scanned: reado
     if (!state) return;
     observeGuestBoot(record, state, now);
     if (state.phase === "ended" || state.phase === "launch-error") {
-      const to = state.phase === "ended" && record.leaving ? stepFinish(record.leaving).to : "ended";
-      moved(record, to, { cause: hostDetail(state), by: "check" }, now, { run: { ...record.run, hostExit: state }, reason: hostDetail(state) });
+      settleHostExit(record, state, latest => state.phase === "ended" && latest.leaving ? stepFinish(latest.leaving).to : "ended", hostDetail(state), now);
     } else if (state.phase === "ready" && record.state === "starting") {
       const report = io.report(record.id);
       moved(record, "live", { cause: "host confirmed readiness", by: "check" }, now, { run: { ...record.run, pid: state.pid, guestBoot: state.guestBoot }, harnessId: report?.harnessId ?? record.harnessId, transcript: report?.transcript ?? record.transcript });
