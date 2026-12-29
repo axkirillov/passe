@@ -1085,14 +1085,14 @@ function main() {
     ipcMain.handle("tasks:open", async (_event, agent: unknown, sessionId: unknown) => openConversation(agent, sessionId));
     ipcMain.handle("tasks:wake", async (_event, agent: unknown, sessionId: unknown) => {
       const row = await browsedConversation(agent, sessionId);
-      if (!row?.schedule) return { ok: false, why: "that conversation is not available to wake in this task. Refresh to see its current state." };
+      if (!row?.schedule || !scheduledSession(row.schedule.key, row)) return { ok: false, why: "that conversation is not available to wake in this task. Refresh to see its current state." };
       const done = wakeAside(row.schedule.key, row);
       if (done.ok) endBrowse();
       return done;
     });
     ipcMain.handle("tasks:park", async (_event, agent: unknown, sessionId: unknown) => {
       const row = await browsedConversation(agent, sessionId);
-      if (!row?.schedule) return { ok: false, why: "that conversation is not scheduled in this task. Refresh to see its current state." };
+      if (!row?.schedule || !scheduledSession(row.schedule.key, row)) return { ok: false, why: "that conversation is not scheduled in this task. Refresh to see its current state." };
       return parkScheduled(row.schedule.key, row);
     });
     ipcMain.handle("tasks:forget", async (_event, key: unknown) => {

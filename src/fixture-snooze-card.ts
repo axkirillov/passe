@@ -37,6 +37,7 @@ export async function openSnoozeCard(source: Session, sessions: () => Session[])
     actingOn: new Map(), cardOf, underway, notDone, randomUUID, process,
     showActions: (show: (v: typeof view) => void) => show(view),
     post(update: ActivityUpdate) { updates.push(update); if (update.state !== "running") complete(); },
+    drawnSession: async (id: string) => sessions().find(session => session.sessionId === id),
     sweepLater: async () => ({ sessions: sessions() }), askToStop, waiting, waitingSteps, waitingSend, sameParkingSession,
     acceptOnScreen: async (s: Session) => s,
     sendFromClick: (s: Session, text: string) => pasteLater(s.address!, text),
