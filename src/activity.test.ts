@@ -69,3 +69,18 @@ console.log("ok activity updates retain identity and start time, successes fade,
   assert.deepEqual(quiet.live().map(item => item.id), ["failed"]);
   console.log("ok a quiet success goes straight to Recent, while running work and failures still show live");
 }
+
+{
+  let at = 0;
+  const cards = activityStore(() => at);
+  const wake = { id: "wake", title: "It was not woken", state: "attention" as const, action: "Retry" };
+  cards.update(wake);
+  at = 1_000;
+  cards.update({ ...wake, worker: { name: "fix-wake" } });
+  assert.deepEqual([cards.recent()[0]!.updatedAt, cards.recent()[0]!.worker?.name], [0, "fix-wake"], "linking a session keeps the time of the failure");
+  cards.update(wake);
+  assert.deepEqual([cards.recent()[0]!.updatedAt, cards.recent()[0]!.worker], [0, undefined]);
+  cards.update({ id: "wake", title: "Retrying wake", state: "running" });
+  assert.deepEqual([cards.recent()[0]!.state, cards.recent()[0]!.startedAt], ["running", 1_000]);
+  console.log("ok a failure with an action turns into running work when it is taken, and keeps its time when a session is linked");
+}

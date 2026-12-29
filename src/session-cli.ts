@@ -32,6 +32,7 @@ import { conversationFile } from "./conversation.ts";
 import { requestCard } from "./card-server.ts";
 import { cardLine, cardsOf } from "./card-wake.ts";
 import { openCard } from "./card-document.ts";
+import { errorsFromCli } from "./errors-cli.ts";
 import { sessionsFromCli } from "./sessions-cli.ts";
 import { framed, liveTransport, parseSend, parseTarget, senderName, sendTo } from "./send-cli.ts";
 import { recordingCheckout } from "./retry-routing.ts";
@@ -227,6 +228,10 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
       const workflows = args[1] === "start" ? workflowChoices(workflowsIn(loaded), workflowsApi()) : [];
       return inboxFromCli(args.slice(1), undefined, undefined, (text, take) => beginTask(text, take, workflows), sources);
     }
+    if (args[0] === "errors") return errorsFromCli(args.slice(1), taskHome(), () => {
+      const session = caller();
+      return { sessionId: session.sessionId, worktree: session.named ?? session.worktree, taskId: session.taskId ?? taskAt(session.cwd) };
+    });
     if (args[0] === "sessions") return sessionsFromCli(args.slice(1));
     if (args[0] === "expo") return await expoDoneFromCli(args.slice(1));
     if (args[0] && !["handoff", "move", "open", "start"].includes(args[0])) {

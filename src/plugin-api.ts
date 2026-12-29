@@ -20,6 +20,8 @@ export type PluginSession = {
   workflow?: { name: string; phase: string; status: string; why?: string };
 };
 
+export type ActivityWorker = { name: string; pane?: string };
+
 export type ActivityUpdate = {
   id: string;
   title: string;
@@ -33,6 +35,7 @@ export type ActivityUpdate = {
   exclusiveAction?: boolean;
   pane?: string;
   error?: string;
+  worker?: ActivityWorker;
   gone?: true;
   quiet?: true;
 };
@@ -117,6 +120,7 @@ export type PluginAskCard = { kind: string; wakeOnAnswer?: boolean; open(ctx: As
 export type PluginActivityApi = {
   harnessEnabled(id: string): boolean;
   taskHome: string;
+  linksErrors?: true;
   post(update: ActivityUpdate): void;
   settingsProblems(dir: string): string[];
 };

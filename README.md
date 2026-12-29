@@ -1136,7 +1136,17 @@ several, it is **N failures**, and lists each one with its title, what it was ab
 The item has one ×, which dismisses every failure in it. When a plugin offers an error action, the
 item also has that action's button, which hands all of its failures to the plugin at once. The item
 then says *Starting* and keeps those failures together; a failure that comes after the press starts
-a new item. Passe ships no error action of its own: with no plugin, there is only ×.
+a new item. Passe ships no error action of its own: with no plugin, there is only ×. A failure with
+its own exclusive button, such as **Retry** on *It was not woken*, stays an item of its own and has
+the action's button beside it.
+
+**A failure a session is working on says so.** Its mark becomes `↻`, it says *Session working on it*
+with the session's name, and **go to it** opens that session. The failure's own buttons, such as
+**Retry**, stay. Passe links the session that the error action starts. Any other session can link
+itself: `passe errors` lists the open failures with their ids, and `passe errors take <id>` links the
+calling session. The link follows the task through a handoff. When the session ends or is parked, the
+failure goes back to normal. Finishing the task removes a one-time failure; one that has its own
+button stays until its cause is gone. Links are kept in `~/.passe/error-work/`.
 
 A detail longer than three lines is cut to three, with **more** to open the rest and **less** to
 close it again.
@@ -1414,7 +1424,8 @@ export const errorAction = {
      `{ reports, task, worktree, dir, pane }` (each report carrying its stable `error` id).
    - `onTaskDone(event, passe)` runs when a task finishes via Done, with `{ task }`.
 
-   `passe` gives `{ taskHome, post(update), harnessEnabled(id), settingsProblems(dir) }`.
+   `passe` gives `{ taskHome, post(update), harnessEnabled(id), settingsProblems(dir), linksErrors }`.
+   `linksErrors` is true when Passe itself shows which session works on a failure, so a plugin need not.
    `settingsProblems(dir)` checks the `plugin.json` in `dir` against the `settings.schema.json`
    there and returns the problems, or an empty list when either file is missing. An updater can
    use it on a staged build before it swaps the build in. `post` sends an `ActivityUpdate` straight to the
