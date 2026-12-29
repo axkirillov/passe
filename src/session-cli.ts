@@ -34,6 +34,7 @@ import { cardLine, cardsOf } from "./card-wake.ts";
 import { openCard } from "./card-document.ts";
 import { sessionsFromCli } from "./sessions-cli.ts";
 import { framed, liveTransport, parseSend, sendTo } from "./send-cli.ts";
+import { recordingCheckout } from "./retry-routing.ts";
 import { createRoutedWorktree, requireWorktree } from "./worktree.ts";
 import { taskOf } from "./about.ts";
 import { onMachine, runWords } from "./machine.ts";
@@ -264,7 +265,7 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
       const meta = JSON.parse(readFileSync(join(round, "meta.json"), "utf8"));
       if (!harnesses().has(meta.agent)) throw new Error("the task round has an invalid agent.");
       const flags = roundFlags(meta.agent, meta.model, meta.effort, true);
-      const cwd = (agent: string) => createRoutedWorktree(options.repo!, options.create!, agent);
+      const cwd = (agent: string) => recordingCheckout(dir, () => createRoutedWorktree(options.repo!, options.create!, agent));
       const result = await startSession(round, expoIdentity(expo), { cwd, agent: meta.agent, flags });
       if (!result.ok) throw new Error(result.why);
       console.log(`passe: ${result.note}`);

@@ -480,7 +480,7 @@ export async function endPhase(source: Session, note: string, next?: string, io:
   return workflowsInUse()?.workflows.endPhase(source, note, next, workflowsApi({ io })) ?? { ok: false, why: noWorkflows };
 }
 
-function lockLaunch(round: string): () => void {
+export function lockLaunch(round: string): () => void {
   const release = lockFolder(round, "launch.lock", "a task launch");
   try {
     const runner = workflowsInUse()?.workflows;

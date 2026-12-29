@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 
+import { checkoutFailure, requireRoom } from "./checkout-room.ts";
 import { harnessFor } from "./harness-plugins.ts";
 import { taskHome } from "./paths.ts";
 import { cloneOnto, existsThere, gitArgv, localPlaces, placesOn, macLines, makeFolder, onMachine, routeFor, runWords, sessionEnv, treeFor } from "./machine.ts";
@@ -125,6 +126,7 @@ export function createWorktree(repo: string, name: string, root = worktreesRoot(
   const main = mainCheckout(repo);
   const branch = `feat/${name}`;
   const target = join(root, basename(main), name);
+  requireRoom(target, main);
   if (hasOrigin(main)) fetchOrigin(main);
   if (exists(target) || ref(main, `refs/heads/${branch}`) || ref(main, `refs/remotes/origin/${branch}`)) {
     throw new Error(`worktree ${target} or branch ${branch} already exists; choose another name.`);
@@ -135,12 +137,27 @@ export function createWorktree(repo: string, name: string, root = worktreesRoot(
   const central = realpathSync(root);
   if (dirname(parent) !== central) throw new Error("the repository's worktree directory points outside the central worktree root.");
   const [bin, argv] = gitArgv(main, ["worktree", "add", "-b", branch, target, base]);
-  execFileSync(bin, argv, {
-    encoding: "utf8", timeout: 300_000, stdio: ["ignore", "pipe", "pipe"],
-  });
+  const start = git(main, "rev-parse", `${base}^{commit}`);
+  try {
+    execFileSync(bin, argv, {
+      encoding: "utf8", timeout: 300_000, stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (error) {
+    throw checkoutFailure(error, target, main, dropFailedBranch(main, branch, start, target, error));
+  }
   const made = realpathSync(target);
   announceWorktree({ worktree: made, main, how: "created" });
   return made;
+}
+
+function dropFailedBranch(main: string, branch: string, start: string, target: string, error: unknown): string | undefined {
+  if (/already exists/.test(String((error as { stderr?: string }).stderr))) return undefined;
+  if (exists(target)) return `The incomplete worktree ${target} and its branch ${branch} are still there.`;
+  if (!ref(main, `refs/heads/${branch}`)) return undefined;
+  try { git(main, "update-ref", "-d", `refs/heads/${branch}`, start); }
+  catch { return `The unused branch ${branch} could not be removed.`; }
+  try { git(main, "config", "--remove-section", `branch.${branch}`); } catch {}
+  return undefined;
 }
 
 function cloneSource(repo: string): string {
@@ -171,6 +188,7 @@ export function createMachineWorktree(repo: string, name: string, machine: strin
   const { clone, root } = treeFor(repo, machine, repos);
   if (!exists(clone)) {
     if (!existsSync(repo)) throw new Error(`${repo} does not exist, so it cannot be cloned onto the machine ${machine}.`);
+    requireRoom(clone, repo);
     cloneOnto(cloneSource(repo), clone);
   }
   return createWorktree(clone, name, root);
