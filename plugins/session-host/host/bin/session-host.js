@@ -20,7 +20,7 @@ async function attach() {
 
 process.stdout.on('error', () => process.exit(1));
 try {
-  if (op === 'capabilities') print({ capabilities: ['launch-trace'] });
+  if (op === 'capabilities') print({ capabilities: ['launch-trace', 'exit-retry'] });
   else if (op === 'launch') print(await launch(id, await readSpec(process.stdin)));
   else if (op === 'status') print(await inspect(id));
   else if (op === 'seal') print(await seal(id));

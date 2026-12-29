@@ -9,6 +9,9 @@ import { launchOptions, size } from './spec.js';
 import { reserve, save, uuid } from './store.js';
 import { REQUEST_LIMIT, receive, verifyPeer, write } from './wire.js';
 
+const EXIT_RETRY_MS = 1000;
+const EXIT_RETRY_LIMIT_MS = 30000;
+
 const { stopGroup } = createRequire(import.meta.url)('../build/Release/peer.node');
 
 export async function host(run, spec, spawned) {
@@ -32,6 +35,17 @@ export async function host(run, spec, spawned) {
     save(run, next);
     state = next;
     broadcast({ type: 'state', state });
+  }
+  function close() {
+    clearTimeout(renderTimer);
+    server.close();
+    for (const socket of sockets) { socket.end(); socket.setTimeout(1000, () => socket.destroy()); }
+    screen.dispose();
+  }
+  function saveExit(wait = EXIT_RETRY_MS) {
+    try { save(run, state); }
+    catch { setTimeout(saveExit, wait, Math.min(wait * 2, EXIT_RETRY_LIMIT_MS)); return; }
+    close();
   }
   function render() {
     clearTimeout(renderTimer);
@@ -119,9 +133,8 @@ export async function host(run, spec, spawned) {
   child.onExit(({ exitCode, signal }) => {
     exiting = true;
     if (renderTimer) render();
-    transition({ ...state, phase: 'ended', exitCode, signal: signal || null, cleanup: 'unverified' });
-    server.close();
-    for (const socket of sockets) { socket.end(); socket.setTimeout(1000, () => socket.destroy()); }
-    screen.dispose();
+    state = { ...state, phase: 'ended', exitCode, signal: signal || null, cleanup: 'unverified' };
+    broadcast({ type: 'state', state });
+    saveExit();
   });
 }

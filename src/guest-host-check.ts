@@ -39,7 +39,7 @@ export const guestHostId = (machine: string) => `${guestHostPrefix}${machine}`;
 export function hostNotice(machine: string, why: string): ActivityUpdate {
   return {
     id: guestHostId(machine), state: "attention", title: `Update passe-session-host on ${machine}`,
-    detail: `The session host on ${machine} ${why}, so a launch that times out there cannot say how far it got. Update installs this passe's host beside the old one. Running sessions keep the old copy.`,
+    detail: `The session host on ${machine} ${why}. Update installs this passe's host beside the old one. Running sessions keep the old copy.`,
     action: "Update",
   };
 }

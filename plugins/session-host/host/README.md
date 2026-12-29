@@ -42,7 +42,7 @@ One connection owns both typing and sizing. A second controller request fails wi
 | `started` | PTY child started. Not agent readiness. |
 | `ready` | A trusted, same-user adapter explicitly reported readiness for this run. |
 | `stopping` | SIGTERM was sent to the launch process group. Exit has not yet been observed. |
-| `ended` | The host observed the PTY child's exit. `exitCode` and `signal` come from node-pty. |
+| `ended` | The host observed the PTY child's exit. `exitCode` and `signal` come from node-pty. If the host cannot save the exit, for example because the disk is full, it keeps answering `ended` and retries the write, at first after one second and then up to every 30 seconds. It closes once the exit is saved. |
 | `launch-error` | Preparation failed or the launch was sealed before a PTY child started. |
 | `outcome-unknown` | A claim exists, but its host cannot be contacted and there is no definitive exit or launch failure. |
 
@@ -50,7 +50,7 @@ One connection owns both typing and sizing. A second controller request fails wi
 
 A `launch-error` or `outcome-unknown` reply read from disk carries `launch: {stage, exitCode?, signal?, error?}`. `stage` is the last launch step that finished, in this order: `run-reserved`, `worker-spawned`, `spec-sent`, `worker-reserved`, `spec-read`, `host-loaded`. `exitCode` and `signal` describe how the worker process ended before it started a PTY child, and `error` is the errno code if it could not be spawned. These fields never hold the spec, the environment or stderr.
 
-`passe-session-host capabilities` prints `{"capabilities":[...]}` without touching any run. `launch-trace` means `launch-error` and `outcome-unknown` replies carry the `launch` trace above. A host that predates this command prints its usage line and exits 1; treat that as no capabilities.
+`passe-session-host capabilities` prints `{"capabilities":[...]}` without touching any run. `launch-trace` means `launch-error` and `outcome-unknown` replies carry the `launch` trace above. `exit-retry` means the host keeps retrying an exit it could not save. A host that predates this command prints its usage line and exits 1; treat that as no capabilities.
 
 `ready` is also a boolean retained across stop and exit. An adapter running with the agent can use `passe-session-host ready` after its own readiness check. The child receives `SESSION_HOST_RUN` and `SESSION_HOST_STATE`. The UID, not the UUID, is the trust boundary. This does not isolate hostile code running under your account.
 

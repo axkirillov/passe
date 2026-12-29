@@ -21,11 +21,14 @@ export function runnerExitDetail(error: unknown): string {
 }
 
 export const launchTraceCapability = "launch-trace";
+export const exitRetryCapability = "exit-retry";
 
 export function supportFrom(out: string): HostSupport {
   try {
     const { capabilities } = JSON.parse(out) as { capabilities?: unknown };
-    if (Array.isArray(capabilities) && capabilities.includes(launchTraceCapability)) return { state: "current" };
+    if (Array.isArray(capabilities) && capabilities.includes(launchTraceCapability)) {
+      return capabilities.includes(exitRetryCapability) ? { state: "current" } : { state: "outdated", why: "does not retry an exit it could not save" };
+    }
   } catch {}
   return { state: "outdated", why: "does not report launch tracing" };
 }

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -50,8 +50,13 @@ export function confirmWorker(run) {
 
 export function save(run, state) {
   const tmp = join(run.dir, randomUUID());
-  writeFileSync(tmp, JSON.stringify(state), { mode: 0o600, flag: 'wx', flush: true });
-  renameSync(tmp, join(run.dir, 'state.json'));
+  try {
+    writeFileSync(tmp, JSON.stringify(state), { mode: 0o600, flag: 'wx', flush: true });
+    renameSync(tmp, join(run.dir, 'state.json'));
+  } catch (error) {
+    try { rmSync(tmp, { force: true }); } catch {}
+    throw error;
+  }
   syncDirectory(run.dir);
 }
 

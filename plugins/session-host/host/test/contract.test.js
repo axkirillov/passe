@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fork, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
@@ -96,6 +96,28 @@ test('UI death, retry, fullscreen reconnect and independent stop', { timeout: 45
   assert.equal((await launch(a.id, b.spec)).phase, 'ended');
   for (const [r, state] of [[a, first], [b, second]]) assert.deepEqual(marks(r.spec).filter(x => x.startsWith('start ')), [`start ${state.pid}`]);
   for (const [i, e] of v.events.entries()) if (i) assert.equal(e.seq, v.events[i - 1].seq + 1);
+});
+
+test('an exit that could not be saved is reported as ended and saved later', { timeout: 30000 }, async t => {
+  const { id, spec } = run(t);
+  const started = await launch(id, spec);
+  const target = location(id);
+  const file = join(target.dir, 'state.json');
+  const v = await viewer(t, id, true);
+  await until(() => output(v.events), s => s?.modes.bracketedPasteMode);
+  rmSync(file);
+  mkdirSync(file);
+  await v.request('input', { data: 'q' });
+  const final = await ended(id);
+  assert.deepEqual(final, { ...started, phase: 'ended', exitCode: 7, signal: null, cleanup: 'unverified' });
+  const seen = await until(() => v.events.find(e => e.state?.phase === 'ended'), Boolean);
+  assert.deepEqual(seen.state, final);
+  assert.deepEqual(readdirSync(target.dir).filter(name => /^[0-9a-f]{8}-/.test(name)), [], 'a failed write leaves no temporary file');
+  rmSync(file, { recursive: true });
+  await until(() => existsSync(file), Boolean);
+  assert.deepEqual(stored(target), final);
+  await until(() => call(id, 'status').then(() => false, () => true), Boolean);
+  assert.deepEqual(await inspect(id), final);
 });
 
 test('attach reports a lost message reply as uncertain', { timeout: 15000 }, async t => {
@@ -270,8 +292,8 @@ test('launch diagnostics keep only sanitized codes', () => {
   assert.throws(() => mark(target, 'anything'), /Unknown launch stage/);
 });
 
-test('capabilities name launch tracing without touching any run', () => {
+test('capabilities name launch tracing and exit retries without touching any run', () => {
   const ran = spawnSync(process.execPath, [cli, 'capabilities'], { encoding: 'utf8', timeout: 5000 });
   assert.equal(ran.status, 0);
-  assert.deepEqual(JSON.parse(ran.stdout), { capabilities: ['launch-trace'] });
+  assert.deepEqual(JSON.parse(ran.stdout), { capabilities: ['launch-trace', 'exit-retry'] });
 });
