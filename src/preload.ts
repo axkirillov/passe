@@ -100,7 +100,7 @@ contextBridge.exposeInMainWorld("passe", {
     ipcRenderer.send("line:forget", sessionId);
   },
   unpark(key: string, choice: ModelPick, message?: string) {
-    return ipcRenderer.invoke("parked:unpark", key, choice, message);
+    return ipcRenderer.invoke("parked:unpark", key, choice, ...(message === undefined ? [] : [message]));
   },
   forgetParked(key: string) {
     ipcRenderer.send("parked:forget", key);
@@ -112,7 +112,7 @@ contextBridge.exposeInMainWorld("passe", {
     return ipcRenderer.invoke("scheduled:park", key, agent, sessionId);
   },
   wakeScheduled(key: string, message?: string) {
-    return ipcRenderer.invoke("scheduled:wake", key, message);
+    return ipcRenderer.invoke("scheduled:wake", key, ...(message === undefined ? [] : [message]));
   },
   parkedTask(key: string) {
     return ipcRenderer.invoke("parked:task", key);

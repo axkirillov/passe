@@ -613,7 +613,7 @@ f.press("m");
 f.press("r");
 assert.equal(f.panel.getAttribute("role"), "dialog");
 assert.equal(f.panel.getAttribute("aria-modal"), "true");
-assert.equal(f.panel.getAttribute("aria-describedby"), "menu-rename-hint");
+assert.equal(f.panel.getAttribute("aria-describedby"), "menu-field-hint");
 let entry = f.field();
 assert.ok(entry, "the rename page has a field");
 assert.equal(entry.type, "text");
