@@ -1,7 +1,7 @@
 import { requestSource } from "./request-source.ts";
 import type { QueuedRequest as Waiting } from "./plugin-api.ts";
 
-import { visibleCards, readVisibleCards, type OnPaused } from "./card-pause.ts";
+import { visibleCards, readVisibleCards, type OnQueued } from "./card-queue.ts";
 import { cards, readCards } from "./cards.ts";
 
 export type { Waiting };
@@ -20,7 +20,7 @@ export function allRequests(): Waiting[] {
   return inOrder([...requestSource()?.queue.list() ?? [], ...cards()]);
 }
 
-export async function readUserQueue(onPaused?: OnPaused): Promise<Waiting[]> {
-  const [requests, waitingCards] = await Promise.all([requestSource()?.queue.read() ?? [], readCards().then(cards => readVisibleCards(cards, onPaused))]);
+export async function readUserQueue(onQueued?: OnQueued): Promise<Waiting[]> {
+  const [requests, waitingCards] = await Promise.all([requestSource()?.queue.read() ?? [], readCards().then(cards => readVisibleCards(cards, onQueued))]);
   return inOrder([...requests, ...waitingCards]);
 }

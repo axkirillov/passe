@@ -7,7 +7,7 @@ const home = mkdtempSync(join(tmpdir(), "passe-waiting-asks-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { writeAsk } = await import("./ask.ts");
 const { closeCard, enterCard } = await import("./cards.ts");
-const { pauseCards, queueCard, resumeCards } = await import("./card-pause.ts");
+const { startQueue, queueCard, stopQueue } = await import("./card-queue.ts");
 const { userQueue } = await import("./user-queue.ts");
 const { askWatches, revealAsk, waitingAsks } = await import("./waiting-asks.ts");
 
@@ -24,7 +24,7 @@ request("other", "three", now - 5);
 
 const open = await waitingAsks("review");
 assert.deepEqual(open, {
-  paused: false,
+  queueing: false,
   asks: [
     { file: first, sessionId: "one", at: now - 20, hidden: false, data: { command: "ship" } },
     { file: second, sessionId: "two", at: now - 10, hidden: false, data: undefined },
@@ -38,10 +38,10 @@ await watches.refresh();
 await watches.refresh();
 assert.deepEqual(seen, [0], "an unchanged list is not sent again");
 
-pauseCards("review");
+startQueue("review");
 await watches.refresh();
 assert.deepEqual(seen, [0, 2]);
-assert.equal((await waitingAsks("review")).paused, true);
+assert.equal((await waitingAsks("review")).queueing, true);
 
 assert.equal(revealAsk("review", second), true);
 await watches.refresh();
@@ -55,10 +55,10 @@ queueCard(second);
 await watches.refresh();
 assert.deepEqual(seen, [0, 2, 1, 2]);
 
-resumeCards("review");
+stopQueue("review");
 await watches.refresh();
 assert.deepEqual(seen, [0, 2, 1, 2, 0]);
-assert.equal((await waitingAsks("review")).paused, false);
+assert.equal((await waitingAsks("review")).queueing, false);
 
 stop();
 closeCard(first);
