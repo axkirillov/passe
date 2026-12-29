@@ -995,9 +995,10 @@ The build writes the commit it came from to `dist/build.json`. Every 5 minutes, 
 loads, the window asks GitHub with `gh` for the latest release and compares the two commits. When
 the release is ahead, a card says *A new passe build has 3 new commits*, with the newest subjects
 under it, merges left out. Its **Install** button is the same as **Task → Install Update**: both
-run `bin/install-build`, which downloads the zip with `gh`, moves the old `~/Applications/Passe.app`
-to the Trash, puts the new one in its place, links `~/.local/bin/passe` to it, restarts the guard
-and replaces the window. When a newer build comes out, a new card replaces the old one, so × keeps
+run `bin/install-build`, which downloads the zip with `gh`, swaps the new app with the old
+`~/Applications/Passe.app` in one step, moves the old one to the Trash, links `~/.local/bin/passe` to
+the new one, restarts the guard and replaces the window. The app is never missing from its folder:
+without it a running window can crash, and macOS then stops the sessions that window started. When a newer build comes out, a new card replaces the old one, so × keeps
 one build quiet, not the next. **Task → Install Update** with no card checks right away and says
 when passe is up to date.
 
@@ -3181,7 +3182,8 @@ Every ten seconds, after a scan, a separate worker compares each `starting`, `li
 record with the machine (`src/record-check.ts`). Only one check runs at a time. Replacing a
 stalled Line worker cannot interrupt a record update. The first report moves `starting` to `live`. A
 process that is gone, or whose start time changed, makes the record `ended` when its report says it
-ended and `lost` otherwise. These differences are written to the journal once when they appear and
+ended and `lost` otherwise. That also settles a session on this Mac whose host died without saving
+an exit. On another machine such a session stays unconfirmed. These differences are written to the journal once when they appear and
 once when they end:
 
 | Difference | Meaning |

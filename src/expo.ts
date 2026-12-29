@@ -10,6 +10,7 @@ import type { Agent } from "./agent.ts";
 import { defaultModelId, modelFor, pinnedOf, type ExpoPick as ModelsExpoPick, type Pinned } from "./models.ts";
 import type { ExpoPick, ExpoPlan, ExpoPlugin, ExpoTask } from "./plugin-api.ts";
 import { loadExpo } from "./expo-plugins.ts";
+import { onMachine } from "./machine.ts";
 import { backendOf, chosen, multiplexer, sessionOf } from "./multiplexer.ts";
 import { roundDir, roundIdOf, roundIds, searchPath, taskHome } from "./paths.ts";
 import { briefSessions } from "./sessions-cli.ts";
@@ -19,7 +20,7 @@ import type { Identity } from "./session-identity.ts";
 import { workflowsInUse } from "./workflows-use.ts";
 import { unsettingSessionMarkers } from "./session-markers.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
-import { inspectHosts, isHost, launchHost, newHostAddress, stopHost, type HostState } from "./session-host.ts";
+import { hostUnconfirmed, inspectHosts, isHost, launchHost, newHostAddress, stopHost, type HostState } from "./session-host.ts";
 import { recordFailed, recordLaunch, recordProcess } from "./launch-record.ts";
 import { recordDir, type SessionRecord } from "./session-record.ts";
 import { readStateText } from "./state-file.ts";
@@ -342,7 +343,7 @@ export function verdict(
     if (!alive(candidate.pid)) return "exited";
   } else {
     if (candidate.hostPhase === "ended" || candidate.hostPhase === "launch-error") return "exited";
-    if (candidate.hostPhase === "unknown-run" || candidate.hostPhase === "outcome-unknown") return "running";
+    if (hostUnconfirmed({ phase: candidate.hostPhase })) return onMachine(candidate.cwd) || alive(candidate.pid) ? "running" : "exited";
   }
   if (candidate.address) return startFailedAt(candidate.dir) <= now - failedStartGrace ? "failed" : "running";
   return now - candidate.started >= expoLimit ? "overdue" : "running";
