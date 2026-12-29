@@ -15,7 +15,8 @@ assert.deepEqual(guestMachines([
   {},
 ]), ["passe-linux"], "only guests that run session-host runs are checked, once each");
 
-assert.deepEqual(supportFrom('{"capabilities":["launch-trace"]}\n'), { state: "current" });
+assert.deepEqual(supportFrom('{"capabilities":["launch-trace","ready-retry"]}\n'), { state: "current" });
+assert.deepEqual(supportFrom('{"capabilities":["launch-trace"]}\n'), { state: "outdated", why: "does not retry a readiness report it could not save" });
 assert.equal(supportFrom('{"capabilities":[]}').state, "outdated");
 assert.deepEqual(supportFailure({ code: 1, stderr: "Usage: passe-session-host launch|status|seal|stop|attach RUN or ready [RUN]\n" }), { state: "outdated", why: "predates launch tracing" });
 assert.deepEqual(supportFailure({ code: 127, stderr: "" }), { state: "outdated", why: "is not installed" });

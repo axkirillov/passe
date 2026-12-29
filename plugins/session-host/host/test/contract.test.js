@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fork, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
@@ -270,8 +270,39 @@ test('launch diagnostics keep only sanitized codes', () => {
   assert.throws(() => mark(target, 'anything'), /Unknown launch stage/);
 });
 
-test('capabilities name launch tracing without touching any run', () => {
+function refuseStateWrites(id) {
+  const { dir } = location(id);
+  const file = join(dir, 'state.json');
+  rmSync(file);
+  mkdirSync(file);
+  return { temporaries: () => readdirSync(dir).filter(name => /^[0-9a-f]{8}-/.test(name)), allow: () => rmSync(file, { recursive: true }) };
+}
+
+test('a readiness report that could not be saved is retried for the same run', { timeout: 30000 }, async t => {
+  const { id, spec } = run(t);
+  const started = await launch(id, spec);
+  const writes = refuseStateWrites(id);
+  assert.deepEqual(await call(id, 'ready'), started, 'readiness is not claimed before it is saved');
+  assert.deepEqual(await inspect(id), started);
+  assert.deepEqual(writes.temporaries(), [], 'a failed write leaves no temporary file');
+  writes.allow();
+  const ready = await until(() => inspect(id), state => state.phase === 'ready');
+  assert.deepEqual(ready, { ...started, phase: 'ready', ready: true });
+  assert.deepEqual(stored(location(id)), ready);
+});
+
+test('a run stopped before its readiness could be saved still records the report', { timeout: 30000 }, async t => {
+  const { id, spec } = run(t);
+  await launch(id, spec);
+  const writes = refuseStateWrites(id);
+  assert.equal((await call(id, 'ready')).ready, false);
+  writes.allow();
+  assert.equal((await call(id, 'stop')).ready, true);
+  assert.equal((await ended(id)).ready, true);
+});
+
+test('capabilities name launch tracing and readiness retries without touching any run', () => {
   const ran = spawnSync(process.execPath, [cli, 'capabilities'], { encoding: 'utf8', timeout: 5000 });
   assert.equal(ran.status, 0);
-  assert.deepEqual(JSON.parse(ran.stdout), { capabilities: ['launch-trace'] });
+  assert.deepEqual(JSON.parse(ran.stdout), { capabilities: ['launch-trace', 'ready-retry'] });
 });

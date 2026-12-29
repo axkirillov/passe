@@ -16,7 +16,7 @@ type Job =
   | { kind: "start"; task: Running }
   | { kind: "startTask"; start: TaskStart }
   | { kind: "retireFirst"; first: FirstLaunch; replacement: string }
-  | { kind: "retryFirst" | "endFirst"; task: string; record: string }
+  | { kind: "retryFirst" | "endFirst" | "routeLate"; task: string; record: string }
   | { kind: "retryWake"; record: string; pane: string }
   | { kind: "recover"; gone: Gone; automatic: boolean }
   | { kind: "resume"; round: string; record: string }
@@ -26,7 +26,7 @@ type Job =
   | { kind: "retire"; round: string; source: Identity; target: Session; forward: boolean }
   | { kind: "advance"; round: string; index: number; source: Session };
 export type LifecycleJob = Job & { models: Catalog | null };
-type Results = { recover: Restored; resume: Restored; restart: Restarted; start: Started; startTask: TaskStarted; retryWake: Result; retryFirst: Result; retireFirst: Retirement; endFirst: Result; open: Opened; close: Closed; retire: Result; advance: Result };
+type Results = { recover: Restored; resume: Restored; restart: Restarted; start: Started; startTask: TaskStarted; retryWake: Result; retryFirst: Result; retireFirst: Retirement; endFirst: Result; routeLate: Result; open: Opened; close: Closed; retire: Result; advance: Result };
 
 export type LifecycleTiming = { action: Job["kind"]; ms: number; outcome: "ok" | "refused" | "unknown" };
 
@@ -71,6 +71,7 @@ export function windowLifecycle(file: string, invalidate: () => void = () => {},
     retireFirst: (first: FirstLaunch, replacement: string) => dispatch({ kind: "retireFirst", first, replacement }).catch(failed),
     retryFirst: (task: string, record: string) => dispatch({ kind: "retryFirst", task, record }).catch(failed),
     endFirst: (task: string, record: string) => dispatch({ kind: "endFirst", task, record }).catch(failed),
+    routeLate: (task: string, record: string) => dispatch({ kind: "routeLate", task, record }).catch(failed),
     renew: worker.renew,
     stop: worker.stop,
   };

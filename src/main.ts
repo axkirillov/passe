@@ -143,7 +143,7 @@ import { windowLifecycle } from "./window-lifecycle.ts";
 import { instantSuggestion, suggestion } from "./condition.ts";
 import { tickWorkflows, transcriptOf, type Result } from "./lifecycle.ts";
 import { promptUpUpdates } from "./prompt-up.ts";
-import { firstLaunchActivity, firstLaunchUpdates, type FirstLaunch } from "./first-launch.ts";
+import { firstLaunchActivity, firstLaunchUpdates, lateLaunches, launchStillRunning, type FirstLaunch } from "./first-launch.ts";
 import { wakeUpdates } from "./wake-launch.ts";
 import { workflowsApi } from "./workflow-services.ts";
 import { guarded, noWorkflows, useWorkflows, withRunner, workflowChoices, type Runner } from "./workflows-use.ts";
@@ -612,6 +612,8 @@ function main() {
   let line: Line | null = null;
   const reportPrLinks = prLinkReporter(join(taskHome(), "pr-links.json"));
   const closedExpos = new Set<string>();
+  const heldRounds = new Set<string>();
+  const lateRoutes = new Map<string, { retryAt: number; why?: string }>();
   let restartWake: ReturnType<typeof setTimeout> | undefined;
   const continuationErrors = new Map<string, string>();
   const askedToScheduleLongWait = new Map<string, number>();
@@ -3929,7 +3931,8 @@ function main() {
   }
 
   function settle(seen: Line, current: () => boolean, inventory: RoundInventory): boolean {
-    failUnroutedRounds(inventory.expos, current, inventory.workflows);
+    failUnroutedRounds(inventory.expos, seen.hostFacts ?? {}, current, inventory.workflows);
+    routeLateLaunches(seen.sessions, inventory.workflows);
     closeRoutedExpos(inventory.routedExpos);
     phase("rounds");
     if (!current()) return true;
@@ -4005,7 +4008,41 @@ function main() {
     void expoEnds.end(ending).catch((e) => process.stderr.write(`passe: the expo at ${tilde(ending.cwd)} could not be ended: ${String(e)}\n`));
   }
 
-  function failUnroutedRounds(expos: readonly ObservedExpo[], current: () => boolean, workflows: RoundInventory["workflows"] = []): void {
+  function routeLateLaunches(sessions: readonly Session[], workflows: RoundInventory["workflows"]): void {
+    for (const { round, task, record } of lateLaunches(sessions, heldRounds)) {
+      const before = lateRoutes.get(record);
+      if (workflows.some(run => run.round === round) || (before && Date.now() < before.retryAt)) continue;
+      lateRoutes.set(record, { retryAt: Infinity, why: before?.why });
+      void lifecycle.routeLate(task, record).then(result => {
+        if (result.ok) {
+          lateRoutes.delete(record);
+          heldRounds.delete(round);
+          unroutedReported.delete(round);
+          post({ id: `failed:${round}`, state: "attention", title: "", gone: true });
+          process.stderr.write(`passe: ${result.note}\n`);
+          return;
+        }
+        lateRoutes.set(record, { retryAt: Date.now() + 30_000, why: result.why });
+        if (result.why === before?.why) return;
+        process.stderr.write(`passe: ${tilde(round)} has a running session, but its route could not be recorded: ${result.why}\n`);
+        unroutedReported.add(round);
+        post({ id: `failed:${round}`, state: "attention", title: "The running session's route was not recorded", target: tilde(round), detail: result.why, error: `failed:${round}` });
+      });
+    }
+  }
+
+  function holdRunningLaunch(candidate: ObservedExpo, detail: string, inWorkflow: boolean): void {
+    const { dir } = candidate;
+    if (heldRounds.has(dir)) return;
+    heldRounds.add(dir);
+    endExpoLater({ cwd: candidate.cwd, address: candidate.address });
+    process.stderr.write(`passe: ${tilde(dir)} has a running session that has not confirmed readiness.\n`);
+    if (inWorkflow) return;
+    unroutedReported.add(dir);
+    post({ id: `failed:${dir}`, state: "attention", title: "First session has not confirmed readiness", target: tilde(dir), detail: `${detail}\n\nThe session is running. Passe records its route once the host confirms readiness.`, error: `failed:${dir}` });
+  }
+
+  function failUnroutedRounds(expos: readonly ObservedExpo[], facts: NonNullable<Line["hostFacts"]>, current: () => boolean, workflows: RoundInventory["workflows"] = []): void {
     for (const candidate of expos) {
       if (!current()) return;
       const { dir } = candidate;
@@ -4013,6 +4050,12 @@ function main() {
         const found = verdict(candidate);
         if (found === "running") continue;
         if (!current()) return;
+        const running = found === "overdue" ? undefined : launchStillRunning(dir, allRecords(), facts);
+        if (running) {
+          holdRunningLaunch(candidate, running.detail, workflows.some(run => run.round === dir));
+          continue;
+        }
+        heldRounds.delete(dir);
         if (found === "overdue") stopExpo(candidate);
         markUnrouted(dir, found);
         endExpoLater({ cwd: candidate.cwd, address: candidate.address });

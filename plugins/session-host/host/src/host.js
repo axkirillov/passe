@@ -9,6 +9,9 @@ import { launchOptions, size } from './spec.js';
 import { reserve, save, uuid } from './store.js';
 import { REQUEST_LIMIT, receive, verifyPeer, write } from './wire.js';
 
+const READY_RETRY_MS = 1000;
+const READY_RETRY_LIMIT_MS = 30000;
+
 const { stopGroup } = createRequire(import.meta.url)('../build/Release/peer.node');
 
 export async function host(run, spec, spawned) {
@@ -20,6 +23,8 @@ export async function host(run, spec, spawned) {
   const viewers = new Set();
   let controller, renderTimer, child, state;
   let exiting = false;
+  let readyReported = false;
+  let readyTimer;
   const screen = await Screen.create(options, bytes => { if (!exiting) child?.write(bytes); });
   let seq = 0;
   const envelope = { v: 1, run: run.id };
@@ -32,6 +37,12 @@ export async function host(run, spec, spawned) {
     save(run, next);
     state = next;
     broadcast({ type: 'state', state });
+  }
+  function saveReady(wait = READY_RETRY_MS) {
+    readyTimer = undefined;
+    if (exiting || state.ready || state.phase !== 'started') return;
+    try { transition({ ...state, phase: 'ready', ready: true }); }
+    catch { readyTimer = setTimeout(saveReady, wait, Math.min(wait * 2, READY_RETRY_LIMIT_MS)); }
   }
   function render() {
     clearTimeout(renderTimer);
@@ -59,12 +70,13 @@ export async function host(run, spec, spawned) {
     if (op === 'stop') {
       if (state.phase === 'stopping') return state;
       if (!stopGroup(child.fd, child.pid)) return { ...state, stop: 'unverified', cleanup: 'unverified' };
-      transition({ ...state, phase: 'stopping', cleanup: 'unverified' });
+      transition({ ...state, phase: 'stopping', ready: readyReported, cleanup: 'unverified' });
       return state;
     }
     if (state.phase === 'stopping') throw new Error('Stop requested');
     if (op === 'ready') {
-      if (!state.ready) transition({ ...state, phase: 'ready', ready: true });
+      readyReported = true;
+      if (!readyTimer) saveReady();
       return state;
     }
     if (!controller || socket !== controller) throw new Error('Viewer does not control this run');
@@ -118,8 +130,9 @@ export async function host(run, spec, spawned) {
   transition({ phase: 'started', ready: false, hostPid: process.pid, pid: child.pid });
   child.onExit(({ exitCode, signal }) => {
     exiting = true;
+    clearTimeout(readyTimer);
     if (renderTimer) render();
-    transition({ ...state, phase: 'ended', exitCode, signal: signal || null, cleanup: 'unverified' });
+    transition({ ...state, phase: 'ended', ready: readyReported, exitCode, signal: signal || null, cleanup: 'unverified' });
     server.close();
     for (const socket of sockets) { socket.end(); socket.setTimeout(1000, () => socket.destroy()); }
     screen.dispose();

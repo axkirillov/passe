@@ -34,7 +34,7 @@ import { matches, type Identity } from "./session-identity.ts";
 import { lockFolder } from "./folder-lock.ts";
 import { atomic } from "./atomic.ts";
 import { retireLaunch } from "./retire-launch.ts";
-import { sealFirstLaunch, taskRound, type FirstLaunch } from "./first-launch.ts";
+import { checkLateLaunch, sealFirstLaunch, taskRound, type FirstLaunch } from "./first-launch.ts";
 import { noWorkflows, workflowsInUse } from "./workflows-use.ts";
 import { firstLaunchWorkflow, workflowsApi } from "./workflow-services.ts";
 import type { FirstLaunchRun, HandoffRun, PhaseEnd, WorkflowRow } from "./plugin-api.ts";
@@ -530,6 +530,24 @@ export function endFirstLaunch(task: string, expected: string, io: Runtime = run
     run?.ended();
     rmSync(join(round, "failed.md"), { force: true });
     return { ok: true, note };
+  } catch (e) { return { ok: false, why: error(e) }; }
+  finally { release?.(); }
+}
+
+export function routeLateLaunch(task: string, expected: string, io: Runtime = runtime): Result {
+  let release: (() => void) | undefined;
+  try {
+    const round = taskRound(task);
+    release = lockLaunch(round);
+    if (firstLaunchWorkflow(round)) throw new Error("The workflow records its own successor.");
+    const { cwd, expo, pane, pid } = checkLateLaunch(task, expected);
+    const session = io.sessions().find(s => s.address === pane && taskOf(s.cwd) === cwd && s.host?.phase === "ready" &&
+      (pid === undefined || s.pid === pid) && !s.sessionId.startsWith("record:"));
+    if (!session) throw new Error(`${pane} is no longer the ready session of this launch.`);
+    recordSession({ cwd, agent: session.agent, log: logDir(task), previous: expo }, session);
+    publishExpoRoute(round, expo, cwd, session);
+    endSession(task, expo);
+    return { ok: true, note: `${session.worktree} started on ${session.agent}. Its readiness was confirmed late.` };
   } catch (e) { return { ok: false, why: error(e) }; }
   finally { release?.(); }
 }
