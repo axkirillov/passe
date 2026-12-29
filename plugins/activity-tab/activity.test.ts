@@ -201,11 +201,11 @@ console.log("ok   an offer carries its own button, hands its id back, and loses 
   const card = { id: "successor:host/run", state: "attention" as const, title: "First launch not confirmed", exclusiveAction: true };
   const controls = () => host.all().filter(one => /^(act|secondary|fix):/.test(one.dataset.activityControl ?? ""));
   cards.update({ ...card, action: "Retry", secondaryAction: "End without retry" });
-  assert.deepEqual(controls().map(one => one.textContent), ["Retry", "End without retry"]);
+  assert.deepEqual(controls().map(one => one.textContent), ["fix", "Retry", "End without retry"]);
   cards.update({ ...card, title: "First session exited before readiness", action: "Retire" });
-  assert.deepEqual(controls().map(one => one.textContent), ["Retire"]);
+  assert.deepEqual(controls().map(one => one.textContent), ["fix", "Retire"]);
   cards.update({ id: "other", state: "attention", title: "Cleanup failed" });
-  assert.deepEqual(controls().map(one => one.textContent).sort(), ["Retire", "fix"]);
+  assert.deepEqual(controls().map(one => one.textContent).sort(), ["Retire", "fix", "fix"], "an exclusive card stays out of the group");
   controls().find(one => one.textContent === "Retire")!.click();
   assert.deepEqual(choices, ["Retire"]);
 }
@@ -294,4 +294,38 @@ console.log("ok   a standing item comes first, has no dismiss, and is not counte
   sayHost.all().find(one => one.className.split(" ").includes("activity-fix"))!.click();
   assert.equal(fixedNotices[0].error, "notice:# is not there any more", "a notice carries an error id to the fix");
   console.log("ok   a bad notice carries a stable error id");
+}
+
+{
+  const workedHost = new Element();
+  const went: string[] = [];
+  const sent: string[][] = [];
+  const worked = createActivity(workedHost as unknown as HTMLElement, () => 1_000, items => sent.push(items.map(item => item.id)), () => {}, { go: pane => went.push(pane) });
+  worked.offerAction("fix");
+  const labels = () => workedHost.all().filter(one => /^(act|fix|worker):/.test(one.dataset.activityControl ?? "")).map(one => one.textContent);
+  const press = (label: string) => workedHost.all().find(one => one.tag === "button" && one.textContent === label)!.click();
+  const wake = { id: "retry-wake:r", state: "attention" as const, title: "It was not woken", target: "tree", action: "Retry", exclusiveAction: true, error: "wake:tree" };
+  worked.update(wake);
+  assert.deepEqual(labels(), ["fix", "Retry"]);
+  press("fix");
+  assert.deepEqual(sent, [["retry-wake:r"]]);
+  worked.update({ ...wake, worker: { name: "fix-wake", pane: "host/run" } });
+  assert.match(workedHost.textContent, /↻It was not woken.*Session working on it: fix-wake/);
+  assert.deepEqual(labels(), ["go to it", "Retry"], "a linked card keeps Retry and offers its session instead of fix");
+  press("go to it");
+  assert.deepEqual(went, ["host/run"]);
+  worked.update(wake);
+  assert.doesNotMatch(workedHost.textContent, /Session working on it/);
+  assert.deepEqual(labels(), ["fix", "Retry"], "fix can be pressed again once the session has ended");
+  worked.update({ ...wake, state: "running", title: "Retrying wake", action: undefined });
+  assert.match(workedHost.textContent, /Retrying wake/);
+  worked.update({ id: wake.id, state: "attention", title: "", gone: true });
+
+  const worker = { name: "fix-two", pane: "host/two" };
+  worked.update({ id: "a", state: "attention", title: "First", worker });
+  worked.update({ id: "b", state: "attention", title: "Second", worker });
+  worked.update({ id: "c", state: "attention", title: "Third" });
+  assert.equal(workedHost.all().filter(one => one.className.split(" ").includes("activity-group")).length, 1, "failures one session works on share an item, apart from the others");
+  assert.equal(workedHost.textContent.match(/Session working on it: fix-two/g)?.length, 1);
+  console.log("ok   a linked failure names its session, offers go to it, and returns to normal without it");
 }

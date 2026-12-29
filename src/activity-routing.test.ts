@@ -45,6 +45,7 @@ const vmApi = runInNewContext(ts.transpileModule(listeners.join(";\n") + ";\n({ 
   randomUUID: () => "notice-one",
   activities: { hooks: () => activityHooks },
   pluginActivityApi,
+  errorsWorked: { show: (update: unknown) => sent.push(["line:activity", update]), dismissed: (id: string) => hookEvents.push(`closed:${id}`) },
   reloadActivityPlugins: async () => activityHooks,
   updateOffers: new Map([["update:local", "local"]]),
   updateCards: { restart: false },
@@ -170,7 +171,7 @@ take({ sender: tracker }, "error-ledger:t1");
 dismiss({ sender: tracker }, "custom:1");
 take({ sender: line }, "ignored");
 await new Promise<void>((done) => setImmediate(done));
-assert.deepEqual(hookEvents, ["action:error-ledger:t1", "dismiss:custom:1"]);
+assert.deepEqual(hookEvents, ["closed:custom:1", "action:error-ledger:t1", "dismiss:custom:1"]);
 assert.ok(stderrLines.some((line) => line.includes("plugin broken activity hook failed:") && line.includes("action boom")));
 take({ sender: line }, "successor:/round", true, "current");
 take({ sender: tracker }, "successor:/round", true, "stale");

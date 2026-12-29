@@ -153,7 +153,7 @@ const api = runInContext(ts.transpileModule(functions.join("\n") + "\n({backgrou
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
 }).outputText, createContext({
   randomUUID: () => `cleanup-${notices.length}`,
-  trackerView: { webContents: { send: (_channel: string, item: ActivityUpdate) => notices.push(item) } },
+  errorsWorked: { show: (item: ActivityUpdate) => notices.push(item) },
   activities: { hooks: () => [] },
   pluginActivityApi: { taskHome: "", post: (item: ActivityUpdate) => notices.push(item) },
 }));

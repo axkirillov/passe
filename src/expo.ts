@@ -20,7 +20,7 @@ import type { Identity } from "./session-identity.ts";
 import { workflowsInUse } from "./workflows-use.ts";
 import { unsettingSessionMarkers } from "./session-markers.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
-import { hostUnconfirmed, inspectHosts, isHost, launchHost, newHostAddress, stopHost, type HostState } from "./session-host.ts";
+import { hostUnconfirmed, inspectHost, inspectHosts, isHost, launchHost, newHostAddress, stopHost, type HostState } from "./session-host.ts";
 import { recordFailed, recordLaunch, recordProcess } from "./launch-record.ts";
 import { recordDir, type SessionRecord } from "./session-record.ts";
 import { readStateText } from "./state-file.ts";
@@ -192,13 +192,9 @@ function expoLastWords(found: Pick<Expo, "agent" | "sessionId" | "cwd">): string
   catch { return undefined; }
 }
 
-export function endExpo(found: Pick<Expo, "address">): void {
-  if (found.address) closeExpoPane(found.address);
-}
-
 const closedMark = "expo-closed";
 
-export type Ending = Pick<Expo, "cwd" | "address"> & { dir?: string };
+export type Ending = Pick<Expo, "cwd" | "address"> & { dir?: string; pid?: number };
 
 export function finishExpo(found: Ending): void {
   endExpo(found);
@@ -314,10 +310,18 @@ export function routedExpos(names: readonly string[] = roundIds()): ExpoCandidat
   });
 }
 
-export function closeExpoPane(address: string): void {
+function hostedExpoExited(found: Ending, phase: HostState["phase"], alive: (pid: number) => boolean): boolean {
+  if (phase === "ended" || phase === "launch-error") return true;
+  return hostUnconfirmed({ phase }) && !!found.pid && !onMachine(found.cwd) && !alive(found.pid);
+}
+
+export function endExpo(found: Ending): void {
+  const { address } = found;
+  if (!address) return;
   if (isHost(address)) {
-    if (!stopHost(address)) throw new Error("The expo run has not confirmed exit.");
-    return;
+    if (stopHost(address)) return;
+    if (hostedExpoExited(found, inspectHost(address).phase, running)) return;
+    throw new Error("The expo run has not confirmed exit.");
   }
   try { multiplexer(backendOf(address)).closeSession(sessionOf(address)); }
   catch {}
@@ -342,8 +346,8 @@ export function verdict(
   if (candidate.hostPhase === null) {
     if (!alive(candidate.pid)) return "exited";
   } else {
-    if (candidate.hostPhase === "ended" || candidate.hostPhase === "launch-error") return "exited";
-    if (hostUnconfirmed({ phase: candidate.hostPhase })) return onMachine(candidate.cwd) || alive(candidate.pid) ? "running" : "exited";
+    if (hostedExpoExited(candidate, candidate.hostPhase, alive)) return "exited";
+    if (hostUnconfirmed({ phase: candidate.hostPhase })) return "running";
   }
   if (candidate.address) return startFailedAt(candidate.dir) <= now - failedStartGrace ? "failed" : "running";
   return now - candidate.started >= expoLimit ? "overdue" : "running";

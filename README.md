@@ -105,7 +105,7 @@ passe park <worktree>
 passe schedule <worktree>… --at '<time>'
 passe schedule <worktree>… --until '<command>' --waiting-on '<plain words>' [--every <span>]
 passe schedule <worktree>… --when '<plain words>'
-passe unpark <worktree>
+passe unpark <worktree> [--message <file.md | text>]
 passe card status
 passe send <worktree> --message <file.md | text>
 passe move /existing/worktree
@@ -115,7 +115,8 @@ passe open --repo /absolute/repository --create-work-tree semantic-name --agent 
 
 `handoff` starts fresh and needs a message: where the session stopped and what comes next. `park <worktree>`
 asks another running session to park, as the row menu's Park does; `unpark <worktree>` brings a
-parked or scheduled session back on the model it was parked on, as Wake now does.
+parked or scheduled session back on the model it was parked on, as Wake now does. With `--message` the new session
+also gets the file's text, or the text itself, after its note; one sent from inside a session says which session wrote it.
 `card status` prints the cards of the calling session, and of the sessions it continues, that outlive a session, with
 their state: queued, on screen, or closed with the outcome.
 `send <worktree> --message <file.md | text>` delivers the file's text, or the text itself, to another running session as its
@@ -1135,7 +1136,17 @@ several, it is **N failures**, and lists each one with its title, what it was ab
 The item has one ×, which dismisses every failure in it. When a plugin offers an error action, the
 item also has that action's button, which hands all of its failures to the plugin at once. The item
 then says *Starting* and keeps those failures together; a failure that comes after the press starts
-a new item. Passe ships no error action of its own: with no plugin, there is only ×.
+a new item. Passe ships no error action of its own: with no plugin, there is only ×. A failure with
+its own exclusive button, such as **Retry** on *It was not woken*, stays an item of its own and has
+the action's button beside it.
+
+**A failure a session is working on says so.** Its mark becomes `↻`, it says *Session working on it*
+with the session's name, and **go to it** opens that session. The failure's own buttons, such as
+**Retry**, stay. Passe links the session that the error action starts. Any other session can link
+itself: `passe errors` lists the open failures with their ids, and `passe errors take <id>` links the
+calling session. The link follows the task through a handoff. When the session ends or is parked, the
+failure goes back to normal. Finishing the task removes a one-time failure; one that has its own
+button stays until its cause is gone. Links are kept in `~/.passe/error-work/`.
 
 A detail longer than three lines is cut to three, with **more** to open the rest and **less** to
 close it again.
@@ -1416,7 +1427,8 @@ export const errorAction = {
      `{ reports, task, worktree, dir, pane }` (each report carrying its stable `error` id).
    - `onTaskDone(event, passe)` runs when a task finishes via Done, with `{ task }`.
 
-   `passe` gives `{ taskHome, post(update), harnessEnabled(id), settingsProblems(dir) }`.
+   `passe` gives `{ taskHome, post(update), harnessEnabled(id), settingsProblems(dir), linksErrors }`.
+   `linksErrors` is true when Passe itself shows which session works on a failure, so a plugin need not.
    `settingsProblems(dir)` checks the `plugin.json` in `dir` against the `settings.schema.json`
    there and returns the problems, or an empty list when either file is missing. An updater can
    use it on a staged build before it swaps the build in. `post` sends an `ActivityUpdate` straight to the
@@ -2641,6 +2653,10 @@ these actions.
 - **Wake now** or `passe unpark <worktree>` starts a fresh session with the handoff prompt
   and note on the saved model and effort. Choose another model and effort from the menu
   to override them. An unavailable model falls back to the harness default.
+- **Wake with a message…** or `passe unpark <worktree> --message <file.md | text>` does the same
+  and adds your message after the note. In the field, `↵` wakes, `⇧↵` adds a line and `Esc` goes back.
+  If the wake fails, passe keeps the message for the next wake or **Retry**, and shows it when you open the field again.
+  Send an empty field to wake without it.
 - **Forget** removes the pending start and keeps the note and worktree on disk.
 - **Archive it** saves the Git state and removes the worktree. See
   [Archiving a parked session](#archiving-a-parked-session).

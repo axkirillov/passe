@@ -20,6 +20,8 @@ export type PluginSession = {
   workflow?: { name: string; phase: string; status: string; why?: string };
 };
 
+export type ActivityWorker = { name: string; pane?: string };
+
 export type ActivityUpdate = {
   id: string;
   title: string;
@@ -33,6 +35,7 @@ export type ActivityUpdate = {
   exclusiveAction?: boolean;
   pane?: string;
   error?: string;
+  worker?: ActivityWorker;
   gone?: true;
   quiet?: true;
 };
@@ -117,6 +120,7 @@ export type PluginAskCard = { kind: string; wakeOnAnswer?: boolean; open(ctx: As
 export type PluginActivityApi = {
   harnessEnabled(id: string): boolean;
   taskHome: string;
+  linksErrors?: true;
   post(update: ActivityUpdate): void;
   settingsProblems(dir: string): string[];
 };
@@ -272,6 +276,7 @@ export type LineParked = LineLinks & {
   provider?: string;
   effort?: string;
   wake?: object;
+  message?: { text: string; from?: string };
   waitGroup?: string;
   waitText?: string;
   waitStalled?: string;
@@ -465,11 +470,11 @@ export type LinePanelApi = {
   reviveStray(sessionId: string): Promise<Said>;
   restore(sessionId: string): void;
   forget(sessionId: string): void;
-  unpark(key: string, choice: ModelPick): Promise<Said>;
+  unpark(key: string, choice: ModelPick, message?: string): Promise<Said>;
   forgetParked(key: string): void;
   archiveParked(key: string): Promise<Said>;
   parkScheduled(key: string, agent: string, sessionId: string): Promise<Said>;
-  wakeScheduled(key: string): Promise<Said>;
+  wakeScheduled(key: string, message?: string): Promise<Said>;
   askWake(): void;
   parkedTask(key: string): Promise<Said>;
   parkedLog(key: string): Promise<Said>;

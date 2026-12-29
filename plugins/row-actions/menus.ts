@@ -15,10 +15,11 @@ const copyName: Item = { kind: "act", label: "Copy name", act: "copyName" };
 const digits = [..."1234567890"];
 
 export function withKeys(items: Item[]): Item[] {
-  const taken = new Set<string>();
+  const chosen = (item: Item) => item.kind === "separator" || item.kind === "note" ? undefined : item.key;
+  const taken = new Set(items.flatMap((item) => chosen(item) ?? []));
   return items.map((item): Item => {
     if (item.kind === "separator" || item.kind === "note") return item;
-    const key = [...item.label.toLowerCase()].find((letter) => /[a-z]/.test(letter) && !taken.has(letter)) ?? digits.find((digit) => !taken.has(digit));
+    const key = item.key ?? [...item.label.toLowerCase()].find((letter) => /[a-z]/.test(letter) && !taken.has(letter)) ?? digits.find((digit) => !taken.has(digit));
     if (key) taken.add(key);
     const keyed = key ? { ...item, key } : item;
     return keyed.kind === "submenu" ? { ...keyed, items: withKeys(keyed.items) } : keyed;
@@ -53,6 +54,7 @@ export function scheduledItems(links: readonly Link[] = []): Item[] {
     opens(links, parkedOpens),
     { kind: "separator" },
     { kind: "act", label: "Wake now", act: "wakeNow" },
+    { kind: "act", label: "Wake with a message…", act: "wakeNowWith", key: "m" },
     { kind: "act", label: "Park it", act: "parkScheduled" },
     { kind: "act", label: "Archive it", act: "archiveParked" },
     { kind: "act", label: "Forget", act: "forgetParked" },
@@ -64,7 +66,10 @@ export function scheduledItems(links: readonly Link[] = []): Item[] {
 export function parkedItems(links: readonly Link[] = [], was?: ParkedOn): Item[] {
   const asItWas = was && models.length ? parkedPick(was) : undefined;
   return withKeys([
-    ...(asItWas ? [{ kind: "act", label: "Wake now", act: `wake:${asItWas.model}:${asItWas.effort}` } satisfies Item] : []),
+    ...(asItWas ? [
+      { kind: "act", label: "Wake now", act: `wake:${asItWas.model}:${asItWas.effort}` },
+      { kind: "act", label: "Wake with a message…", act: `wakeWith:${asItWas.model}:${asItWas.effort}`, key: "m" },
+    ] satisfies Item[] : []),
     opens(links, parkedOpens),
     { kind: "separator" },
     ...(models.length ? [] : noModels),

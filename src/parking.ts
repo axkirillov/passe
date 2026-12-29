@@ -15,7 +15,7 @@ import { workflowsInUse } from "./workflows-use.ts";
 import type { Owner } from "./session-identity.ts";
 import type { Recovery } from "./plugin-api.ts";
 import { endSession, rememberSession, taskIdFor } from "./task-history.ts";
-import { forget, keyOf, noted, notePath, parked, pendingIntent, pendingRequest, read, sameOwner, scheduleOn, settled, waiting as waitingStops, wakeOf, type Asking, type Parked, type Wake } from "./parked.ts";
+import { forget, keyOf, leaveMessage, noted, notePath, parked, pendingIntent, pendingRequest, read, sameOwner, scheduleOn, settled, waiting as waitingStops, wakeOf, type Asking, type Parked, type Wake, type WakeWords } from "./parked.ts";
 import { backendOf } from "./multiplexer.ts";
 import { onMachine } from "./machine.ts";
 import { endUnstartedLaunch, readRecord, recordsAt } from "./session-record.ts";
@@ -219,7 +219,14 @@ export function wakeMessage(record: Parked, report = cardReport(record, record.w
   const note = notePath(record.key);
   const transcript = record.transcript && existsSync(record.transcript) ? record.transcript : undefined;
   const head = openingMessage({ kind: "wake", log: record.log, task: record.task, transcript });
-  return `${head ? `${head}\n\n` : ""}${note} is the instruction the parked session left for whoever picks it up — start there.${waiting()?.wokenBecause(record) ?? ""}${report ? `\n\n${report}` : ""}`;
+  return `${head ? `${head}\n\n` : ""}${note} is the instruction the parked session left for whoever picks it up — start there.${waiting()?.wokenBecause(record) ?? ""}${report ? `\n\n${report}` : ""}${record.message ? `\n\n${wakeWords(record.message)}` : ""}`;
+}
+
+function wakeWords({ text, from }: WakeWords): string {
+  const said = from
+    ? `Message from the session in ${from}, sent with passe unpark. That session wrote it; the user did not type it.`
+    : "The user woke this session with the message below. Where it differs from the note, follow the message.";
+  return `${said}\n\n${text}`;
 }
 
 function samePark(selected: Parked, current: Parked | undefined): current is Parked {
@@ -237,14 +244,14 @@ async function withWakeLock(key: string, work: () => Promise<Result>): Promise<R
   } finally { release?.(); }
 }
 
-export async function unpark(record: Parked, choice: ModelPick, launch = openSession): Promise<Result> {
+export async function unpark(record: Parked, choice: ModelPick, launch = openSession, message?: WakeWords): Promise<Result> {
   if (!existsSync(record.cwd)) {
     return { ok: false, why: `${record.cwd} is not there any more, so there is nothing to open it in.` };
   }
   return withWakeLock(record.key, async () => {
     const current = read(record.key);
     if (!samePark(record, current)) return { ok: false, why: "That session is no longer available to wake." };
-    return launchWake(current, choice, launch);
+    return launchWake((message && leaveMessage(current.key, message)) ?? current, choice, launch);
   });
 }
 
@@ -318,8 +325,8 @@ async function launchWake(record: Parked, choice: ModelPick, launch: typeof open
   return { ok: true, note: `${record.worktree} is back.${workflow ? "" : workflowHandedTo(record, result.session)}` };
 }
 
-export function wakeAsParked(record: Parked, launch?: typeof openSession): Promise<Result> {
-  return unpark(record, parkedPick(record), launch);
+export function wakeAsParked(record: Parked, launch?: typeof openSession, message?: WakeWords): Promise<Result> {
+  return unpark(record, parkedPick(record), launch, message);
 }
 
 export function workflowHandedTo(from: Owner, to: Session): string {

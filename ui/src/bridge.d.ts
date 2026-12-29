@@ -150,11 +150,11 @@ declare const passe: {
   onMenuClose(handler: () => void): void;
   restore(sessionId: string): void;
   forget(sessionId: string): void;
-  unpark(key: string, choice: ModelPick): Promise<Woken>;
+  unpark(key: string, choice: ModelPick, message?: string): Promise<Woken>;
   forgetParked(key: string): void;
   archiveParked(key: string): Promise<Woken>;
   parkScheduled(key: string, agent: Agent, sessionId: string): Promise<Woken>;
-  wakeScheduled(key: string): Promise<Woken>;
+  wakeScheduled(key: string, message?: string): Promise<Woken>;
   askWake(): void;
   parkedTask(key: string): Promise<Woken>;
   parkedLog(key: string): Promise<Woken>;
