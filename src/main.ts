@@ -229,7 +229,7 @@ import { roundFileContext } from "./linked-files.ts";
 import { focus, killSession, respawn } from "./multiplexer.ts";
 import type { Sent } from "./plugin-api.ts";
 import { isHost, type SlowHost } from "./session-host.ts";
-import { leftTheLine, pasteLater, receipt, sizeOf, stillWorking, type SendLater } from "./send.ts";
+import { leftTheLine, pasteLater, receipt, rowNow, sizeOf, stillWorking, type SendLater } from "./send.ts";
 import { oneSendAtATime } from "./send-turns.ts";
 import { usageMonitor, usageProviderIn, type UsageSection } from "./usage.ts";
 
@@ -3371,18 +3371,24 @@ function main() {
     const { transcript, from } = transcriptEnd(session);
     const sent = await pasteLater(session.address, text);
     if (sent.ok) void confirmReceipt(session, transcript, from, text, what);
-    else if (sent.uncertain && unconfirmed) unconfirmed(transcript ? receipt({ file: transcript, from, text }, busyOf(session)) : Promise.resolve(false));
+    else if (sent.uncertain && unconfirmed) unconfirmed(receipt({ file: transcript ?? (() => transcriptEnd(rowNow(freshLine()?.sessions, session) ?? session).transcript), from, text }, busyOf(session)));
     return sent;
   }
 
   function busyOf(session: Session): () => boolean {
-    return () => stillWorking(freshLine()?.sessions.find((s) => s.sessionId === session.sessionId));
+    return () => {
+      const row = rowNow(freshLine()?.sessions, session);
+      return row?.status === "starting" || stillWorking(row);
+    };
   }
 
-  async function confirmReceipt(session: Session, transcript: string | undefined, from: number, text: string, what: string) {
-    if (transcript && await receipt({ file: transcript, from, text }, busyOf(session))) return;
+  async function confirmReceipt(session: Session, known: string | undefined, from: number, text: string, what: string) {
+    let transcript = known;
+    const find = () => transcript ??= transcriptEnd(rowNow(freshLine()?.sessions, session) ?? session).transcript;
+    if (await receipt({ file: find, from, text }, busyOf(session))) return;
     const ending = text === archiveMessage(false) || text === archiveMessage(true);
-    if (leftTheLine(freshLine()?.sessions, session.sessionId, ending)) return;
+    const sessions = freshLine()?.sessions;
+    if (leftTheLine(sessions, rowNow(sessions, session)?.sessionId ?? session.sessionId, ending)) return;
     process.stderr.write(
       `passe: no receipt from ${session.worktree} (pid ${session.pid}) for ${what}; transcript ${transcript ?? "none"} from byte ${from}; first line: ${text.split("\n")[0]}\n`,
     );

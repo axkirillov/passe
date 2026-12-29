@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import type { Session } from "./line.ts";
 import { binary } from "./fixture-tmux.ts";
-import { landed, leftTheLine, paste, pasteLater, receipt, receiptMark, sizeOf, stillWorking } from "./send.ts";
+import { landed, leftTheLine, paste, pasteLater, receipt, receiptMark, rowNow, sizeOf, stillWorking } from "./send.ts";
 
 let fails = 0;
 
@@ -38,6 +38,13 @@ const waited = receipt({ file: transcript, from: late, text: "held while busy" }
 setTimeout(() => appendFileSync(transcript, `${JSON.stringify({ message: { role: "user", content: "held while busy" } })}\n`), 150);
 check("a busy session gets more time", await waited, true);
 
+const unborn = join(home, "unborn.jsonl");
+let lookups = 0;
+const early = receipt({ file: () => ++lookups > 5 ? unborn : undefined, from: 0, text: "sent while starting" }, () => lookups < 20, quick);
+setTimeout(() => writeFileSync(unborn, `${JSON.stringify({ message: { role: "user", content: "sent while starting" } })}\n`), 100);
+check("a message sent before the transcript exists is found once it appears", await early, true);
+check("a transcript that never appears gives no receipt", await receipt({ file: () => undefined, from: 0, text: "never sent" }, () => false, quick), false);
+
 const row = (extra: Partial<Session>) => ({ sessionId: "s1", status: "busy", ...extra }) as Session;
 check("a running tool counts as working, as a pi turn holds a typed message until its tools finish", stillWorking(row({ status: "shell" })), true);
 check("a session between turns is not working", stillWorking(row({ status: "idle" })), false);
@@ -45,6 +52,10 @@ check("a session no longer on the line has left", leftTheLine([row({ sessionId: 
 check("a session handing off has left", leftTheLine([row({ handingOff: "pi" })], "s1"), true);
 check("a session still running has not left", leftTheLine([row({})], "s1"), false);
 check("a line not read yet says nothing about leaving", leftTheLine(undefined, "s1"), false);
+
+const sentTo = row({ sessionId: "record:r1", address: "host/1", pid: 7 });
+check("a session that got its real id is still the one the message went to", rowNow([row({ sessionId: "real", address: "host/1", pid: 7 })], sentTo)?.sessionId, "real");
+check("another process in the same pane is not", rowNow([row({ sessionId: "real", address: "host/1", pid: 8 })], sentTo), undefined);
 
 delete process.env.TMUX;
 delete process.env.TMUX_PANE;
