@@ -9,9 +9,10 @@ import { launchedInPane } from "./fixture-records.ts";
 import { lineOf } from "./line.ts";
 import { withWorkflows } from "../plugins/workflows/line-workflows.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
-import { checkRecords } from "./record-check.ts";
+import { checkRecords, realCheckIo } from "./record-check.ts";
 import { hostAddress, type HostState } from "./session-host.ts";
-import { beginLeaving, readRecord, type Intent, type Step } from "./session-record.ts";
+import { finishStep } from "./record-steps.ts";
+import { advanceLeaving, beginLeaving, readRecord, type Intent, type Step } from "./session-record.ts";
 import type { Run } from "../plugins/workflows/workflow-run.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-host-exit-notices-"));
@@ -56,6 +57,34 @@ try {
   assert.deepEqual(gone(), visible, "asking to stop is not a confirmed close, and a launch error is not an expected exit");
   settle();
   assert.deepEqual(gone(), visible);
+
+  const raced = stopped(["schedule", "noted"]);
+  const line = scan();
+  const beforeParking = readRecord(raced)!;
+  finishStep({ agent: beforeParking.agent, sessionId: raced, recordId: raced, pid: 0 }, "parked", "scheduled", {}, line.hostFacts);
+  const parked = readRecord(raced)!;
+  assert.deepEqual([parked.state, parked.run.expectedExit], ["parked", true]);
+  checkRecords({ ...snapshot, line }, Date.now(), { ...realCheckIo, records: () => [beforeParking] });
+  assert.deepEqual(readRecord(raced), parked, "a check that read the session before it was parked leaves the parked record alone");
+  assert.ok(!gone().includes(raced), "a scheduled session does not show under Lost when a check overlaps its parking");
+
+  const checkedFirst = stopped(["schedule", "noted"]);
+  const checkedLine = scan();
+  const answer = host.inspect;
+  host.inspect = pane => {
+    checkRecords({ ...snapshot, line: checkedLine });
+    return exits.get(pane)!;
+  };
+  finishStep({ agent: beforeParking.agent, sessionId: checkedFirst, recordId: checkedFirst, pid: 0 }, "parked", "scheduled");
+  host.inspect = answer;
+  assert.deepEqual([readRecord(checkedFirst)?.state, readRecord(checkedFirst)?.run.expectedExit], ["parked", true], "parking that overlaps a check keeps the exit expected");
+
+  const closing = stopped(["close", "asked"]);
+  const beforeNoted = readRecord(closing)!;
+  const seenClosing = scan();
+  assert.ok(advanceLeaving(closing, "noted", { cause: "passe archive ran", by: "window" }).ok);
+  checkRecords({ ...snapshot, line: seenClosing }, Date.now(), { ...realCheckIo, records: () => [beforeNoted] });
+  assert.deepEqual([readRecord(closing)?.state, readRecord(closing)?.run.expectedExit], ["archived", true], "an exit is settled from the step the session has reached, not the one the check read");
 
   const retried = join(home, "retried-handoff");
   const failedPane = hostAddress(randomUUID());
