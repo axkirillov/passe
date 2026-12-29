@@ -185,11 +185,15 @@ console.log("ok   an offer carries its own button, hands its id back, and loses 
   const host = new Element();
   const choices: [string | undefined, boolean][] = [];
   const cards = createActivity(host as unknown as HTMLElement, () => 1_000, () => {}, (item, secondary) => choices.push([item.actionRecord, secondary]));
-  cards.update({ id: "failed:/a", state: "attention", title: "First launch not confirmed", action: "Retry", secondaryAction: "End without retry", actionRecord: "attempt" });
+  const launch = { id: "failed:/a", state: "attention" as const, title: "First launch not confirmed", action: "Retry", secondaryAction: "End without retry", actionRecord: "attempt" };
+  cards.update(launch);
   const actions = () => host.all().filter(one => one.className.split(" ").includes("activity-act"));
   assert.deepEqual(actions().map(one => one.textContent), ["Retry", "End without retry"]);
   actions()[0].click();
   cards.update({ id: "unrelated", state: "attention", title: "Cleanup failed" });
+  assert.deepEqual(actions().map(one => one.textContent), ["Retry…", "End without retry"], "an update to another card does not answer the press");
+  assert.deepEqual(actions().map(one => one.disabled), [true, true], "one choice at a time");
+  cards.update(launch);
   assert.deepEqual(actions().map(one => one.textContent), ["Retry", "End without retry"]);
   actions()[1].click();
   assert.deepEqual(choices, [["attempt", false], ["attempt", true]]);
