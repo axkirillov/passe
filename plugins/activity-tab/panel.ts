@@ -38,11 +38,15 @@ const css = `
 `;
 
 const detailLines = 3;
+const pressedMs = 10_000;
+const heldMs = 2_000;
 
 export type ActivityOptions = { tabbed?: boolean; onCount?: (live: number) => void; onDismiss?: (item: Activity) => void; go?: (pane: string) => void };
 
 export function createActivity({ store, stableError }: Pick<PanelApi["activity"], "store" | "stableError">, host: HTMLElement, now: () => number = Date.now, fix?: (items: Activity[]) => void, act?: (item: Activity, secondary: boolean) => void, options: ActivityOptions = {}) {
   const fixing = new Map<string, number>();
+  const pressed = new Map<string, { secondary: boolean; at: number }>();
+  let heldAt: number | undefined;
   let actionLabel: string | undefined;
   const opened = new Set<string>();
   let batches = 0;
@@ -59,13 +63,23 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
   host.setAttribute("aria-label", "Activity");
   host.append(content, announcer);
 
+  const hold = (event: PointerEvent) => { if (event.button === 0) heldAt = now(); };
+  const release = () => setTimeout(() => {
+    if (heldAt === undefined) return;
+    heldAt = undefined;
+    render();
+  }, 0);
+  host.addEventListener("pointerdown", hold);
+  document.addEventListener("pointerup", release);
+  document.addEventListener("pointercancel", release);
+
   function button(label: string, key: string, act: () => void, text = label): HTMLButtonElement {
     const el = document.createElement("button");
     el.type = "button";
     el.textContent = text;
     el.dataset.activityControl = key;
     el.setAttribute("aria-label", label);
-    el.addEventListener("click", () => { act(); render(); });
+    el.addEventListener("click", () => { heldAt = undefined; act(); render(); });
     return el;
   }
 
@@ -145,8 +159,15 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
     if (!act || !item.action) return [];
     function take(label: string, secondary: boolean) {
       const key = secondary ? "secondary" : "act";
-      const control = button(`${label}: ${item.title}`, `${key}:${item.id}`, () => act!(item, secondary), label);
+      const press = pressed.get(item.id);
+      const busy = press?.secondary === secondary;
+      const control = button(`${label}: ${item.title}`, `${key}:${item.id}`, () => {
+        pressed.set(item.id, { secondary, at: now() });
+        act!(item, secondary);
+      }, busy ? `${label}…` : label);
       control.className = "activity-act button";
+      control.disabled = !!press;
+      if (busy) control.setAttribute("aria-busy", "true");
       return control;
     }
     const actions = [take(item.action, false)];
@@ -268,11 +289,13 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
   }
 
   function render() {
+    if (heldAt !== undefined && now() - heldAt < heldMs) return;
+    for (const [id, { at }] of pressed) if (now() - at >= pressedMs) pressed.delete(id);
     const recent = store.recent();
     const live = standingFirst(store.live());
     const running = recent.filter(item => item.state === "running").length;
     const attention = recent.filter(item => item.state === "attention" && !item.dismissed).length;
-    const stamp = JSON.stringify([actionLabel, recent, live.map(item => item.id), [...fixing.entries()], [...opened], history, attentionOnly, collapsed, running ? Math.floor(now() / 1000) : 0]);
+    const stamp = JSON.stringify([actionLabel, recent, live.map(item => item.id), [...fixing.entries()], [...pressed.entries()], [...opened], history, attentionOnly, collapsed, running ? Math.floor(now() / 1000) : 0]);
     if (stamp === signature) return;
     signature = stamp;
     const focused = document.activeElement instanceof HTMLElement && host.contains(document.activeElement)
@@ -339,6 +362,7 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
     if (item.state === "success" && item.quiet) item = { ...item, gone: true };
     const prior = store.recent().find(one => one.id === item.id);
     if (item.worker) fixing.delete(item.id);
+    pressed.delete(item.id);
     store.update(item);
     if (!item.gone && (!prior || prior.state !== item.state)) announcer.textContent = `${item.title}. ${item.detail ?? ""}`;
     render();
@@ -355,7 +379,12 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
       if (!words) return;
       update({ id: `notice-${now()}-${++sequence}`, title: bad ? "Needs attention" : "Done", state: bad ? "attention" : "success", detail: words, error: stableError("notice", words) });
     },
-    dispose: () => clearInterval(timer),
+    dispose: () => {
+      clearInterval(timer);
+      host.removeEventListener("pointerdown", hold);
+      document.removeEventListener("pointerup", release);
+      document.removeEventListener("pointercancel", release);
+    },
   };
 }
 
