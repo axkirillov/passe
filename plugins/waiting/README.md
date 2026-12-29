@@ -108,7 +108,8 @@ Activity shows progress. If a host cannot confirm a launch, choose **Retry** on
 worker slot before allowing a retry. It also allows one when the worker is known to have
 exited and no process of that run is left. If the host is unreachable, the run is missing
 or the worker may still start, Passe keeps the note and the card says
-**Retry did not wake it** with the reason.
+**Retry did not wake it** with the reason and counts repeated tries. If the session host on that
+machine is outdated, the card says so and Activity offers its **Update** again.
 
 ## Background jobs and unanswered relays
 

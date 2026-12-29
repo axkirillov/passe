@@ -44,6 +44,16 @@ export function wakeNotice(record: SessionRecord, state: HostState, records: rea
   return { record: record.id, pane, key: park.key, worktree: park.worktree, detail: record.reason ?? hostDetail(state) };
 }
 
+export function refusedRetry(wake: FailedWake, why: string, tries: number, outdatedMachine?: string): ActivityUpdate {
+  const remedy = outdatedMachine
+    ? `The session host on ${outdatedMachine} is outdated and may not be able to settle this launch. Update it with its Activity card, then press Retry again.\n`
+    : "";
+  return {
+    id: `retry-wake:${wake.record}`, state: "attention", title: `Retry did not wake it${tries > 1 ? ` (${tries} tries)` : ""}`, target: wake.worktree,
+    detail: remedy + why, action: "Retry", exclusiveAction: true, error: `wake:${wake.key}`,
+  };
+}
+
 export function wakeUpdates(wakes: readonly FailedWake[], reported: Set<string>): ActivityUpdate[] {
   const updates: ActivityUpdate[] = [];
   const pending = new Set(wakes.map(wake => wake.record));
