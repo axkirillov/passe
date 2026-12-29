@@ -69,6 +69,11 @@ function commandOf(pid: number): string | null {
 }
 
 export function read(lookup = holderOf, command = commandOf): Look {
+  const first = lookOnce(lookup, command);
+  return first.held === "nobody" ? lookOnce(lookup, command) : first;
+}
+
+function lookOnce(lookup: (file: string) => Holder, command: (pid: number) => string | null): Look {
   let holder = lookup(windowFile());
   const missing = "why" in holder;
   if (missing) {
