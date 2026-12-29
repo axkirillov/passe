@@ -10,16 +10,16 @@ import { dirname, join } from "node:path";
 
 import { workflowActivityUpdates, type Block } from "../plugins/workflows/blocked-workflows.ts";
 import { expoIdentity, markUnrouted } from "./expo.ts";
-import { firstLaunchUpdates, type FirstLaunch } from "./first-launch.ts";
+import { firstLaunchUpdates, lateLaunches, launchStillRunning, type FirstLaunch } from "./first-launch.ts";
 import { plantWorkflows } from "./fixture-workflows.ts";
-import { endFirstLaunch, retryFirstLaunch, retryWorkflow, startSession, tickWorkflows, type Runtime } from "./lifecycle.ts";
+import { endFirstLaunch, retryFirstLaunch, retryWorkflow, routeLateLaunch, startSession, tickWorkflows, type Runtime } from "./lifecycle.ts";
 import { lineOf, plainText, type Session } from "./line.ts";
 import { claim, start } from "./log.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
 import { roundDir, workflowsDir } from "./paths.ts";
 import { checkRecords } from "./record-check.ts";
 import { hostAddress, type HostState } from "./session-host.ts";
-import { changeState, createRecord, readRecord, recordDir, recordsAt } from "./session-record.ts";
+import { allRecords, changeState, createRecord, readRecord, recordDir, recordsAt } from "./session-record.ts";
 import { gatherSessions } from "./sessions-cli.ts";
 import { transcriptFile } from "../plugins/claude/transcript.ts";
 import { snapshot } from "../plugins/workflows/workflow.ts";
@@ -236,8 +236,77 @@ try {
     assert.equal(scan().firstLaunches, undefined);
     assert.equal(firstLaunchUpdates([], reported)[0]?.gone, true);
   }
+  {
+    const task = "20261229-133205-quota-after-session-start";
+    const round = roundDir(task);
+    const cwd = join(home, "worktrees", "sample", task);
+    mkdirSync(cwd, { recursive: true });
+    mkdirSync(round, { recursive: true });
+    start(task, "Original request");
+    const expo = { agent: "claude" as const, started: Date.now(), cwd: home, pid: 102, sessionId: randomUUID() };
+    createRecord({ origin: "launched", agent: expo.agent, harnessId: expo.sessionId, state: "live", run: { worktree: home, startedAt: expo.started, pid: expo.pid } }, { cause: "expo", by: "window" });
+    const file = transcriptFile(expo.sessionId, home);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, "{}\n");
+    writeFileSync(join(round, "accepted.md"), "Original request\n");
+    writeFileSync(join(round, "expo.json"), JSON.stringify(expo));
+    const started: HostState = { phase: "started", ready: false, pid: 301 };
+    let launches = 0;
+    host.launch = address => {
+      launches++;
+      states.set(address, started);
+      const record = recordsAt(cwd)[0];
+      writeFileSync(join(recordDir(record.id), "report.json"), JSON.stringify({ at: Date.now(), harnessId: record.harnessId, event: "SessionStart", ended: false }));
+      return started;
+    };
+    const io: Runtime = {
+      sessions: () => scan().sessions, backend: () => "session-host", validate: path => path,
+      tmux: () => assert.fail(), received: () => assert.fail(), cont: () => assert.fail(),
+      inPane: () => "running", sleep: async () => {}, timeout: 0,
+    };
+    const result = await startSession(round, expoIdentity(expo), { cwd: () => cwd, agent: "claude" }, io);
+    assert.ok(!result.ok && result.why.includes("started · readiness not reported"), JSON.stringify(result));
+    writeFileSync(join(round, "handoff-failed"), "readiness not reported\n");
+    const record = recordsAt(cwd)[0];
+    const pane = record.run.pane!;
+    const none = new Set<string>();
+    assert.equal(launchStillRunning(round, allRecords(), scan().hostFacts ?? {})?.record, record.id, "a working agent is not unassigned");
+    assert.equal(launchStillRunning(round, allRecords(), { [record.id]: { phase: "outcome-unknown" } }), undefined);
+    assert.equal(launchStillRunning(round, allRecords(), { [record.id]: { phase: "ended", ready: false } }), undefined);
+    assert.deepEqual(lateLaunches(scan().sessions, none), [], "an unconfirmed session gets no route");
+    assert.equal(routeLateLaunch(task, record.id, io).ok, false);
+    assert.ok(!existsSync(join(round, "worktree")));
+
+    markUnrouted(round, "failed");
+    states.set(pane, { ...started, phase: "ready", ready: true });
+    checkRecords({ ...machine, line: scan() });
+    assert.equal(readRecord(record.id)?.state, "live");
+    assert.deepEqual(lateLaunches(scan().sessions, none), [{ round, task, record: record.id }]);
+    assert.equal(routeLateLaunch(task, "stale", io).ok, false);
+    const unlock = lockFolder(round, "launch.lock", "a task launch");
+    try { assert.equal(routeLateLaunch(task, record.id, io).ok, false, "a launch in progress keeps the round"); }
+    finally { unlock(); }
+    states.set(pane, { phase: "ready", ready: true, pid: 302 });
+    assert.equal(routeLateLaunch(task, record.id, io).ok, false, "another process is not the verified run");
+    states.set(pane, { ...started, phase: "ready", ready: true });
+    assert.ok(!existsSync(join(round, "worktree")));
+
+    const routed = routeLateLaunch(task, record.id, io);
+    assert.ok(routed.ok, JSON.stringify(routed));
+    assert.equal(readFileSync(join(round, "worktree"), "utf8").trim(), cwd);
+    assert.equal(readFileSync(join(round, "session"), "utf8").trim(), pane);
+    for (const name of ["failed.md", "handoff-failed"]) {
+      assert.ok(!existsSync(join(round, name)));
+      assert.ok(existsSync(join(round, "retried", name)));
+    }
+    assert.deepEqual(lateLaunches(scan().sessions, new Set([round])), []);
+    assert.equal(launchStillRunning(round, allRecords(), scan().hostFacts ?? {}), undefined);
+    assert.equal(routeLateLaunch(task, record.id, io).ok, false, "a route is recorded once");
+    assert.equal(launches, 1);
+  }
 } finally {
   Object.assign(host, original);
   rmSync(home, { recursive: true, force: true });
 }
 console.log("ok interrupted first launches retry once or end without retry only after host confirmation");
+console.log("ok a launch whose readiness was saved late is held while it runs and routed once");

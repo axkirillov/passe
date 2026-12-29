@@ -7,10 +7,11 @@ import { expoIdentity, readExpo } from "./expo.ts";
 import { claimed } from "./log.ts";
 import { onMachine } from "./machine.ts";
 import { keyOf, read as stopRequest } from "./parked.ts";
-import { requestOf, roundDir } from "./paths.ts";
-import { confirmLaunchFailure, hostDetail, isHost, type HostState } from "./session-host.ts";
+import { requestOf, roundDir, roundIdOf } from "./paths.ts";
+import { confirmLaunchFailure, hostDetail, hostLive, isHost, type HostState } from "./session-host.ts";
 import { allRecords, current, readRecord, recordDir, type SessionRecord } from "./session-record.ts";
 import type { Identity } from "./session-identity.ts";
+import type { Session } from "./line.ts";
 import type { Runtime } from "./lifecycle.ts";
 
 type Attempt = { task: string; round: string; cwd: string; pane: string; expo: Identity };
@@ -25,18 +26,62 @@ export function exitedBeforeReady(state?: HostState): boolean {
   return state?.phase === "ended" && state.ready === false;
 }
 
-function firstAttempt(record: SessionRecord): Attempt | undefined {
+function launchedByExpo(record: SessionRecord): Attempt | undefined {
   const { task, previous, run } = record;
-  if (!task || !previous || record.origin !== "launched" || record.runs !== 1 || run.pid !== undefined || !run.pane || !isHost(run.pane)) return;
-  const exited = exitedBeforeReady(run.hostExit);
-  if (!exited && (run.hostExit?.ready || run.hostExit?.pid !== undefined)) return;
-  if (record.state !== "starting" && !(record.state === "ended" && (exited || run.hostExit?.phase === "launch-error"))) return;
+  if (!task || !previous || record.origin !== "launched" || record.runs !== 1 || !run.pane || !isHost(run.pane)) return;
   const round = roundDir(task);
-  if (existsSync(join(recordDir(record.id), "report.json")) || (record.transcript && existsSync(record.transcript))) return;
   const expo = readExpo(round);
   const source = readRecord(previous);
   if (!expo || !source || source.harnessId !== expo.sessionId || source.run.worktree !== expo.cwd || source.agent !== expo.agent) return;
   return { task, round, expo: expoIdentity(expo), pane: run.pane, cwd: run.worktree };
+}
+
+function newestLaunch(task: string, records: readonly SessionRecord[]): SessionRecord | undefined {
+  return records.filter(record => record.task === task).sort((a, b) => b.run.startedAt - a.run.startedAt)[0];
+}
+
+function unrouted(round: string): boolean {
+  return existsSync(join(round, "expo.json")) && !existsSync(join(round, "worktree")) && !existsSync(join(round, "ended.md"));
+}
+
+export function launchStillRunning(round: string, records: readonly SessionRecord[], facts: Readonly<Record<string, HostState>>): { record: string; detail: string } | undefined {
+  const newest = unrouted(round) ? newestLaunch(roundIdOf(round), records) : undefined;
+  const state = newest && facts[newest.id];
+  if (!newest || !state || !hostLive(state) || !launchedByExpo(newest)) return;
+  return { record: newest.id, detail: `${newest.run.pane}: ${hostDetail(state)}` };
+}
+
+export type LateLaunch = { round: string; task: string; record: string };
+
+export function lateLaunches(sessions: readonly Session[], held: ReadonlySet<string>): LateLaunch[] {
+  return sessions.flatMap(session => {
+    const { taskId: task, recordId: record } = session;
+    if (!task || !record || session.host?.phase !== "ready" || session.sessionId.startsWith("record:")) return [];
+    const round = roundDir(task);
+    if (!unrouted(round) || !(held.has(round) || existsSync(join(round, "handoff-failed")) || existsSync(join(round, "failed.md")))) return [];
+    return [{ round, task, record }];
+  });
+}
+
+export function checkLateLaunch(task: string, expected: string): Attempt & { pid?: number } {
+  const round = taskRound(task);
+  const newest = newestLaunch(task, allRecords());
+  const attempt = newest && launchedByExpo(newest);
+  if (!attempt || newest.id !== expected || !current.includes(newest.state) || !unrouted(round) || claimed(attempt.cwd) !== task) {
+    throw new Error("No matching unrouted first launch.");
+  }
+  return { ...attempt, pid: newest.run.pid };
+}
+
+function firstAttempt(record: SessionRecord): Attempt | undefined {
+  const { run } = record;
+  const attempt = launchedByExpo(record);
+  if (!attempt || run.pid !== undefined) return;
+  const exited = exitedBeforeReady(run.hostExit);
+  if (!exited && (run.hostExit?.ready || run.hostExit?.pid !== undefined)) return;
+  if (record.state !== "starting" && !(record.state === "ended" && (exited || run.hostExit?.phase === "launch-error"))) return;
+  if (existsSync(join(recordDir(record.id), "report.json")) || (record.transcript && existsSync(record.transcript))) return;
+  return attempt;
 }
 
 export function firstLaunchNotice(record: SessionRecord, state: HostState, records: readonly SessionRecord[]): FirstLaunch | "skip" | undefined {
@@ -85,7 +130,7 @@ export function firstLaunchUpdates(launches: readonly FirstLaunch[], reported: M
 export function checkFirstLaunch(task: string, expected: string | undefined, waiting: ((attempt: Attempt) => boolean) | undefined, io: Runtime) {
   const round = roundDir(task);
   const records = allRecords();
-  const newest = records.filter(record => record.task === task).sort((a, b) => b.run.startedAt - a.run.startedAt)[0];
+  const newest = newestLaunch(task, records);
   const latest = newest && readRecord(newest.id);
   const attempt = latest && firstAttempt(latest);
   if (!latest || !attempt || attempt.task !== task || !existsSync(join(round, "failed.md")) || existsSync(join(round, "worktree")) ||

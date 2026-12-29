@@ -104,7 +104,7 @@ for (const invalidatedAt of ["before", "validation", "marked"] as const) {
   const marked: string[] = [];
   const fail = vm.runInNewContext(extract("./main.ts", "failUnroutedRounds"), {
     verdict: () => { if (invalidatedAt === "validation") valid = false; return "exited"; },
-    stopExpo: () => {},
+    stopExpo: () => {}, allRecords: () => [], launchStillRunning: () => undefined, heldRounds: new Set(),
     markUnrouted: (dir: string) => { marked.push(dir); valid = false; },
     endExpoLater: () => {},
     tilde: (dir: string) => dir, postFailure: () => {}, process: { stderr: { write() {} } },
@@ -116,9 +116,13 @@ for (const invalidatedAt of ["before", "validation", "marked"] as const) {
 {
   const ended: string[] = [];
   const reported: string[] = [];
+  const held: string[] = [];
+  const marked: string[] = [];
   const fail = vm.runInNewContext(extract("./main.ts", "failUnroutedRounds"), {
     verdict: (candidate: { dir: string }) => candidate.dir === "running" ? "running" : "exited",
-    stopExpo: () => {}, markUnrouted: () => {},
+    stopExpo: () => {}, markUnrouted: (dir: string) => marked.push(dir), allRecords: () => [], heldRounds: new Set(),
+    launchStillRunning: (dir: string, _records: unknown, facts: Record<string, unknown>) => facts[dir] ? { detail: "started" } : undefined,
+    holdRunningLaunch: (candidate: { dir: string }) => held.push(candidate.dir),
     endExpoLater: (ending: { cwd: string }) => ended.push(ending.cwd),
     tilde: (dir: string) => dir, postFailure: (dir: string) => reported.push(dir), process: { stderr: { write() {} } },
   });
@@ -126,6 +130,14 @@ for (const invalidatedAt of ["before", "validation", "marked"] as const) {
   assert.deepEqual(ended, ["exited"], "an expo that ended unrouted is torn down; a running one is left alone");
   fail([{ dir: "blocked", cwd: "blocked" }], () => true, [{ round: "blocked", status: "blocked", pending: { target: "host/run" } }]);
   assert.deepEqual(reported, ["exited"], "the blocked successor already has its own notice");
+  marked.length = 0;
+  const working = [{ dir: "working", cwd: "working" }];
+  fail(working, () => true, [], { working: { phase: "started" } });
+  assert.deepEqual(held, ["working"]);
+  assert.deepEqual(marked, [], "a working agent whose readiness was not saved is not reported as unrouted");
+  assert.deepEqual(reported, ["exited"]);
+  fail(working, () => true, [], {});
+  assert.deepEqual(marked, ["working"], "once its process is gone the round is reported");
 }
 
 current = true;
@@ -146,7 +158,7 @@ for (const stopAt of ["unrouted", "ask", "remind", "long-waits", "parking", "arc
   const record = (name: string) => { calls.push(name); if (name === stopAt) valid = false; };
   const settle = vm.runInNewContext(extract("./main.ts", "settle"), {
     failUnroutedRounds: () => record("unrouted"),
-    closeRoutedExpos: () => {},
+    closeRoutedExpos: () => {}, routeLateLaunches: () => {},
     phase: () => {},
     askForMoves: () => record("ask"),
     remindToHandOffAll: () => record("remind"),

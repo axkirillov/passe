@@ -85,6 +85,13 @@ errors by the full successor address. `passe sessions unconfirmed` lists these a
   and records the replacement in `round/ended.md`. Passe moves the checkout to Trash and removes
   the merged local branch so the name can be reused.
 
+- **First session has not confirmed readiness** means the host still reports the agent's process
+  as running, for example when the guest's disk quota blocked the readiness write. Passe does not
+  call the task unrouted while that process runs. Once the host confirms readiness for the same run,
+  Passe records the worktree and session, archives the earlier errors under `round/retried`
+  and withdraws the item. The host retries the write itself, which requires an up-to-date
+  `passe-session-host` on the execution machine.
+
 Dismissing an item only hides it.
 
 ```sh

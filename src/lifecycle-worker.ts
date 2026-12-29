@@ -1,5 +1,5 @@
 import { parentPort } from "node:worker_threads";
-import { advanceRecorded, endFirstLaunch, openSession, retireRecorded, retireFirstLaunch, retryFirstLaunch } from "./lifecycle.ts";
+import { advanceRecorded, endFirstLaunch, openSession, retireRecorded, retireFirstLaunch, retryFirstLaunch, routeLateLaunch } from "./lifecycle.ts";
 import { retryWake } from "./parking.ts";
 import { recoverGuest, resumeExited } from "./guest-recovery.ts";
 import { restartHosted } from "./hosted-restart.ts";
@@ -26,6 +26,7 @@ function run(request: LifecycleJob) {
     case "retireFirst": return retireFirstLaunch(request.first, request.replacement);
     case "retryFirst": return retryFirstLaunch(request.task, request.record);
     case "endFirst": return endFirstLaunch(request.task, request.record);
+    case "routeLate": return routeLateLaunch(request.task, request.record);
     case "open": return openSession(request.session);
     case "close": return closeNoted(request.session, request.request);
     case "retire": return retireRecorded(request.round, request.source, request.target, request.forward);
