@@ -1350,6 +1350,9 @@ export const errorAction = {
    is still the one the card drew, and otherwise redraws the card. Set `quiet: true` on the
    `activity` passed to `complete` to drop the card from Activity once `run` succeeds, with no
    `doneTitle` notice.
+   `session()` and `complete` use the sessions Passe already knows, so a press does not wait for a
+   status read. `session()` reads again only when it knows no session for the card. A clicked
+   button stays disabled until `press` settles.
 
    **Keys are settings.** A button has a letter only when the plugin's `plugin.json` names one in
    `keys`, which maps button IDs to one lowercase letter or digit, pressed with ⌘. A `key` in the
