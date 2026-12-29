@@ -4,13 +4,13 @@ import { once } from 'node:events';
 import { dirname } from 'node:path';
 import { setPriority } from 'node:os';
 import pty from 'node-pty';
+import { retry } from './retry.js';
 import { Screen } from './screen.js';
 import { launchOptions, size } from './spec.js';
-import { reserve, save, uuid } from './store.js';
+import { dropExit, keepExit, reserve, reserveExit, save, uuid } from './store.js';
 import { REQUEST_LIMIT, receive, verifyPeer, write } from './wire.js';
 
-const READY_RETRY_MS = 1000;
-const READY_RETRY_LIMIT_MS = 30000;
+const EXIT_SAVE_ATTEMPTS = 8;
 
 const { stopGroup } = createRequire(import.meta.url)('../build/Release/peer.node');
 
@@ -24,7 +24,7 @@ export async function host(run, spec, spawned) {
   let controller, renderTimer, child, state;
   let exiting = false;
   let readyReported = false;
-  let readyTimer;
+  let cancelReady;
   const screen = await Screen.create(options, bytes => { if (!exiting) child?.write(bytes); });
   let seq = 0;
   const envelope = { v: 1, run: run.id };
@@ -33,16 +33,27 @@ export async function host(run, spec, spawned) {
     seq++;
     for (const socket of viewers) event(socket, { ...value, seq });
   }
-  function transition(next) {
-    save(run, next);
+  function show(next) {
     state = next;
     broadcast({ type: 'state', state });
   }
-  function saveReady(wait = READY_RETRY_MS) {
-    readyTimer = undefined;
+  function transition(next) {
+    save(run, next);
+    show(next);
+  }
+  function saveReady() {
     if (exiting || state.ready || state.phase !== 'started') return;
-    try { transition({ ...state, phase: 'ready', ready: true }); }
-    catch { readyTimer = setTimeout(saveReady, wait, Math.min(wait * 2, READY_RETRY_LIMIT_MS)); }
+    transition({ ...state, phase: 'ready', ready: true });
+  }
+  function saveExit() {
+    try { save(run, state); }
+    catch (error) { keepExit(run, state); throw error; }
+    dropExit(run);
+  }
+  function close() {
+    server.close();
+    for (const socket of sockets) { socket.end(); socket.setTimeout(1000, () => socket.destroy()); }
+    screen.dispose();
   }
   function render() {
     clearTimeout(renderTimer);
@@ -70,13 +81,14 @@ export async function host(run, spec, spawned) {
     if (op === 'stop') {
       if (state.phase === 'stopping') return state;
       if (!stopGroup(child.fd, child.pid)) return { ...state, stop: 'unverified', cleanup: 'unverified' };
-      transition({ ...state, phase: 'stopping', ready: readyReported, cleanup: 'unverified' });
+      show({ ...state, phase: 'stopping', ready: readyReported, cleanup: 'unverified' });
+      try { save(run, state); } catch {}
       return state;
     }
     if (state.phase === 'stopping') throw new Error('Stop requested');
     if (op === 'ready') {
       readyReported = true;
-      if (!readyTimer) saveReady();
+      cancelReady ??= retry(saveReady);
       return state;
     }
     if (!controller || socket !== controller) throw new Error('Viewer does not control this run');
@@ -123,6 +135,7 @@ export async function host(run, spec, spawned) {
   await once(server, 'listening');
   child = pty.spawn(file, args, options);
   spawned();
+  reserveExit(run);
   child.onData(data => {
     screen.term.write(data);
     changed();
@@ -130,11 +143,9 @@ export async function host(run, spec, spawned) {
   transition({ phase: 'started', ready: false, hostPid: process.pid, pid: child.pid });
   child.onExit(({ exitCode, signal }) => {
     exiting = true;
-    clearTimeout(readyTimer);
+    cancelReady?.();
     if (renderTimer) render();
-    transition({ ...state, phase: 'ended', ready: readyReported, exitCode, signal: signal || null, cleanup: 'unverified' });
-    server.close();
-    for (const socket of sockets) { socket.end(); socket.setTimeout(1000, () => socket.destroy()); }
-    screen.dispose();
+    show({ ...state, phase: 'ended', ready: readyReported, exitCode, signal: signal || null, cleanup: 'unverified' });
+    retry(saveExit, { attempts: EXIT_SAVE_ATTEMPTS, finished: close });
   });
 }

@@ -22,12 +22,15 @@ export function runnerExitDetail(error: unknown): string {
 
 export const launchTraceCapability = "launch-trace";
 export const readyRetryCapability = "ready-retry";
+export const exitRetryCapability = "exit-retry";
 
 export function supportFrom(out: string): HostSupport {
   try {
     const { capabilities } = JSON.parse(out) as { capabilities?: unknown };
     if (Array.isArray(capabilities) && capabilities.includes(launchTraceCapability)) {
-      return capabilities.includes(readyRetryCapability) ? { state: "current" } : { state: "outdated", why: "does not retry a readiness report it could not save" };
+      if (!capabilities.includes(readyRetryCapability)) return { state: "outdated", why: "does not retry a readiness report it could not save" };
+      if (!capabilities.includes(exitRetryCapability)) return { state: "outdated", why: "does not retry an exit it could not save" };
+      return { state: "current" };
     }
   } catch {}
   return { state: "outdated", why: "does not report launch tracing" };

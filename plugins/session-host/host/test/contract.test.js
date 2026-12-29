@@ -12,7 +12,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import headless from '@xterm/headless';
 import { call, connect, inspect, launch, seal } from '../src/client.js';
-import { claim, launchTrace, location, mark, recordWorkerEnd, reserve, save, stored } from '../src/store.js';
+import { retry } from '../src/retry.js';
+import { claim, keptExit, launchTrace, location, mark, recordWorkerEnd, reserve, save, stored } from '../src/store.js';
 
 const root = mkdtempSync(join(tmpdir(), 'session-host-contract-'));
 process.env.SESSION_HOST_STATE = root;
@@ -301,8 +302,64 @@ test('a run stopped before its readiness could be saved still records the report
   assert.equal((await ended(id)).ready, true);
 });
 
-test('capabilities name launch tracing and readiness retries without touching any run', () => {
+async function exitWithoutSaving(t) {
+  const { id, spec } = run(t);
+  const started = await launch(id, spec);
+  const v = await viewer(t, id, true);
+  await until(() => output(v.events), s => s?.modes.bracketedPasteMode);
+  const writes = refuseStateWrites(id);
+  await v.request('input', { data: 'q' });
+  const final = await ended(id);
+  assert.deepEqual(final, { ...started, phase: 'ended', exitCode: 7, signal: null, cleanup: 'unverified' });
+  assert.deepEqual((await until(() => v.events.find(e => e.state?.phase === 'ended'), Boolean)).state, final);
+  assert.deepEqual(writes.temporaries(), []);
+  return { id, started, final, writes };
+}
+const closed = id => until(() => call(id, 'status').then(() => false, () => true), Boolean);
+
+test('an exit during quota exhaustion is reported at once, saved later and then the host closes', { timeout: 30000 }, async t => {
+  const { id, final, writes } = await exitWithoutSaving(t);
+  writes.allow();
+  await until(() => stored(location(id)), state => state.phase === 'ended');
+  assert.deepEqual(stored(location(id)), final);
+  await closed(id);
+  assert.equal(keptExit(location(id)), undefined);
+  assert.deepEqual(await inspect(id), final);
+});
+
+test('an exit that was never saved is still known once the host is gone', { timeout: 30000 }, async t => {
+  const { id, started, final } = await exitWithoutSaving(t);
+  process.kill(started.hostPid, 'SIGKILL');
+  await closed(id);
+  assert.deepEqual(await inspect(id), final);
+});
+
+test('a stop that could not be saved still stops the agent and records its exit', { timeout: 30000 }, async t => {
+  const { id, spec } = run(t);
+  await launch(id, spec);
+  const writes = refuseStateWrites(id);
+  assert.equal((await call(id, 'stop')).phase, 'stopping');
+  const final = await ended(id);
+  writes.allow();
+  await closed(id);
+  assert.deepEqual(stored(location(id)), final);
+});
+
+test('a retry with a limit finishes even if every attempt fails', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let attempts = 0, finished = 0;
+  retry(() => { attempts++; throw new Error('quota'); }, { attempts: 8, finished: () => finished++ });
+  for (const wait of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
+    assert.equal(finished, 0);
+    t.mock.timers.tick(wait);
+  }
+  assert.deepEqual([attempts, finished], [8, 1]);
+  t.mock.timers.tick(60000);
+  assert.deepEqual([attempts, finished], [8, 1]);
+});
+
+test('capabilities name launch tracing, readiness and exit retries without touching any run', () => {
   const ran = spawnSync(process.execPath, [cli, 'capabilities'], { encoding: 'utf8', timeout: 5000 });
   assert.equal(ran.status, 0);
-  assert.deepEqual(JSON.parse(ran.stdout), { capabilities: ['launch-trace', 'ready-retry'] });
+  assert.deepEqual(JSON.parse(ran.stdout), { capabilities: ['launch-trace', 'ready-retry', 'exit-retry'] });
 });

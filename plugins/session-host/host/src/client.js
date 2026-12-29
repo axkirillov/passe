@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claim, confirmWorker, launchTrace, location, mark, offline, recordWorkerEnd, reserveWorker, save, stored } from './store.js';
+import { claim, confirmWorker, keptExit, launchTrace, location, mark, offline, recordWorkerEnd, reserveWorker, save, stored } from './store.js';
 import { SPEC_LIMIT } from './spec.js';
 import { FRAME_LIMIT, receive, verifyPeer, write } from './wire.js';
 
@@ -65,7 +65,7 @@ function traced(run, state) {
 
 export async function inspect(id) {
   const run = location(id);
-  try { return await call(id, 'status'); } catch { return traced(run, offline(stored(run))); }
+  try { return await call(id, 'status'); } catch { return keptExit(run) ?? traced(run, offline(stored(run))); }
 }
 
 function failBeforeWorker(run, reason) {
