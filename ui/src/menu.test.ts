@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { buildSync } from "esbuild";
 import ts from "typescript";
+import { askKey } from "../../src/ask.ts";
 import { closesLog } from "../../src/close.ts";
 import { commandOfChord, type Command } from "../../src/commands.ts";
 import type { LineParked as Parked, RowMenuItem as Item } from "../../src/plugin-api.ts";
@@ -476,12 +477,12 @@ const source = ts.createSourceFile("main.ts", mainText, ts.ScriptTarget.Latest, 
 const functions: string[] = [];
 let actHandler = "";
 function visit(node: ts.Node) {
-  if (ts.isFunctionDeclaration(node) && ["keepKeys", "closeRowMenu", "leaveLine", "movedByHand", "claimKeys", "post", "saidTo"].includes(node.name?.text ?? "")) functions.push(node.getText(source));
+  if (ts.isFunctionDeclaration(node) && ["keepKeys", "closeRowMenu", "leaveLine", "movedByHand", "claimKeys", "keyLine", "post", "saidTo"].includes(node.name?.text ?? "")) functions.push(node.getText(source));
   if (ts.isCallExpression(node) && node.arguments[0] && ts.isStringLiteral(node.arguments[0]) && node.arguments[0].text === "line:act") actHandler = node.arguments[1].getText(source);
   ts.forEachChild(node, visit);
 }
 visit(source);
-assert.equal(functions.length, 7);
+assert.equal(functions.length, 8);
 assert.ok(actHandler);
 const focused: string[] = [];
 const sent: string[] = [];
@@ -492,6 +493,7 @@ const docView = view("document");
 let target: Session | undefined = session();
 const acts: unknown[][] = [];
 const invoked: string[] = [];
+const pressed: string[] = [];
 const registry: Command[] = [{
   id: "notes", name: "Notes", says: "", group: "plugins", from: "notes",
   keys: ["Cmd+J", "Ctrl+Alt+J"], run: () => { invoked.push("notes"); },
@@ -502,7 +504,8 @@ const context = createContext({
   randomUUID: () => "fixture-cleanup",
   popAttention() {},
   terminalKey: () => null, terminal: { owns: () => false, focus: () => false },
-  linkedEditor: { owns: () => false, focus: () => false },
+  linkedEditor: { owns: () => false, focus: () => false, active: () => false },
+  askKey, pressAskCard: (id: string) => pressed.push(id), askCardView: null, shownFace: null, overlayUp: () => true,
   trackerView: view("tracker"), lineView, docView, readView: null, workflowView: null, paletting: false, acting: false, actionsView: null, composing: false, editing: false, sifting: false, listing: false, browsing: false, pruning: false, settling: false, settingsView: null, readOnTop: false, rowMenuUp: true, lineKeyed: false, movedByHandAt: 0, askCardFor: null,
   sweep: () => ({ sessions: target ? [target] : [] }), refresh() {},
   rowAct: (...args: unknown[]) => { acts.push(args); },
@@ -535,7 +538,24 @@ console.log("ok   the window dispatches a plugin command by its secondary Alt ch
 context.lineKeyed = true;
 api.keepKeys();
 assert.equal(focused.at(-1), "line");
-context.lineKeyed = false;
+context.askCardFor = { face: () => ({ heading: "Post to Slack", buttons: [{ id: "send", label: "Send", key: "s" }] }) };
+const cardChord = () => handlers.get("linebefore-input-event")!({ preventDefault() {} }, { type: "keyDown", key: "s", meta: true });
+cardChord();
+assert.deepEqual(pressed, ["send"], "a card's shortcut answers it while the line holds the keys");
+context.readView = view("reader");
+cardChord();
+assert.deepEqual(pressed, ["send"], "a card covered by a page is not answered");
+context.readView = null;
+context.movedByHandAt = 0;
+api.leaveLine();
+assert.equal(focused.at(-1), "line", "focus reaching the document before its mouse event still returns to the line");
+handlers.get("documentbefore-mouse-event")!({}, { type: "mouseDown" });
+assert.equal(context.lineKeyed, false);
+assert.equal(sent.at(-1), "line:keys");
+api.keepKeys();
+assert.equal(focused.at(-1), "document", "a click on the card takes the keys back from the line");
+context.askCardFor = null;
+console.log("ok   line navigation leaves the card on screen answerable by shortcut and by click");
 const asking = { isDestroyed: () => false, send: (...args: unknown[]) => stepsSent.push(args) };
 const stepsSent: unknown[][] = [];
 await api.actHandler({ sender: asking }, "a", "close");
