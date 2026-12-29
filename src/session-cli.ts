@@ -33,7 +33,7 @@ import { requestCard } from "./card-server.ts";
 import { cardLine, cardsOf } from "./card-wake.ts";
 import { openCard } from "./card-document.ts";
 import { sessionsFromCli } from "./sessions-cli.ts";
-import { framed, liveTransport, parseSend, sendTo } from "./send-cli.ts";
+import { framed, liveTransport, parseSend, parseTarget, senderName, sendTo } from "./send-cli.ts";
 import { recordingCheckout } from "./retry-routing.ts";
 import { createRoutedWorktree, requireWorktree } from "./worktree.ts";
 import { taskOf } from "./about.ts";
@@ -206,10 +206,7 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
       return await found.cli.run(args.slice(1), pluginApi);
     }
     if (args[0] === "park") return await parkFromCli(args.slice(1));
-    if (args[0] === "unpark") {
-      if (args.length !== 2 || args[1]!.startsWith("-")) throw new Error(unparkUsage);
-      return report(await unparkNamed(args[1]!));
-    }
+    if (args[0] === "unpark") return await unparkFromCli(args.slice(1));
     if (args[0] === "card") {
       if (args.length !== 2 || args[1] !== "status") throw new Error("usage: passe card status — this session's cards and their state.");
       const mine = cardsOf(caller());
@@ -337,10 +334,20 @@ export function splitFlag(args: string[], name: string, usage: string): { rest: 
   return value === undefined ? { rest } : { rest, value };
 }
 
+function sender(): Session | undefined {
+  try { return caller(); } catch { return undefined; }
+}
+
+async function unparkFromCli(args: string[]): Promise<number> {
+  const { target, message } = parseTarget(args, unparkUsage);
+  if (message === undefined) return report(await unparkNamed(target));
+  const from = sender();
+  return report(await unparkNamed(target, { text: message, ...(from ? { from: senderName(from) } : {}) }));
+}
+
 async function sendFromCli(args: string[]): Promise<number> {
   const { target, message } = parseSend(args);
-  let from: Session | undefined;
-  try { from = caller(); } catch {}
+  const from = sender();
   return report(await sendTo(target, framed(message, from), scan(), liveTransport(() => scan(), transcriptOf)));
 }
 

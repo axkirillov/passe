@@ -29,8 +29,10 @@ export function createLineMenu(
   let pages: Page[] = [];
   let choices: HTMLButtonElement[] = [];
   let selected = 0;
-  let renaming = false;
-  let field: HTMLInputElement | null = null;
+  let asking: "rename" | "message" | null = null;
+  let field: HTMLInputElement | HTMLTextAreaElement | null = null;
+  let submit = () => {};
+  const drafts = new Map<string, string>();
 
   const stopMenuClose = api.onMenuClose(() => close(false));
   window.addEventListener("resize", position);
@@ -55,7 +57,7 @@ export function createLineMenu(
     target = { kind: "session", value: session };
     point = at;
     pages = [];
-    renaming = false;
+    asking = null;
     begin();
     const loading = text("Reading actions…", "menu-note");
     loading.setAttribute("role", "status");
@@ -87,7 +89,7 @@ export function createLineMenu(
     target = { kind: "parked", value: parked };
     point = at;
     pages = [];
-    renaming = false;
+    asking = null;
     begin();
     const loading = text("Reading actions…", "menu-note");
     loading.setAttribute("role", "status");
@@ -95,12 +97,18 @@ export function createLineMenu(
     position();
     try {
       const items = await api.parkedMenu(key);
-      if (mine !== generation) return;
+      if (mine !== generation) {
+        if (!target) api.menuClosed();
+        return;
+      }
       if (items.length === 0) return close();
       pages = [{ label: parked.waitGroup !== undefined ? "session actions" : "choose how to bring it back", items, selected: 0 }];
       draw();
     } catch {
-      if (mine !== generation) return;
+      if (mine !== generation) {
+        if (!target) api.menuClosed();
+        return;
+      }
       close();
       say(`Could not open actions for ${parked.worktree}. Try again.`, true);
     }
@@ -112,7 +120,7 @@ export function createLineMenu(
     target = { kind: "group", title, buttons };
     point = at;
     pages = [];
-    renaming = false;
+    asking = null;
     api.groupMenuOpened();
     begin();
     for (const action of buttons) {
@@ -152,7 +160,7 @@ export function createLineMenu(
     target = null;
     pages = [];
     choices = [];
-    renaming = false;
+    asking = null;
     field = null;
     scrim.setAttribute("data-hidden", "");
     panel.replaceChildren();
@@ -168,14 +176,14 @@ export function createLineMenu(
     const current = target!;
     const meta = current.kind === "group" ? "" : [current.value.repo, current.value.agent,
       current.kind === "session" ? states[current.value.bucket] : current.value.waitGroup ?? "parked"].filter(Boolean).join(" · ");
-    const purpose = renaming ? "rename" : pages.at(-1)?.label ?? "session actions";
-    panel.setAttribute("role", renaming ? "dialog" : "menu");
+    const purpose = asking ? asking === "rename" ? "rename" : "wake with a message" : pages.at(-1)?.label ?? "session actions";
+    panel.setAttribute("role", asking ? "dialog" : "menu");
     panel.setAttribute("aria-label", current.kind === "group" ? `${current.title} actions` : `${current.value.worktree} · ${meta}: ${purpose}`);
     panel.toggleAttribute("aria-modal", false);
     panel.removeAttribute("aria-describedby");
-    if (renaming) {
+    if (asking) {
       panel.setAttribute("aria-modal", "true");
-      panel.setAttribute("aria-describedby", "menu-rename-hint");
+      panel.setAttribute("aria-describedby", "menu-field-hint");
     }
     const header = text("", "menu-target");
     const title = text(titleOf(current), "menu-title");
@@ -188,7 +196,7 @@ export function createLineMenu(
 
   function draw() {
     if (!target || !pages.length) return;
-    renaming = false;
+    asking = null;
     begin();
     const page = pages.at(-1)!;
     if (pages.length > 1) {
@@ -209,6 +217,7 @@ export function createLineMenu(
         panel.append(button(item.label, () => {
           if (item.act === "copyName") copyName();
           else if (item.act.startsWith("url:")) openUrl(item.act.slice("url:".length));
+          else if (item.act === "wakeNowWith" || item.act.startsWith("wakeWith:")) askMessage(item.act);
           else if (target?.kind === "parked") void actParked(item.act);
           else if (item.act === "rename") ask();
           else void act(item.act);
@@ -226,33 +235,68 @@ export function createLineMenu(
   }
 
   function back() {
-    if (renaming) return draw();
+    if (asking) return draw();
     if (pages.length <= 1) return close();
     pages.pop();
     draw();
   }
 
   function ask() {
+    if (target?.kind !== "session") return;
     pages.at(-1)!.selected = selected;
-    renaming = true;
+    asking = "rename";
     begin();
     const entry = document.createElement("input");
     entry.type = "text";
-    entry.className = "menu-field field";
-    if (target!.kind !== "session") return;
-    entry.value = target!.value.named ?? "";
-    entry.placeholder = target!.value.worktree;
+    entry.value = target.value.named ?? "";
+    entry.placeholder = target.value.worktree;
     entry.maxLength = 60;
     entry.setAttribute("aria-label", "Session name");
-    const hint = text("Empty puts the worktree name back.", "menu-path");
-    hint.id = "menu-rename-hint";
+    showField(entry, "Empty puts the worktree name back.", "Rename", () => void save());
+    entry.select();
+  }
+
+  function askMessage(action: Act) {
+    if (target?.kind !== "parked") return;
+    const parked = target.value;
+    pages.at(-1)!.selected = selected;
+    asking = "message";
+    begin();
+    const entry = document.createElement("textarea");
+    entry.rows = 5;
+    entry.value = drafts.get(parked.key) ?? parked.message?.text ?? "";
+    entry.placeholder = "What should it know or do?";
+    entry.setAttribute("aria-label", "Message for the session");
+    entry.addEventListener("input", () => { drafts.set(parked.key, entry.value); });
+    showField(entry, "Sent with the parked note. ↵ wakes, ⇧↵ adds a line.", "Wake", () => void wakeWith(parked, action, entry.value));
+  }
+
+  function showField(entry: HTMLInputElement | HTMLTextAreaElement, words: string, label: string, run: () => void) {
+    entry.className = "menu-field field";
+    const hint = text(words, "menu-path");
+    hint.id = "menu-field-hint";
     panel.append(entry, hint);
-    panel.append(button("Cancel", back), button("Rename", () => void save()));
+    panel.append(button("Cancel", back), button(label, run));
     field = entry;
+    submit = run;
     panel.scrollTop = 0;
     position();
     entry.focus();
-    entry.select();
+  }
+
+  async function wakeWith(parked: Parked, action: Act, message: string) {
+    const [, model, effort] = action.split(":");
+    close();
+    try {
+      const result = action === "wakeNowWith"
+        ? await api.wakeScheduled(parked.key, message)
+        : await api.unpark(parked.key, { model, effort } as ModelPick, message);
+      if (!result.ok) return say(result.why, true);
+      drafts.delete(parked.key);
+      say(result.note, false, result.quiet);
+    } catch {
+      say(`${parked.worktree} could not be woken. Check its state before trying again.`, true);
+    }
   }
 
   function openUrl(url: string) {
@@ -417,11 +461,13 @@ export function createLineMenu(
   function key(event: KeyboardEvent) {
     if (!target) return;
     if (field) {
-      if (event.key !== "Escape" && event.key !== "Enter") return;
+      if (event.isComposing || (event.key !== "Escape" && event.key !== "Enter")) return;
+      if (event.key === "Enter" && (event.target as Partial<Element> | null)?.tagName === "BUTTON") return;
+      if (event.key === "Enter" && event.shiftKey && asking === "message") return;
       event.preventDefault();
       event.stopPropagation();
       if (event.key === "Escape") return back();
-      if (!event.repeat) void save();
+      if (!event.repeat) submit();
       return;
     }
     const move = moveOf(event);

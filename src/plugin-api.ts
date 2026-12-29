@@ -272,6 +272,7 @@ export type LineParked = LineLinks & {
   provider?: string;
   effort?: string;
   wake?: object;
+  message?: { text: string; from?: string };
   waitGroup?: string;
   waitText?: string;
   waitStalled?: string;
@@ -465,11 +466,11 @@ export type LinePanelApi = {
   reviveStray(sessionId: string): Promise<Said>;
   restore(sessionId: string): void;
   forget(sessionId: string): void;
-  unpark(key: string, choice: ModelPick): Promise<Said>;
+  unpark(key: string, choice: ModelPick, message?: string): Promise<Said>;
   forgetParked(key: string): void;
   archiveParked(key: string): Promise<Said>;
   parkScheduled(key: string, agent: string, sessionId: string): Promise<Said>;
-  wakeScheduled(key: string): Promise<Said>;
+  wakeScheduled(key: string, message?: string): Promise<Said>;
   askWake(): void;
   parkedTask(key: string): Promise<Said>;
   parkedLog(key: string): Promise<Said>;

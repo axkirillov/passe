@@ -12,18 +12,25 @@ export const sendUsage = "usage: passe send <worktree> --message <file.md | text
 export type SendArguments = { target: string; message: string };
 
 export function parseSend(args: readonly string[]): SendArguments {
+  const { target, message } = parseTarget(args, sendUsage);
+  if (message === undefined) throw new Error(sendUsage);
+  return { target, message };
+}
+
+export function parseTarget(args: readonly string[], usage: string): { target: string; message?: string } {
   let target: string | undefined;
   let message: string | undefined;
   for (let i = 0; i < args.length; i++) {
     const token = args[i]!;
     if (token === "--message" || token.startsWith("--message=")) {
       const value = token === "--message" ? args[++i] : token.slice("--message=".length);
-      if (value === undefined || message !== undefined) throw new Error(sendUsage);
+      if (value === undefined || message !== undefined) throw new Error(usage);
       message = value;
-    } else if (token.startsWith("-") || target !== undefined) throw new Error(sendUsage);
+    } else if (token.startsWith("-") || target !== undefined) throw new Error(usage);
     else target = token;
   }
-  if (target === undefined || message === undefined) throw new Error(sendUsage);
+  if (target === undefined) throw new Error(usage);
+  if (message === undefined) return { target };
   const text = messageText(message);
   if (!text.trim()) throw new Error(`the message is empty; nothing was sent to ${target}.`);
   return { target, message: text };
@@ -36,8 +43,11 @@ export function messageText(value: string): string {
 
 export function framed(text: string, from: Session | undefined): string {
   if (!from) return text;
-  const name = from.repo ? `${from.repo}/${from.worktree}` : from.worktree;
-  return `Message from the session in ${name}, sent with passe send. That session wrote it; the user did not type it.\n\n${text}`;
+  return `Message from the session in ${senderName(from)}, sent with passe send. That session wrote it; the user did not type it.\n\n${text}`;
+}
+
+export function senderName(from: Session): string {
+  return from.repo ? `${from.repo}/${from.worktree}` : from.worktree;
 }
 
 export type Transport = {
@@ -53,7 +63,7 @@ export async function sendTo(target: string, text: string, line: Line, io: Trans
   if (!running.length && stopped.length === 1) {
     const row = stopped[0]!;
     const how = line.parked.includes(row) ? "parked" : "scheduled";
-    return { ok: false, why: `${row.worktree} is ${how}, not running; nothing was sent. passe unpark ${row.worktree} brings it back, then send again.` };
+    return { ok: false, why: `${row.worktree} is ${how}, not running; nothing was sent. passe unpark ${row.worktree} --message <file.md | text> wakes it with the message.` };
   }
   const session = pick(running, target, "running", "passe sessions");
   const busyWith = session.archiving ? "being archived" : session.parking ? "being parked" : session.scheduling ? "being scheduled" : session.closing ? "closing" : session.handingOff ? "handing off" : session.moving ? "moving" : session.restarting ? "restarting" : undefined;

@@ -337,6 +337,15 @@ try {
   assert.equal(failed.ok, false);
   assert.equal(read(bare.key)?.key, bare.key);
 
+  const refuse = async () => ({ ok: false as const, why: "no pane was free" });
+  await unpark(bare, { model: "opus", effort: "high" }, refuse, { text: "CI is green." });
+  assert.deepEqual(read(bare.key)?.message, { text: "CI is green." }, "a failed wake keeps the message");
+  assert.match(wakeMessage(read(bare.key)!), /The user woke this session with the message below\. .*\n\nCI is green\.$/);
+  await unpark(bare, { model: "opus", effort: "high" }, refuse, { text: "Check the deploy.", from: "passe/audit" });
+  assert.match(wakeMessage(read(bare.key)!), /Message from the session in passe\/audit, sent with passe unpark\. That session wrote it; the user did not type it\.\n\nCheck the deploy\.$/);
+  await unpark(bare, { model: "opus", effort: "high" }, refuse, { text: " " });
+  assert.equal(read(bare.key)?.message, undefined, "an empty message clears the saved one");
+
   noted(bare.key, "Pick up at the wiring.\n");
   const woken = await unpark(bare, { model: "astra", effort: "xhigh" }, launch);
   assert.equal(woken.ok, true, woken.ok ? "" : woken.why);
