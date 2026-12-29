@@ -9,11 +9,11 @@ const listeners: string[] = [];
 function visit(node: ts.Node) {
   if (ts.isCallExpression(node) && node.expression.getText(source) === "ipcMain.on"
     && ["\"activity:say\"", "\"worktrees:activity\"", "\"activity:take\"", "\"activity:dismiss\""].includes(node.arguments[0]?.getText(source) ?? "")) listeners.push(node.getText(source));
-  if (ts.isFunctionDeclaration(node) && ["sayActivity", "post", "runActivityHook", "resolveFirst", "announced"].includes(node.name?.text ?? "")) listeners.push(node.getText(source));
+  if (ts.isFunctionDeclaration(node) && ["sayActivity", "post", "runActivityHook", "resolveFirst", "announced", "eachActivityPlugin"].includes(node.name?.text ?? "")) listeners.push(node.getText(source));
   ts.forEachChild(node, visit);
 }
 visit(source);
-assert.equal(listeners.length, 9);
+assert.equal(listeners.length, 10);
 const handlers = new Map<string, (...args: any[]) => void>();
 const line = {};
 const trees = {};
@@ -46,7 +46,7 @@ const vmApi = runInNewContext(ts.transpileModule(listeners.join(";\n") + ";\n({ 
   activities: { hooks: () => activityHooks },
   pluginActivityApi,
   errorsWorked: { show: (update: unknown) => sent.push(["line:activity", update]), dismissed: (id: string) => hookEvents.push(`closed:${id}`) },
-  reloadActivityPlugins: async () => activityHooks,
+  reloadActivityPlugins: () => assert.fail("a press uses the plugins already loaded"),
   updateOffers: new Map([["update:local", "local"]]),
   updateCards: { restart: false },
   buildOffered: undefined,
@@ -171,7 +171,7 @@ take({ sender: tracker }, "error-ledger:t1");
 dismiss({ sender: tracker }, "custom:1");
 take({ sender: line }, "ignored");
 await new Promise<void>((done) => setImmediate(done));
-assert.deepEqual(hookEvents, ["closed:custom:1", "action:error-ledger:t1", "dismiss:custom:1"]);
+assert.deepEqual(hookEvents, ["action:error-ledger:t1", "closed:custom:1", "dismiss:custom:1"]);
 assert.ok(stderrLines.some((line) => line.includes("plugin broken activity hook failed:") && line.includes("action boom")));
 take({ sender: line }, "successor:/round", true, "current");
 take({ sender: tracker }, "successor:/round", true, "stale");

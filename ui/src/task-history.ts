@@ -179,6 +179,7 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
     if (!asking || !choice || going) return;
     const request = generation;
     going = true;
+    asking.panel.append(text("div", asking.kind === "reopening" ? "Reopening…" : "Restoring…", "muted"));
     try {
       const done = asking.kind === "reopening"
         ? await passe.tasks.reopen(asking.key, choice)
@@ -210,6 +211,7 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
     if (!asking || going) return;
     const request = generation;
     going = true;
+    asking.panel.append(text("div", "Forgetting…", "muted"));
     try {
       const done = await passe.tasks.forget(asking.key);
       if (request !== generation) return;

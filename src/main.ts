@@ -475,6 +475,7 @@ function main() {
   let menuSource: Session | undefined;
   const checkingWakes = new Set<string>();
   const actingOn = new Map<string, Lifecycle>();
+  const pressed = new Map<string, string>();
   const wakingKeys = new Set<string>();
   const updating = new Set<string>();
   const updateOffers = new Map<string, string>();
@@ -530,6 +531,11 @@ function main() {
   }
   async function reloadActivityPlugins() {
     return syncActivityPlugins(await loadPlugins());
+  }
+  function eachActivityPlugin(run: (plugin: ReturnType<typeof activities.hooks>[number]) => void) {
+    const running = activities.hooks();
+    if (running.length) running.forEach(run);
+    else void reloadActivityPlugins().then(loaded => loaded.forEach(run));
   }
   function usePluginReload({ folders, code }: Reload) {
     if (code) {
@@ -595,6 +601,7 @@ function main() {
   let taskReads: ReturnType<typeof taskReader> | undefined;
   const startTaskReads = () => taskReads ??= taskReader(join(__dirname, "task-worker.cjs"));
   let historyRequest = 0;
+  let drawnHistory: TaskHistory | null = null;
   let booksRequest = 0;
   let readView: WebContentsView | null = null;
   let readingRound: PastRequest | null = null;
@@ -674,7 +681,6 @@ function main() {
   let shownHistory: DoneItem[] = [];
   let lineButtons: LineButtonFace[] = [];
   let lineFilters: LineFilter[] = [];
-  const runningLineButtons = new Set<string>();
   let movedByHandAt = 0;
   let beating = false;
   let lineReading: RefreshReading | undefined;
@@ -851,16 +857,16 @@ function main() {
     });
     ipcMain.handle("line:button", async (event, id: unknown, group: unknown): Promise<Result> => {
       if (event.sender !== lineView?.webContents || typeof id !== "string") return { ok: false, why: "Choose an action from a session group’s menu." };
-      if (runningLineButtons.has(id)) return { ok: false, why: "That action is already running." };
-      runningLineButtons.add(id);
+      const title = lineButtons.find(one => one.id === id)?.label ?? id;
       try {
-        const button = (await loadPlugins()).plugins.find(plugin => plugin.name === id)?.lineButton;
-        if (!button || button.group !== group) return { ok: false, why: "That group action is no longer available." };
-        return await runLineButton(button, sweepLater, lineGroups, row => parkCurrentSession(row, sendFromClick));
+        return await underWay(`line-button:${id}`, title, String(group), async () => {
+          const button = (await loadPlugins()).plugins.find(plugin => plugin.name === id)?.lineButton;
+          if (!button || button.group !== group) return { ok: false, why: "That group action is no longer available." };
+          return await runLineButton(button, sweepLater, lineGroups, row => parkCurrentSession(row, sendFromClick));
+        });
       } catch (error) {
         return { ok: false, why: `${id}: ${error instanceof Error ? error.message : String(error)}` };
       } finally {
-        runningLineButtons.delete(id);
         refresh();
       }
     });
@@ -871,10 +877,10 @@ function main() {
       event.returnValue = lineNavigationPress(press, state);
     });
     ipcMain.on("line:restore", (_event, sessionId: unknown) => {
-      if (typeof sessionId === "string" && sessionId) bringBack(sessionId);
+      if (typeof sessionId === "string" && sessionId) void bringBack(sessionId);
     });
     ipcMain.on("line:forget", (_event, sessionId: unknown) => {
-      if (typeof sessionId === "string" && sessionId) void forgetOne(sessionId);
+      if (typeof sessionId === "string" && sessionId) forgetOne(sessionId);
     });
     ipcMain.handle("parked:unpark", async (_event, key: unknown, choice: unknown, message: unknown) => unparkOne(key, currentPick(choice), typed(message)));
     ipcMain.on("parked:forget", (_event, key: unknown) => forgetParkedRow(key));
@@ -974,19 +980,15 @@ function main() {
       else if (id === pluginsChangedCardId) startRestart();
       else if (id.startsWith("failed:")) void routeAgain(id.slice("failed:".length));
       else if (id.startsWith("retry-wake:")) void retryWake(id.slice("retry-wake:".length));
-      else void reloadActivityPlugins().then((plugins) => {
-        for (const { name, activity } of plugins) {
-          if (activity.onAction) runActivityHook(name, () => activity.onAction!(id, pluginActivityApi));
-        }
+      else eachActivityPlugin(({ name, activity }) => {
+        if (activity.onAction) runActivityHook(name, () => activity.onAction!(id, pluginActivityApi));
       });
     });
     ipcMain.on("activity:dismiss", (event, id: unknown) => {
       if (event.sender !== trackerView?.webContents || typeof id !== "string") return;
       errorsWorked.dismissed(id);
-      if (!guarded(runner, "dismiss", false, workflows => workflows.dismiss(id, flows))) void reloadActivityPlugins().then((plugins) => {
-        for (const { name, activity } of plugins) {
-          if (activity.onDismiss) runActivityHook(name, () => activity.onDismiss!(id, pluginActivityApi));
-        }
+      if (!guarded(runner, "dismiss", false, workflows => workflows.dismiss(id, flows))) eachActivityPlugin(({ name, activity }) => {
+        if (activity.onDismiss) runActivityHook(name, () => activity.onDismiss!(id, pluginActivityApi));
       });
     });
     ipcMain.on("activity:say", (event, words: unknown, bad: unknown, quiet: unknown) => {
@@ -2321,7 +2323,7 @@ function main() {
     const tree = newestTree(history)?.cwd;
     const name = tree ? basename(tree) : id;
     const words = { title: "Reopening", failed: "It was not reopened", doing: `Putting ${name} back and opening a new session in it…` };
-    return behindTasks(history, tree, words, () => reopenTask(history, choice, undefined, lifecycle.open));
+    return behindTasks(history, tree, words, async () => reopenTask(await historyNow(history), choice, undefined, lifecycle.open));
   }
 
   async function openConversation(agent: unknown, sessionId: unknown): Promise<Result> {
@@ -2334,7 +2336,7 @@ function main() {
     const tree = row.worktrees.at(-1);
     const name = tree ? basename(tree) : history.id;
     const words = { title: "Opening", failed: "It was not opened", doing: `Opening a new ${agent} session in ${name} from ${sessionId.slice(0, 8)}…` };
-    return behindTasks(history, tree, words, () => reopenConversation(history, { agent, sessionId }, undefined, lifecycle.open));
+    return behindTasks(history, tree, words, async () => reopenConversation(await historyNow(history), { agent, sessionId }, undefined, lifecycle.open));
   }
 
   function behindTasks(history: TaskHistory, tree: string | undefined, words: { title: string; failed: string; doing: string }, work: () => Promise<Result>): Result {
@@ -2654,7 +2656,7 @@ function main() {
 
   async function openActions(step: Step, sessionId: string, selected?: Session) {
     if (!win || quitting || !waiting()) return;
-    const session = selected ?? (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    const session = selected ?? await drawnSession(sessionId);
     const card = session ? cardOf(session, waitingSteps()) : undefined;
     if (!card || !win || quitting) return;
     if (waking) wakePending = true;
@@ -3128,6 +3130,7 @@ function main() {
     }
     const found = await reader.read({ kind: "detail", task: id, sessions: line?.sessions ?? [] });
     if (!browsing || request !== historyRequest) return null;
+    drawnHistory = found;
     return { ...found, log: book };
   }
 
@@ -3139,9 +3142,14 @@ function main() {
   async function historyFor(id: unknown): Promise<TaskHistory | null> {
     const reader = taskReads;
     if (!browsing || !reader || typeof id !== "string" || !books?.some(book => book.id === id)) return null;
+    if (drawnHistory?.id === id) return drawnHistory;
     const request = historyRequest;
     const history = await reader.read({ kind: "detail", task: id, sessions: line?.sessions ?? [] });
     return browsing && request === historyRequest ? history : null;
+  }
+
+  async function historyNow(drawn: TaskHistory): Promise<TaskHistory> {
+    return await taskReads?.read({ kind: "detail", task: drawn.id, sessions: line?.sessions ?? [] }) ?? drawn;
   }
 
   async function listLogs(): Promise<Log[]> {
@@ -3333,7 +3341,7 @@ function main() {
   async function openLog(sessionId: string) {
     const request = ++readRequest;
     try {
-      const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+      const session = await drawnSession(sessionId);
       if (quitting || request !== readRequest || !session) return;
       const id = logId(sessionLog(session));
       const path = id && firstLogPage(id);
@@ -4013,7 +4021,7 @@ function main() {
       refresh();
     });
     const now = Date.now();
-    for (const wanted of restartsWanted()) {
+    for (const wanted of restartsWanted(seen.sessions)) {
       if (!current()) return true;
       const session = seen.sessions.find((s) => s.sessionId === wanted.harnessId);
       if (!session) continue;
@@ -4199,6 +4207,25 @@ function main() {
     }
   }
 
+  function rowName(sessionId: string): string {
+    const row = [...line?.sessions ?? [], ...line?.expos ?? []].find(one => one.sessionId === sessionId);
+    return row?.named ?? row?.expo?.task ?? row?.worktree ?? "Session";
+  }
+
+  async function underWay<T>(key: string, title: string, target: string, work: () => Promise<T>): Promise<T | Result> {
+    const already = pressed.get(key);
+    if (already) return { ok: true, note: `${target}: ${already.toLowerCase()} is still running.`, quiet: true };
+    pressed.set(key, title);
+    const id = randomUUID();
+    post({ id, state: "running", title, target });
+    try {
+      return await work();
+    } finally {
+      pressed.delete(key);
+      post({ id, state: "running", title: "", gone: true });
+    }
+  }
+
   async function closeExpo(sessionId: string) {
     const expo = (await sweepLater()).expos?.find((s) => s.sessionId === sessionId);
     if (expo?.address) killSession(expo.address);
@@ -4220,21 +4247,22 @@ function main() {
     }
     const pick = pickFromAct(act);
     if (pick) return moveRow(sessionId, pick);
-    if (act === "revive") return reviveOne(sessionId);
+    const behind = <T>(title: string, work: () => Promise<T>) => underWay(sessionId, title, rowName(sessionId), work);
+    if (act === "revive") return behind("Bringing it back", () => reviveOne(sessionId));
     const selected = menuSource?.sessionId === sessionId ? menuSource : undefined;
     menuSource = undefined;
-    if (act === "park") return parkRow(sessionId, { how: "park" }, selected);
+    if (act === "park") return behind(underway.park, () => parkRow(sessionId, { how: "park" }, selected));
     if (act === "snooze" || act === "schedule") return openActions(act, sessionId, selected);
-    if (act === "archive") return archiveRow(sessionId);
-    if (act === "askEndAgain") return askEndAgainRow(sessionId);
-    if (act === "done") return doneRow(sessionId, said, activity);
-    if (act === "close") return closeRow(sessionId);
-    if (act === "closeExpo") return closeExpo(sessionId);
-    return chooseRestart(sessionId, act);
+    if (act === "archive") return behind(underway.archive, () => archiveRow(sessionId));
+    if (act === "askEndAgain") return behind("Asking again", () => askEndAgainRow(sessionId));
+    if (act === "done") return behind(underway.done, () => doneRow(sessionId, said, activity));
+    if (act === "close") return behind(underway.close, () => closeRow(sessionId));
+    if (act === "closeExpo") return behind(underway.close, () => closeExpo(sessionId));
+    return behind("Restarting", () => chooseRestart(sessionId, act));
   }
 
   async function moveRow(sessionId: string, target: TaskChoice) {
-    const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    const session = await drawnSession(sessionId);
     if (!session) return refresh();
     const wish = wantMove(session, target);
     if (wish.kind === "no") {
@@ -4349,7 +4377,7 @@ function main() {
   }
 
   async function showDocument(sessionId: string) {
-    const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    const session = await drawnSession(sessionId);
     const queued = session?.request?.queued;
     if (!queued) {
       process.stderr.write(
@@ -4590,7 +4618,7 @@ function main() {
   async function renameRow(sessionId: string, name: string): Promise<Renamed> {
     rowMenuUp = false;
     keepKeys();
-    const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    const session = await drawnSession(sessionId);
     if (!session) {
       refresh();
       return { ok: false, why: "That session is gone." };
@@ -4606,7 +4634,7 @@ function main() {
   }
 
   async function putFirst(sessionId: string) {
-    const session = (await sweepLater()).sessions.find((s) => s.sessionId === sessionId);
+    const session = await drawnSession(sessionId);
     if (!session) return refresh();
     try {
       requestSource()?.queue.flip?.(taskOf(session.cwd));
@@ -4626,10 +4654,14 @@ function main() {
   }
 
   async function bringBack(sessionId: string) {
-    const gone = (await sweepLater()).gone.find((g) => g.sessionId === sessionId);
-    if (!gone) return refresh();
-    const done = await restoreOne(gone, false);
-    if (!done.ok) process.stderr.write(`passe: ${gone.worktree} could not be re-opened: ${done.why}\n`);
+    const drawn = line?.gone.find((g) => g.sessionId === sessionId);
+    if (!drawn) return refresh();
+    await underWay(sessionId, "Bringing it back", drawn.worktree, async () => {
+      const gone = (await sweepLater()).gone.find((g) => g.sessionId === sessionId);
+      if (!gone) return;
+      const done = await restoreOne(gone, false);
+      if (!done.ok) process.stderr.write(`passe: ${gone.worktree} could not be re-opened: ${done.why}\n`);
+    });
     refresh();
   }
 
@@ -4645,8 +4677,8 @@ function main() {
     return missed;
   }
 
-  async function forgetOne(sessionId: string) {
-    const gone = (await sweepLater()).gone.find((g) => g.sessionId === sessionId);
+  function forgetOne(sessionId: string) {
+    const gone = line?.gone.find((g) => g.sessionId === sessionId);
     if (gone) forget(gone);
     refresh();
   }
@@ -4857,7 +4889,8 @@ function main() {
       refresh();
       return { ok: false, why: "that session is not parked any more." };
     }
-    const done = await unparkSession(record, choice, lifecycle.open, message);
+    if (pressed.has(record.key) && message?.text.trim()) return { ok: false, why: `${record.worktree} is already waking. Your message was not sent.` };
+    const done = await underWay(record.key, "Waking", record.worktree, () => unparkSession(record, choice, lifecycle.open, message));
     if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
     refresh();
     return done;
@@ -4869,7 +4902,7 @@ function main() {
       refresh();
       return { ok: false, why: "that session is not parked any more." };
     }
-    const done = await archiveParked(record).catch(error => ({ ok: false as const, why: String(error) }));
+    const done = await underWay(record.key, underway.archive, record.worktree, () => archiveParked(record).catch(error => ({ ok: false as const, why: String(error) })));
     if (!done.ok) {
       process.stderr.write(`passe: ${done.why}\n`);
       post({ id: randomUUID(), state: "attention", title: "Session was not archived", target: record.worktree, detail: done.why, error: `archive:${record.key}` });

@@ -27,10 +27,23 @@ export const stepWithin: Record<Intent, number> = {
   restart: 24 * 60 * minute,
 };
 
-export type Identity = Pick<Session, "agent" | "sessionId" | "pid"> & { cwd?: string; address?: string };
+export type Identity = Pick<Session, "agent" | "sessionId" | "pid"> & { cwd?: string; address?: string; recordId?: string };
 export type Begun = { ok: true; id: string; askedAt: number } | { ok: false; why: string; refusedId?: string };
 
-export function recordOfSession(session: Identity, among: readonly SessionRecord[] = allRecords()): SessionRecord | undefined {
+function linkedRecord(session: Identity): SessionRecord | undefined {
+  const record = session.recordId ? readRecord(session.recordId) : undefined;
+  if (!record || !current.includes(record.state)) return undefined;
+  const hosted = isHost(session.address);
+  if (isHost(record.run.pane) !== hosted) return undefined;
+  const same = hosted ? record.run.pane === session.address : record.harnessId === session.sessionId && record.run.pid === session.pid;
+  return same ? record : undefined;
+}
+
+export function recordOfSession(session: Identity, among?: readonly SessionRecord[]): SessionRecord | undefined {
+  return (among ? undefined : linkedRecord(session)) ?? recordAmong(session, among ?? allRecords());
+}
+
+function recordAmong(session: Identity, among: readonly SessionRecord[]): SessionRecord | undefined {
   const hosted = isHost(session.address);
   const live = among.filter(record => current.includes(record.state) && isHost(record.run.pane) === hosted).sort((a, b) => b.since - a.since);
   if (hosted) return live.find(record => record.run.pane === session.address);
@@ -186,7 +199,8 @@ export function leftPaneOf(session: Identity): string | undefined {
 
 export type Restarting = { id: string; harnessId: string; agent: Agent; want: Restart; answered?: number };
 
-export function restartsWanted(among: readonly SessionRecord[] = recordsThatMayLeave()): Restarting[] {
+export function restartsWanted(rows?: readonly { recordId?: string }[]): Restarting[] {
+  const among = rows ? rows.flatMap(({ recordId }) => recordId ? readRecord(recordId) ?? [] : []) : recordsThatMayLeave();
   return among.flatMap((record) => {
     const leaving = record.state === "leaving" ? record.leaving : null;
     const want = leaving?.intent === "restart" ? leaving.detail?.want as Restart | undefined : undefined;
@@ -197,7 +211,7 @@ export function restartsWanted(among: readonly SessionRecord[] = recordsThatMayL
 }
 
 export function restartWanted(session: Identity): Restart | undefined {
-  return restartsWanted().find((one) => one.harnessId === session.sessionId)?.want;
+  return restartsWanted(session.recordId ? [session] : undefined).find((one) => one.harnessId === session.sessionId)?.want;
 }
 
 export function wantRestart(session: Session, want: Restart): void {
