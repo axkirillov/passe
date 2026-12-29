@@ -4,6 +4,7 @@ import { retryWake } from "./parking.ts";
 import { recoverGuest, resumeExited } from "./guest-recovery.ts";
 import { restartHosted } from "./hosted-restart.ts";
 import { configureModels } from "./models.ts";
+import { retryRouting } from "./retry-routing.ts";
 import { startTask } from "./start-task.ts";
 import { runTask } from "./task.ts";
 import { closeNoted } from "./teardown.ts";
@@ -20,6 +21,7 @@ function run(request: LifecycleJob) {
     case "restart": return restartHosted(request.restart);
     case "start": return runTask(request.task);
     case "startTask": return startTask(request.start);
+    case "retryRouting": return retryRouting(request.round);
     case "retryWake": return retryWake(request.record, request.pane);
     case "retireFirst": return retireFirstLaunch(request.first, request.replacement);
     case "retryFirst": return retryFirstLaunch(request.task, request.record);

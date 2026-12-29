@@ -58,6 +58,7 @@ import { commandOf, headless, round, speak, type Reading, type Seen } from "./he
 import { answerGap, chromeRestarted, cutOff, due, keep, restarted, sessionResumeCommand } from "./restarts.ts";
 import { allRecords, guestRestarted } from "./session-record.ts";
 import { adapters } from "./multiplexer-plugins.ts";
+import { canRouteAgain } from "./retry-routing.ts";
 import { machineProblemTracker } from "./machine-problems.ts";
 import { checkGuestHosts, checkedFileName, guestHostId, guestHostPrefix, guestMachines, hostNotice, hostSource, readChecked, writeChecked } from "./guest-host-check.ts";
 import { recordChecker, wentDown } from "./record-check.ts";
@@ -503,6 +504,7 @@ function main() {
     resume: (round, record) => lifecycle.resume(round, record),
   });
   const unroutedReported = new Set<string>();
+  const routingAgain = new Set<string>();
   const slowHostPlaces = new Set<string>();
   const machineProblems = machineProblemTracker();
   const firstReported = new Map<string, FirstLaunch>();
@@ -962,6 +964,7 @@ function main() {
       else if (updateOffers.has(id)) void runHarnessUpdate(updateOffers.get(id)!, id);
       else if (id === updateCards.build?.id && buildOffered) installBuild(buildOffered);
       else if (id === pluginsChangedCardId) startRestart();
+      else if (id.startsWith("failed:")) void routeAgain(id.slice("failed:".length));
       else if (id.startsWith("retry-wake:")) void retryWake(id.slice("retry-wake:".length));
       else void reloadActivityPlugins().then((plugins) => {
         for (const { name, activity } of plugins) {
@@ -2431,7 +2434,29 @@ function main() {
 
   function postFailure(dir: string, title: string) {
     unroutedReported.add(dir);
-    post({ id: `failed:${dir}`, state: "attention", title, target: tilde(dir), detail: failedDetail(dir), error: `failed:${dir}` });
+    postUnrouted(dir, title, failedDetail(dir));
+  }
+
+  function postUnrouted(dir: string, title: string, detail: string) {
+    const id = `failed:${dir}`;
+    post({ id, state: "attention", title, target: tilde(dir), detail, error: id, ...(canRouteAgain(dir) && { action: "Retry" }) });
+  }
+
+  async function routeAgain(dir: string) {
+    if (!unroutedReported.has(dir) || routingAgain.has(dir)) return;
+    routingAgain.add(dir);
+    const id = `failed:${dir}`;
+    post({ id, state: "running", title: "Routing the task again", target: tilde(dir) });
+    try {
+      const result = await lifecycle.retryRouting(dir);
+      if (result.ok) {
+        unroutedReported.delete(dir);
+        post({ id, state: "success", title: "Routing the task again", target: tilde(dir), detail: "A new expo has the task." });
+      } else postUnrouted(dir, "The task was not routed again", result.why);
+    } finally {
+      routingAgain.delete(dir);
+      refresh();
+    }
   }
 
   async function retryWake(record: string) {

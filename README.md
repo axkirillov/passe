@@ -42,7 +42,11 @@ A working session moving to a new worktree makes the same call with `passe hando
 
 Passe creates `<worktrees>/<repo>/<name>` on `feat/<name>`, where `<worktrees>` is `local.worktrees` in `~/.passe/plugins/machines/plugin.json` (see Other machines). Passe has no default folder: without that setting it refuses to create a worktree and names the setting. It runs `git fetch origin`
 first, then branches from `origin/HEAD`, or from an unambiguous `origin/main` or `origin/master`.
-If the fetch fails, it stops with an error and creates nothing. A repository with no `origin`
+If the fetch fails, it stops with an error and creates nothing.
+Before that, it checks that the disk has room for the checkout: the size of the files in the main
+checkout plus 512 MiB. On Btrfs it also reads the quota of the subvolume, which `df` does not show.
+With too little room it creates nothing and reports the quota and the free disk space. If Git still
+fails during the checkout, passe removes the branch that Git made for it. A repository with no `origin`
 remote has nothing to fetch, so it branches from an unambiguous local main/master. It refuses name collisions and
 ambiguous bases, and never overwrites. Passe links nothing into the new worktree itself; a plugin
 with a `worktreeReady` hook can (see Plugins). Dependency, Docker, and other repository setup belongs to
@@ -574,7 +578,10 @@ Right-click gives **Close**, which ends the expo's tmux session. When `passe sta
 An expo that ends without calling `passe start`, or whose `passe start` failed and that has not
 tried again for two minutes, leaves the round unrouted: passe writes `failed.md` with the error
 and the expo's last words, closes the expo, and shows it under Activity, rather
-than leaving it silent. An expo that only waits for an answer has no time limit.
+than leaving it silent. While no worktree was made for the round, the item offers **Retry**, which
+starts a new expo on the same request, log and workflow. After a failure for lack of space, Retry
+first checks the space again and starts nothing until there is enough. The files of the failed
+attempt move to `round/retried`. An expo that only waits for an answer has no time limit.
 
 `"interactive": false` in `~/.passe/plugins/expo/plugin.json` brings back the old expo: a detached
 `claude -p` with no pane, its output in `round/expo.log`. That expo is stopped after five minutes
@@ -1903,7 +1910,7 @@ Everything a task has lives in `~/.passe/tasks/<id>/`:
 | Path | What it holds |
 | --- | --- |
 | `request.md` | your words from ⌘N |
-| `round/` | the expo's files: `meta.json`, `expo.json` (its pid, session and tmux session), `expo.log` (only for `claude -p`), `worktree`, `session`, the workflow state. `round/accepted.md` links to `../request.md` |
+| `round/` | the expo's files: `meta.json`, `expo.json` (its pid, session and tmux session), `expo.log` (only for `claude -p`), `checkout` (the worktree `passe start` made), `no-room` (where a checkout lacked space), `retried/` (the files of a failed attempt), `worktree`, `session`, the workflow state. `round/accepted.md` links to `../request.md` |
 | `log/` | the pages, and any folders an agent made beside them |
 | `artifacts/` | files made during the task that the log points to or a later session needs, and that nothing else keeps: screenshots, logs, reports, design outputs |
 | `conversations/` | which conversations belonged to the task |
