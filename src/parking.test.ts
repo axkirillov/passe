@@ -337,13 +337,13 @@ try {
   assert.equal(failed.ok, false);
   assert.equal(read(bare.key)?.key, bare.key);
 
-  const noPane = async () => ({ ok: false as const, why: "no pane was free" });
-  await unpark(bare, { model: "opus", effort: "high" }, noPane, { text: "CI is green." });
+  const failLaunch = async () => ({ ok: false as const, why: "no pane was free" });
+  await unpark(bare, { model: "opus", effort: "high" }, failLaunch, { text: "CI is green." });
   assert.deepEqual(read(bare.key)?.message, { text: "CI is green." }, "a failed wake keeps the message");
   assert.match(wakeMessage(read(bare.key)!), /The user woke this session with the message below\. .*\n\nCI is green\.$/);
-  await unpark(bare, { model: "opus", effort: "high" }, noPane, { text: "Check the deploy.", from: "passe/audit" });
+  await unpark(bare, { model: "opus", effort: "high" }, failLaunch, { text: "Check the deploy.", from: "passe/audit" });
   assert.match(wakeMessage(read(bare.key)!), /Message from the session in passe\/audit, sent with passe unpark\. That session wrote it; the user did not type it\.\n\nCheck the deploy\.$/);
-  await unpark(bare, { model: "opus", effort: "high" }, noPane, { text: " " });
+  await unpark(bare, { model: "opus", effort: "high" }, failLaunch, { text: " " });
   assert.equal(read(bare.key)?.message, undefined, "an empty message clears the saved one");
 
   noted(bare.key, "Pick up at the wiring.\n");
