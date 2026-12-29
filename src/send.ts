@@ -109,7 +109,12 @@ export function leftTheLine(sessions: readonly Session[] | undefined, sessionId:
   return !row || !!(row.handingOff || row.moving || row.restarting || (!ending && (row.closing || row.archiving)) || row.parking);
 }
 
-export type Receipt = { file: string; from: number; text: string };
+export type Receipt = { file: string | (() => string | undefined); from: number; text: string };
+
+export function rowNow(sessions: readonly Session[] | undefined, sent: Session): Session | undefined {
+  return sessions?.find((one) => one.sessionId === sent.sessionId)
+    ?? sessions?.find((one) => !!sent.address && one.address === sent.address && one.pid === sent.pid);
+}
 
 export type Waiting = { quietMs: number; everMs: number; stepMs: number };
 
@@ -118,11 +123,16 @@ export const receiptWaits: Waiting = { quietMs: 15_000, everMs: 600_000, stepMs:
 export async function receipt(sent: Receipt, busy: () => boolean, waits = receiptWaits): Promise<boolean> {
   const start = Date.now();
   let quietSince = start;
+  let file: string | undefined;
+  const arrived = () => {
+    file ??= typeof sent.file === "string" ? sent.file : sent.file();
+    return file !== undefined && landed(file, sent.from, sent.text);
+  };
   while (Date.now() - start < waits.everMs) {
-    if (landed(sent.file, sent.from, sent.text)) return true;
+    if (arrived()) return true;
     if (busy()) quietSince = Date.now();
     else if (Date.now() - quietSince >= waits.quietMs) return false;
     await new Promise((done) => setTimeout(done, waits.stepMs));
   }
-  return landed(sent.file, sent.from, sent.text);
+  return arrived();
 }
