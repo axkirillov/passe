@@ -19,6 +19,13 @@ function lingers(item: Activity): boolean {
   return item.state === "attention" || item.state === "offer" || item.state === "standing" || item.state === "tracked";
 }
 
+function onlyWorkerChanged(prior: Activity, update: ActivityUpdate): boolean {
+  if (prior.worker?.name === update.worker?.name && prior.worker?.pane === update.worker?.pane) return false;
+  const keys = new Set([...Object.keys(prior), ...Object.keys(update)] as (keyof Activity)[]);
+  for (const key of ["worker", "startedAt", "updatedAt", "dismissed"] as const) keys.delete(key);
+  return [...keys].every(key => prior[key] === (update as Partial<Activity>)[key]);
+}
+
 export function activityStore(now: () => number = Date.now, historyLimit = 50) {
   const items = new Map<string, Activity>();
   function recent(): Activity[] {
@@ -35,10 +42,11 @@ export function activityStore(now: () => number = Date.now, historyLimit = 50) {
         return;
       }
       const prior = items.get(update.id);
-      const taken = prior?.state === "offer" && update.state === "running";
+      const taken = update.state === "running" && (prior?.state === "offer" || (prior?.state === "attention" && !!prior.action));
       if (prior && prior.state !== "running" && update.state === "running" && !taken) return;
       const at = now();
-      items.set(update.id, { ...update, startedAt: taken ? at : prior?.startedAt ?? at, updatedAt: at, dismissed: !taken && (prior?.dismissed ?? false) });
+      const updatedAt = prior && onlyWorkerChanged(prior, update) ? prior.updatedAt : at;
+      items.set(update.id, { ...update, startedAt: taken ? at : prior?.startedAt ?? at, updatedAt, dismissed: !taken && (prior?.dismissed ?? false) });
       trim();
     },
     recent,

@@ -71,6 +71,7 @@ function fixture() {
     }),
     firstLaunchUpdates: () => [],
     post: (update: { id: string }) => posted.push(update.id),
+    errorsWorked: { refresh() {} }, taskIdFor: () => undefined,
     promptsReported: new Map(), promptUpUpdates: () => [], trackerView: null,
     settle: (_seen: Line, _current: unknown, inventory: RefreshReading["inventory"]) => { settled++; settledExpos.push(inventory.expos); return onSettle?.() ?? false; },
     lineView: { webContents: { send: (_channel: string, payload: Line) => { payloads.push(payload); onPush?.(); } } },

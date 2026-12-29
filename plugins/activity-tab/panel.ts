@@ -21,6 +21,8 @@ const css = `
 .activity-fix.fix, .activity-act.button { display: block; margin: 6px 0 0 auto; }
 .activity-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 6px; }
 .activity-buttons .activity-fix.fix, .activity-buttons .activity-act.button { margin: 0; }
+.activity-worker { margin: 4px 0 0 16px; color: var(--accent); font-size: 11px; overflow-wrap: anywhere; }
+.activity-item.worked .activity-icon { color: var(--accent); }
 .activity-detail { color: var(--dim); }
 .activity-detail[data-clamped] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .activity-panel .activity-more-detail { display: block; margin: 2px 0 0 16px; }
@@ -76,14 +78,14 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
 
   function entry(item: Activity): HTMLElement {
     const el = document.createElement("article");
-    el.className = `activity-item lined ${item.state}`;
-    if (item.state === "attention") el.dataset.claim = "needs";
+    el.className = `activity-item lined ${item.state}${item.worker ? " worked" : ""}`;
+    if (item.state === "attention") el.dataset.claim = item.worker ? "accent" : "needs";
     if (item.state === "offer" || item.state === "standing" || item.state === "tracked") el.dataset.claim = "accent";
     const header = document.createElement("div");
     header.className = "activity-item-heading";
-    const glyph = item.icon || { running: "◌", success: "✓", attention: "!", offer: "↑", standing: "≈", tracked: "↻" }[item.state];
+    const glyph = item.worker ? "↻" : item.icon || { running: "◌", success: "✓", attention: "!", offer: "↑", standing: "≈", tracked: "↻" }[item.state];
     const icon = span(glyph, "activity-icon");
-    icon.setAttribute("aria-label", { running: "running", success: "success", attention: "Needs attention", offer: "Available", standing: "Standing", tracked: "Tracked" }[item.state]);
+    icon.setAttribute("aria-label", item.worker ? "Being worked on" : { running: "running", success: "success", attention: "Needs attention", offer: "Available", standing: "Standing", tracked: "Tracked" }[item.state]);
     header.append(icon, span(item.title, "activity-title"));
     header.append(span(timeOf(item), "activity-time"));
     if (item.state !== "running" && item.state !== "standing" && item.state !== "tracked" && !item.dismissed) {
@@ -99,8 +101,10 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
       target.title = item.target;
       el.append(target);
     }
+    if (item.worker) el.append(workerLine(item.worker.name));
     if (item.detail) el.append(...detailOf(item.id, item.detail));
     const actions: HTMLButtonElement[] = [];
+    actions.push(...workerButtons(item));
     if (options.go && item.pane) {
       const pane = item.pane;
       const go = button(`Go to ${item.title}`, `go:${item.id}`, () => options.go!(pane), "go to it");
@@ -111,6 +115,21 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
     if (item.state !== "running" && item.state !== "success") actions.push(...actButtons(item));
     appendButtons(el, actions);
     return el;
+  }
+
+  function workerLine(name: string): HTMLElement {
+    const line = document.createElement("div");
+    line.className = "activity-worker";
+    line.textContent = `Session working on it: ${name}`;
+    return line;
+  }
+
+  function workerButtons(item: Activity): HTMLButtonElement[] {
+    const pane = item.worker?.pane;
+    if (!options.go || !pane) return [];
+    const go = button(`Go to the session working on ${item.title}`, `worker:${item.id}`, () => options.go!(pane), "go to it");
+    go.className = "activity-act button";
+    return [go];
   }
 
   function appendButtons(el: HTMLElement, actions: HTMLButtonElement[]) {
@@ -164,7 +183,7 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
   }
 
   function fixable(item: Activity): boolean {
-    return !!actionLabel && groupable(item);
+    return !!actionLabel && item.state === "attention" && !item.pane && !item.worker;
   }
 
   function fixButton(items: Activity[], label: string): HTMLButtonElement {
@@ -183,12 +202,13 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
   function grouped(members: Activity[]): HTMLElement {
     const [latest] = members;
     const el = document.createElement("article");
-    el.className = "activity-item lined attention activity-group";
-    el.dataset.claim = "needs";
+    const worker = latest.worker;
+    el.className = `activity-item lined attention activity-group${worker ? " worked" : ""}`;
+    el.dataset.claim = worker ? "accent" : "needs";
     const header = document.createElement("div");
     header.className = "activity-item-heading";
-    const icon = span("!", "activity-icon");
-    icon.setAttribute("aria-label", "Needs attention");
+    const icon = span(worker ? "↻" : "!", "activity-icon");
+    icon.setAttribute("aria-label", worker ? "Being worked on" : "Needs attention");
     const title = `${members.length} failures`;
     header.append(icon, span(title, "activity-title"), span(timeOf(latest), "activity-time"));
     if (members.every(item => !item.dismissed)) {
@@ -202,6 +222,7 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
       header.append(dismiss);
     }
     el.append(header);
+    if (worker) el.append(workerLine(worker.name));
     for (const item of members) {
       const one = document.createElement("div");
       one.className = "activity-member";
@@ -215,7 +236,8 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
       appendButtons(one, actButtons(item));
       el.append(one);
     }
-    if (fix && actionLabel) el.append(fixButton(members, `${actionLabel} ${title}`));
+    if (worker) appendButtons(el, workerButtons(latest));
+    else if (fix && actionLabel) el.append(fixButton(members, `${actionLabel} ${title}`));
     return el;
   }
 
@@ -223,7 +245,9 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
     const units: Activity[][] = [];
     const groups = new Map<string, Activity[]>();
     for (const item of items) {
-      const key = fix && groupable(item) && !item.dismissed ? `fix:${fixing.get(item.id) ?? "open"}` : undefined;
+      const key = fix && groupable(item) && !item.dismissed
+        ? item.worker ? `worker:${item.worker.name}` : `fix:${fixing.get(item.id) ?? "open"}`
+        : undefined;
       if (!key) {
         units.push([item]);
         continue;
@@ -314,6 +338,7 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
     if (item.state === "running" && item.quiet) return;
     if (item.state === "success" && item.quiet) item = { ...item, gone: true };
     const prior = store.recent().find(one => one.id === item.id);
+    if (item.worker) fixing.delete(item.id);
     store.update(item);
     if (!item.gone && (!prior || prior.state !== item.state)) announcer.textContent = `${item.title}. ${item.detail ?? ""}`;
     render();

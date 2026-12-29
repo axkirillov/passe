@@ -160,6 +160,7 @@ import { closeRequests, removeTree, type Said, type Torn } from "./teardown.ts";
 import { randomUUID } from "node:crypto";
 import { stableError, type ActivityUpdate } from "./activity.ts";
 import { errorOf, reportsOf, type ErrorReport } from "./error-report.ts";
+import { errorWork } from "./error-work.ts";
 import {
   askCardIn,
   bundledAskCards,
@@ -511,10 +512,12 @@ function main() {
   const recovering = new Set<string>();
   const wakesReported = new Set<string>();
   const promptsReported = new Map<string, string>();
+  const errorsWorked = errorWork(taskHome, update => trackerView?.webContents.send("line:activity", update));
   const pluginActivityApi: PluginActivityApi = {
     harnessEnabled: id => harnesses().has(id),
     get taskHome() { return taskHome(); },
-    post: (update) => { trackerView?.webContents.send("line:activity", update); },
+    linksErrors: true,
+    post: (update) => errorsWorked.show(update),
     settingsProblems: dir => folderSettingsProblems(dir),
   };
   const activities = activityRunner(pluginActivityApi, runActivityHook, () => showUpdates());
@@ -976,6 +979,7 @@ function main() {
     });
     ipcMain.on("activity:dismiss", (event, id: unknown) => {
       if (event.sender !== trackerView?.webContents || typeof id !== "string") return;
+      errorsWorked.dismissed(id);
       if (!guarded(runner, "dismiss", false, workflows => workflows.dismiss(id, flows))) void reloadActivityPlugins().then((plugins) => {
         for (const { name, activity } of plugins) {
           if (activity.onDismiss) runActivityHook(name, () => activity.onDismiss!(id, pluginActivityApi));
@@ -1355,6 +1359,7 @@ function main() {
       firstReported.clear();
       wakesReported.clear();
       promptsReported.clear();
+      errorsWorked.reset();
       themeReported = undefined;
       reportTheme();
       void reloadActivityPlugins().then(() => { activities.ready(); showUpdates(); });
@@ -2431,7 +2436,7 @@ function main() {
       if (next === null) return;
       if (next !== undefined) current = next;
     }
-    trackerView?.webContents.send("line:activity", current);
+    errorsWorked.show(current);
   }
 
   function postFailure(dir: string, title: string) {
@@ -2620,7 +2625,10 @@ function main() {
     catch (e) { done = { ok: false, why: e instanceof Error ? e.message : String(e) }; }
     if (!done?.ok) return post({ id, state: "attention", title: `${action.label} did not start`, target, detail: done?.why ?? `plugin ${plugin.name} returned no session.`, error: "error-action-start" });
     post({ id, state: "success", title: `${action.label} started`, target, detail: tilde(done.worktree) });
-    for (const report of reports) if (report.item) post({ id: report.item, state: "attention", title: "", gone: true });
+    for (const report of reports) {
+      if (report.item && !errorsWorked.isOpen(report.item)) post({ id: report.item, state: "attention", title: "", gone: true });
+      errorsWorked.started({ error: errorOf(report), task: done.task, worktree: basename(done.worktree), at: Date.now() });
+    }
     const handled = {
       reports: reports.map((report) => ({ ...report, error: errorOf(report) })),
       task: done.task,
@@ -3936,6 +3944,7 @@ function main() {
     for (const update of updates ?? firstLaunchUpdates(launches, firstReported)) post(update);
     for (const update of wakeUpdates(line.failedWakes ?? [], wakesReported)) post(update);
     for (const update of promptUpUpdates(line.sessions, promptsReported)) post(update);
+    errorsWorked.refresh(line.sessions.map(session => ({ sessionId: session.sessionId, worktree: session.named ?? session.worktree, get task() { return taskIdFor(session); }, address: session.address })));
     syncAskCard();
     phase("askCard");
     nudgeIdle([...line.sessions, ...(line.expos ?? [])]);
@@ -4719,6 +4728,7 @@ function main() {
 
   async function recordDone(found: Session, task: ReturnType<typeof taskIdFor>) {
     closeCardsOf(found);
+    if (task) errorsWorked.finished(task);
     try {
       const loaded = await loadPlugins();
       for (const { name, activity } of syncActivityPlugins(loaded)) {
