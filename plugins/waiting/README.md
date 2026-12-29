@@ -109,7 +109,8 @@ worker slot before allowing a retry. It also allows one when the worker is known
 exited and no process of that run is left. If the host is unreachable, the run is missing
 or the worker may still start, Passe keeps the note and the card says
 **Retry did not wake it** with the reason and counts repeated tries. If the session host on that
-machine is outdated, the card says so and Activity offers its **Update** again.
+machine is outdated, the card says so and **Update host and retry** installs this Passe's host
+there, then retries the wake.
 
 ## Background jobs and unanswered relays
 
