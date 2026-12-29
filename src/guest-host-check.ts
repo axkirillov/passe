@@ -34,6 +34,11 @@ export function writeChecked(file: string, build: string, machines: readonly str
   renameSync(next, file);
 }
 
+export function machineOfPane(pane: string): string | undefined {
+  const [backend, place, machine] = pane.split("/");
+  return backend === "session-host" && place === "machine" && machine ? decodeURIComponent(machine) : undefined;
+}
+
 export const guestHostId = (machine: string) => `${guestHostPrefix}${machine}`;
 
 export function hostNotice(machine: string, why: string): ActivityUpdate {

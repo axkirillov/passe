@@ -21,15 +21,17 @@ class Element {
   setAttribute(key: string, value: string) { this.attrs.set(key, value); }
   toggleAttribute(key: string, on: boolean) { if (on) this.attrs.set(key, ""); else this.attrs.delete(key); }
   addEventListener(key: string, fn: () => void) { this.handlers.set(key, [...this.handlers.get(key) ?? [], fn]); }
+  removeEventListener(key: string, fn: () => void) { this.handlers.set(key, (this.handlers.get(key) ?? []).filter(one => one !== fn)); }
   click() { if (!this.disabled) for (const fn of this.handlers.get("click") ?? []) fn(); }
   contains() { return false; }
   all(): Element[] { return this.children.flatMap(child => [child, ...child.all()]); }
   querySelectorAll() { return this.all().filter(one => one.tag === "button"); }
 }
 
+const page = new Element("document");
 Object.assign(globalThis, {
   HTMLElement: Element,
-  document: { createElement: (tag: string) => new Element(tag), activeElement: null },
+  document: Object.assign(page, { createElement: (tag: string) => new Element(tag), activeElement: null }),
   setInterval: () => 0,
 });
 const { createActivity: create } = await import("./panel.ts");
@@ -183,11 +185,15 @@ console.log("ok   an offer carries its own button, hands its id back, and loses 
   const host = new Element();
   const choices: [string | undefined, boolean][] = [];
   const cards = createActivity(host as unknown as HTMLElement, () => 1_000, () => {}, (item, secondary) => choices.push([item.actionRecord, secondary]));
-  cards.update({ id: "failed:/a", state: "attention", title: "First launch not confirmed", action: "Retry", secondaryAction: "End without retry", actionRecord: "attempt" });
+  const launch = { id: "failed:/a", state: "attention" as const, title: "First launch not confirmed", action: "Retry", secondaryAction: "End without retry", actionRecord: "attempt" };
+  cards.update(launch);
   const actions = () => host.all().filter(one => one.className.split(" ").includes("activity-act"));
   assert.deepEqual(actions().map(one => one.textContent), ["Retry", "End without retry"]);
   actions()[0].click();
   cards.update({ id: "unrelated", state: "attention", title: "Cleanup failed" });
+  assert.deepEqual(actions().map(one => one.textContent), ["Retry…", "End without retry"], "an update to another card does not answer the press");
+  assert.deepEqual(actions().map(one => one.disabled), [true, true], "one choice at a time");
+  cards.update(launch);
   assert.deepEqual(actions().map(one => one.textContent), ["Retry", "End without retry"]);
   actions()[1].click();
   assert.deepEqual(choices, [["attempt", false], ["attempt", true]]);
@@ -328,4 +334,46 @@ console.log("ok   a standing item comes first, has no dismiss, and is not counte
   assert.equal(workedHost.all().filter(one => one.className.split(" ").includes("activity-group")).length, 1, "failures one session works on share an item, apart from the others");
   assert.equal(workedHost.textContent.match(/Session working on it: fix-two/g)?.length, 1);
   console.log("ok   a linked failure names its session, offers go to it, and returns to normal without it");
+}
+
+{
+  const pressHost = new Element();
+  let clock = 1_000;
+  const taken: string[] = [];
+  const pressing = createActivity(pressHost as unknown as HTMLElement, () => clock, undefined, item => taken.push(item.id));
+  const retry = () => pressHost.all().find(one => one.dataset.activityControl === "act:wake")!;
+  const failed = { id: "wake", state: "attention" as const, title: "It was not woken", action: "Retry", exclusiveAction: true };
+  pressing.update(failed);
+  retry().click();
+  assert.deepEqual(taken, ["wake"]);
+  assert.equal(retry().textContent, "Retry…", "the button answers a press before passe does");
+  assert.equal(retry().disabled, true);
+  assert.equal(retry().attrs.get("aria-busy"), "true");
+  retry().click();
+  assert.equal(taken.length, 1, "a press cannot be repeated while it is unanswered");
+  pressing.update({ ...failed, title: "Retry did not wake it" });
+  assert.equal(retry().textContent, "Retry");
+  assert.equal(retry().disabled, false);
+
+  retry().click();
+  clock += 10_000;
+  pressing.update({ id: "other", state: "attention", title: "Other" });
+  assert.equal(retry().disabled, false, "a press nobody answers gives the button back");
+
+  const down = pressHost.handlers.get("pointerdown")![0] as unknown as (event: { button: number }) => void;
+  const under = retry();
+  down({ button: 0 });
+  pressing.update({ id: "job", state: "running", title: "Cleaning up" });
+  assert.equal(retry(), under, "an update keeps the button under a held pointer");
+  under.click();
+  assert.equal(taken.length, 3);
+  assert.match(pressHost.children[0].textContent, /Cleaning up/, "the held update is drawn after the click");
+  down({ button: 0 });
+  pressing.update({ id: "late", state: "running", title: "Second job" });
+  assert.doesNotMatch(pressHost.children[0].textContent, /Second job/);
+  page.handlers.get("pointerup")!.at(-1)!();
+  await new Promise(done => setTimeout(done, 5));
+  assert.match(pressHost.children[0].textContent, /Second job/, "releasing without a click draws it too");
+  pressing.dispose();
+  console.log("ok   an action button answers a press at once and survives an update under the pointer");
 }

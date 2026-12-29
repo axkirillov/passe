@@ -61,7 +61,7 @@ import { allRecords, guestRestarted } from "./session-record.ts";
 import { adapters } from "./multiplexer-plugins.ts";
 import { canRouteAgain } from "./retry-routing.ts";
 import { machineProblemTracker } from "./machine-problems.ts";
-import { checkGuestHosts, checkedFileName, guestHostId, guestHostPrefix, guestMachines, hostNotice, hostSource, readChecked, writeChecked } from "./guest-host-check.ts";
+import { checkGuestHosts, checkedFileName, guestHostId, guestHostPrefix, guestMachines, hostNotice, hostSource, machineOfPane, readChecked, writeChecked } from "./guest-host-check.ts";
 import { recordChecker, wentDown } from "./record-check.ts";
 import { abandonStep, beginStep, restartAnswered, restartRecord, restartedRun, restartsWanted, restartWanted, wantRestart } from "./record-steps.ts";
 import { settleLayout } from "./task-layout.ts";
@@ -147,7 +147,7 @@ import { instantSuggestion, suggestion } from "./condition.ts";
 import { tickWorkflows, transcriptOf, type Result } from "./lifecycle.ts";
 import { promptUpUpdates } from "./prompt-up.ts";
 import { firstLaunchActivity, firstLaunchUpdates, lateLaunches, launchStillRunning, type FirstLaunch } from "./first-launch.ts";
-import { wakeUpdates } from "./wake-launch.ts";
+import { refusedRetry, wakeUpdates } from "./wake-launch.ts";
 import { workflowsApi } from "./workflow-services.ts";
 import { guarded, noWorkflows, useWorkflows, withRunner, workflowChoices, type Runner } from "./workflows-use.ts";
 import { atomic } from "./atomic.ts";
@@ -514,6 +514,7 @@ function main() {
   const firstReported = new Map<string, FirstLaunch>();
   const recovering = new Set<string>();
   const wakesReported = new Set<string>();
+  const refusedRetries = new Map<string, number>();
   const promptsReported = new Map<string, string>();
   const errorsWorked = errorWork(taskHome, update => trackerView?.webContents.send("line:activity", update));
   const pluginActivityApi: PluginActivityApi = {
@@ -2479,17 +2480,28 @@ function main() {
 
   async function retryWake(record: string) {
     const wake = line?.failedWakes?.find(one => one.record === record);
-    if (!wake || !wakesReported.has(record) || wakingKeys.has(wake.key)) return;
-    wakingKeys.add(wake.key);
     const id = `retry-wake:${record}`;
+    if (!wake || !wakesReported.has(record)) {
+      wakesReported.delete(record);
+      post({ id, state: "attention", title: "", gone: true });
+      refresh();
+      return;
+    }
+    if (wakingKeys.has(wake.key)) return;
+    wakingKeys.add(wake.key);
     post({ id, state: "running", title: "Retrying wake", target: wake.worktree });
     try {
       const result = await lifecycle.retryWake(record, wake.pane);
       if (result.ok) {
         wakesReported.delete(record);
+        refusedRetries.delete(record);
         post({ id, state: "success", title: "Waking", target: wake.worktree, detail: result.note });
-      } else if (wakesReported.has(record)) {
-        post({ id, state: "attention", title: "Retry did not wake it", target: wake.worktree, detail: result.why, action: "Retry", exclusiveAction: true, error: `wake:${wake.key}` });
+      } else {
+        const outdated = await offerOutdatedHost(wake.pane);
+        if (!wakesReported.has(record)) return;
+        const tries = (refusedRetries.get(record) ?? 0) + 1;
+        refusedRetries.set(record, tries);
+        post(refusedRetry(wake, result.why, tries, outdated));
       }
     } finally {
       wakingKeys.delete(wake.key);
@@ -2583,6 +2595,14 @@ function main() {
     const checked = readChecked(file, build);
     const next = await checkGuestHosts({ machines: guestMachines(allRecords()), checked, support, post });
     if (next.length !== checked.length) writeChecked(file, build, next);
+  }
+
+  async function offerOutdatedHost(pane: string): Promise<string | undefined> {
+    const machine = machineOfPane(pane);
+    const found = machine ? await sessionHostAdapter()?.hostSupport?.(machine) : undefined;
+    if (!machine || found?.state !== "outdated") return;
+    if (!guestHostUpdates.has(machine)) post(hostNotice(machine, found.why));
+    return machine;
   }
 
   async function updateGuestHost(machine: string) {
