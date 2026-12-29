@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { claim, confirmWorker, keptExit, launchTrace, location, mark, offline, recordWorkerEnd, reserveWorker, save, stored } from './store.js';
 import { SPEC_LIMIT } from './spec.js';
+import { runHasProcess } from './processes.js';
 import { FRAME_LIMIT, receive, verifyPeer, write } from './wire.js';
 
 const worker = fileURLToPath(new URL('./worker.js', import.meta.url));
@@ -82,10 +83,20 @@ function failAbandonedWorker(run, reason) {
   return traced(run, failure);
 }
 
+function failEndedWorker(run) {
+  if (stored(run).phase !== 'claimed') return;
+  const { exitCode, signal } = launchTrace(run);
+  if (exitCode === undefined && signal === undefined) return;
+  if (runHasProcess(run.id)) return;
+  const failure = { phase: 'launch-error', reason: 'The session host stopped before it recorded the session' };
+  save(run, failure);
+  return traced(run, failure);
+}
+
 export async function seal(id) {
   const run = location(id);
   const reason = 'Launch interrupted before the worker started';
-  return failBeforeWorker(run, reason) ?? failAbandonedWorker(run, reason) ?? inspect(id);
+  return failBeforeWorker(run, reason) ?? failAbandonedWorker(run, reason) ?? failEndedWorker(run) ?? inspect(id);
 }
 
 function startWorker(run, input) {

@@ -12,6 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import headless from '@xterm/headless';
 import { call, connect, inspect, launch, seal } from '../src/client.js';
+import { runHasProcess } from '../src/processes.js';
 import { retry } from '../src/retry.js';
 import { claim, keptExit, launchTrace, location, mark, recordWorkerEnd, reserve, save, stored } from '../src/store.js';
 
@@ -263,6 +264,62 @@ test('a worker that never reserves its slot keeps the last client stage after Re
   assert.deepEqual(sealed.launch, { stage: 'spec-sent', signal: 'SIGKILL' });
 });
 
+async function launchRefusingState(id, spec, refused) {
+  const preload = `import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+const rename = fs.renameSync;
+fs.renameSync = (from, to) => {
+  if (String(to).endsWith('state.json') && ${JSON.stringify(refused)}.includes(JSON.parse(fs.readFileSync(from, 'utf8')).phase)) throw Object.assign(new Error('quota'), { code: 'EDQUOT' });
+  return rename(from, to);
+};
+syncBuiltinESMExports();`;
+  const before = process.env.NODE_OPTIONS;
+  process.env.NODE_OPTIONS = `--import=data:text/javascript,${encodeURIComponent(preload)}`;
+  try { return await launch(id, spec); }
+  finally { if (before === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = before; }
+}
+
+test('a session that could not be recorded is stopped and reported as a failed launch', { timeout: 30000 }, async t => {
+  const { id, spec } = run(t);
+  const failed = await launchRefusingState(id, spec, ['started']);
+  assert.equal(failed.phase, 'launch-error');
+  assert.equal(failed.reason, 'Could not record the started session, so it was stopped');
+  assert.deepEqual(failed.launch, { stage: 'host-loaded', exitCode: 1 });
+  assert.equal(runHasProcess(id), false);
+});
+
+test('Retry seals a run whose worker could not record anything after it started the agent', { timeout: 30000 }, async t => {
+  const { id, spec } = run(t);
+  const stuck = await launchRefusingState(id, spec, ['started', 'launch-error']);
+  assert.equal(stuck.phase, 'outcome-unknown');
+  assert.deepEqual(stuck.launch, { stage: 'host-loaded', exitCode: 1 });
+  assert.equal(runHasProcess(id), false);
+  const sealed = await seal(id);
+  assert.equal(sealed.phase, 'launch-error');
+  assert.equal(sealed.reason, 'The session host stopped before it recorded the session');
+  assert.deepEqual(await inspect(id), sealed);
+  assert.deepEqual(await launch(id, spec), sealed);
+});
+
+test('Retry never seals an ended worker while a process of its run is alive', { timeout: 30000 }, async t => {
+  const { id } = run(t);
+  const target = location(id);
+  assert.ok(claim(target));
+  assert.ok(reserve(target.dir, 'worker'));
+  mark(target, 'worker-reserved');
+  mark(target, 'host-loaded');
+  assert.equal((await seal(id)).phase, 'outcome-unknown', 'no recorded worker exit');
+  recordWorkerEnd(target, { exitCode: 1, signal: null });
+  const survivor = spawn(process.execPath, ['-e', 'console.log("up"); setInterval(() => {}, 1000)'], { env: { ...process.env, SESSION_HOST_RUN: id }, stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => survivor.kill('SIGKILL'));
+  await once(survivor.stdout, 'data');
+  assert.equal((await seal(id)).phase, 'outcome-unknown');
+  const gone = once(survivor, 'exit');
+  survivor.kill('SIGKILL');
+  await gone;
+  assert.equal((await seal(id)).phase, 'launch-error');
+});
+
 test('launch diagnostics keep only sanitized codes', () => {
   const target = location(randomUUID());
   assert.ok(claim(target));
@@ -366,8 +423,8 @@ test('a retry with a limit finishes even if every attempt fails', t => {
   assert.deepEqual([attempts, finished], [8, 1]);
 });
 
-test('capabilities name launch tracing, readiness and exit retries without touching any run', () => {
+test('capabilities name launch tracing, readiness and exit retries and sealing ended workers without touching any run', () => {
   const ran = spawnSync(process.execPath, [cli, 'capabilities'], { encoding: 'utf8', timeout: 5000 });
   assert.equal(ran.status, 0);
-  assert.deepEqual(JSON.parse(ran.stdout), { capabilities: ['launch-trace', 'ready-retry', 'exit-retry'] });
+  assert.deepEqual(JSON.parse(ran.stdout), { capabilities: ['launch-trace', 'ready-retry', 'exit-retry', 'seal-ended-worker'] });
 });

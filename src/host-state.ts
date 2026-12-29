@@ -29,7 +29,7 @@ export function launchTraceDetail(trace?: LaunchTrace): string {
 export function hostPhaseDetail(state: HostState): string {
   if (state.phase === "ended") return `exited (code ${state.exitCode}, signal ${state.signal ?? "none"})`;
   if (state.phase === "launch-error") return `launch failed: ${state.reason ?? "unknown error"}${launchTraceDetail(state.launch)}`;
-  return state.phase === "outcome-unknown" || state.phase === "unknown-run" ? `${state.phase}: ${state.reason ?? "no confirmed exit"}${launchTraceDetail(state.launch)}` : state.phase;
+  return hostUnconfirmed(state) ? `${state.phase}: ${state.reason ?? "no confirmed exit"}${launchTraceDetail(state.launch)}` : state.phase;
 }
 
 export function hostDetail(state: HostState): string {
@@ -41,3 +41,5 @@ export function hostDetail(state: HostState): string {
 }
 
 export const hostLive = (s: HostState) => ["started", "ready", "stopping"].includes(s.phase) && Number.isSafeInteger(s.pid) && s.pid! > 0;
+
+export const hostUnconfirmed = ({ phase }: Pick<HostState, "phase">) => phase === "outcome-unknown" || phase === "unknown-run";

@@ -5,7 +5,7 @@ import type { Worker } from "node:worker_threads";
 import type { Line, Processes, Session } from "./line.ts";
 import { workerRequests } from "./worker-requests.ts";
 import { listed, type Reading as PaneReading } from "./panes.ts";
-import { hostDetail, isHost } from "./session-host.ts";
+import { hostDetail, hostUnconfirmed, isHost } from "./session-host.ts";
 import { isProvisionalSessionId } from "./journal.ts";
 import {
   allRecords, changeState, createRecord, current, isHandedOffProcess, observeGuestBoot, readReport, recordOfHarness, recoverInterruptedEnd, settleHostExit, startTimeSlackMs, updateRecord,
@@ -69,6 +69,27 @@ function expireStep(record: SessionRecord, now: number): SessionRecord {
   return moved(record, "live", { cause, by: "check", detail: { intent, step } }, now, { reason: cause }) ?? record;
 }
 
+function listedTooEarly(record: SessionRecord, { processes }: RecordSnapshot): boolean {
+  return processes.takenAt !== undefined && processes.takenAt < record.run.startedAt + launchGraceMs;
+}
+
+function processMissing(record: SessionRecord, machine: RecordSnapshot): boolean {
+  const { pid } = record.run;
+  return pid !== undefined && machine.processes.pids.size > 0 && !machine.processes.pids.has(pid) && !listedTooEarly(record, machine);
+}
+
+function settleGone(record: SessionRecord, report: Report | undefined, now: number, io: CheckIo): void {
+  const { pid } = record.run;
+  if (record.state === "leaving" && record.leaving) {
+    const { intent, step } = record.leaving;
+    const finish = stepFinish(record.leaving);
+    moved(record, finish.to, { cause: finish.cause, by: "check", detail: { pid, intent, step } }, now, finish.to === "lost" ? { reason: finish.cause } : {});
+    return;
+  }
+  const why = whyGone(record, report, now, io);
+  moved(record, why.to, { cause: why.cause, by: "check", detail: { pid } }, now, why.to === "lost" ? { reason: why.reason } : {});
+}
+
 function checkOne(record: SessionRecord, machine: RecordSnapshot, scanned: readonly Session[] | undefined, now: number, io: CheckIo): void {
   if (isHost(record.run.pane)) {
     const state = machine.line.hostFacts?.[record.id];
@@ -82,6 +103,8 @@ function checkOne(record: SessionRecord, machine: RecordSnapshot, scanned: reado
     } else if (state.phase === "ready" && record.leaving?.step === "asked" && ["park", "schedule", "archive", "close"].includes(record.leaving.intent)) {
       const sameRun = state.pid !== undefined && state.pid === record.run.pid;
       expireStep(sameRun ? recoverInterruptedEnd(record, io.watchingSince, now) : record, now);
+    } else if (hostUnconfirmed(state) && !record.run.machine && processMissing(record, machine)) {
+      settleGone(record, io.report(record.id), now, io);
     }
     return;
   }
@@ -97,21 +120,14 @@ function checkOne(record: SessionRecord, machine: RecordSnapshot, scanned: reado
     mine = patched(mine, { run: { ...mine.run, pid: inScan.pid, ...(!mine.run.pane && inScan.address ? { pane: inScan.address } : {}) } }, "pid found by scan", now, { pid: inScan.pid }) ?? mine;
   }
   const pid = mine.run.pid;
-  const listedBeforeLaunchSettled = machine.processes.takenAt !== undefined && machine.processes.takenAt < mine.run.startedAt + launchGraceMs;
+  const listedBeforeLaunchSettled = listedTooEarly(mine, machine);
 
   if (askedProcesses && pid !== undefined && !inScan && !listedBeforeLaunchSettled) {
     const startedAt = machine.processes.startedAt?.get(pid);
     const gone = !machine.processes.pids.has(pid)
       || (mine.run.processStartedAt !== undefined && startedAt !== undefined && Math.abs(startedAt - mine.run.processStartedAt) > startTimeSlackMs);
     if (gone) {
-      if (mine.state === "leaving" && mine.leaving) {
-        const finish = stepFinish(mine.leaving);
-        moved(mine, finish.to, { cause: finish.cause, by: "check", detail: { pid, intent: mine.leaving.intent, step: mine.leaving.step } }, now,
-          finish.to === "lost" ? { reason: finish.cause } : {});
-        return;
-      }
-      const why = whyGone(mine, report, now, io);
-      moved(mine, why.to, { cause: why.cause, by: "check", detail: { pid } }, now, why.to === "lost" ? { reason: why.reason } : {});
+      settleGone(mine, report, now, io);
       return;
     }
   }

@@ -2473,7 +2473,7 @@ function main() {
         wakesReported.delete(record);
         post({ id, state: "success", title: "Waking", target: wake.worktree, detail: result.note });
       } else if (wakesReported.has(record)) {
-        post({ id, state: "attention", title: "It was not woken", target: wake.worktree, detail: result.why, action: "Retry", exclusiveAction: true, error: `wake:${wake.key}` });
+        post({ id, state: "attention", title: "Retry did not wake it", target: wake.worktree, detail: result.why, action: "Retry", exclusiveAction: true, error: `wake:${wake.key}` });
       }
     } finally {
       wakingKeys.delete(wake.key);

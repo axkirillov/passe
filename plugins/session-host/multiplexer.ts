@@ -22,6 +22,7 @@ export function runnerExitDetail(error: unknown): string {
 
 export const launchTraceCapability = "launch-trace";
 export const readyRetryCapability = "ready-retry";
+export const sealEndedWorkerCapability = "seal-ended-worker";
 export const exitRetryCapability = "exit-retry";
 
 export function supportFrom(out: string): HostSupport {
@@ -29,6 +30,7 @@ export function supportFrom(out: string): HostSupport {
     const { capabilities } = JSON.parse(out) as { capabilities?: unknown };
     if (Array.isArray(capabilities) && capabilities.includes(launchTraceCapability)) {
       if (!capabilities.includes(readyRetryCapability)) return { state: "outdated", why: "does not retry a readiness report it could not save" };
+      if (!capabilities.includes(sealEndedWorkerCapability)) return { state: "outdated", why: "cannot confirm a launch that failed after its agent started, so Retry is refused" };
       if (!capabilities.includes(exitRetryCapability)) return { state: "outdated", why: "does not retry an exit it could not save" };
       return { state: "current" };
     }
