@@ -137,6 +137,8 @@ try {
 
   const provider = join(pluginsDir(), "machines");
   mkdirSync(provider, { recursive: true });
+  writeFileSync(join(provider, "package.json"), '{"type":"module"}\n');
+  writeFileSync(join(provider, "index.ts"), "export default () => {};\n");
   writeFileSync(join(provider, "machine-provider.ts"), `
 const root = ${JSON.stringify(home)};
 const unused = () => { throw new Error("not used here"); };
