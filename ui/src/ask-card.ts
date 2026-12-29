@@ -59,10 +59,26 @@ function renderButton(spec: AskCardButton, error: HTMLElement): HTMLButtonElemen
   el.addEventListener("click", async () => {
     error.textContent = "";
     const current = subject.textContent;
-    const result = await passe.askCard.press(spec.id);
-    if (!result.ok && (error === trouble || current === subject.textContent)) error.textContent = result.why;
+    el.disabled = true;
+    el.setAttribute("aria-busy", "true");
+    try {
+      const result = await passe.askCard.press(spec.id);
+      if (!result.ok && (error === trouble || current === subject.textContent)) error.textContent = result.why;
+    } finally {
+      el.disabled = !!spec.disabled;
+      el.removeAttribute("aria-busy");
+    }
   });
   return el;
+}
+
+let drawnButtons = "";
+
+function renderButtons(place: HTMLElement, face: AskCardFace, file: string, error: HTMLElement): void {
+  const wanted = JSON.stringify([file, place.id, face.buttons]);
+  if (wanted === drawnButtons) return;
+  drawnButtons = wanted;
+  place.replaceChildren(...face.buttons.map(button => renderButton(button, error)));
 }
 
 const queue = document.getElementById("queue")!;
@@ -95,7 +111,7 @@ passe.askCard.onSet((face: AskCardFace, file) => {
     document.getElementById("message")!.textContent = message;
     document.getElementById("note")!.textContent = note ?? "";
     warning.textContent = face.trouble ?? "";
-    document.getElementById("choices")!.replaceChildren(...face.buttons.map(button => renderButton(button, warning)));
+    renderButtons(document.getElementById("choices")!, face, file, warning);
     return;
   }
   heading.textContent = face.heading;
@@ -110,7 +126,7 @@ passe.askCard.onSet((face: AskCardFace, file) => {
   if (command) subtitle.tabIndex = 0;
   else subtitle.removeAttribute("tabindex");
   subtitle.title = text;
-  buttons.replaceChildren(...face.buttons.map(button => renderButton(button, trouble)));
+  renderButtons(buttons, face, file, trouble);
   trouble.textContent = face.trouble ?? "";
   trouble.title = face.trouble ?? "";
 });

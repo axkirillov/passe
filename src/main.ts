@@ -1509,6 +1509,14 @@ function main() {
     return line?.sessions.find((s) => s.sessionId === sessionId);
   }
 
+  async function cardSession(card: LiveAskCard) {
+    const known = () => cardOwner(line?.sessions ?? [], card.file) ?? cardOwner(settledParks(), card.file);
+    const found = known();
+    if (found) return found;
+    await lineReads.request();
+    return known();
+  }
+
   async function mountPluginAskCard(card: LiveAskCard) {
     try {
       const loaded = await loadPlugins();
@@ -1529,7 +1537,7 @@ function main() {
         data: readAskData(card.file),
         taskHome: taskHome(),
         session: async () => {
-          const foundSession = await drawnSession(card.sessionId) ?? cardOwner(line?.sessions ?? [], card.file) ?? cardOwner(settledParks(), card.file);
+          const foundSession = await cardSession(card);
           return foundSession
             ? {
                 sessionId: foundSession.sessionId,
@@ -1668,7 +1676,7 @@ function main() {
     run: () => Promise<AskCardRunResult>,
     activity: AskCardActivity,
   ): Promise<AskCardResult> {
-    const found = (await sweepLater()).sessions.find((s) => s.sessionId === card.sessionId);
+    const found = cardOwner(line?.sessions ?? [], card.file);
     markWorking(card.file);
     const id = randomUUID();
     const target = found ? (found.named ?? found.worktree) : card.sessionId;
