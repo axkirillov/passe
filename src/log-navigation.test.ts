@@ -48,7 +48,7 @@ const context = vm.createContext({
   endBrowse() {}, markdownFile, opensInChrome, homedir: () => home, tilde: (p: string) => p,
   sessionLog: () => home, logId: () => book.id, firstLogPage: () => first,
   logPagesOf: () => [{ path: first }, { path: second }], parkedRecord: () => row, parkedTaskId: () => book.id,
-  sweepLater: () => new Promise((resolve, reject) => lookups.push({ resolve, reject })),
+  drawnSession: (id: string) => new Promise((resolve, reject) => lookups.push({ resolve: seen => resolve(seen.sessions.find(one => one.sessionId === id)), reject })),
   browsing: true, booksView: { webContents: { focus() {}, send() {} } }, endWorkflows() {}, closeRowMenu() {},
   endCompose() {}, endPrune() {}, reloadModels() {}, windowUp: () => true, startTaskReads() {}, whenLoaded() {},
   browsingTask: null, historyRequest: 0, booksRequest: 0, browsingDirect: false,
@@ -64,7 +64,7 @@ try {
   mkdirSync(tree);
   for (const [file, text] of [[first, "# Goal\n"], [second, "# Progress\n"], [artifact, "# Report\n"]]) writeFileSync(file, text);
   const live = api.openLog("one");
-  assert.equal(views.length, 0, "opening a live log waits for the worker lookup");
+  assert.equal(views.length, 0, "a log opens once its row is known");
   lookups.shift()!.resolve({ sessions: [row] });
   await live;
   assert.equal(views.at(-1)!.preload, join(home, "reader-preload.cjs"));

@@ -300,6 +300,12 @@ box, with a Back row; `←` or `esc` returns to the previous level. Hover only h
 `esc` at the root, `Tab`, a click into the document or usage pane, or leaving the window dismisses the
 menu. While open, it keeps keyboard focus; closing returns focus to the document. Tall menus scroll.
 
+**An action answers at once.** Archive, Done, Close, Park, a restart or bringing a session back
+shows as running under Activity as soon as you choose it. Passe then reads the session again in the
+background before it stops anything. While that work runs, a second such action on the same row does
+nothing except say what is still running; other rows stay usable. Opening a log, renaming and
+**Requests first** use the row already drawn.
+
 **Park it** is the ending that asks first, and it sits above both. It sends the session a
 message — bring the log current, write the handoff note to a file, then run
 `passe park --message <file.md>` — and passe closes the pane once it has run. Nothing is ended on the keypress. While the session is writing, Park
@@ -1459,7 +1465,7 @@ export const errorAction = {
 
 8. **`lineButton`**: `{ group, label, run(rows) }` adds an action to a group's right-click menu.
    `group` names one of the line's groups. Right-click a nonempty group's chip to see its actions
-   without switching groups. When you choose the action, Passe reads the line again and passes
+   without switching groups. When you choose the action, Activity shows it as running. Passe then reads the line again and passes
    the group's live sessions. Each row has `worktree` and `park()`, which checks the session is
    still in the group before requesting its handoff. When there is nothing to ask, the refusal also has
    `skipped`: `"left-group"` if the session left the group, or `"in-transition"` if it is already parking,
