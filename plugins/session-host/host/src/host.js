@@ -127,7 +127,15 @@ export async function host(run, spec, spawned) {
     screen.term.write(data);
     changed();
   });
-  transition({ phase: 'started', ready: false, hostPid: process.pid, pid: child.pid });
+  try { transition({ phase: 'started', ready: false, hostPid: process.pid, pid: child.pid }); }
+  catch (error) {
+    exiting = true;
+    state = { phase: 'outcome-unknown', reason: 'Stopping a session that could not be recorded' };
+    const exited = new Promise(resolve => child.onExit(resolve));
+    try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+    await exited;
+    throw error;
+  }
   child.onExit(({ exitCode, signal }) => {
     exiting = true;
     clearTimeout(readyTimer);
