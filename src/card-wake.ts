@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { askOf } from "./ask.ts";
 import { bodyOf } from "./front-matter.ts";
 import { cardNews, isNews, isPersistent, readCardRecord, settledOutcome } from "./card-outcome.ts";
-import { visibleCards } from "./card-pause.ts";
+import { visibleCards } from "./card-queue.ts";
 import { cards } from "./cards.ts";
 import { taskHome } from "./paths.ts";
 import type { PendingStart, WakeCondition } from "./plugin-api.ts";
@@ -103,7 +103,7 @@ export function cardsOf(holder: CardHolder): CardState[] {
 
 export function cardLine(card: CardState): string {
   const name = `${card.kind} card${card.title ? ` “${card.title}”` : ""}`;
-  if (card.state === "queued") return `${name}: queued until the user resumes these cards. It still needs an answer.`;
+  if (card.state === "queued") return `${name}: queued until the user turns off the queue for these cards. It still needs an answer.`;
   if (card.state === "waiting") return `${name}: on screen, waiting for an answer.`;
   if (card.state === "working") return `${name}: answered; its result is not in yet.`;
   return `${name}: ${card.outcome.trim()}`;

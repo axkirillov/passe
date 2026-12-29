@@ -33,6 +33,7 @@ import { paneServer } from "./pane-server.ts";
 import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
 import { currentPick, editedCatalog, harnessOwning, modelsTrouble, namedPicksPlugin, oldModelsFile, reloadModels, useNamedPicks, type CatalogEdit } from "./model-config.ts";
 import { migrateModels } from "./model-migration.ts";
+import { migratePauses } from "./queue-migration.ts";
 import { configFile, fromScript, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, probeWith, run, type Probe } from "./config-check.ts";
 import { uiFile, uiScheme } from "./ui-scheme.ts";
@@ -131,7 +132,7 @@ import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
 import { askCardLayout, documentStage, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
-import { isPaused, pauseCards, pauseNotices, queueCard, resumeCards } from "./card-pause.ts";
+import { isQueueing, startQueue, queueNotices, queueCard, stopQueue } from "./card-queue.ts";
 import { askWatches, revealAsk } from "./waiting-asks.ts";
 import { cardNews, outcomeAt, settledOutcome, told } from "./card-outcome.ts";
 import { cardOwner, closeCardsOf } from "./card-wake.ts";
@@ -297,6 +298,7 @@ const acceptWaitMs = 5_000;
 const acceptPollMs = 200;
 const redrawMs = 50;
 const dark = headless() === "on";
+if (!dark) for (const problem of migratePauses(taskHome())) process.stderr.write(`passe: could not move ${problem}\n`);
 
 if (process.argv.includes("--print")) {
   void loadPlugins().then(async loaded => {
@@ -636,19 +638,19 @@ function main() {
   const tickTimed = timed("tick", tick);
   const refreshTickets = timed("ticket refresh", reticket);
   const readInboxRequests = timed("inbox requests", openSessionRequests);
-  const notifyPaused = pauseNotices(async (sessionId, message) => {
+  const notifyQueued = queueNotices(async (sessionId, message) => {
     const session = line?.sessions.find(row => row.sessionId === sessionId);
     if (!session?.address) return false;
     const delivered = await inTurn(sessionId, async send => {
       const result = await send(session, message);
       return result.ok || result.uncertain;
-    }, "the card pause notice");
+    }, "the card queue notice");
     return delivered === true;
   });
   const askWatch = askWatches();
   const waitingReads = queueReads(() => {
     void askWatch.refresh();
-    return readQueue(dark ? undefined : notifyPaused);
+    return readQueue(dark ? undefined : notifyQueued);
   }, () => tickTimed(), queue());
   let rowMenuUp = false;
   let lineKeyed = false;
@@ -1100,12 +1102,12 @@ function main() {
       askHeaderHeight = height;
       if (win && hasCommandSubtitle(shownFace)) layout(win);
     });
-    ipcMain.handle("askCard:pause", (event, file: unknown): AskCardResult => {
-      if (event.sender !== askCardView?.webContents || !askCardFor || askCardFor.file !== file || !shownFace?.pauseKind) {
-        return { ok: false, why: "This card can no longer be paused." };
+    ipcMain.handle("askCard:queue", (event, file: unknown): AskCardResult => {
+      if (event.sender !== askCardView?.webContents || !askCardFor || askCardFor.file !== file || !shownFace?.queueKind) {
+        return { ok: false, why: "This card can no longer be queued." };
       }
       try {
-        pauseCards(askCardFor.kind);
+        startQueue(askCardFor.kind);
         waitingReads.request();
         return { ok: true };
       } catch (error) {
@@ -1536,7 +1538,7 @@ function main() {
           if (askCardFor === card) showAskFace(override && withKeys(override, card.keys));
         },
         decline: () => sendBackAsk(card.file),
-        paused: () => isPaused(card.kind),
+        queueing: () => isQueueing(card.kind),
         queue: async () => {
           try {
             queueCard(card.file);
@@ -4362,11 +4364,11 @@ function main() {
     if (typeof url === "string" && /^https?:\/\//.test(url)) void shell.openExternal(url);
   }
 
-  function resumeWaitingAsks(kind: string): AskCardResult {
+  function stopWaitingQueue(kind: string): AskCardResult {
     try {
-      resumeCards(kind);
+      stopQueue(kind);
     } catch (e) {
-      return { ok: false, why: `The cards could not be resumed: ${e instanceof Error ? e.message : String(e)}` };
+      return { ok: false, why: `The queue could not be turned off: ${e instanceof Error ? e.message : String(e)}` };
     }
     waitingReads.request();
     if (askCardFor?.kind === kind) showAskFace();
@@ -4410,7 +4412,7 @@ function main() {
             taskHome: taskHome(),
             send: (message) => trackerView?.webContents.send("panel:message", tab.id, message),
             openUrl: openPanelUrl,
-            asks: { watch: askWatch.watch, open: openWaitingAsk, resume: resumeWaitingAsks },
+            asks: { watch: askWatch.watch, open: openWaitingAsk, stopQueue: stopWaitingQueue },
           });
           panelServers.set(tab.id, server as PanelServer | undefined);
         } catch (e) { problems.push(`plugin ${tab.plugin}: panel.serve failed: ${e instanceof Error ? e.message : String(e)}`); }

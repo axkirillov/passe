@@ -60,6 +60,28 @@ export function save(run, state) {
   syncDirectory(run.dir);
 }
 
+const EXIT_BYTES = 1024;
+const exitFile = run => `${run.socket}.exit`;
+
+export function reserveExit(run) {
+  try { writeFileSync(exitFile(run), ' '.repeat(EXIT_BYTES), { mode: 0o600, flag: 'wx', flush: true }); } catch {}
+}
+
+export function keepExit(run, state) {
+  try { writeFileSync(exitFile(run), JSON.stringify(state).padEnd(EXIT_BYTES), { mode: 0o600, flag: 'r+', flush: true }); } catch {}
+}
+
+export function dropExit(run) {
+  try { rmSync(exitFile(run), { force: true }); } catch {}
+}
+
+export function keptExit(run) {
+  try {
+    const state = JSON.parse(readFileSync(exitFile(run), 'utf8'));
+    return state.phase === 'ended' ? state : undefined;
+  } catch {}
+}
+
 export function stored(run) {
   try { return JSON.parse(readFileSync(join(run.dir, 'state.json'), 'utf8')); }
   catch (error) {

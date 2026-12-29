@@ -41,8 +41,8 @@ One connection owns both typing and sizing. A second controller request fails wi
 | `unknown-run` | No launch claim here. Not evidence about a disconnected machine. |
 | `started` | PTY child started. Not agent readiness. |
 | `ready` | A trusted, same-user adapter explicitly reported readiness for this run. |
-| `stopping` | SIGTERM was sent to the launch process group. Exit has not yet been observed. |
-| `ended` | The host observed the PTY child's exit. `exitCode` and `signal` come from node-pty. |
+| `stopping` | SIGTERM was sent to the launch process group. Exit has not yet been observed. The host reports this even if it could not save it. |
+| `ended` | The host observed the PTY child's exit. `exitCode` and `signal` come from node-pty. The host reports this even while it could not save it. |
 | `launch-error` | Preparation failed, the launch was sealed before a PTY child started, or the child was stopped because its start could not be saved. |
 | `outcome-unknown` | A claim exists, but its host cannot be contacted and there is no definitive exit or launch failure. |
 
@@ -50,9 +50,11 @@ One connection owns both typing and sizing. A second controller request fails wi
 
 A `launch-error` or `outcome-unknown` reply read from disk carries `launch: {stage, exitCode?, signal?, error?}`. `stage` is the last launch step that finished, in this order: `run-reserved`, `worker-spawned`, `spec-sent`, `worker-reserved`, `spec-read`, `host-loaded`. `exitCode` and `signal` describe how the worker process ended before it saved a started PTY child, and `error` is the errno code if it could not be spawned. These fields never hold the spec, the environment or stderr.
 
-`passe-session-host capabilities` prints `{"capabilities":[...]}` without touching any run. `launch-trace` means `launch-error` and `outcome-unknown` replies carry the `launch` trace above. `ready-retry` means the host keeps retrying a readiness report it could not save. `seal-ended-worker` means `seal` can settle a run whose worker exited without saving a state. A host that predates this command prints its usage line and exits 1; treat that as no capabilities.
+`passe-session-host capabilities` prints `{"capabilities":[...]}` without touching any run. `launch-trace` means `launch-error` and `outcome-unknown` replies carry the `launch` trace above. `ready-retry` means the host keeps retrying a readiness report it could not save. `exit-retry` means it does the same for an exit, for a limited time, and always closes afterward. `seal-ended-worker` means `seal` can settle a run whose worker exited without saving a state. A host that predates this command prints its usage line and exits 1; treat that as no capabilities.
 
 `ready` is also a boolean retained across stop and exit. An adapter running with the agent can use `passe-session-host ready` after its own readiness check. If the host cannot save the report, for example because the disk quota is exhausted, the reply still says `started` with `ready:false`. The same host process keeps the report and retries the write, at first after one second and then up to every 30 seconds, until it succeeds or the run stops or exits. A stop or exit record includes a report that was still waiting. The child receives `SESSION_HOST_RUN` and `SESSION_HOST_STATE`. The UID, not the UUID, is the trust boundary. This does not isolate hostile code running under your account.
+
+If the host cannot save an exit, it answers `ended` from memory and retries the write with the same waits, eight attempts over about 90 seconds. Then it closes, whether or not the exit was saved. Once the agent has started, it reserves a small file next to the socket under `/tmp`. A failed save writes the exit there, so `status` still answers `ended` with the exit code once the host is gone. This works when only the state directory is out of space. The file is removed when the exit is saved, and a reboot can clear it. If neither copy can be written, `status` answers `outcome-unknown` once the host has closed.
 
 `message` takes `{id, text}` on the controlling connection. It requires bracketed paste mode and plain text. The host durably reserves the message UUID before a single paste-and-enter write. Reusing the ID cannot write again. A crash between reservation and writing can lose a message. The response is `{id, delivery:'unconfirmed'}`, **not** an agent receipt. A lost connection leaves delivery unconfirmed too. Transcript confirmation and harness-level receipts belong to the adapter.
 

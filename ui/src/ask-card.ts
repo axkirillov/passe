@@ -65,24 +65,24 @@ function renderButton(spec: AskCardButton, error: HTMLElement): HTMLButtonElemen
   return el;
 }
 
-const pause = document.getElementById("pause")!;
-const pauseButton = pause.querySelector("button")!;
-const pauseError = document.getElementById("pause-error")!;
+const queue = document.getElementById("queue")!;
+const queueButton = queue.querySelector("button")!;
+const queueError = document.getElementById("queue-error")!;
 let currentFile: string;
 
-pauseButton.addEventListener("click", async () => {
-  pauseError.textContent = "";
+queueButton.addEventListener("click", async () => {
+  queueError.textContent = "";
   const file = currentFile;
-  const result = await passe.askCard.pause(file);
-  if (file === currentFile && !result.ok) pauseError.textContent = result.why;
+  const result = await passe.askCard.queue(file);
+  if (file === currentFile && !result.ok) queueError.textContent = result.why;
 });
 
 passe.askCard.onSet((face: AskCardFace, file) => {
-  pause.hidden = !face.pauseKind || !hasCommandSubtitle(face) || !!face.prompt;
-  if (file !== currentFile || pause.hidden) pauseError.textContent = "";
+  queue.hidden = !face.queueKind || !hasCommandSubtitle(face) || !!face.prompt;
+  if (file !== currentFile || queue.hidden) queueError.textContent = "";
   currentFile = file;
-  pauseButton.textContent = face.pauseKind?.label ?? "";
-  document.getElementById("pause-description")!.textContent = face.pauseKind?.description ?? "";
+  queueButton.textContent = face.queueKind?.label ?? "";
+  document.getElementById("queue-description")!.textContent = face.queueKind?.description ?? "";
   card.hidden = !!face.prompt;
   prompt.hidden = !face.prompt;
   if (face.prompt) {
