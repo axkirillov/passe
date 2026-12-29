@@ -367,13 +367,13 @@ console.log("ok   a standing item comes first, has no dismiss, and is not counte
   assert.equal(retry(), under, "an update keeps the button under a held pointer");
   under.click();
   assert.equal(taken.length, 3);
-  assert.match(pressHost.textContent, /Cleaning up/, "the held update is drawn after the click");
+  assert.match(pressHost.children[0].textContent, /Cleaning up/, "the held update is drawn after the click");
   down({ button: 0 });
   pressing.update({ id: "late", state: "running", title: "Second job" });
-  assert.doesNotMatch(pressHost.textContent, /Second job/);
+  assert.doesNotMatch(pressHost.children[0].textContent, /Second job/);
   page.handlers.get("pointerup")!.at(-1)!();
   await new Promise(done => setTimeout(done, 5));
-  assert.match(pressHost.textContent, /Second job/, "releasing without a click draws it too");
+  assert.match(pressHost.children[0].textContent, /Second job/, "releasing without a click draws it too");
   pressing.dispose();
   console.log("ok   an action button answers a press at once and survives an update under the pointer");
 }
