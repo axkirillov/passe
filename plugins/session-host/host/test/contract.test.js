@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fork, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
@@ -302,12 +302,18 @@ test('a run stopped before its readiness could be saved still records the report
   assert.equal((await ended(id)).ready, true);
 });
 
-async function exitWithoutSaving(t) {
+function keepStaleState(id) {
+  const { dir } = location(id);
+  chmodSync(dir, 0o500);
+  return { temporaries: () => readdirSync(dir).filter(name => /^[0-9a-f]{8}-/.test(name)), allow: () => chmodSync(dir, 0o700) };
+}
+
+async function exitWithoutSaving(t, refuse) {
   const { id, spec } = run(t);
   const started = await launch(id, spec);
   const v = await viewer(t, id, true);
   await until(() => output(v.events), s => s?.modes.bracketedPasteMode);
-  const writes = refuseStateWrites(id);
+  const writes = refuse(id);
   await v.request('input', { data: 'q' });
   const final = await ended(id);
   assert.deepEqual(final, { ...started, phase: 'ended', exitCode: 7, signal: null, cleanup: 'unverified' });
@@ -318,7 +324,7 @@ async function exitWithoutSaving(t) {
 const closed = id => until(() => call(id, 'status').then(() => false, () => true), Boolean);
 
 test('an exit during quota exhaustion is reported at once, saved later and then the host closes', { timeout: 30000 }, async t => {
-  const { id, final, writes } = await exitWithoutSaving(t);
+  const { id, final, writes } = await exitWithoutSaving(t, refuseStateWrites);
   writes.allow();
   await until(() => stored(location(id)), state => state.phase === 'ended');
   assert.deepEqual(stored(location(id)), final);
@@ -328,9 +334,11 @@ test('an exit during quota exhaustion is reported at once, saved later and then 
 });
 
 test('an exit that was never saved is still known once the host is gone', { timeout: 30000 }, async t => {
-  const { id, started, final } = await exitWithoutSaving(t);
+  const { id, started, final, writes } = await exitWithoutSaving(t, keepStaleState);
+  t.after(writes.allow);
   process.kill(started.hostPid, 'SIGKILL');
   await closed(id);
+  assert.deepEqual(stored(location(id)), started, 'the saved state is out of date');
   assert.deepEqual(await inspect(id), final);
 });
 
