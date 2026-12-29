@@ -184,7 +184,9 @@ When enabled, Relay’s plugin gives the Clear output style and lets a plain `re
 `--settings agent/session-settings.json`, which sets `permissions.denyInsteadOfPrompting`: a call
 that would prompt is denied at once, Claude is told, and the turn carries on. Allow rules and auto
 mode still decide first. Claude is not offered `AskUserQuestion` or plan mode. Nor is it offered subagents: the file denies `Agent`, `Task` and `Workflow`, so a
-message passe pastes into the pane cannot land in a subagent that then hands off the whole session. The expo gets the same file as its own `--settings`. Passe's gives the skills `log`,
+message passe pastes into the pane cannot land in a subagent that then hands off the whole session.
+Claude Code's own messaging between sessions is off too: the file removes `SendMessage` and `ListAgents`
+and sets `crossSessionInbound` to `refuse`, so sessions message each other with `passe send`. The expo gets the same file as its own `--settings`. Passe's gives the skills `log`,
 `passe` and `wait` and the `passe` command, lets a plain `passe handoff`, `passe phase done`, `passe archive --message <file>`,
 `passe park --message <file>` or `passe task done --message <file>` run without asking, and refuses a
 takeover or a build install, which the user runs. It also refuses a wait of an hour or more — `ScheduleWakeup` at
