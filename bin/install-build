@@ -25,6 +25,16 @@ giveUp() {
   exit 1
 }
 
+swapPaths() {
+  osascript -l JavaScript - "$1" "$2" <<'JXA'
+ObjC.bindFunction("renamex_np", ["int", ["char *", "char *", "unsigned int"]]);
+function run([one, two]) {
+  const RENAME_SWAP = 2;
+  if ($.renamex_np(one, two, RENAME_SWAP) !== 0) throw new Error("The paths were not swapped.");
+}
+JXA
+}
+
 gh=$(command -v gh || true)
 [ -n "$gh" ] || giveUp "the GitHub CLI (gh) is not installed."
 
@@ -44,13 +54,16 @@ ditto -x -k "$zip" "$stage/unpacked" || giveUp "the zip of $tag would not unpack
 [ -x "$stage/unpacked/Passe.app/$inside/bin/passe" ] || giveUp "the zip of $tag holds no Passe.app with bin/passe."
 xattr -dr com.apple.quarantine "$stage/unpacked/Passe.app" 2>/dev/null || true
 
+new="$stage/unpacked/Passe.app"
 if [ -e "$app" ]; then
+  swapPaths "$app" "$new" || giveUp "macOS could not swap the new app with the old one."
   mkdir -p "$HOME/.Trash"
   old="$HOME/.Trash/Passe-$(date +%Y%m%d-%H%M%S).app"
-  mv "$app" "$old"
+  mv "$new" "$old"
   say "moved the old app to $old"
+else
+  mv "$new" "$app"
 fi
-mv "$stage/unpacked/Passe.app" "$app"
 touch "$app" "$app/Contents/Info.plist"
 rm -rf "$stage"
 stage=""
