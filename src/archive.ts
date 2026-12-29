@@ -3,8 +3,9 @@ import { existsSync } from "node:fs";
 import { slug, taskOf } from "./about.ts";
 import { harnessOf } from "./agent.ts";
 import { capture, captureFromTip, dropBranch, rebuild, rebuiltAt, unpin, type Rebuilt } from "./archive-git.ts";
-import { restoreCheckout, retainCheckout, trashCheckout } from "./archive-checkout.ts";
-import { binDays, expired, forget as forgetArchived, forgetRecord, freeKey, keep, markRebuilt, notePath as archivedNote, type Archived } from "./archived.ts";
+import { checkoutGone, restoreCheckout, retainCheckout, trashCheckout } from "./archive-checkout.ts";
+import { clearRemoved, whyCheckoutStays, type Dispose } from "./archive-expiry.ts";
+import { allWithoutNotes, binDays, checkoutsOlderThan, expired, forget as forgetArchived, forgetRecord, freeKey, keep, markRebuilt, notePath as archivedNote, read as readArchived, rewrite, type Archived } from "./archived.ts";
 import { heldByRequest } from "./border.ts";
 import { binary, runGit } from "./git.ts";
 import { announceWorktree } from "./worktree-hooks.ts";
@@ -443,7 +444,7 @@ export async function close(session: Session, send: SendLater, { end = closeSess
 
 const changingArchives = new Set<string>();
 
-export async function discardArchive(record: Archived, trash?: (path: string) => Promise<void>): Promise<void> {
+export async function discardArchive(record: Archived, trash?: Dispose): Promise<void> {
   if (changingArchives.has(record.key)) throw new Error("This archive is already being restored or forgotten.");
   changingArchives.add(record.key);
   try {
@@ -456,13 +457,52 @@ export async function discardArchive(record: Archived, trash?: (path: string) =>
   } finally { changingArchives.delete(record.key); }
 }
 
-export async function emptyBin(now: number = Date.now(), trash?: (path: string) => Promise<void>): Promise<string[]> {
-  const gone: string[] = [];
-  for (const record of expired(now)) {
-    await discardArchive(record, trash);
-    gone.push(record.worktree);
+export type Swept = { gone: string[]; failed: string[] };
+
+function reason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export async function emptyBin(now: number = Date.now(), trash?: Dispose): Promise<Swept> {
+  const swept: Swept = { gone: [], failed: [] };
+  for (const { key } of expired(now)) {
+    const record = readArchived(key);
+    if (!record?.binned || changingArchives.has(key)) continue;
+    try {
+      await discardArchive(record, trash);
+      swept.gone.push(record.worktree);
+    } catch (error) { swept.failed.push(`${record.worktree}: ${reason(error)}`); }
   }
-  return gone;
+  return swept;
+}
+
+export async function expireCheckouts(days: number, dispose: Dispose, now: number = Date.now()): Promise<Swept> {
+  const swept: Swept = { gone: [], failed: [] };
+  for (const { key } of checkoutsOlderThan(days, now)) {
+    if (changingArchives.has(key)) continue;
+    changingArchives.add(key);
+    try {
+      const record = readArchived(key);
+      if (!record?.admin || record.binned || record.rebuilt) continue;
+      const checkout = { ...record, admin: record.admin };
+      if (await whyCheckoutStays(checkout)) continue;
+      const { note: _note, ...kept } = record;
+      const { admin: _admin, ...light } = kept;
+      rewrite({ ...light, checkoutExpiredAt: now });
+      try { await trashCheckout(checkout, dispose); }
+      catch (error) {
+        if (!checkoutGone(checkout)) rewrite(kept);
+        throw error;
+      }
+      swept.gone.push(record.worktree);
+    } catch (error) { swept.failed.push(`${key}: ${reason(error)}`); }
+    finally { changingArchives.delete(key); }
+  }
+  return swept;
+}
+
+export async function clearLeftovers(): Promise<void> {
+  await clearRemoved(new Set(allWithoutNotes().map(record => record.main)));
 }
 
 export function wakeMessage(record: Archived, applied: string): string {
@@ -480,6 +520,7 @@ function handoffLine(key: string): string {
 
 export function saidAboutStash(record: Archived, applied: string): string {
   if (record.admin) return "Its original checkout is back, including the index and local work inside submodules.";
+  if (record.checkoutExpiredAt !== undefined) return "Its saved checkout had expired, so this is a fresh tree at the commit it was archived at. Files that Git ignores, such as installed dependencies and local keys, are gone.";
   if (record.fromTip) return "Its worktree had already been removed, so this is a fresh tree from the default branch.";
   if (applied === "none") return "It had no uncommitted work, so the tree is exactly the commit it was archived at.";
   if (applied === "clean") return "Its uncommitted work, tracked and untracked, is back in the tree.";

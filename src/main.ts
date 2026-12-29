@@ -73,7 +73,8 @@ import { roundReader } from "./round-reader.ts";
 import { lineReader } from "./line-reader.ts";
 import { readRefreshSnapshot, type RefreshReading } from "./refresh-reading.ts";
 import type { RoundInventory } from "./round-inventory.ts";
-import { archive as askToArchive, archiveMessage, archiveParked, askToEndAgain, chaseEnds, close, discardArchive, emptyBin, settleArchiving, unarchive as unarchiveSession } from "./archive.ts";
+import { archive as askToArchive, archiveMessage, archiveParked, askToEndAgain, chaseEnds, clearLeftovers, close, discardArchive, emptyBin, expireCheckouts, settleArchiving, unarchive as unarchiveSession } from "./archive.ts";
+import { removeCheckout } from "./archive-expiry.ts";
 import type { EndsTask } from "./parked.ts";
 import { read as archivedRecord } from "./archived.ts";
 import { queueReads } from "./queue.ts";
@@ -2353,7 +2354,7 @@ function main() {
     if (typeof key !== "string" || !key) return { ok: false, why: "no archived session was named." };
     const record = archivedRecord(key);
     if (!record) return { ok: false, why: "that session is no longer archived." };
-    try { await discardArchive(record, path => shell.trashItem(path)); }
+    try { await discardArchive(record, disposeOfCheckout); }
     catch (error) { return { ok: false, why: `The archive was not forgotten: ${error instanceof Error ? error.message : error}` }; }
     return { ok: true, note: `${record.worktree} is forgotten.` };
   }
@@ -5021,13 +5022,25 @@ function main() {
     return done;
   }
 
+  const disposeOfCheckout = (path: string) => removeCheckout(path, local => shell.trashItem(local));
+
+  let sweepingBin = false;
+
   async function sweepBin() {
+    if (sweepingBin) return;
+    sweepingBin = true;
+    const say = (text: string) => process.stderr.write(`passe: ${text}\n`);
     try {
-      const gone = await emptyBin(Date.now(), path => shell.trashItem(path));
-      if (gone.length) process.stderr.write(`passe: the bin let go of ${gone.join(", ")}\n`);
+      const binned = await emptyBin(Date.now(), disposeOfCheckout);
+      if (binned.gone.length) say(`the bin let go of ${binned.gone.join(", ")}`);
+      for (const why of binned.failed) say(`the bin kept ${why}`);
+      const checkouts = await expireCheckouts(loadPassConfig().archivedCheckoutDays, disposeOfCheckout);
+      if (checkouts.gone.length) say(`archived checkouts expired: ${checkouts.gone.join(", ")}`);
+      for (const why of checkouts.failed) say(`an archived checkout was kept: ${why}`);
+      await clearLeftovers();
     } catch (e) {
-      process.stderr.write(`passe: the bin was not emptied: ${e instanceof Error ? e.message : String(e)}\n`);
-    }
+      say(`the archive sweep stopped: ${e instanceof Error ? e.message : String(e)}`);
+    } finally { sweepingBin = false; }
   }
 
   async function endOne(sessionId: unknown): Promise<Ended> {

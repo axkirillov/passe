@@ -9,7 +9,7 @@ process.env.RELAY_QUEUE_DIR = join(home, "relay", "queue");
 const { passConfigFile, passConfigProblems, defaultConfig, loadPassConfig, parsePassConfig } = await import("./passe-config.ts");
 
 assert.equal(passConfigFile(), join(home, "relay", "task", "passe.json"));
-assert.deepEqual(loadPassConfig(), { schedule: { everySeconds: 60, timeoutSeconds: 30 }, handoffLimit: 200_000, theme: "macchiato", cardKeymap: "vim" });
+assert.deepEqual(loadPassConfig(), { schedule: { everySeconds: 60, timeoutSeconds: 30 }, handoffLimit: 200_000, archivedCheckoutDays: 14, theme: "macchiato", cardKeymap: "vim" });
 assert.deepEqual(parsePassConfig({}), defaultConfig);
 assert.equal(parsePassConfig({ cardKeymap: "standard" }).cardKeymap, "standard");
 assert.equal(parsePassConfig({ cardKeymap: "vim" }).cardKeymap, "vim");
@@ -20,6 +20,9 @@ assert.throws(() => parsePassConfig({ harnesses: ["../path"] }), /distinct/);
 assert.deepEqual(parsePassConfig({ schedule: { everySeconds: 300 } }), { ...defaultConfig, schedule: { everySeconds: 300, timeoutSeconds: 30 } });
 assert.equal(parsePassConfig({ handoffLimit: 150_000 }).handoffLimit, 150_000);
 assert.equal(parsePassConfig({ handoffLimit: 1 }).handoffLimit, 1);
+assert.equal(parsePassConfig({ archivedCheckoutDays: 0 }).archivedCheckoutDays, 0);
+assert.throws(() => parsePassConfig({ archivedCheckoutDays: -1 }), /archivedCheckoutDays must be a whole number of days/);
+assert.throws(() => parsePassConfig({ archivedCheckoutDays: "14" }), /archivedCheckoutDays must be a whole number of days/);
 assert.deepEqual(parsePassConfig({ mergeMethod: "squash" }), defaultConfig);
 
 mkdirSync(join(home, "relay", "task"), { recursive: true });

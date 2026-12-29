@@ -80,7 +80,17 @@ export function restoreCheckout(record: Checkout): void {
   }
 }
 
+export function heldCheckout(record: Checkout): { registration: string; held: string } {
+  const { registration, held } = owned(record);
+  return { registration, held };
+}
+
+export function checkoutGone({ main, admin }: Checkout): boolean {
+  return present(join(main, ".git")) && !present(join(main, ".git", "worktrees", admin));
+}
+
 export async function trashCheckout(record: Checkout, trash: (path: string) => Promise<void>): Promise<void> {
+  if (checkoutGone(record)) return;
   const { registration } = owned(record);
   await trash(registration);
   if (existsSync(registration)) throw new Error(`The archived checkout is still at ${registration}.`);
