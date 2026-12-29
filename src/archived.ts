@@ -27,6 +27,7 @@ export type Archived = {
   binned?: true;
   fromTip?: true;
   admin?: string;
+  checkoutExpiredAt?: number;
   rebuilt?: Applied;
   note?: string;
 };
@@ -133,6 +134,15 @@ export function markRebuilt(key: string, rebuilt: Applied | undefined): void {
   write(rebuilt ? { ...rest, rebuilt } : rest);
 }
 
+export function checkoutsOlderThan(days: number, now: number): Keeping[] {
+  if (days <= 0) return [];
+  return allWithoutNotes().filter((record) => record.admin && !record.binned && !record.rebuilt && record.archivedAt + days * day <= now);
+}
+
+export function rewrite(record: Keeping): void {
+  write(record);
+}
+
 export function forgetRecord(key: string): void {
   rmSync(recordPath(key), { force: true });
 }
@@ -179,6 +189,7 @@ export function keepingOf(value: unknown): Keeping | undefined {
     archivedAt: one.archivedAt,
     ...(one.binned === true ? { binned: true as const } : {}),
     ...(typeof one.admin === "string" ? { admin: one.admin } : {}),
+    ...(typeof one.checkoutExpiredAt === "number" ? { checkoutExpiredAt: one.checkoutExpiredAt } : {}),
     ...(one.fromTip === true ? { fromTip: true as const } : {}),
     ...(one.rebuilt === "clean" || one.rebuilt === "conflicted" || one.rebuilt === "failed" || one.rebuilt === "none" ? { rebuilt: one.rebuilt } : {}),
   };

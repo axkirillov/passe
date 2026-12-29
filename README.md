@@ -2128,7 +2128,15 @@ If the checkout contains a submodule, an embedded repository, or ignored files o
 under its locked Git worktree registration instead of rebuilding it from a stash. The original path
 is free; the branch stays reserved. Restore puts the same directory back, with both indexes, local
 commits and untracked files intact. If the path has been taken, restore refuses. Forget and bin
-expiry send the saved checkout and its registration to the Trash.
+expiry send the saved checkout and its registration to the Trash. On another machine, where the
+macOS Trash cannot take them, they are deleted permanently.
+
+**A saved directory expires after 14 days.** Passe checks when it starts and once an hour after. It
+removes the directory in the same way as Forget, but keeps the session, its note, its branch and its
+commit, pushed or not. Restore then builds a fresh tree at that commit. Files that Git ignores, such as
+installed dependencies and local keys, are gone. A directory with uncommitted files, submodules or
+an unfinished merge or rebase never expires. Set `archivedCheckoutDays` in `~/.passe/passe.json` to
+change the number of days, or to `0` to keep every directory.
 
 **A failure leaves the parked row as it was.** A live archive drops its request when a step refuses,
 because the session still has its pane. A parked session has nothing but its parked record, so here
@@ -2618,7 +2626,9 @@ forget work.
 
 **The bin lets go after 7 days.** Passe checks when it starts and once an hour after. A record
 closed 7 days ago or more is forgotten, and its refs stop being held, so git can collect them.
-There is no count cap. Archived records are never emptied.
+There is no count cap. A record that cannot be removed is kept and does not hold up the others.
+Archived records are never emptied, but their saved directories expire; see *archived — sessions
+whose tree was taken away*.
 
 Reopening a main-checkout session is `passe open <worktree> --agent claude --resume <sessionId>`
 by hand, or ⌘N in that tree for a fresh one.
@@ -2683,14 +2693,16 @@ Set the context handoff limit and the card keymap in `~/.passe/passe.json`.
 ```json
 {
   "handoffLimit": 200000,
+  "archivedCheckoutDays": 14,
   "cardKeymap": "vim"
 }
 ```
 
 A missing file or key means these values. `handoffLimit` is the context size in tokens at which
 passe sends its first handoff reminder (repeating every 10k tokens after a turn ends); a row
-brightens 20k tokens below it. Edit it from **Task ▸ Settings…**, which opens it in
-the settings editor and refuses unknown keys and values below 1. The same file holds the `jira`
+brightens 20k tokens below it. `archivedCheckoutDays` is how long an archived session keeps its saved
+directory; `0` keeps it for good. Edit the file from **Task ▸ Settings…**, which opens it in
+the settings editor and refuses unknown keys and invalid values. The same file holds the `jira`
 key for the inbox's Jira sync, described under ⌘I. Its `tabs` key chooses and orders the left column's tabs (see
 **`panel`** under Plugins).
 

@@ -212,19 +212,19 @@ try {
   const freshRecord = readArchived(keyFor(fresh))!;
 
   assert.deepEqual(expired(closedAt + binDays * day - 1), [], "nothing is let go before its seven days");
-  assert.deepEqual(await emptyBin(closedAt + binDays * day - 1), []);
-  assert.deepEqual(await emptyBin(closedAt + binDays * day), ["old"]);
+  assert.deepEqual(await emptyBin(closedAt + binDays * day - 1), { gone: [], failed: [] });
+  assert.deepEqual(await emptyBin(closedAt + binDays * day), { gone: ["old"], failed: [] });
   assert.equal(readArchived(oldRecord.key), undefined, "the old one is gone");
   assert.equal(quiet(main, "rev-parse", "--verify", oldRecord.headRef), false, "with its refs");
   assert.equal(quiet(main, "rev-parse", "--verify", oldRecord.stashRef!), false);
   assert.equal(readArchived(freshRecord.key)?.key, freshRecord.key, "the newer one stays");
   assert.equal(quiet(main, "rev-parse", "--verify", freshRecord.headRef), true);
-  assert.deepEqual(await emptyBin(closedAt + binDays * day), [], "emptying twice lets go of nothing more");
+  assert.deepEqual(await emptyBin(closedAt + binDays * day), { gone: [], failed: [] }, "emptying twice lets go of nothing more");
   console.log("ok   the bin lets go of sessions after seven days, oldest first, refs and all");
 
   const { binned: _, note: __, ...archivedRecord } = { ...freshRecord, key: "long-archived", archivedAt: closedAt - 100 * day };
   keep(archivedRecord, "An archived note.");
-  assert.deepEqual(await emptyBin(closedAt + 100 * day), ["fresh"]);
+  assert.deepEqual(await emptyBin(closedAt + 100 * day), { gone: ["fresh"], failed: [] });
   assert.equal(readArchived("long-archived")?.key, "long-archived", "an archived record is never emptied, however old");
   console.log("ok   an archived record is never let go by the bin");
 
