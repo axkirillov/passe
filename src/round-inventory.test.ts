@@ -95,11 +95,12 @@ try {
   const saveHost = (address: string) => fs.writeFileSync(join(hosted, "expo.json"), JSON.stringify({ ...expo, address }));
   saveHost("probe/old");
   const [observed] = (await reader.read()).expos;
-  const noPidCheck = () => { throw new Error("a hosted expo must not check the local PID"); };
+  const noPidCheck = () => { throw new Error("an expo whose host answered must not check the local PID"); };
   assert.equal(observed.hostPhase, "ended", "the inventory worker inspected the host");
   assert.equal(verdict(observed, noPidCheck), "exited", "redraw uses the worker result instead of asking the host again");
   for (const hostPhase of ["unknown-run", "outcome-unknown"] as const) {
-    assert.equal(verdict({ ...observed, hostPhase }, noPidCheck), "running");
+    assert.equal(verdict({ ...observed, hostPhase }, () => true), "running", "a host that does not answer proves nothing while its agent runs");
+    assert.equal(verdict({ ...observed, hostPhase }, () => false), "exited", "a local expo whose process is gone is not waited for");
   }
   saveHost("probe/new");
   assert.equal(verdict(observed, noPidCheck), "running", "old exit evidence cannot retire a replacement address");

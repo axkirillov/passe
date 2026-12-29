@@ -147,6 +147,27 @@ checkRecords(hostScan, at + 20_000);
 assert.equal(readRecord(hosted.id)?.state, "live", "a live host which never received or acted on Close can be asked again after the deadline");
 
 {
+  const local = (n: number, pid: number, state: "starting" | "live" = "live", box?: string) => createRecord({ origin: "launched", agent: "claude", state, harnessId: `h-host-${n}`,
+    run: { worktree, pid, ...(box ? { machine: box } : {}), pane: `session-host/${box ? `machine/${box}` : "local"}/00000000-0000-4000-8000-0000000001${n}`, startedAt: at } }, launched, at);
+  const gone = local(10, 810), starting = local(11, 811, "starting"), orphaned = local(12, 812), closing = local(13, 813), away = local(14, 814, "live", "box");
+  assert.ok(beginLeaving(closing.id, { intent: "archive", step: "noted", within: 60_000, by: "window" }, { cause: "archive asked", by: "window" }, at).ok);
+  const all = [gone, starting, orphaned, closing, away];
+  const scan = machine([], [[812, at], [999, at]], undefined);
+  scan.line.hostFacts = Object.fromEntries(all.map(one => [one.id, { phase: "outcome-unknown" as const }]));
+  const states = () => all.map(one => readRecord(one.id)!.state);
+  const unchanged = ["live", "starting", "live", "leaving", "live"];
+  checkRecords({ ...scan, processes: machine([], [], undefined).processes }, at + 20_000);
+  assert.deepEqual(states(), unchanged, "an empty process list proves nothing about a host");
+  checkRecords({ ...scan, processes: { ...scan.processes, takenAt: at + 1_000 } }, at + 20_000);
+  assert.deepEqual(states(), unchanged, "a process list from the launch itself proves nothing about a host");
+  checkRecords(scan, at + 20_000);
+  assert.deepEqual(states(), ["lost", "lost", "live", "archived", "live"],
+    "a dead local host settles once its agent is gone, but a running agent or another machine stays unconfirmed");
+  assert.equal(readRecord(gone.id)!.reason, "process-gone");
+  assert.ok(lostToBringBack(allRecords(), new Set()).some(record => record.id === gone.id), "the lost session can be brought back");
+}
+
+{
   const pid = 807, harnessId = "interrupted-done", machineName = "box";
   const pane = "session-host/machine/box/00000000-0000-4000-8000-000000000003";
   const record = createRecord({ origin: "launched", agent: "pi", state: "live", harnessId,
