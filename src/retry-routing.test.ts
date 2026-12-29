@@ -9,7 +9,7 @@ import { configureModels } from "./models.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-retry-routing-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux");
+useFixturePlugins(process.env.RELAY_QUEUE_DIR, "claude", "pi", "tmux", "session-host");
 const { installSessionPlugin } = await import("./fixture-session-plugins.ts");
 installSessionPlugin("log");
 installSessionPlugin("expo");
@@ -34,6 +34,12 @@ try {
   const enough = () => {};
   const full = () => { throw new NoRoom("still full", "/w/app/one", "/r/app"); };
 
+  const { adapterFor } = await import("./multiplexer-plugins.ts");
+  const host = adapterFor("session-host");
+  assert.ok(host.kind === "run");
+  host.stop = () => false;
+  host.inspect = () => ({ phase: "outcome-unknown" });
+
   for (const selected of ["pi", { workflow: "feature" }]) {
     const accepted = acceptTask("PROJ-77 fix the feed", selected);
     if (!accepted.ok) throw new Error(accepted.why);
@@ -54,6 +60,14 @@ try {
     assert.deepEqual(asked, [["/w/app/one", "/r/app"]]);
     assert.ok(has("failed.md") && has("expo.json") && !has("retried"), "without room the failed round is unchanged");
 
+    if (selected === "pi") {
+      const address = "session-host/local/00000000-0000-4000-8000-000000000001";
+      const save = (pid: number) => writeFileSync(join(dir, "expo.json"), JSON.stringify({ ...before, address, pid }));
+      save(process.pid);
+      assert.equal(retryRouting(dir, start, enough).ok, false);
+      assert.ok(has("failed.md") && !has("retried"));
+      save(deadPid);
+    }
     assert.deepEqual(retryRouting(dir, start, enough), { ok: true, dir }, "the same round is routed again");
     const after = readExpo(dir)!;
     assert.notEqual(after.sessionId, before.sessionId);
