@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { buildRepository } from "./app-update.ts";
@@ -8,12 +8,19 @@ import { editedInPlace, installPluginDir, readInstallMeta } from "./plugin-insta
 
 export { starterDefaults, starterInit } from "./init-script.ts";
 
-export type DefaultsSource = { kind: "local"; dir: string } | { kind: "git"; url: string; commit?: string };
+export type DefaultsSource = { kind: "local"; dir: string } | { kind: "git"; url: string; commit?: string; shipped?: string };
 
 export function defaultsSource(dist: string, commit: string | undefined): DefaultsSource {
   const local = resolve(dist, "..", "plugins");
   if (existsSync(local)) return { kind: "local", dir: local };
-  return { kind: "git", url: `https://github.com/${buildRepository}.git`, ...(commit && { commit }) };
+  const shipped = resolve(dist, "..", "default-plugins");
+  return { kind: "git", url: `https://github.com/${buildRepository}.git`, ...(commit && { commit }), ...(commit && existsSync(shipped) && { shipped }) };
+}
+
+function shippedTrees(shipped: string | undefined): Record<string, string> {
+  if (!shipped) return {};
+  try { return Object.fromEntries(readFileSync(join(shipped, "trees"), "utf8").trim().split("\n").map(line => line.split(" ") as [string, string])); }
+  catch { return {}; }
 }
 
 export type FetchRepository = (url: string, commit: string | undefined, target: string) => string;
@@ -71,10 +78,11 @@ function installDefaults(pluginsDir: string, init: string, source: DefaultsSourc
   }
   const requested = [...new Set(readInit(init).requested)].filter(dir => dirname(dir) === pluginsDir && /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(basename(dir)));
   const missing = requested.filter(dir => !existsSync(join(dir, "index.ts")));
+  const trees = shippedTrees(source.kind === "git" ? source.shipped : undefined);
   const stale = source.kind === "git" && source.commit
     ? requested.filter(dir => {
       const meta = existsSync(join(dir, "index.ts")) ? readInstallMeta(dir) : undefined;
-      return meta?.managedByInit && meta.kind === "git" && meta.source === source.url && meta.subpath === `plugins/${basename(dir)}` && meta.commit !== source.commit;
+      return meta?.managedByInit && meta.kind === "git" && meta.source === source.url && meta.subpath === `plugins/${basename(dir)}` && meta.commit !== source.commit && !(meta.tree && meta.tree === trees[basename(dir)]);
     })
     : [];
   if (!missing.length && !stale.length) return done;
@@ -84,6 +92,10 @@ function installDefaults(pluginsDir: string, init: string, source: DefaultsSourc
     let root: string;
     let commit: string | undefined;
     if (source.kind === "local") root = source.dir;
+    else if (source.shipped) {
+      root = source.shipped;
+      commit = source.commit;
+    }
     else {
       stage = mkdtempSync(join(tmpdir(), "passe-defaults-"));
       try {
@@ -103,7 +115,7 @@ function installDefaults(pluginsDir: string, init: string, source: DefaultsSourc
       }
       const meta = source.kind === "local"
         ? { kind: "local" as const, source: from }
-        : { kind: "git" as const, source: source.url, subpath: `plugins/${name}`, ...(commit && { commit }) };
+        : { kind: "git" as const, source: source.url, subpath: `plugins/${name}`, ...(commit && { commit }), ...(trees[name] && { tree: trees[name] }) };
       try {
         installPluginDir(from, dir, { ...meta, managedByInit: true });
         (missing.includes(dir) ? done.installed : done.updated).push(name);

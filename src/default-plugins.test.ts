@@ -133,6 +133,39 @@ try {
   assert.deepEqual(pluginFolders(renamedPlugins, renamedInit).folders.map(folder => folder.name), ["line", "compose"], "a plugin of the user's own keeps the old name");
   console.log("ok a renamed default moves its settings, and an init.ts with the old name still loads it");
 
+  const packaged = join(home, "packaged");
+  const bundle = join(packaged, "default-plugins");
+  const ship = (version: string, changed: string) => {
+    shipped(bundle, version);
+    writeFileSync(join(bundle, "trees"), [...starterDefaults].map(name => `${name} ${name === changed ? version : "same"}`).join("\n") + "\n");
+  };
+  ship("four", "line");
+  assert.deepEqual(defaultsSource(join(packaged, "dist"), "four"), { kind: "git", url, commit: "four", shipped: bundle }, "a packaged app installs the defaults it carries");
+  const never = () => { throw new Error("downloaded"); };
+  const carried = prepareDefaults(plugins, init, { kind: "git", url, commit: "four", shipped: bundle }, never);
+  assert.deepEqual(carried.updated.sort(), starterDefaults.filter(name => name !== "expo").sort());
+  assert.doesNotMatch(carried.problems.join("\n"), /downloaded/);
+  const carriedMeta = readInstallMeta(join(plugins, "line"));
+  assert.deepEqual([carriedMeta?.kind, carriedMeta?.source, carriedMeta?.commit, carriedMeta?.tree], ["git", url, "four", "four"]);
+  ship("five", "line");
+  assert.deepEqual(prepareDefaults(plugins, init, { kind: "git", url, commit: "five", shipped: bundle }, never).updated, ["line"], "only a default that changed is written again");
+  assert.match(readFileSync(join(plugins, "line", "index.ts"), "utf8"), /"five"/);
+  assert.equal(readFileSync(prompt, "utf8"), "After installation");
+  console.log("ok a packaged app needs no download and rewrites only changed defaults");
+
+  const carriedHome = join(home, "carried");
+  const carriedPlugins = join(carriedHome, "plugins");
+  const carriedInit = join(carriedHome, "init.ts");
+  mkdirSync(carriedHome, { recursive: true });
+  writeFileSync(carriedInit, starterInit(["line", "compose"]));
+  installPluginDir(oldSource, join(carriedPlugins, "compose"), oldRecord);
+  writeFileSync(join(carriedPlugins, "compose", "plugin.json"), '{"task":"workhorse"}');
+  const carriedMove = prepareDefaults(carriedPlugins, carriedInit, { kind: "git", url, commit: "five", shipped: bundle }, never);
+  assert.deepEqual([carriedMove.installed, carriedMove.problems], [["line", "composer"], []]);
+  assert.equal(readFileSync(join(carriedPlugins, "composer", "plugin.json"), "utf8"), '{"task":"workhorse"}');
+  assert.ok(!existsSync(join(carriedPlugins, "compose")));
+  console.log("ok a packaged app moves a renamed default without a download");
+
   const offline = prepareDefaults(plugins, init, { kind: "git", url, commit: "three" }, () => { throw new Error("no network"); });
   assert.match(offline.problems.join("\n"), /could not download .*no network/);
   console.log("ok a failed download is a problem, not a crash");
