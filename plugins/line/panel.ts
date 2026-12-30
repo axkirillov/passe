@@ -72,7 +72,7 @@ export const mount: LinePanelMount = (element, api) => {
   let drawn = new Map<string, HTMLElement>();
   let drawnGroups: ReadonlySet<Shown> | undefined;
 
-  const filters = createFilterBar(filterBar, groupHost, refilter);
+  const filters = createFilterBar(filterBar, groupHost, refilter, showAll);
   let chips = createChips<Shown>(groupHost, [], {}, show, openGroupMenu);
   chips.set(shown);
 
@@ -91,8 +91,9 @@ export const mount: LinePanelMount = (element, api) => {
     order = ids;
     chips.dispose();
     chips = createChips<Shown>(groupHost, ids, Object.fromEntries(next.map(group => [group.id, group.title])), show, openGroupMenu);
+    const showingAll = !shown.size;
     shown = new Set([...shown].filter(id => groupById.has(id)));
-    settled = settled && shown.size > 0;
+    settled = settled && (showingAll || shown.size > 0);
   }
 
   const stops = [api.onLine(render)];
@@ -139,6 +140,14 @@ export const mount: LinePanelMount = (element, api) => {
   function show(next: Shown, shift = false) {
     settled = true;
     shown = selectChip(shown, next, shift);
+    refilter();
+  }
+
+  function showAll() {
+    if (filters.grouped) {
+      settled = true;
+      shown = new Set();
+    }
     refilter();
   }
 
@@ -332,9 +341,10 @@ export const mount: LinePanelMount = (element, api) => {
     screen.toggleAttribute("data-hidden", !plate);
     screen.replaceChildren(...(plate ? [plate] : []));
     for (const group of order) {
-      const words = line.loading ? titleOf(group) : `${titleOf(group)} ${countOf(line, group)}`;
-      chips.label(group, words, groupButtons(group).length > 0);
+      chips.label(group, titleOf(group), line.loading ? undefined : countOf(line, group), groupButtons(group).length > 0);
     }
+    const everyRow = new Set(order.flatMap(group => members(line, group)).map(rowKey));
+    filters.markAll(line.loading ? undefined : everyRow.size, !filters.narrowed && !(filters.grouped && shown.size));
     offered = filters.grouped ? offeredStates(line) : [];
     chips.offer(offered);
 

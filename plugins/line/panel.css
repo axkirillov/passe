@@ -43,12 +43,23 @@ header .clock[data-stale] { color: var(--needs); }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 4px;
+  justify-content: space-between;
+  gap: 4px;
 }
-.filter-caption { color: var(--dim); font-size: var(--small); margin-right: 4px; }
-#filter, .filter-choices { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 8px; }
+.filter-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-row);
+  background: var(--hover);
+}
+#filter, .filter-choices { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 -8px; padding-top: 8px; }
 .filter-choices { --state: var(--accent); }
 .chip-label { overflow-wrap: anywhere; min-width: 0; }
+.chip-label::first-letter { text-transform: uppercase; }
+.chip-count { flex: none; color: var(--faint); }
+.chip-mark { flex: none; width: 12px; height: 12px; color: var(--state); }
 .filter-empty { color: var(--dim); padding: 4px 8px; }
 [data-state] { --state: var(--dim); }
 [data-state="relay"] { --state: var(--needs); }
@@ -64,10 +75,7 @@ header .clock[data-stale] { color: var(--needs); }
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  font-size: var(--label);
-  font-weight: 600;
-  letter-spacing: .12em;
-  text-transform: uppercase;
+  font-size: var(--body);
   color: var(--dim);
   background: none;
   border: 0;
@@ -75,20 +83,12 @@ header .clock[data-stale] { color: var(--needs); }
   padding: 4px 8px;
   cursor: pointer;
 }
-.state-chip[data-state]::before {
-  content: "";
-  flex: 0 0 auto;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--state);
-}
 .state-chip:hover { background: var(--over); color: var(--title); }
-.state-chip[aria-pressed="true"] {
-  color: var(--state);
-  background: color-mix(in srgb, var(--state) 10%, var(--pane));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--state) 32%, transparent);
-}
+.state-chip[aria-pressed="true"] { color: var(--title); background: var(--hover); }
+.state-chip[aria-pressed="true"] .chip-count { color: var(--dim); }
+.filter-all { margin-right: -8px; }
+.filter-switch .state-chip { padding: 3px 12px; }
+.filter-switch .state-chip[aria-pressed="true"] { background: var(--line-strong); }
 .state-chip:focus-visible { outline-color: var(--state); }
 
 #list { padding-bottom: 12px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
@@ -99,7 +99,7 @@ header .clock[data-stale] { color: var(--needs); }
 .line-panel[data-keyed] .row .body { flex: 1; }
 .row[data-ended] { opacity: .45; cursor: default; }
 .row .digit, .state-chip .chip-key { flex: none; font: 600 var(--small)/19px var(--mono); text-align: center; color: var(--ref); }
-.state-chip .chip-key { line-height: 1; letter-spacing: 0; text-transform: none; }
+.state-chip .chip-key { line-height: 1; }
 .row .digit { width: 19px; background: var(--hover); border-radius: var(--radius-mark); }
 
 .top { display: flex; align-items: baseline; gap: 8px; }
