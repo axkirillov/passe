@@ -36,7 +36,7 @@ console.log("ok   actionOf finds the action a press belongs to");
 
 assert.equal(keyLabel("Cmd+N", true), "⌘N");
 assert.equal(keyLabel("Cmd+N", false), "⌃⇧N");
-assert.equal(keyLabel("Shift+Enter", true), "⇧↵");
+assert.equal(keyLabel("Shift+Enter", true), "⇧↩");
 assert.equal(keyLabel("Escape", true), "esc");
 assert.equal(keyLabel("e", true), "e");
 console.log("ok   keys are labelled with the symbols the cards use");

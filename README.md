@@ -295,7 +295,7 @@ unanswered relay and the handoff message before starting the configured successo
 same pending choice again cancels it. On a workflow row a pick holds for the rest of the current
 phase; the next phase starts on its own configuration.
 
-Click an item or use `↑↓`, `↵` / `⌃J`, and `Home` / `End`. Submenus open by click or `→` in the same
+Click an item or use `↑↓`, `↩` / `⌃J`, and `Home` / `End`. Submenus open by click or `→` in the same
 box, with a Back row; `←` or `esc` returns to the previous level. Hover only highlights a choice.
 `esc` at the root, `Tab`, a click into the document or usage pane, or leaving the window dismisses the
 menu. While open, it keeps keyboard focus; closing returns focus to the document. Tall menus scroll.
@@ -467,27 +467,28 @@ The snapshot contains no command output, remote URLs or session messages.
 
 ```
         ┌──────────────────────────────────────────────────┐
-        │ NEW TASK                                         │
         │ the feed drops custom_label_0 on retire          │
         │                                                  │
-        │ [workhorse]  Opus 5.5 / Medium                   │
-        │ ↵ start   ⇥ change   ⇧↵ line   esc              │
+        │                                                  │
+        │ [✳ workhorse  Opus 5.6 / Medium  ⇥]   [Start ↩]  │
         └──────────────────────────────────────────────────┘
 ```
 
 Every key on this card is a setting of the [compose](plugins/compose/README.md) plugin, which
 passe ships. The keys below are its defaults.
 
-An overlay passe renders itself, over both panes. `↵` or `⌃J` starts the task, `⇧↵` adds a line,
-`esc` closes the card, and a click outside the card is `esc`. There is one step: the line under the
-text says what `↵` starts, by name and by what the name means — an alias's model and effort, a
-workflow's phases, a model's effort.
+An overlay passe renders itself, over both panes. `↩` or `⌃J` starts the task, `⇧↩` adds a line,
+`esc` closes the card, and a click outside the card is `esc`. There is one step: the button at the
+bottom left says what `↩` starts, by name and by what the name means — an alias's model and effort, a
+workflow's phases, a model's effort. A model or an alias also shows its maker's logo. **Start** does
+the same as `↩` and is off while there is nothing to start. The picture and new line hints show only
+while the card has neither text nor pictures.
 
-**Starting a workflow without text.** Pick the workflow with `⇥`, then press `↵` in the empty
+**Starting a workflow without text.** Pick the workflow with `⇥`, then press `↩` in the empty
 card. Passe checks the workflow’s `requires` condition against the empty input. If it passes or
 there is no condition, Passe names the workflow in the request and log. The expo routes a fresh
 run even if another run of that workflow already exists. With only a model or alias selected,
-`↵` still closes a card that has neither text nor pictures.
+`↩` still closes a card that has neither text nor pictures.
 
 **Pasting pictures.** Press `⌘V` in the task text to attach a screenshot or copied picture.
 A preview appears below the text. Click `×` to remove it, or press Backspace in an empty field
@@ -497,22 +498,22 @@ with just a picture. If the clipboard offers plain text too, the text pastes as 
 A task can hold up to eight PNG, JPEG, GIF or WebP pictures (32 MiB total). On start, Passe saves
 them in the task’s `artifacts/` folder and links them from `request.md` and the first log page.
 
-**Changing what starts.** `⇥`, or a click on that line, opens a list in the same card: aliases
+**Changing what starts.** `⇥`, or a click on that button, opens a list in the same card: aliases
 first, then workflows, then models. Typing filters the list; every word typed must be in a row's
 name, in what it starts, or in its kind (`alias`, `workflow`, `model`). `↑↓` or `⌃N` and `⌃P` move,
-`↵` takes the row and returns to the text, and `esc` returns without a change. A model's efforts
+`↩` or **Choose** takes the row and returns to the text, and `esc` returns without a change. A model's efforts
 are on its row while the keys or the pointer are on it, and only the chosen effort otherwise; `←→`
 sets the effort, and a click on an effort takes the model at that effort. Each kind has a heading,
-the row that `↵` would start is highlighted, and what the filter matched is marked. The caret stays
+the row that `↩` would start is highlighted, and what the filter matched is marked. The caret stays
 in the text field the whole time, and the text cannot be edited while the list is open.
 
-**A ticket or a Slack link sets the line while you type.** A workflow's `suggestWhen` decides
+**A ticket or a Slack link sets what starts while you type.** A workflow's `suggestWhen` decides
 whether it fits the text. The workflows whose condition is a regex alone answer at once, so a Jira
-key puts `feature` on the line as soon as it is typed or pasted. A condition with a command, such
-as `bug` asking twg for the issue type, answers when the command does, and replaces the line if it
-fits better. `↵` never waits for a command and starts what the line shows. A Slack link puts the
+key puts `feature` on the button as soon as it is typed or pasted. A condition with a command, such
+as `bug` asking twg for the issue type, answers when the command does, and replaces the choice if it
+fits better. `↩` never waits for a command and starts what the button shows. A Slack link puts the
 `triage` workflow there. A choice taken from the list is never replaced, and when the ticket or link
-leaves the text the line returns to what the card opened on. A command's answer is kept for the
+leaves the text the button returns to what the card opened on. A command's answer is kept for the
 life of the window; a command that fails is asked again next time.
 
 **A type in front matter names the workflow outright.** Text that starts with a YAML front matter
@@ -620,7 +621,7 @@ plugin's schema, the harness's spec pattern and efforts, and the other harnesses
 The rest of passe takes a saved list at once. ⌘N, the row menu and the task page's restore also
 read the settings again each time they open, so an edit made in another editor shows up the next
 time one of them opens. Settings that no longer parse leave the list passe already has. When no
-harness has a model, ⌘N says why under the text and offers **open plugin settings**, ↵ starts
+harness has a model, ⌘N says why under the text and offers **open plugin settings**, ↩ starts
 nothing, and the row menu's **Switch to** and the parked menu say the same in place of the models.
 
 The model the ⌘N card opens with is the compose plugin's `task` setting (see
@@ -688,13 +689,13 @@ The plugin runs the phases and owns their state. Without it, handoffs use the or
 prompt and leave saved workflow runs untouched. Restart Passe after installing, updating or
 removing the plugin so the window and its workers use the same version.
 
-Select a workflow in ⌘N instead of a model. Its phase sequence is on its row, and on the line under the text once it is taken.
+Select a workflow in ⌘N instead of a model. Its phase sequence is on its row, and on the button at the bottom left once it is taken.
 **Task ▸ Workflows…** lists the workflows on disk. Type to filter; the last row, "New workflow
 <name>", starts a new one from the plugin’s template under the name you typed. Picking a row opens
 the file in the settings editor.
 
 **Rename** in the settings editor's top bar renames the open workflow. Type the new name and press
-`↵`; `Esc` or clicking elsewhere cancels. The file is renamed at once and keeps its `.yaml` or `.yml`
+`↩`; `Esc` or clicking elsewhere cancels. The file is renamed at once and keeps its `.yaml` or `.yml`
 ending. Unsaved edits stay in the editor and the next save writes them under the new name. A workflow
 that was never saved only changes the name it will be saved under. A name already taken, in any
 case, is refused. Running tasks keep the copy they started with. Themes cannot be renamed.
@@ -891,7 +892,7 @@ removing its server and files, including after a failed assertion.
    ───────────────────────────────────────────────────────────────────────────
    …
 
-   t a w or ↵ run   ↑↓ move                                           esc close
+   Run t a w or ↩   Move ↑↓                                           Close esc
 ```
 
 **The palette lists the command registry.** Passe registers its own commands: New Task, Inbox,
@@ -904,7 +905,7 @@ same commands.
 palette shows, in what order, and which letter runs each one. Passe draws the card and runs the
 command picked. The default lists every command but its own, in registry order, with `t` Tasks, `a`
 Artifacts and `w` Worktrees. Its letters and its own key are in its `plugin.json`. The letter runs
-a command at once; `↵` runs the one the highlight is on. A command without a letter is reached with
+a command at once; `↩` runs the one the highlight is on. A command without a letter is reached with
 `↑↓`. There is no search field. An installed plugin that exports `palette` replaces the default, and
 the default's Command Palette command goes with it.
 
@@ -921,7 +922,7 @@ Palette `⌘P`. While a card is up, its button letters come first. `commandOfCho
 the command is **run**, not when the key is pressed. When a plugin's command or key is refused, the
 palette opens with the reason on its trouble line; `esc` clears it.
 
-**`⌃J` is `↵` wherever a row is chosen.** The compose box has taken it as *accept* since `⌘N` was
+**`⌃J` is `↩` wherever a row is chosen.** The compose box has taken it as *accept* since `⌘N` was
 built (`intentOf`, and `⌃⇧J` too, where `⌘J` and `⌃⌥J` are nobody's); it now means the same in the
 palette, in both lists and in a read. One `isCtrlJ` in `ui/src/keys.ts` answers for all of them, so
 the chord cannot mean *run this* in one card and nothing in the next.
@@ -1011,18 +1012,18 @@ installation do not launch another installer.
 
 ```
         ┌──────────────────────────────────────────────┐
-        │ INBOX                                      2 │
-        │ something for later                          │
+        │ Inbox                                      2 │
+        │ Something for later                          │
         │                                              │
         │ passe: dark mode                        0s │
         │ look at the feed                         10s │
-        │ ↵ save for later   ↓ the list   esc close    │
+        │ Save for later ↩   The list ↓      Close esc │
         └──────────────────────────────────────────────┘
 ```
 
 ⌘I (**Task → Inbox**) opens the ⌘N card in inbox mode, same size and place. The text field has the
-caret: write a line and `↵` saves it for later. `↓` moves into the list, and `↑↓` walk it. On an
-item, `↵` puts its text on the usual ⌘N card — `↵` again starts it — and starting removes the
+caret: write a line and `↩` saves it for later. `↓` moves into the list, and `↑↓` walk it. On an
+item, `↩` puts its text on the usual ⌘N card — `↩` again starts it — and starting removes the
 item. `e` edits it, `⌫` removes it. `esc` closes the card. With unsaved text in the field, the first
 `esc` warns and a second one closes, as in ⌘N.
 
@@ -1768,7 +1769,7 @@ list: **All**, **Archived** and **Bin**. `Tab` and `⇧Tab` move between them, o
 Archived holds the tasks with an archived conversation; Bin holds the tasks with a closed one,
 newest closed first. The search narrows inside the tab. Type to narrow: every word
 has to match the title, the task, the log's text, or the titles and answers of its requests. The
-request text loads after the list, so a search can find more a moment after the card opens. `↵`
+request text loads after the list, so a search can find more a moment after the card opens. `↩`
 opens the task's page; `⌃O` opens its log straight from the list. A task named when the card
 opens, from a row's **Open ▸ Task**, goes straight to its page.
 The selected row previews matching log or request text with the search words highlighted.
@@ -1787,28 +1788,28 @@ live ownership on each opening.
 The open task shows the original request and what you can do now. **Open log** or `⌃O`
 opens its log. Each scheduled session shows what it is waiting for. Choose **Wake now** to start
 it with its handoff note, model and effort, or **Park it** to cancel its wake and keep the note
-without starting a session. Click a button or press `↵` on the selected one.
+without starting a session. Click a button or press `↩` on the selected one.
 
 Below the request, choose **Conversations**, **Artifacts**, **Requests** or **Usage**. Click a
 section or use `Tab` and `⇧Tab` to switch. `↑↓` moves between available actions; the footer
-says what `↵` will do. Switching sections never starts a session or opens a file.
+says what `↩` will do. Switching sections never starts a session or opens a file.
 
 Conversations are listed newest first, joined by a line where one continued the
 next. Open a live conversation from its row. On the other tabs, a compact summary keeps that
 action available above the tabs. **Details** shows the model, effort, session ID, worktree and transcript paths.
 Moving the selection does not expand or collapse anything. Earlier conversations remain listed when
 their pane, archive record or worktree is gone. Transcript paths are references, not a
-built-in transcript reader. `↵` on a live conversation goes to it; its PR number opens the
+built-in transcript reader. `↩` on a live conversation goes to it; its PR number opens the
 PR. An ended conversation whose transcript is still on disk carries an **open** tag while
-nothing is live in its worktree: `↵` on it starts a new session of the same harness, model and
+nothing is live in its worktree: `↩` on it starts a new session of the same harness, model and
 effort from it, with its prepared handoff message if one was written, and the worktree is put
 back first if it is gone. When no conversation is live, archived or available to wake, a **Reopen this task** row
 under the header does the same from the newest conversation's worktree, asking which model to
-start on. `↵` on an archived conversation asks which model to restore it on, and `⌃D` asks whether
+start on. `↩` on an archived conversation asks which model to restore it on, and `⌃D` asks whether
 to forget it; see *archived — sessions whose tree was taken away*. A closed conversation reads
-`in the bin · N days left`, and `↵` and `⌃D` work on it the same way. Requests are listed newest
+`in the bin · N days left`, and `↩` and `⌃D` work on it the same way. Requests are listed newest
 first: the five newest, then a row that shows the rest.
-`↵` reads one in the existing document view. `↑↓` move, and the footer names what `↵` does on the highlighted row.
+`↩` reads one in the existing document view. `↑↓` move, and the footer names what `↩` does on the highlighted row.
 Escape returns from the task page to the task list, then to the palette.
 
 Passe records membership on launches, handoffs, parking, archiving and restores in
@@ -1832,7 +1833,7 @@ local history only: no cloud sync, persistent review comments or cross-machine r
 `⌘P → artifacts` lists the files in every task's `artifacts/` folder, newest written first. A
 file inside a subfolder is its own row, named with the folder: `screenshots/shot.png`. Type to
 narrow: every word has to match the file name, the task, or the task's title, and the words are
-lit where they match. `↵` opens the file in the reader; `⌃T` opens its task's page, and `esc` there
+lit where they match. `↩` opens the file in the reader; `⌃T` opens its task's page, and `esc` there
 comes back to the list.
 
 **Filter by type two ways.** A word that starts with a dot matches only the extension: `.png`
@@ -1850,7 +1851,7 @@ was written to be. If Chrome cannot open it, the card says why.
 **Any other file gets a read-only page.** Passe makes a Markdown page for it and shows it in its
 own reader. An image is shown as an image. Other text is shown in a code block; over
 1 MB, only the first 1 MB. A file with a NUL byte in its first 8 KB, and no image extension, gets
-a page that says passe cannot show it. On a task's page, a folder is one row, and `↵` on it
+a page that says passe cannot show it. On a task's page, a folder is one row, and `↩` on it
 opens a page that lists its files. `src/artifacts.ts` holds the listing, the page and the check
 that a path is a task's artifact.
 
@@ -1970,9 +1971,9 @@ Everything a task has lives in `~/.passe/tasks/<id>/`:
 
 Not artifacts: pages, code in the repository, relay rounds, transcripts and passe's own
 records. Every handoff prompt names the artifacts folder. The task's **Artifacts** section shows the three newest
-artifacts, and `↵` opens a file in the reader, as `⌘P → artifacts` does. For longer lists, **Show all N artifacts** expands the
+artifacts, and `↩` opens a file in the reader, as `⌘P → artifacts` does. For longer lists, **Show all N artifacts** expands the
 rest; **Show fewer artifacts** collapses them again. Click the control or select it with `↑↓` and
-press `↵`. Selection stays on the control, so `↓` reaches the first older artifact after expanding
+press `↩`. Selection stays on the control, so `↓` reaches the first older artifact after expanding
 and `Tab` switches to the next section. Hidden files are skipped by keyboard navigation.
 
 The first start of a build with this layout moves `~/.passe/rounds/<id>/` and
@@ -2219,7 +2220,7 @@ knowing before you go looking for your staging.
 
 ### ⌃D — forget it
 
-`⌃D` opens a confirm under the row, and `⌃D` again takes it; `↵` cancels it. It says what it costs, for that
+`⌃D` opens a confirm under the row, and `⌃D` again takes it; `↩` cancels it. It says what it costs, for that
 row: the session cannot be restored after this, its commit — and its stash, when there is one —
 stop being held so git can collect them, and the branch name, which went when the session was
 archived, is never coming back. Forgetting removes the record and the note, and nothing else. `esc`
@@ -2269,9 +2270,9 @@ restore cuts the name again at exactly the commit it was archived at — which i
 The alternative, keeping the branch, means somebody can move it on while the session is away, and
 then the saved work comes back onto a tree it was never cut from.
 
-## ↵ — the round drawn where the document is
+## ↩ — the round drawn where the document is
 
-`↵` on a relay on a task's page does not draw the round in the page. It hands it to relay — `relay --read <round>`,
+`↩` on a relay on a task's page does not draw the round in the page. It hands it to relay — `relay --read <round>`,
 which is passe's own flag over there and exists for this one gesture — and passe
 puts the URL relay prints on its first line into a view of its own over the document
 column:
@@ -2655,7 +2656,7 @@ request stands so it can settle later — as with Archive.
 
 **The bin is the archive store with a flag.** A closed worktree is a record in
 `~/.passe/archived/<key>.json` with `binned: true`, and its note beside it. On its task's page it
-reads `in the bin · N days left`. `↵` restores it like an archived session, and the new agent
+reads `in the bin · N days left`. `↩` restores it like an archived session, and the new agent
 starts on the standard `passe handoff.` message — the task, the log and the transcript list — and
 is pointed at the note. A record binned before Close asked for notes has none to point at. `⌃D`
 lets it go at once. See *archived — sessions whose tree was taken away* for how a restore and a
@@ -2701,7 +2702,7 @@ these actions.
   and note on the saved model and effort. Choose another model and effort from the menu
   to override them. An unavailable model falls back to the harness default.
 - **Wake with a message…** or `passe unpark <worktree> --message <file.md | text>` does the same
-  and adds your message after the note. In the field, `↵` wakes, `⇧↵` adds a line and `Esc` goes back.
+  and adds your message after the note. In the field, `↩` wakes, `⇧↩` adds a line and `Esc` goes back.
   If the wake fails, passe keeps the message for the next wake or **Retry**, and shows it when you open the field again.
   Send an empty field to wake without it.
 - **Forget** removes the pending start and keeps the note and worktree on disk.

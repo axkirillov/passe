@@ -8,7 +8,7 @@ It registers one command, **Command Palette…**, which opens the palette. Its k
 
 The palette lists every registered command except its own, in the order passe registers them.
 `letters` in `plugin.json` maps a command ID to the letter that runs it inside the palette. A command
-with no entry has no letter and is reached with ↑↓ and ↵.
+with no entry has no letter and is reached with ↑↓ and ↩.
 
 To change the letters or the key, install a copy and edit its `plugin.json`:
 

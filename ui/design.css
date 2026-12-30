@@ -96,7 +96,17 @@ button:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visib
 }
 code, pre, kbd { font-family: var(--mono); }
 kbd { color: var(--fg); }
-.keys kbd:not(:empty), .letter:not(:empty), .menu-key:not(:empty) {
+.keys kbd, .button kbd {
+  margin-inline-start: 4px;
+  color: inherit;
+  font: 400 var(--body)/1 var(--family);
+  letter-spacing: .1em;
+}
+.keys kbd:not(:last-child) { margin-inline-end: 3px; }
+.keys kbd:empty, .button kbd:empty { display: none; }
+.keys > span { white-space: nowrap; }
+.keys > span::first-letter { text-transform: uppercase; }
+.letter:not(:empty), .menu-key:not(:empty) {
   display: inline-block;
   min-width: 19px;
   padding: 0 4px;
@@ -206,7 +216,7 @@ time.age:focus-visible::after { border-color: var(--accent); }
 .keys {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 16px;
+  gap: 6px 20px;
   align-items: baseline;
   padding: 10px var(--gutter);
   border-top: 1px solid var(--line);
@@ -242,6 +252,9 @@ time.age:focus-visible::after { border-color: var(--accent); }
 .button:hover, .fix:hover { background: color-mix(in srgb, var(--claim, var(--accent)) 12%, transparent); }
 .button:focus-visible, .fix:focus-visible { outline: 1px solid var(--claim, var(--accent)); outline-offset: 1px; }
 .button:disabled, .fix:disabled { cursor: default; opacity: .7; background: none; }
+.button.primary { border-color: transparent; background: var(--accent); color: var(--deep); font-size: var(--body); font-weight: 600; }
+.button.primary:hover { background: color-mix(in srgb, var(--accent), var(--title) 18%); }
+.button.primary:disabled { background: var(--over); color: var(--dim); opacity: 1; }
 .fix { display: block; margin: 6px var(--gutter) 11px auto; }
 
 .action {

@@ -154,7 +154,7 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
         question.textContent = one.note;
         question.removeAttribute("data-hidden");
       }
-      runKeys.replaceChildren(kbd("w s p"), " or ", kbd("↵"), " run");
+      runKeys.replaceChildren("run ", kbd("w s p"), " or ", kbd("↩"));
       draw([
         { label: "Wake it", letter: "w", says: "opens a new session from the log and its note, on the model it was scheduled on", run: () => wake(one) },
         { label: "Snooze…", letter: "s", says: "asks again at a time you choose", run: () => snooze(one) },
@@ -167,7 +167,7 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
     meta.textContent = "Unchecked sessions will return at the time below.";
     meta.removeAttribute("data-hidden");
     note.setAttribute("data-hidden", "");
-    runKeys.replaceChildren(kbd("space"), " select · ", kbd("↵"), " apply");
+    runKeys.replaceChildren("select ", kbd("space"), "· apply ", kbd("↩"));
     picker.show(ready);
   }
 
@@ -199,7 +199,7 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
     field.value = "";
     field.placeholder = timeHint;
     field.removeAttribute("data-hidden");
-    runKeys.replaceChildren(kbd("↵"), " choose or snooze to the typed time");
+    runKeys.replaceChildren("choose or snooze to the typed time ", kbd("↩"));
     escSays(card && !ready ? "close" : "back");
     const now = Date.now();
     const tomorrow = nineTomorrow(now);
@@ -302,7 +302,7 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
     field.value = "";
     field.placeholder = conditionHint;
     field.removeAttribute("data-hidden");
-    runKeys.replaceChildren(kbd("↵"), " schedule it");
+    runKeys.replaceChildren("schedule it ", kbd("↩"));
     escSays("close");
     draw([]);
     field.focus();
