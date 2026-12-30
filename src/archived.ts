@@ -1,9 +1,10 @@
 import { legacyAgent } from "./harness-plugins.ts";
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Agent } from "./agent.ts";
 import type { Applied } from "./archive-git.ts";
+import { atomic } from "./atomic.ts";
 import { archivedDir } from "./paths.ts";
 import { readStateText } from "./state-file.ts";
 
@@ -50,19 +51,37 @@ export function refFor(key: string, what: "head" | "stash"): string {
   return `refs/passe/archived/${key}/${what}`;
 }
 
+export function pendingPath(key: string) {
+  return join(archivedDir(), key + ".pending");
+}
+
+export function reserveKey(base: string): string {
+  mkdirSync(archivedDir(), { recursive: true });
+  for (;;) {
+    const key = freeKey(base);
+    try { writeFileSync(pendingPath(key), "", { flag: "wx", mode: 0o600 }); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
+      throw error;
+    }
+    if (!existsSync(recordPath(key))) return key;
+    rmSync(pendingPath(key));
+  }
+}
+
 export function freeKey(base: string): string {
   const stem = base || "session";
-  if (!existsSync(recordPath(stem))) return stem;
+  if (!existsSync(recordPath(stem)) && !existsSync(pendingPath(stem))) return stem;
   for (let n = 2; n < 1000; n++) {
     const tried = `${stem}-${n}`;
-    if (!existsSync(recordPath(tried))) return tried;
+    if (!existsSync(recordPath(tried)) && !existsSync(pendingPath(tried))) return tried;
   }
   return `${stem}-${Date.now()}`;
 }
 
 export function keep(record: Keeping, note?: string): Archived {
   mkdirSync(archivedDir(), { recursive: true });
-  if (note !== undefined) writeFileSync(notePath(record.key), note);
+  if (note !== undefined) atomic(notePath(record.key), note, true);
   write(record);
   return { ...record, note: noteOf(record.key) };
 }
@@ -153,11 +172,7 @@ export function forget(key: string): void {
 }
 
 function write(record: Keeping): void {
-  const file = recordPath(record.key);
-  const scratch = `${file}.${process.pid}`;
-  mkdirSync(archivedDir(), { recursive: true });
-  writeFileSync(scratch, JSON.stringify(record, null, 2) + "\n");
-  renameSync(scratch, file);
+  atomic(recordPath(record.key), JSON.stringify(record, null, 2) + "\n", true);
 }
 
 export function keepingOf(value: unknown): Keeping | undefined {

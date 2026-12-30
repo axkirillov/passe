@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { settingsFor } from "./settings.ts";
 import { readKeys, startedKeys, syncInbox, withdraw } from "./sync.ts";
-import { keyOf } from "./tickets.ts";
+import { keyOf, ticketOfRequest } from "./tickets.ts";
 import type { Store, InboxItem } from "./store.ts";
 import type { RunTwg } from "./twg.ts";
 
@@ -24,6 +24,13 @@ export function jiraSource(run?: RunTwg, settings = settingsFor, now = Date.now)
   let syncing = false;
   let complaint: string | undefined;
   return {
+    issueLink({ taskHome }: { taskHome: string }, text: string) {
+      if (!keyOf(text)) return;
+      const config = settings(taskHome);
+      if (!config) return;
+      const ticket = ticketOfRequest(text, config.site);
+      return ticket && { label: ticket.key, url: ticket.url };
+    },
     async sync({ taskHome, inbox, openRequests, manual }: Context & { openRequests(): string[]; manual?: boolean }) {
       const config = settings(taskHome);
       if (!config || syncing || (!manual && now() - syncedAt < config.everySeconds * 1000)) return false;

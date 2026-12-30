@@ -136,7 +136,8 @@ export type PluginActivity = {
   onAction?(id: string, passe: PluginActivityApi): void;
   onDismiss?(id: string, passe: PluginActivityApi): void;
   onErrorHandled?(event: HandledErrors, passe: PluginActivityApi): void;
-  onTaskDone?(event: { task: string }, passe: PluginActivityApi): void;
+  retryTaskDone?: boolean;
+  onTaskDone?(event: { task: string; completionId: string }, passe: PluginActivityApi): void | Promise<void>;
 };
 
 export type IdleSession = { sessionId: string; worktree: string; workflow?: { name: string; phase: string; status: string } };
@@ -343,14 +344,15 @@ export type UsageProvider = {
 };
 
 export type DoneItem = { id: string; name: string; link?: { label: string; url: string }; task?: string; doneAt: number };
-export type Completion = { session: PluginSession; task?: string; doneAt: number };
+export type Completion = { completionId?: string; session: PluginSession; task?: string; doneAt: number };
 export type DoneHistory = {
   list(taskHome: string): DoneItem[];
   record(event: Completion, taskHome: string): void;
   directory?(taskHome: string): string;
 };
 
-export type InboxItem = { id: string; text: string; addedAt: number; editedAt?: number };
+export type IssueLink = { label: string; url: string };
+export type InboxItem = { issue?: IssueLink; id: string; text: string; addedAt: number; editedAt?: number };
 export type Inbox = {
   list(): InboxItem[];
   add(text: string, timestampMs: number): InboxItem;
@@ -360,6 +362,7 @@ export type Inbox = {
 export type InboxContext = { taskHome: string; inbox: Inbox };
 export type InboxSyncContext = InboxContext & { openRequests(): string[]; manual?: boolean };
 export type InboxSource = {
+  issueLink?(context: { taskHome: string }, text: string): IssueLink | undefined;
   sync?(context: InboxSyncContext): Promise<boolean>;
   blocked?(context: InboxContext, items: InboxItem[]): string[];
   priority?(context: InboxContext, items: InboxItem[]): string[];
@@ -1185,7 +1188,7 @@ export type StartingRun = {
   failed(why: string): void;
 };
 
-export type LaunchAttempt = { round: string; cwd: string; pane: string; expo: Identity };
+export type LaunchAttempt = { round: string; cwd: string; pane: string; expo?: Identity };
 
 export type FirstLaunchRun = {
   log: string;

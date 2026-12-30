@@ -697,7 +697,7 @@ assert.ok(!activityHost.hasAttribute("data-hidden"));
 console.log("ok Activity updates in place, preserves focus, escapes text, filters attention, counts live cards on its tab and retains failures until dismissed");
 
 const inboxHost = element("inbox");
-inboxItems([{ id: "20261028-120000-aaaaaaaa", text: "PROJ-1234 look at the feed\nhttps://example.atlassian.net/browse/PROJ-1234", addedAt: now }]);
+inboxItems([{ id: "20261028-120000-aaaaaaaa", issue: { label: "PROJ-1234", url: "https://example.atlassian.net/browse/PROJ-1234" }, text: "PROJ-1234 look at the feed\nhttps://example.atlassian.net/browse/PROJ-1234", addedAt: now }]);
 assert.equal(countOf("inbox-tab"), "1");
 assert.ok(inboxHost.hasAttribute("data-hidden"));
 element("inbox-tab").click();

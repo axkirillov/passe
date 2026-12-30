@@ -1,3 +1,4 @@
+import { issueLink } from "./issue-links.ts";
 import type { InboxItem, Listed } from "./inbox-item.ts";
 import { add, list, remove, rewrite } from "./inbox.ts";
 import { inboxDir, taskHome } from "./paths.ts";
@@ -15,12 +16,7 @@ export function inboxContext(dir = inboxDir()) {
   };
 }
 export type InboxContext = ReturnType<typeof inboxContext>;
-export type InboxSource = {
-  sync?(context: InboxContext & { openRequests(): string[]; manual?: boolean }): Promise<boolean>;
-  blocked?(context: InboxContext, items: InboxItem[]): string[];
-  priority?(context: InboxContext, items: InboxItem[]): string[];
-  take?(context: InboxContext, text: string): boolean;
-};
+export type { InboxSource } from "./plugin-api.ts";
 
 export function sourcesIn({ plugins }: Plugins) {
   return plugins.flatMap(({ name, inboxSource }) => inboxSource ? [{ name, ...inboxSource }] : []);
@@ -75,5 +71,8 @@ export function orderedInbox(items: InboxItem[], sources: Sources, context: Inbo
       for (const id of ids?.(context, items) ?? []) blocked.add(id);
     } catch (e) { reportSourceError(name, e); }
   }
-  return [...pinned, ...byId.values()].map(item => blocked.has(item.id) ? { ...item, blocked: true } : item);
+  return [...pinned, ...byId.values()].map(item => {
+    const issue = issueLink(sources, context.taskHome, item.text);
+    return { ...item, ...(issue && { issue }), ...(blocked.has(item.id) && { blocked: true as const }) };
+  });
 }

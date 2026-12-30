@@ -309,6 +309,7 @@ try {
   assert.equal((await jumping.start()).ok, true);
   const end = async (note: string, next?: string) => {
     const done = W.phaseDone(jumping.current(), note, next);
+    if (next) unlinkSync(W.latch(jumping.state()));
     assert.equal(done.ok, true, JSON.stringify(done));
     jumping.current().status = "idle";
     const results = await jumping.tick();
@@ -323,6 +324,8 @@ try {
   assert.equal(existsSync(W.latch(jumping.state())), false, "a refused move leaves the phase open");
   const skip = W.phaseDone(jumping.current(), "No design needed.", "implement");
   assert.ok(skip.ok && /skips to phase implement/.test(skip.note), JSON.stringify(skip));
+  unlinkSync(W.latch(jumping.state()));
+  assert.ok(W.completed(jumping.state()), "the saved decision survives interruption before publishing a compatibility marker");
   assert.equal(W.movingTo(jumping.state(), jumping.current()), "implement");
   jumping.current().status = "idle";
   await jumping.tick();

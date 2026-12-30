@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
+import { atomic } from "./atomic.ts";
 import { linked, name, slug, stamped, taskOf } from "./about.ts";
 import { bodyOf } from "./front-matter.ts";
 import { loadLog, sessionPluginContext } from "./handoff-plugins.ts";
@@ -118,7 +119,7 @@ export function taskAt(cwd: string): string | undefined {
 
 export function claim(task: string, id: string): void {
   mkdirSync(logAtDir(), { recursive: true });
-  writeFileSync(join(logAtDir(), slug(task)), id + "\n");
+  atomic(join(logAtDir(), slug(task)), id + "\n");
 }
 
 export function roundFor(task: string): string | undefined {

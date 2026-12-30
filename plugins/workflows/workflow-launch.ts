@@ -97,5 +97,5 @@ export function forgetRetired(run: runs.Run, source: runs.Identity): void {
 export function waitingForFirstLaunch(run: runs.Run, attempt: LaunchAttempt): boolean {
   const p = run.pending;
   return run.round === attempt.round && run.status === "blocked" && run.index === 0 && !run.completed.length && !!p && p.index === 0 &&
-    !p.ready && p.target === attempt.pane && p.cwd === attempt.cwd && runs.matches(attempt.expo, p.source) && runs.matches(attempt.expo, run.owner);
+    !!attempt.expo && !p.ready && p.target === attempt.pane && p.cwd === attempt.cwd && runs.matches(attempt.expo, p.source) && runs.matches(attempt.expo, run.owner);
 }

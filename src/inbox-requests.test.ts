@@ -47,7 +47,8 @@ try {
       assert.deepEqual(openRequests(), ids);
     }
   } }];
-  const context = vm.createContext({ line: null, sendInbox: () => { sends++; }, loadInboxSources: async () => sources, inboxSources: sources,
+  let refreshed = 0;
+  const context = vm.createContext({ useIssueSources: (installed: unknown) => { assert.equal(installed, sources); refreshed++; }, line: null, sendInbox: () => { sends++; }, loadInboxSources: async () => sources, inboxSources: sources,
     readInboxRequests: openSessionRequests, inboxContext: () => ({}), reportSourceError: (_name: string, error: Error) => { throw error; } });
   const checks = inboxChecks(vm.runInContext(check, context));
   await checks.poll();
@@ -66,6 +67,7 @@ try {
   assert.equal(archives, 0, "closed tasks play no part in the open request list");
   sources.length = 0;
   await checks.refresh();
+  assert.equal(refreshed, 2, "manual refresh also updates the issue providers");
   assert.equal(sends, 2, "with no sources installed, refresh still rereads local items");
 } finally {
   fs.readdirSync = original;

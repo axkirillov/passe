@@ -22,7 +22,7 @@ export type Run = {
   retiring?: Identity;
   retireAfterTurn?: true;
   chosen?: Choice & { index: number };
-  next?: number; skipped?: string[];
+  next?: number; skipped?: string[]; phaseComplete?: true;
 };
 export type Progress = { name: string; phase: string; status: Run["status"]; why?: string };
 
@@ -92,6 +92,7 @@ function validateState(run: Run, round: string, same: boolean): void {
       (run.harnesses !== undefined && (!Array.isArray(run.harnesses) || run.harnesses.length !== run.phases.length || !run.harnesses.every(host.validHarnessId))) ||
       !Number.isInteger(run.index) || run.index < 0 || run.index >= run.phases.length ||
       (run.next !== undefined && (!Number.isInteger(run.next) || run.next < 0 || run.next >= run.phases.length || run.next === run.index)) ||
+      (run.phaseComplete !== undefined && run.phaseComplete !== true) ||
       (run.skipped !== undefined && !Array.isArray(run.skipped)) ||
       !["routing", "running", "advancing", "blocked", "parked", "completed"].includes(run.status)) throw new Error(`invalid workflow state: ${join(round, "workflow-state.json")}`);
 }
@@ -154,7 +155,7 @@ export function movingTo(run: Run, session: Identity): string | undefined {
 
 export function persist(run: Run): void {
   const hosted = [run.owner?.address, run.pending?.target, run.retiring?.address].some(host.isHost);
-  host.atomic(join(run.round, "workflow-state.json"), JSON.stringify(run, null, 2) + "\n", hosted);
+  host.atomic(join(run.round, "workflow-state.json"), JSON.stringify(run, null, 2) + "\n", hosted || !!run.phaseComplete);
 }
 export function identity(session: Identity): Identity {
   return { pid: session.pid, sessionId: session.sessionId, address: session.address, cwd: session.cwd, agent: session.agent };
@@ -238,13 +239,11 @@ export function phaseDone(source: Identity, note: string, next?: string): PhaseE
     const alreadyDone = completed(run);
     if (!alreadyDone && target === undefined && isFinal(run)) return { ok: true, final: true, note: `phase ${run.phases[run.index].name} is the last; it is done when the user presses Done.` };
     host.saveMessage(source, note);
-    if (!alreadyDone) {
-      mkdirSync(latchDir(run), { recursive: true });
-      writeFileSync(latch(run), "", { flag: "wx" });
-    }
     if (target !== undefined && target !== run.index + 1) run.next = target;
     else if (alreadyDone && target !== undefined) delete run.next;
-    if (target !== undefined) persist(run);
+    run.phaseComplete = true;
+    persist(run);
+    publishMarker(run);
     const moving = alreadyDone && target === undefined && run.next !== undefined ? run.next : target;
     if (run.retiring) return { ok: true, final: false, deferred: true, note: `Phase ${run.phases[run.index].name} is done. Passe will continue once the previous session closes and this turn ends. Stop here.` };
     return { ok: true, final: false, note: `phase ${run.phases[run.index].name} ${alreadyDone ? "was already" : "is"} done. ${moveNote(run, moving)} stop here.` };
@@ -284,11 +283,9 @@ export function finishFinal(source: Identity, records: () => readonly SessionRec
     if (!saved) return undefined;
     const { run, settings } = saved;
     if (run.status === "completed" || run.status === "routing" || !ownsOrInherits(source as Session, run.owner, records)) return settings;
-    if (!completed(run)) {
-      mkdirSync(latchDir(run), { recursive: true });
-      writeFileSync(latch(run), "", { flag: "wx" });
-    }
+    run.phaseComplete = true;
     completeRun(run);
+    publishMarker(run);
     return settings;
   } finally { release(); }
 }
@@ -320,7 +317,17 @@ function completeRun(run: Run, skipFrom = run.index + 1): void {
   persist(run);
 }
 
+function publishMarker(run: Run): void {
+  try {
+    mkdirSync(latchDir(run), { recursive: true });
+    writeFileSync(latch(run), "", { flag: "wx" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") process.stderr.write(`passe: could not mirror completion for ${run.id}: ${error}\n`);
+  }
+}
+
 export function completed(run: Run): boolean {
+  if (run.phaseComplete) return true;
   let stat;
   try { stat = lstatSync(latch(run)); }
   catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return false; throw e; }
@@ -401,6 +408,7 @@ export function ready(run: Run, session: Session): void {
   }
   if (!run.skipped?.length) delete run.skipped;
   delete run.next;
+  if (run.index !== p.index) delete run.phaseComplete;
   run.index = p.index;
   run.owner = identity(session);
   if (p.chosen) run.chosen = { ...p.chosen, index: p.index };

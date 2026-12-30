@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 
 import { checkoutFailure, requireRoom } from "./checkout-room.ts";
 import { harnessFor } from "./harness-plugins.ts";
+import { loadPassConfig } from "./passe-config.ts";
 import { taskHome } from "./paths.ts";
 import { cloneOnto, existsThere, gitArgv, localPlaces, placesOn, macLines, makeFolder, onMachine, routeFor, runWords, sessionEnv, treeFor } from "./machine.ts";
 import { announceWorktree } from "./worktree-hooks.ts";
@@ -24,7 +25,8 @@ export function expoName(name: string): string {
 
 function freshWorktree(name: string, create: (candidate: string) => string): string {
   for (let n = 1; ; n++) {
-    const candidate = n === 1 ? name : `${name}-${n}`;
+    const stem = name.slice(0, 78).replace(/-$/, "");
+    const candidate = n === 1 ? name : `${stem}-${n}`;
     try { return create(candidate); }
     catch (e) { if (n >= 9 || !/already exists/.test(String(e))) throw e; }
   }
@@ -115,16 +117,20 @@ export function requireWorktree(path: string, root = rootOf(path)): string {
   return cwd;
 }
 
-function checkWorktreeName(name: string): void {
+export function checkWorktreeName(name: string): void {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || name.length > 80) {
     throw new Error("the worktree name must be a short lowercase kebab-case name (at most 80 characters).");
   }
 }
 
+export function branchForWorktree(name: string) {
+  return loadPassConfig().worktreeBranchPrefix + name;
+}
+
 export function createWorktree(repo: string, name: string, root = worktreesRoot()): string {
   checkWorktreeName(name);
   const main = mainCheckout(repo);
-  const branch = `feat/${name}`;
+  const branch = branchForWorktree(name);
   const target = join(root, basename(main), name);
   requireRoom(target, main);
   if (hasOrigin(main)) fetchOrigin(main);

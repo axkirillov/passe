@@ -1,3 +1,4 @@
+import { checkedIssueLink } from "./issue-links.ts";
 import { checkedLinks } from "./prs.ts";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -271,7 +272,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
       if (activity.onAction) await run("activity.onAction", () => activity.onAction!(sampleUpdate.id, api));
       if (activity.onDismiss) await run("activity.onDismiss", () => activity.onDismiss!(sampleUpdate.id, api));
       if (activity.onErrorHandled) await run("activity.onErrorHandled", () => activity.onErrorHandled!({ reports: [sampleReport], task: "check", worktree: "check", dir: join(home_, "tasks", "check"), pane: "check:1.1" }, api));
-      if (activity.onTaskDone) await run("activity.onTaskDone", () => activity.onTaskDone!({ task: "check" }, api));
+      if (activity.onTaskDone) await run("activity.onTaskDone", () => activity.onTaskDone!({ task: "check", completionId: "check" }, api));
       if (activity.onStop) await run("activity.onStop", () => activity.onStop!(api));
     }
 
@@ -397,6 +398,10 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
     if (plugin?.inboxSource) {
       const source = plugin.inboxSource;
       const ctx: InboxContext = inboxContext(inboxDir());
+      if (source.issueLink) await run("inboxSource.issueLink", () => {
+        const match = source.issueLink!({ taskHome: ctx.taskHome }, "Sample issue");
+        if (match !== undefined) checkedIssueLink(match);
+      });
       if (source.sync) await run("inboxSource.sync", async () => {
         const changed = await source.sync!({ ...ctx, openRequests: () => [], manual: false });
         if (typeof changed !== "boolean") throw new Error("sync must resolve to true or false.");

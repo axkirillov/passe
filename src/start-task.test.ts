@@ -30,6 +30,9 @@ try {
   const request = "Fix passe error: Cleanup failed\n\n3 files are modified\n";
   assert.deepEqual(taskStartOf({ request, worktree: "fix-cleanup", repo: "~/r", model: "wizard" }), { request, worktree: "fix-cleanup", repo: join(homedir(), "r"), model: "wizard" });
   assert.equal(taskStartOf({ request, worktree: "fix-cleanup" }), "startTask needs a repo, an absolute path or one starting with ~/.");
+  for (const worktree of ["fix_ui", "fix.ui", "a--b", "a".repeat(81)]) {
+    assert.match(taskStartOf({ request, worktree, repo }) as string, /worktree name/);
+  }
   assert.equal(taskStartOf(null), "startTask needs an object.");
   assert.equal(taskStartOf({ request: " ", worktree: "w" }), "startTask needs a request.");
   assert.match(taskStartOf({ request, worktree: "Fix Cleanup" }) as string, /worktree name/);

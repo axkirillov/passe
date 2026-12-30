@@ -1,32 +1,16 @@
 import { readFileSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { issueLink, type IssueSource } from "./issue-links.ts";
 
 import { stamped, taskOf } from "./about.ts";
 import { claimed, treeOf } from "./log.ts";
 import { requestOf, roundIds, taskHome } from "./paths.ts";
-import { ticketOfRequest, type Ticket } from "./ticket-text.ts";
 
-export { ticketOfRequest, type Ticket } from "./ticket-text.ts";
+export type Ticket = { key: string; url: string };
+let sources: readonly IssueSource[] = [];
 
-export function configuredJiraSite(): string | undefined {
-  const home = taskHome();
-  const plugin = readJson(join(home, "plugins", "jira-inbox", "plugin.json")) as { site?: unknown } | undefined;
-  const fromPlugin = nonEmptyString(plugin?.site);
-  if (fromPlugin) return fromPlugin;
-  const legacy = readJson(join(home, "passe.json")) as { jira?: { site?: unknown } } | undefined;
-  return nonEmptyString(legacy?.jira?.site);
-}
-
-function nonEmptyString(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
-
-function readJson(path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return undefined;
-  }
+export function useIssueSources(installed: readonly IssueSource[]) {
+  sources = installed;
+  forgetTickets();
 }
 
 const readAgainMs = 60_000;
@@ -64,7 +48,8 @@ export function reticket(cwds: Iterable<string>, now = Date.now()): void {
 }
 
 export function ticketIn(id: string): Ticket | undefined {
-  return ticketOfRequest(read(requestOf(id)), configuredJiraSite());
+  const link = issueLink(sources, taskHome(), read(requestOf(id)));
+  return link && { key: link.label, url: link.url };
 }
 
 function roundsByTree(): Map<string, string> {
