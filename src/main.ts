@@ -57,7 +57,7 @@ import { waitingSend } from "./waiting-host.ts";
 import { cardOf, endedWithProblem, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
 import { restartFor, restartWords, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
-import { answerGap, chromeRestarted, cutOff, due, keep, restarted, sessionResumeCommand } from "./restarts.ts";
+import { answerGap, cutOff, due, keep, restarted, sessionResumeCommand } from "./restarts.ts";
 import { allRecords, guestRestarted } from "./session-record.ts";
 import { adapters } from "./multiplexer-plugins.ts";
 import { canRouteAgain } from "./retry-routing.ts";
@@ -4405,7 +4405,7 @@ function main() {
   }
 
   function restartNow(session: Session, want: Restart, afterRequest: boolean): boolean {
-    const message = cutOff(session, afterRequest) ? want.message ?? (want.chrome ? chromeRestarted : restarted) : undefined;
+    const message = cutOff(session, afterRequest) ? want.message ?? restarted : undefined;
     if (!relaunch(session, want, message)) return false;
     if (session.workflow && want.choice) keepChoice(session, want.choice);
     return true;

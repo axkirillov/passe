@@ -140,14 +140,13 @@ function supportedPick(value: Record<string, unknown>, models: readonly Model[])
 
 export function pickFlags(pick: ModelPick): string[] {
   const model = modelFor(pick.model);
-  return ["--model", model.spec, requireProfile(model.agent).effortFlag, pick.effort, ...(pick.chrome ? ["--chrome"] : [])];
+  return ["--model", model.spec, requireProfile(model.agent).effortFlag, pick.effort];
 }
 
 export function pickFromAct(act: string): ModelPick | null {
   const [kind, model, effort, extra] = act.split(":");
-  if (kind !== "move" || (extra !== undefined && extra !== "chrome")) return null;
-  const pick = modelPick({ model, effort });
-  return pick && extra === "chrome" && requireProfile(modelFor(pick.model).agent).chrome ? { ...pick, chrome: true } : pick;
+  if (kind !== "move" || extra !== undefined) return null;
+  return modelPick({ model, effort });
 }
 
 const injected = (globalThis as { passe?: { modelCatalog?: unknown } }).passe?.modelCatalog;

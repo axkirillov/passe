@@ -180,7 +180,7 @@ export type Model = { id: string; label: string; agent: string; spec: string; ef
 export type SwitchGroup = { label: string; models: readonly string[] } | { label: string; aliases: readonly string[] };
 export type LineSwitcher = (catalog: { models: readonly Model[]; aliases: readonly string[] }) => readonly SwitchGroup[];
 
-export type ModelPick = { model: string; effort: EffortId; chrome?: true };
+export type ModelPick = { model: string; effort: EffortId };
 export type Catalog = { models: readonly Model[]; profiles?: HarnessModel[]; defaults: Record<string, string>; aliases?: Readonly<Record<string, ModelPick>> };
 
 export type PullRequest = { number: number; url: string };
@@ -217,7 +217,7 @@ export type LineSession = PluginSession & LineLinks & {
   childProcess?: boolean;
   backgroundJob?: boolean;
   restarting?: string;
-  pendingRestart?: { flag: string; label: string; choice?: ModelPick; chrome?: true; with?: true; message?: string };
+  pendingRestart?: { flag: string; label: string; choice?: ModelPick; with?: true; message?: string };
   moving?: string | ModelPick;
   handingOff?: string;
   parking?: boolean;
@@ -848,7 +848,6 @@ export type HarnessModel = {
   effortFlag: string;
   efforts: string[];
   pattern: string;
-  chrome?: boolean;
   explicitDefault?: boolean;
   badge?: readonly (readonly [string, string])[];
   maker?: string;

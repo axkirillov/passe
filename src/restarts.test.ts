@@ -1,6 +1,6 @@
 import "./fixture-session-home.ts";
 import { specIn } from "./fixture-pane-command.ts";
-import { answerGap, chromeRestarted, cutOff, due, keep, restarted, resumeCommand, sessionResumeCommand } from "./restarts.ts";
+import { answerGap, cutOff, due, keep, restarted, resumeCommand, sessionResumeCommand } from "./restarts.ts";
 
 let fails = 0;
 function check(label: string, got: unknown, want: unknown) {
@@ -16,13 +16,6 @@ const argv = (command: string | undefined) => command === undefined ? undefined 
 
 check("Claude resumes by conversation id", argv(resumeCommand("claude", "s-1", "--effort max", undefined, dirs)),
   ["claude", "--resume", "s-1", "--plugin-dir", "/relay", "--plugin-dir", "/agent", "--effort", "max"]);
-check("Claude resumes the same conversation with Chrome, without a model flag", argv(resumeCommand("claude", "s-1", "--chrome", undefined, dirs)),
-  ["claude", "--resume", "s-1", "--plugin-dir", "/relay", "--plugin-dir", "/agent", "--chrome"]);
-check(
-  "a Chrome restart interrupted in flight describes Chrome, not an effort change",
-  argv(resumeCommand("claude", "s-1", "--chrome", chromeRestarted, dirs))?.at(-1),
-  chromeRestarted,
-);
 check(
   "pi resumes its transcript with only the selected thinking level",
   argv(resumeCommand("pi", "/tmp/pi session.jsonl", "--thinking max", undefined, dirs)),

@@ -2461,18 +2461,9 @@ in a new run in the same worktree, which also takes over the session's workflow 
 terminal window is open, the new run's window replaces it. Passe refuses the restart, and stops
 nothing, while another session runs in the worktree. `src/hosted-restart.ts` holds this.
 
-### With Chrome
+### A move asks for a handoff message first
 
-Every Claude model under **Switch to** has a twin, **Opus 5.5 with Chrome** beside **Opus 5.5**,
-with the same efforts. On a pane-less row the twins are not offered. On the model the row already
-runs, an effort under the twin resumes the same conversation with
-`claude --resume <id> --effort <effort> --chrome`. Like an effort restart, it waits for an open
-relay and warns the resumed session if work was interrupted; picking
-it again while it waits cancels it. On another model, including a move from a pi row, the
-twin is a move like any other, and the new session starts with `--chrome`. On a workflow row
-that move holds for the rest of the workflow, Chrome included, like any other move.
-
-**The move asks the outgoing session for its handoff message first.** Picking the item
+Picking the item
 writes the move down rather than taking it: passe keeps the pick as the `move` step of the
 session's record, so it survives a takeover. On the next sweep passe pastes the same
 request the context handoff sends — bring the log up to date, write a short message to a markdown

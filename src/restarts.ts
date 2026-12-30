@@ -8,9 +8,6 @@ import type { Restart } from "./rowmenu.ts";
 export const restarted =
   "Passe restarted this session to change its effort. Every command that was running, in the foreground or in the background, was stopped. Start again whatever you still need, then carry on.";
 
-export const chromeRestarted =
-  "Passe restarted this session with Chrome. Every command that was running, in the foreground or in the background, was stopped. Start again whatever you still need, then carry on.";
-
 export const answerGap = 1_000;
 
 export type Kept = { want: Restart; answered?: number };

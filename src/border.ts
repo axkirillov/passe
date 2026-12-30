@@ -31,7 +31,7 @@ export function wantMove(session: Session, target: TaskChoice): Want {
 }
 
 export function sameChoice(a: TaskChoice | undefined, b: TaskChoice): boolean {
-  return a === b || (typeof a === "object" && typeof b === "object" && a.model === b.model && a.effort === b.effort && a.chrome === b.chrome);
+  return a === b || (typeof a === "object" && typeof b === "object" && a.model === b.model && a.effort === b.effort);
 }
 
 export function movesWaiting(sessions: readonly Session[]): Session[] {
