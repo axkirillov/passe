@@ -889,7 +889,7 @@ export function lineGroupsOf(value: unknown): LineGroup[] {
       if (!row || typeof row.kind !== "string" || !rowKinds.has(row.kind) || typeof row.id !== "string") throw new Error(`Group ${group.id} has a row that is not a { kind, id } reference.`);
       return { kind: row.kind, id: row.id };
     });
-    return { id: group.id, title: group.title, empty: group.empty, rows, ...(group.leaveWhenEmpty === true && { leaveWhenEmpty: true }) };
+    return { id: group.id, title: group.title, empty: group.empty, rows, ...(group.leaveWhenEmpty === true && { leaveWhenEmpty: true }), ...(group.folded === true && { folded: true }) };
   });
 }
 

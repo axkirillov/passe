@@ -28,13 +28,12 @@ const waits = (line: LineView, group: string): LineRowRef[] =>
   (line.scheduled ?? []).filter((one: LineEntryView) => one.waitGroup === group).map(one => ({ kind: "scheduled", id: one.key }));
 
 export const groupRules: Record<string, Rule> = {
-
-  working: { title: "working", empty: "nothing working", rows: line => sessions(line, s => s.bucket === "working") },
-  parked: { title: "parked", empty: "nothing parked", rows: line => (line.parked ?? []).map(one => ({ kind: "parked", id: one.key })) },
   promptUp: { title: "prompt up", empty: "nothing with its prompt up", rows: line => sessions(line, s => s.bucket === "needsYou") },
-  idle: { title: "idle", empty: "nothing idle", rows: line => sessions(line, s => s.bucket === "idle") },
-  expos: { title: "expos", empty: "no expos", rows: line => (line.expos ?? []).map(expo => ({ kind: "expo", id: expo.sessionId })) },
   noWindow: { title: "no window", empty: "nothing without a window", rows: line => sessions(line, s => s.bucket === "noWindow") },
+  idle: { title: "idle", empty: "nothing idle", rows: line => sessions(line, s => s.bucket === "idle") },
+  working: { title: "working", empty: "nothing working", rows: line => sessions(line, s => s.bucket === "working") },
+  expos: { title: "expos", empty: "no expos", rows: line => (line.expos ?? []).map(expo => ({ kind: "expo", id: expo.sessionId })) },
+  parked: { title: "parked", empty: "nothing parked", rows: line => (line.parked ?? []).map(one => ({ kind: "parked", id: one.key })) },
   lost: { title: "lost", empty: "nothing lost", rows: line => (line.gone ?? []).map(gone => ({ kind: "lost", id: gone.sessionId })) },
 };
 
@@ -45,6 +44,7 @@ const filterFields = new Map<string, LineFilterField>([
 
 export type LineSettings = {
   groups?: unknown;
+  folded?: unknown;
   filters?: unknown;
   sender?: unknown;
   navigation?: unknown;
@@ -55,7 +55,7 @@ function object(value: unknown, what: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-const waitsAfter = "working";
+const waitsAfter = "expos";
 
 export function groupsOf(settings: LineSettings, waitIds: readonly string[] = [], extraIds: readonly string[] = []): string[] {
   const { groups } = settings;
@@ -66,6 +66,13 @@ export function groupsOf(settings: LineSettings, waitIds: readonly string[] = []
     if (typeof id !== "string") throw new Error(`Line groups are names; ${String(id)} is not one. Choose from ${[...known, ...waitIds].join(", ")}.`);
   }
   return groups.filter((id: string) => known.includes(id) || waitIds.includes(id));
+}
+
+export function foldedOf(settings: LineSettings): string[] | undefined {
+  const { folded } = settings;
+  if (folded === undefined) return undefined;
+  if (!Array.isArray(folded) || folded.some(id => typeof id !== "string")) throw new Error("folded must be a list of group names.");
+  return folded;
 }
 
 export function filtersOf(settings: LineSettings) {
@@ -135,15 +142,22 @@ export function lineWith(read: () => LineSettings): PluginLine {
         if (group.id in groupRules || extras.has(group.id) || waitGroups.some(wait => wait.id === group.id)) throw new Error(`Line group ${group.id} is already in use.`);
         extras.set(group.id, group);
       }
-      const ids = groupsOf(read(), waitGroups.map(group => group.id), [...extras.keys()]);
+      const settings = read();
+      const ids = groupsOf(settings, waitGroups.map(group => group.id), [...extras.keys()]);
       const claimed = new Set(ids.flatMap(id => extras.get(id)?.rows.flatMap(row => row.kind === "session" ? [row.id] : []) ?? []));
-      return ids.map(id => {
+      const chosen = foldedOf(settings);
+      const startFolded = chosen ?? [...waitGroups.map(group => group.id), "parked", "lost"];
+      const drawn = (id: string): LineGroup => {
         const extra = extras.get(id);
         if (extra) return extra;
         const wait = waitGroups.find(group => group.id === id);
         if (wait) return { id, title: wait.title, empty: `nothing ${wait.title}`, rows: waits(line, id) };
         const { rows, ...rule } = groupRules[id];
         return { id, ...rule, rows: rows(line).filter(row => row.kind !== "session" || !claimed.has(row.id)) };
+      };
+      return ids.map(id => {
+        const { folded, ...group } = drawn(id);
+        return startFolded.includes(id) || (!chosen && folded) ? { ...group, folded: true } : group;
       });
     },
     filters: () => filtersOf(read()),

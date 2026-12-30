@@ -6,10 +6,10 @@ export type Chips<T extends string> = {
   dispose(): void;
 };
 
-const selectionHint = "Click to select only this one. Shift-click to add or remove it.";
+const selectionHint = "Click to show only this one, and again to show everything. Shift-click to add or remove it.";
 
 export function selectChip<T>(selected: ReadonlySet<T> | undefined, value: T, shift: boolean): Set<T> {
-  if (!shift) return new Set([value]);
+  if (!shift) return selected?.size === 1 && selected.has(value) ? new Set() : new Set([value]);
   const next = new Set(selected);
   if (next.has(value)) next.delete(value);
   else next.add(value);

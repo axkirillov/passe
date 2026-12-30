@@ -1,4 +1,4 @@
-import type { UsageFact, UsageSection } from "../../src/usage.ts";
+import type { UsageSection } from "../../src/usage.ts";
 
 const panel = document.getElementById("usage")!;
 const limits = document.getElementById("limits")!;
@@ -28,36 +28,38 @@ function section({ name, why, rows, summary }: UsageSection): HTMLElement {
   }
   node.append(head);
   if (why) node.append(el("div", "status-note", why));
-  node.append(...rows.map(row));
+  node.append(...rows.map(one => row(one)));
   return node;
 }
 
-function row(item: UsageSection["rows"][number]): HTMLElement {
+function row(item: UsageSection["rows"][number], group?: string): HTMLElement {
   if ("rows" in item) {
     const node = el("div", item.style);
-    node.append(el("h3", item.style === "funding" ? "funding-name label" : "limit-name", item.label), ...item.rows.map(row));
+    const named = item.style === "additional";
+    if (named && item.rows.length > 1) node.append(el("h3", "limit-name", item.label));
+    node.append(...item.rows.map(one => row(one, named ? item.label : undefined)));
+    if (named && item.rows.length === 1) node.querySelector(".name")!.textContent = item.label;
     return node;
   }
-  if ("value" in item) return detail(item);
-  const { pct } = item;
-  const node = el("div", "quota");
-  const head = el("div", "quota-head");
+  const { label } = item;
+  const full = [group, label].filter(Boolean).join(" · ");
+  if ("value" in item) {
+    const node = el("div", "fact");
+    node.append(el("span", "name", label), el("span", "value", item.value));
+    return node;
+  }
+  const { pct, notes = [], estimate, detail } = item;
+  const spent = detail && `${detail.label} ${detail.value}`;
   const tier = pct >= 95 ? "spent" : pct >= 80 ? "near" : "under";
-  head.append(el("span", "name", item.label), el("span", `pct ${tier}`, `${Math.round(pct)}% used`));
   const track = el("div", "track");
   const fill = el("div", `fill ${tier}`);
   fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
   track.append(fill);
-  node.append(head, track);
-  for (const note of item.notes ?? []) node.append(el("div", "note", note));
-  if (item.estimate) node.append(el("div", "estimate", item.estimate));
-  if (item.detail) node.append(detail(item.detail));
-  return node;
-}
-
-function detail(item: UsageFact): HTMLElement {
-  const node = el("div", "fact");
-  node.append(el("span", "name", item.label), el("span", "value", item.value));
+  const node = el("div", "quota");
+  node.title = [`${full}: ${Math.round(pct)}% used`, ...notes, estimate, spent].filter(Boolean).join("\n");
+  node.append(el("span", "name", label), track, el("span", `pct ${tier}`, `${Math.round(pct)}%`));
+  const note = estimate ?? detail?.value ?? notes.at(-1);
+  if (note) node.append(el("span", "note", note));
   return node;
 }
 

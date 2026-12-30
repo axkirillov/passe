@@ -23,6 +23,12 @@
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1 }
     },
+    "folded": {
+      "description": "The groups that start folded to their heading and count. Left out, the waiting plugin's groups, parked and lost.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "filters": {
       "description": "Filter fields in display order. always starts a field on, foldable starts it off, inactive hides it.",
       "type": "object",

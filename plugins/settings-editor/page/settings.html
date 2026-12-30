@@ -64,9 +64,7 @@
   }
   footer > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
   footer .spacer { flex: 1 1 auto; }
-  footer .button kbd { margin-left: .4em; color: var(--said); }
-  #close { --claim: var(--dim); }
-  #help { --claim: var(--dim); }
+  footer .button kbd { margin-left: .4em; }
   #mode { font: 600 var(--small)/1.5 var(--mono); min-width: 6.5ch; color: var(--dim); }
   #mode.insert { color: var(--working); }
   #mode.visual { color: var(--needs); }
@@ -177,7 +175,7 @@
       <span class="spacer"></span>
       <button class="button" id="help" title=":help">Help</button>
       <button class="button" id="close" title=":q closes without saving">Close<kbd>:q</kbd></button>
-      <button class="button" id="save" title="⌘S, :w or ZZ saves">Save<kbd>⌘S</kbd></button>
+      <button class="button primary" id="save" title="⌘S, :w or ZZ saves">Save<kbd>⌘S</kbd></button>
     </div>
     <div>
       <span id="hint"></span>
@@ -194,7 +192,7 @@
     <div id="compare" data-hidden>
       <label><span class="minus">− From</span><select class="field" id="from"></select></label>
       <label><span class="plus">+ To</span><select class="field" id="to"></select></label>
-      <button class="button" id="restore" disabled>Restore to editor</button>
+      <button class="button primary" id="restore" disabled>Restore to editor</button>
     </div>
     <div id="changes" tabindex="0" aria-label="Workflow differences"></div>
     <footer>

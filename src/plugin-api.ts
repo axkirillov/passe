@@ -298,7 +298,7 @@ export type LineView = {
   waitGroups?: readonly LineWaitGroupView[];
 };
 export type LineRowRef = { kind: "session" | "expo" | "scheduled" | "parked" | "lost"; id: string };
-export type LineGroup = { id: string; title: string; empty: string; leaveWhenEmpty?: boolean; rows: LineRowRef[] };
+export type LineGroup = { id: string; title: string; empty: string; leaveWhenEmpty?: boolean; folded?: boolean; rows: LineRowRef[] };
 export type LineContribution = {
   groups?(line: LineView): LineGroup[];
   sender?(onScreen: OnScreen): LineSender | undefined;
