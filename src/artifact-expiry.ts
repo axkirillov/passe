@@ -86,12 +86,14 @@ export async function expireArtifacts(days: number, dispose: Dispose, now = Date
       const root = await roots(id);
       if (!root || !idleSince(id, cutoff)) continue;
       const folder = artifactsDir(id);
+      let finished: boolean | undefined;
       for (const name of await readdir(folder)) {
         const path = join(folder, name);
         try {
           const { bytes, newest } = await measure(path);
           if (bytes < largeArtifactBytes || newest >= cutoff) continue;
-          if (await unfinished(id, ended)) break;
+          finished ??= !(await unfinished(id, ended));
+          if (!finished) break;
           if (await directoryIdentity(tasksHome()) !== home || await roots(id) !== root || !idleSince(id, cutoff)) break;
           await dispose(path);
           swept.gone.push(`${id}/${name}`);
