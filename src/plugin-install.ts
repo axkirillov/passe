@@ -18,6 +18,7 @@ export type PluginInstallMeta = {
   kind: "local" | "git";
   subpath?: string;
   commit?: string;
+  tree?: string;
   managedByInit?: boolean;
   documents?: string[];
   build?: string;
@@ -307,6 +308,7 @@ export function readInstallMeta(pluginDir: string): PluginInstallMeta | undefine
       ...(Array.isArray(raw.documents) && { documents: raw.documents.filter(userDocument) }),
       ...(raw.managedByInit === true && { managedByInit: true }),
       ...(typeof raw.commit === "string" && raw.commit ? { commit: raw.commit } : {}),
+      ...(typeof raw.tree === "string" && raw.tree ? { tree: raw.tree } : {}),
       ...(typeof raw.build === "string" && raw.build ? { build: raw.build } : {}),
       installedAt: raw.installedAt,
       ...(files && { files }),

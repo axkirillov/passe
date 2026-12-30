@@ -759,9 +759,11 @@ function main() {
     return { view: docView, url: showing!, source: ticket.source, cwd: ticket.task, ticket: ticket.name };
   }
 
-  app.whenReady().then(() => {
+  app.whenReady().then(timed("start", () => {
     const defaults = prepareDefaults(pluginsDir(), initFileBeside(pluginsDir()), defaultsSource(__dirname, build));
+    phase("defaults");
     void plugins.start().catch(e => process.stderr.write(`passe: plugin reloading did not start: ${String(e)}\n`));
+    phase("plugins");
     reloadModels();
     protocol.handle(uiScheme, (request) => {
       const file = uiFile(request.url, __dirname);
@@ -788,7 +790,9 @@ function main() {
       event.returnValue = catalog();
     });
     ipcMain.on("models:open", () => void editListing("plugin"));
+    phase("commands");
     create();
+    phase("window");
     if (defaults.problems.length) post({ id: "default-plugins", title: "Default plugins need attention", state: "attention", detail: defaults.problems.join("\n") });
     reportTheme();
     createTray();
@@ -1142,6 +1146,7 @@ function main() {
     ipcMain.handle("askCard:press", async (_event, buttonId: unknown) => pressAskCard(buttonId));
 
 
+    phase("handlers");
     stopStallWatch = watchStalls(__filename, build);
     void reloadActivityPlugins();
     setInterval(tickTimed, pollMs);
@@ -1175,7 +1180,8 @@ function main() {
     else if (capture) captureWhenScanned(capture);
 
     if (round() === "on") openChannel();
-  });
+    phase("checks");
+  }));
 
   const drop = () => {
     stopStallWatch?.();
