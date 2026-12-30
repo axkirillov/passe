@@ -46,6 +46,7 @@ try {
   };
   const launches: string[][] = [];
   let state: HostState = { phase: "outcome-unknown" };
+  host.allocateAsync = host.launchAsync = undefined;
   host.allocate = () => hostAddress(randomUUID());
   host.inspect = () => state;
   host.launch = (address, tree, argv) => {

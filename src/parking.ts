@@ -8,7 +8,7 @@ import { heldByRequest } from "./border.ts";
 import type { Session } from "./line.ts";
 import { openingMessage } from "./handoff-context.ts";
 import { leaveLines } from "./handoff-plugins.ts";
-import { openSession, runtime, transcriptOf, type Result, type Runtime } from "./lifecycle.ts";
+import { look, openSession, runtime, transcriptOf, type Result, type Runtime } from "./lifecycle.ts";
 import { modelFor, modelPick, pickFlags, type ModelPick } from "./models.ts";
 import { claimed, dir as logDir, idOf, open as logFor, roundFor } from "./log.ts";
 import { workflowsInUse } from "./workflows-use.ts";
@@ -26,6 +26,7 @@ import { parkedDir, requestOf, roundDir } from "./paths.ts";
 import { waiting } from "./waiting.ts";
 import type { WaitStop } from "./plugin-api.ts";
 import { parkedPick } from "./rowmenu.ts";
+import { closeAnswered, closeHeldBack } from "./close-retry.ts";
 import { closeNoted, type CloseNoted } from "./teardown.ts";
 import type { SendLater, Sent } from "./send.ts";
 import { sameParkingSession, withParkingTarget, type ParkingLookup } from "./parking-target.ts";
@@ -150,6 +151,7 @@ export type Settling = {
   sessions: Session[];
   close?: CloseNoted;
   alive?: (pid: number) => boolean;
+  now?: () => number;
   current?: () => boolean;
   hostFacts?: HostFacts;
 };
@@ -165,7 +167,7 @@ export function running(pid: number): boolean {
 
 const closing = new Set<string>();
 
-export async function settleParking({ sessions, close = closeNoted, alive = running, current = () => true, hostFacts }: Settling): Promise<Result[]> {
+export async function settleParking({ sessions, close = closeNoted, alive = running, now = Date.now, current = () => true, hostFacts }: Settling): Promise<Result[]> {
   const out: Result[] = [];
   for (const one of waitingStops("park")) {
     if (!current()) break;
@@ -185,10 +187,12 @@ export async function settleParking({ sessions, close = closeNoted, alive = runn
     }
     let facts = hostFacts;
     if (live) {
+      if (closeHeldBack(one, now())) continue;
       closing.add(one.key);
       let done: Awaited<ReturnType<CloseNoted>>;
       try { done = await close(live, one); }
       finally { closing.delete(one.key); }
+      closeAnswered(one, done.ok, now());
       if (!done.ok) {
         out.push({ ok: false, why: `${one.worktree} wrote its handoff but would not close: ${done.why ?? "unknown"}` });
         continue;
@@ -277,7 +281,7 @@ export async function retryWake(id: string, pane: string, io: Runtime = runtime)
     if (io.validate(cwd) !== cwd || onMachine(cwd)?.machine !== failed.run.machine || io.backend() !== backendOf(pane)) {
       throw new Error("The original worktree, machine or session host changed.");
     }
-    if (io.sessions().some(session => taskOf(session.cwd) === cwd)) throw new Error("Another session occupies this worktree.");
+    if ((await look(io)).sessions.some(session => taskOf(session.cwd) === cwd)) throw new Error("Another session occupies this worktree.");
     const round = failed.task && roundDir(failed.task);
     let release: (() => void) | undefined;
     try {

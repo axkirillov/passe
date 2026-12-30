@@ -29,7 +29,9 @@ type Job =
 export type LifecycleJob = Job & { models: Catalog | null };
 type Results = { recover: Restored; resume: Restored; restart: Restarted; start: Started; startTask: TaskStarted; retryRouting: Started; retryWake: Result; retryFirst: Result; retireFirst: Retirement; endFirst: Result; routeLate: Result; open: Opened; close: Closed; retire: Result; advance: Result };
 
-export type LifecycleTiming = { action: Job["kind"]; ms: number; outcome: "ok" | "refused" | "unknown" };
+export type LifecycleTiming = { action: Job["kind"]; ms: number; outcome: "ok" | "refused" | "unknown"; why?: string };
+
+const whyLength = 300;
 
 export function windowLifecycle(file: string, invalidate: () => void = () => {}, report: (reading: LifecycleTiming) => void = () => {}) {
   const worker = workerRequests<Results, LifecycleJob>(file, "The lifecycle worker stopped.", code => `The lifecycle worker exited (${code}).`);
@@ -37,12 +39,17 @@ export function windowLifecycle(file: string, invalidate: () => void = () => {},
     invalidate();
     const started = performance.now();
     let outcome: LifecycleTiming["outcome"] = "unknown";
+    let why: string | undefined;
     return worker.request<K>({ ...job, models: catalog() }).then(result => {
       outcome = result.ok ? "ok" : "refused";
+      if (!result.ok) why = result.why;
       return result;
+    }, error => {
+      why = String(error);
+      throw error;
     }).finally(() => {
       invalidate();
-      report({ action: job.kind, ms: Math.round(performance.now() - started), outcome });
+      report({ action: job.kind, ms: Math.round(performance.now() - started), outcome, ...(why ? { why: why.slice(0, whyLength) } : {}) });
     });
   }
   function failed(error: unknown) {

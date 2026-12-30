@@ -6,12 +6,13 @@ import { taskHome } from "./paths.ts";
 import { themeName } from "./themes.ts";
 
 export type Schedule = { everySeconds: number; timeoutSeconds: number };
-export type PassConfig = { schedule: Schedule; handoffLimit: number; archivedCheckoutDays: number; theme: string; cardKeymap: "vim" | "standard"; harnesses?: string[]; tabs?: string[] };
+export type PassConfig = { schedule: Schedule; handoffLimit: number; archivedCheckoutDays: number; taskArtifactDays: number; theme: string; cardKeymap: "vim" | "standard"; harnesses?: string[]; tabs?: string[] };
 
 export const defaultConfig: PassConfig = {
   schedule: { everySeconds: 60, timeoutSeconds: 30 },
   handoffLimit: 200_000,
   archivedCheckoutDays: 14,
+  taskArtifactDays: 0,
   theme: "macchiato",
   cardKeymap: "vim",
 };
@@ -34,7 +35,7 @@ export function loadPassConfig(file = passConfigFile()): PassConfig {
 export function parsePassConfig(input: unknown): PassConfig {
   if (!isRecord(input)) throw new Error("expected an object.");
   if ("vm" in input || "machines" in input || "route" in input) throw new Error("install the machines plugin and move machines and route to plugins/machines/plugin.json.");
-  const unknown = Object.keys(input).filter((key) => !["schedule", "handoffLimit", "archivedCheckoutDays", "mergeMethod", "theme", "cardKeymap", "jira", "harnesses", "tabs"].includes(key));
+  const unknown = Object.keys(input).filter((key) => !["schedule", "handoffLimit", "archivedCheckoutDays", "taskArtifactDays", "mergeMethod", "theme", "cardKeymap", "jira", "harnesses", "tabs"].includes(key));
   if (unknown.length) throw new Error(`unknown field ${unknown[0]}.`);
   const { harnesses, cardKeymap = defaultConfig.cardKeymap } = input;
   if (cardKeymap !== "vim" && cardKeymap !== "standard") throw new Error("cardKeymap must be vim or standard.");
@@ -45,7 +46,8 @@ export function parsePassConfig(input: unknown): PassConfig {
     ...(tabs && { tabs }),
     schedule: scheduleOf(input.schedule),
     handoffLimit: handoffLimitOf(input.handoffLimit),
-    archivedCheckoutDays: archivedCheckoutDaysOf(input.archivedCheckoutDays),
+    archivedCheckoutDays: daysOf(input.archivedCheckoutDays, "archivedCheckoutDays", "archived checkouts"),
+    taskArtifactDays: daysOf(input.taskArtifactDays, "taskArtifactDays", "task artifacts"),
     theme: themeOf(input.theme),
     cardKeymap,
   };
@@ -85,10 +87,10 @@ function handoffLimitOf(value: unknown): number {
   return value;
 }
 
-function archivedCheckoutDaysOf(value: unknown): number {
-  if (value === undefined) return defaultConfig.archivedCheckoutDays;
+function daysOf(value: unknown, name: "archivedCheckoutDays" | "taskArtifactDays", kept: string): number {
+  if (value === undefined) return defaultConfig[name];
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    throw new Error("archivedCheckoutDays must be a whole number of days, or 0 to keep archived checkouts.");
+    throw new Error(`${name} must be a whole number of days, or 0 to keep ${kept}.`);
   }
   return value;
 }

@@ -156,7 +156,9 @@ try {
   const stuck = await settleArchiving({
     sessions: [live],
     close: () => ({ ok: false, why: "it would not close" }),
+    now: () => 1_699_999_000_000,
   });
+  assert.deepEqual(await settleArchiving({ sessions: [live], close: () => assert.fail("retried at once"), now: () => 1_699_999_004_999 }), []);
   assert.equal(stuck.length, 1);
   assert.equal(stuck[0]!.ok, false);
   assert.match(stuck[0]!.ok ? "" : stuck[0]!.why, /would not close/);

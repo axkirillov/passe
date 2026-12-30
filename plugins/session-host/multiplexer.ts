@@ -1,6 +1,7 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { controller, type Controller } from "./controller.ts";
 
@@ -94,7 +95,16 @@ const updateMs = 10 * 60_000;
 function createHost({ hostAddress, hostLocation, hostDetail, hostLive, searchPath, taskHome, machineStateEnv, onMachine, runWords, sessionEnv, launchPrefix, unsettingSessionMarkers, withoutSessionMarkers }: AdapterContext) {
   function allocate(cwd: string): string {
     const address = hostAddress(randomUUID(), onMachine(cwd)?.machine);
-    if (request("status", address).phase !== "unknown-run") throw new Error(`Could not confirm an unused run UUID at ${address}; nothing was launched.`);
+    return unused(address, request("status", address));
+  }
+
+  async function allocateAsync(cwd: string): Promise<string> {
+    const address = hostAddress(randomUUID(), onMachine(cwd)?.machine);
+    return unused(address, await requestAsync("status", address));
+  }
+
+  function unused(address: string, state: HostState): string {
+    if (state.phase !== "unknown-run") throw new Error(`Could not confirm an unused run UUID at ${address}; nothing was launched.`);
     return address;
   }
 
@@ -145,12 +155,28 @@ function createHost({ hostAddress, hostLocation, hostDetail, hostLive, searchPat
     return { phase: "outcome-unknown", reason: machineProblem, machineProblem };
   }
 
+  const requestMs = (op: string) => op === "status" ? 5_000 : 20_000;
+
   function request(op: string, address: string, spec?: object): HostState {
     const [file, args] = command(op, address);
     try {
-      const out = execFileSync(file, args, { cwd: "/", env: environment(), input: spec && JSON.stringify(spec), encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: op === "status" ? 5_000 : 20_000, killSignal: "SIGKILL" });
+      const out = execFileSync(file, args, { cwd: "/", env: environment(), input: spec && JSON.stringify(spec), encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: requestMs(op), killSignal: "SIGKILL" });
       return response(op, address, out);
     } catch (error) { return failed(op, address, error); }
+  }
+
+  async function requestAsync(op: string, address: string, spec?: object): Promise<HostState> {
+    const [file, args] = command(op, address);
+    try {
+      const result = exec(file, args, { cwd: "/", env: environment(), encoding: "utf8", timeout: requestMs(op), killSignal: "SIGKILL" });
+      result.child.stdin?.on("error", () => {});
+      result.child.stdin?.end(spec && JSON.stringify(spec));
+      return response(op, address, (await result).stdout);
+    } catch (error) {
+      if (error instanceof SyntaxError) return failed(op, address, error);
+      const { code } = error as { code?: unknown };
+      return failed(op, address, Object.assign(error as Error, typeof code === "number" ? { status: code } : {}));
+    }
   }
 
   async function inspectAsync(address: string, signal: AbortSignal): Promise<HostState> {
@@ -172,16 +198,25 @@ function createHost({ hostAddress, hostLocation, hostDetail, hostLive, searchPat
     return state.phase === "outcome-unknown" ? request("seal", address) : state;
   }
 
-  function launchHost(address: string, cwd: string, argv: string[], env: Record<string, string>): HostState {
+  function launchSpec(address: string, cwd: string, argv: string[], env: Record<string, string>) {
     const { machine } = hostLocation(address);
     const at = onMachine(cwd);
     if (at?.machine !== machine) throw new Error("The run address does not match the worktree machine.");
     const childEnv = machine ? { ...env, ...sessionEnv(machine), ...machineStateEnv(machine, env) } : env;
     const command = machine ? [...launchPrefix(machine), ...argv] : argv;
-    const state = request("launch", address, { cwd: at?.inside ?? cwd, argv: command, env: { ...childEnv, PASSE_HOST_ADDRESS: address }, cols: 100, rows: 30 });
+    return { cwd: at?.inside ?? cwd, argv: command, env: { ...childEnv, PASSE_HOST_ADDRESS: address }, cols: 100, rows: 30 };
+  }
+
+  function launched(state: HostState): HostState {
     if (!hostLive(state)) throw new Error(hostDetail(state));
     return state;
   }
+
+  const launchHost = (address: string, cwd: string, argv: string[], env: Record<string, string>) =>
+    launched(request("launch", address, launchSpec(address, cwd, argv, env)));
+
+  const launchAsync = async (address: string, cwd: string, argv: string[], env: Record<string, string>) =>
+    launched(await requestAsync("launch", address, launchSpec(address, cwd, argv, env)));
 
   function stopHost(address: string): boolean {
     const before = inspectHost(address);
@@ -194,6 +229,26 @@ function createHost({ hostAddress, hostLocation, hostDetail, hostLive, searchPat
       if (state.phase === "ended") return true;
       if (state.phase !== "stopping") return false;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    } while (Date.now() < until);
+    return false;
+  }
+
+  async function inspectOrUnknown(address: string): Promise<HostState> {
+    try { return await requestAsync("status", address); }
+    catch (error) { return { phase: "outcome-unknown", reason: (error as Error).message }; }
+  }
+
+  async function stopAsync(address: string): Promise<boolean> {
+    const before = await inspectOrUnknown(address);
+    if (before.phase === "ended") return true;
+    if (!hostLive(before)) return false;
+    if (before.phase !== "stopping" && (await requestAsync("stop", address)).phase !== "stopping") return false;
+    const until = Date.now() + 1500;
+    do {
+      const state = await inspectOrUnknown(address);
+      if (state.phase === "ended") return true;
+      if (state.phase !== "stopping") return false;
+      await delay(50);
     } while (Date.now() < until);
     return false;
   }
@@ -252,7 +307,7 @@ function createHost({ hostAddress, hostLocation, hostDetail, hostLive, searchPat
     finally { temporary.close(); }
   }
 
-  return { kind: "run" as const, allocate, inspect: inspectHost, inspectAsync, sealLaunch, launch: launchHost, stop: stopHost, attach: attachHost, sendMessage, hostSupport, updateHost };
+  return { kind: "run" as const, allocate, allocateAsync, inspect: inspectHost, inspectAsync, sealLaunch, launch: launchHost, launchAsync, stop: stopHost, stopAsync, attach: attachHost, sendMessage, hostSupport, updateHost };
 }
 
 export const multiplexerPlugin = { id: "session-host", version: 1, create: createHost } satisfies MultiplexerPlugin;

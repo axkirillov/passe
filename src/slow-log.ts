@@ -6,11 +6,12 @@ import { performance } from "node:perf_hooks";
 import { stamp } from "./guard.ts";
 import { CommandWindow, commandSourceMap, observeSyncCommands } from "./sync-commands.ts";
 import type { LifecycleTiming } from "./window-lifecycle.ts";
+import { stallDetails, type StallDetail } from "./stall-detail.ts";
 import { taskHome } from "./paths.ts";
 import type { SlowHost } from "./session-host.ts";
 
 export type Slow =
-  | { what: "stall"; ms: number; syncCommands?: ReturnType<CommandWindow["report"]>; build?: string }
+  | { what: "stall"; ms: number; syncCommands?: ReturnType<CommandWindow["report"]>; detail?: StallDetail; build?: string }
   | ({ what: "lifecycle"; build?: string } & LifecycleTiming)
   | { what: "busy"; job: string; ms: number; phases?: Record<string, number> }
   | { what: "document"; loadMs: number; queuedMs: number; url: string }
@@ -25,6 +26,7 @@ export type Machine = { pressure?: string; swapUsedMb?: number; hogs: Hog[] };
 export const stallOverMs = 200;
 export const documentOverMs = 1_000;
 const stallCheckMs = 100;
+const collectionReportMs = 50;
 const machineFreshMs = 5_000;
 const logCapBytes = 5 * 1024 * 1024;
 const hogCount = 5;
@@ -103,19 +105,32 @@ export function recordSlow(slow: Slow, file = slowLog()): Promise<void> {
   return writing;
 }
 
+let details: ReturnType<typeof stallDetails> | undefined;
+
 export function watchStalls(bundle: string, build?: string): () => void {
   const commands = new CommandWindow();
   const restore = observeSyncCommands(bundle, commands);
   let map: Awaited<ReturnType<typeof commandSourceMap>>;
   void commandSourceMap(bundle).then(loaded => { map = loaded; });
-  const check = stallWatcher(() => performance.now(), stallOverMs, ms => {
-    void recordSlow({ what: "stall", ms, build, syncCommands: commands.report(map) });
-  });
+  const mine = details = stallDetails();
+  let stalled: number | undefined;
+  const check = stallWatcher(() => performance.now(), stallOverMs, ms => { stalled = ms; });
   const timer = setInterval(() => {
     check(stallCheckMs);
+    const detail = mine.next();
+    if (stalled !== undefined) {
+      const slow = { what: "stall" as const, ms: stalled, build, syncCommands: commands.report(map) };
+      setTimeout(() => void recordSlow({ ...slow, detail: detail() }), collectionReportMs).unref();
+      stalled = undefined;
+    }
     commands.clear();
   }, stallCheckMs).unref();
-  return () => { clearInterval(timer); restore(); };
+  return () => {
+    clearInterval(timer);
+    mine.stop();
+    if (details === mine) details = undefined;
+    restore();
+  };
 }
 
 let phases: Record<string, number> | undefined;
@@ -138,6 +153,7 @@ export function timed<A extends unknown[], R>(job: string, fn: (...args: A) => R
       return fn(...args);
     } finally {
       const ms = Math.round(performance.now() - started);
+      details?.job(job, ms);
       const seen = phases;
       phases = outer.phases;
       phaseStarted = outer.phaseStarted;

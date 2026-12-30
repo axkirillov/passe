@@ -2701,6 +2701,7 @@ Set the context handoff limit and the card keymap in `~/.passe/passe.json`.
 {
   "handoffLimit": 200000,
   "archivedCheckoutDays": 14,
+  "taskArtifactDays": 0,
   "cardKeymap": "vim"
 }
 ```
@@ -2708,7 +2709,12 @@ Set the context handoff limit and the card keymap in `~/.passe/passe.json`.
 A missing file or key means these values. `handoffLimit` is the context size in tokens at which
 passe sends its first handoff reminder (repeating every 10k tokens after a turn ends); a row
 brightens 20k tokens below it. `archivedCheckoutDays` is how long an archived session keeps its saved
-directory; `0` keeps it for good. Edit the file from **Task ▸ Settings…**, which opens it in
+directory; `0` keeps it for good. `taskArtifactDays` is how long a finished task keeps its large
+artifacts: files or folders directly in its `artifacts` folder that hold 10 MB or more. `0`, the
+default, keeps them for good. A task counts as finished when none of its sessions is running, parked,
+scheduled or lost, and the days count from its last session or the newest file in the artifact,
+whichever is later. Expired artifacts go to the Trash; the request, the log and smaller artifacts
+stay. Restoring an archived session does not bring them back. Edit the file from **Task ▸ Settings…**, which opens it in
 the settings editor and refuses unknown keys and invalid values. The same file holds the `jira`
 key for the inbox's Jira sync, described under ⌘I. Its `tabs` key chooses and orders the left column's tabs (see
 **`panel`** under Plugins).
@@ -3005,6 +3011,12 @@ The window adds links using the directories from the last PR and ticket lookups.
 worker checks up to four session-host addresses at once, once per distinct address. The
 batch has five seconds. If it times out, Passe discards the incomplete scan rather than
 treating missing replies as exits. Run plugins without `inspectAsync` still use `inspect`.
+Starts, wakes and closes check hosts the same way in the lifecycle worker, with a 20 second batch.
+Requests that arrive during a scan share the next one. A start looks once more after its deadline
+before it reports failure. Run plugins can add `allocateAsync`, `launchAsync` and `stopAsync` so
+one session's launch or stop does not hold up another; without them Passe uses the synchronous
+methods. A close that is refused is tried again after 5 seconds, then after twice as long each
+time, up to 2 minutes.
 The window log names the pending work on a refresh timeout.
 
 Each refresh also reads the round inventory in a worker, alongside the process and pane
@@ -3106,7 +3118,7 @@ passe is frontmost — a covered window has no display surface, `capturePage` sa
 
 The window saves a new task before a separate worker gathers its session list and starts routing it. The worker also runs the launch and readiness checks when a session wakes or reopens, and handles workflow handoffs and their exit polling. The window stays available while a host is slow. Cleanup checks the current workflow, source and successor again before it stops a run; handing work to the worker is not confirmation of exit. A missing worker reply is not grounds to submit another launch.
 
-**Diagnosing a frozen window.** Passe writes a `stall` record to `~/.passe/slow.log` when its 100 ms input-thread heartbeat is more than 200 ms late. `ms` is the delay beyond the expected heartbeat. `syncCommands.ms` is wall time spent inside observed synchronous child-process calls during the *whole* heartbeat interval. Several short waits can add up. `calls` counts them, and `top` groups them by executable category and application call path, showing cumulative and longest waits. The totals include groups omitted from the bounded list. `sites` are innermost first, mapped to the source for `build` (or bundle coordinates if the source map is missing). Arguments, executable paths, shell text, environment and command output are not collected by the observer. Worker and asynchronous child processes are excluded. A stall with little observed command time needs another explanation. A separate `lifecycle` record measures a worker request taking over 200 ms, from dispatch to reply; it is not an input delay. Compare those records with `stall` and `input` to see whether the window kept responding during a slow handoff or launch.
+**Diagnosing a frozen window.** Passe writes a `stall` record to `~/.passe/slow.log` when its 100 ms input-thread heartbeat is more than 200 ms late. `ms` is the delay beyond the expected heartbeat. `syncCommands.ms` is wall time spent inside observed synchronous child-process calls during the *whole* heartbeat interval. Several short waits can add up. `calls` counts them, and `top` groups them by executable category and application call path, showing cumulative and longest waits. The totals include groups omitted from the bounded list. `sites` are innermost first, mapped to the source for `build` (or bundle coordinates if the source map is missing). Arguments, executable paths, shell text, environment and command output are not collected by the observer. Worker and asynchronous child processes are excluded. `detail` covers the same heartbeat interval: `cpuMs` is processor time used by the input thread, `gcMs` is time spent in garbage collection, `majorFaults` counts memory pages the whole process read back from disk, and `jobs` lists the named refresh jobs that finished. High `cpuMs` points to JavaScript or collection; low `cpuMs` points to waiting, swapping or a suspended machine. A stall with little observed command time needs another explanation. A separate `lifecycle` record measures a worker request taking over 200 ms, from dispatch to reply, with the reason in `why` if it was refused; it is not an input delay. Compare those records with `stall` and `input` to see whether the window kept responding during a slow handoff or launch.
 
 **Point `RELAY_QUEUE_DIR` somewhere private while developing.** It moves the queue, the presence
 file, the rounds a task writes and Electron's lock together, which is what keeps passe under

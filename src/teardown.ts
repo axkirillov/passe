@@ -10,7 +10,7 @@ import { binary, firstLine, runGit } from "./git.ts";
 import { allRequests as queue, type Waiting } from "./user-queue.ts";
 import { forget as forgetParked, pendingRequest, read as readParked, sameOwner, type Parked } from "./parked.ts";
 import { binary as ghBinary } from "./prs.ts";
-import { inspectHost, isHost, type HostState } from "./session-host.ts";
+import { hostDetail, inspectHostAsync, isHost, stopHostAsync, type HostState } from "./session-host.ts";
 import { killSession } from "./multiplexer.ts";
 import { reapNow, reapOnceGone, snapshotPane, strandedNow } from "./reap.ts";
 import { harnessOfRecord } from "./session-record.ts";
@@ -152,21 +152,28 @@ async function removeUnlocked(
   return { ok: true, note: kept.length ? `the worktree is gone; ${kept.join("; ")}.` : undefined };
 }
 
+const wouldNotClose = (session: Session) => `the session in ${session.worktree} would not close and is still running where it was`;
+
 export function closeSession(session: Session, keep?: number): Closed {
-  if (!end(session, keep)) {
-    return { ok: false, why: `the session in ${session.worktree} would not close and is still running where it was.` };
-  }
+  if (!end(session, keep)) return { ok: false, why: `${wouldNotClose(session)}.` };
   return { ok: true, note: `Closed ${session.worktree}.` };
 }
 
-export function closeNoted(session: Session, request: Parked): Closed {
+export async function closeNoted(session: Session, request: Parked): Promise<Closed> {
   const still = pendingRequest(request);
   if (!still || still.notedAt === undefined || !sameOwner(session, still)) {
     return { ok: false, why: "the request to end it changed before it was closed" };
   }
-  const closed = closeSession(session, cardServer(still));
-  if (!closed.ok || !session.address || !isHost(session.address)) return closed;
-  return { ...closed, exit: inspectHost(session.address) };
+  if (!session.address || !isHost(session.address)) return closeSession(session, cardServer(still));
+  let refused: string | undefined;
+  const ended = await stopHostAsync(session.address).catch(error => {
+    refused = error instanceof Error ? error.message : String(error);
+    return false;
+  });
+  const exit = await inspectHostAsync(session.address);
+  if (!ended) return { ok: false, why: `${wouldNotClose(session)} (${refused ?? hostDetail(exit)}).` };
+  harnesses().get(session.agent)?.forget?.(session);
+  return { ok: true, note: `Closed ${session.worktree}.`, exit };
 }
 
 async function dropBranch(

@@ -787,11 +787,14 @@ export type RunAdapter = {
   kind: "run";
   sendMessage?(address: string, text: string): Promise<Sent>;
   allocate(cwd: string): string;
+  allocateAsync?(cwd: string): Promise<string>;
   inspect(address: string): HostState;
   inspectAsync?(address: string, signal: AbortSignal): Promise<HostState>;
   sealLaunch?(address: string): HostState;
   launch(address: string, cwd: string, argv: string[], env: Record<string, string>): HostState;
+  launchAsync?(address: string, cwd: string, argv: string[], env: Record<string, string>): Promise<HostState>;
   stop(address: string): boolean;
+  stopAsync?(address: string): Promise<boolean>;
   attach(address: string, event: (e: HostEvent) => void, disconnected: (note: string) => void): Viewer;
   hostSupport?(machine: string): Promise<HostSupport>;
   updateHost?(machine: string, source: string, release: string): Promise<HostUpdate>;

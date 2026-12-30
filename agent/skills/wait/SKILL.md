@@ -43,7 +43,7 @@ The command must exit 0 once the work can proceed (including on actionable failu
 
 | Waiting for | Command |
 | --- | --- |
-| PR CI to finish (green or red) | `gh pr checks 123 >/dev/null 2>&1; [ $? -ne 8 ]` |
+| PR CI to finish, or its first failed check | `[ "$(gh pr checks 123 --json bucket -q 'any(.bucket == "fail") or (length > 0 and all(.bucket != "pending"))' 2>/dev/null)" = true ]` |
 | PR to be merged | `[ "$(gh pr view 123 --json state -q .state)" = MERGED ]` |
 | Human PR review | New GitHub PR feedback **or** new Slack reply in the review thread (see below) |
 | Slack thread reply | `slack` skill's `replied-since CHANNEL THREAD_TS TS` |

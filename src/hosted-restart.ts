@@ -2,13 +2,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { taskOf } from "./about.ts";
 import { conversationFile } from "./conversation.ts";
 import { byFile } from "./harness-plugins.ts";
-import { flagsCarried, openSession, runtime, type Runtime } from "./lifecycle.ts";
+import { flagsCarried, look, openSession, runtime, type Runtime } from "./lifecycle.ts";
 import { recordRow, type Session } from "./line.ts";
 import { dir, taskAt } from "./log.ts";
 import { roundDir } from "./paths.ts";
 import { abandonStep, finishStep, restartRecord } from "./record-steps.ts";
 import { restartWords, type Restart } from "./rowmenu.ts";
-import { inspectHost, stopHost } from "./session-host.ts";
+import { inspectHostAsync, stopHostAsync } from "./session-host.ts";
 import { readRecord } from "./session-record.ts";
 import { workflowsInUse } from "./workflows-use.ts";
 
@@ -21,7 +21,7 @@ export async function restartHosted({ session: source, want, message }: HostedRe
   let releaseWorkflow: (() => void) | undefined;
   let stopped = false;
   try {
-    const live = io.sessions();
+    const live = (await look(io)).sessions;
     const session = live.find(one => one.address === source.address && one.sessionId === source.sessionId);
     if (!session?.address || !session.recordId) throw new Error("the session is no longer running.");
     if (session.request) throw new Error("the session has an open request again.");
@@ -62,10 +62,10 @@ function restartFlags(session: Session, want: Restart): string[] {
 }
 
 async function stop(address: string): Promise<void> {
-  if (stopHost(address)) return;
+  if (await stopHostAsync(address)) return;
   const until = Date.now() + stopWithin;
   while (Date.now() < until) {
-    if (inspectHost(address).phase === "ended") return;
+    if ((await inspectHostAsync(address)).phase === "ended") return;
     await delay(100);
   }
   throw new Error(`${address} has not confirmed exit.`);

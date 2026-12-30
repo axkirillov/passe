@@ -102,6 +102,12 @@ export async function scanAsync(...args: ScanArgs): Promise<Line> {
   return readLine(processes, paneReading, ...args);
 }
 
+export async function patientLine(budgetMs: number): Promise<Line> {
+  stale();
+  const [processes, panes] = await Promise.all([processTableAsync(), paneSnapshotAsync()]);
+  return withLinks(await workerLine({ processes, panes, args: [] }, () => {}, budgetMs));
+}
+
 export type LineReading = {
   startedAt: number;
   current(): boolean;
@@ -143,12 +149,12 @@ export function lineOf({ processes, panes, args }: LineScan): Line {
   return readRows(processes, panes, ...args);
 }
 
-export async function workerLine({ processes, panes, args }: LineScan, phase: (name: string) => void): Promise<Line> {
+export async function workerLine({ processes, panes, args }: LineScan, phase: (name: string) => void, budgetMs = spawnMs): Promise<Line> {
   phase("session records");
   const sessionRecords = allRecords();
   const hosts = sessionRecords.filter(activeHost).map(record => record.run.pane);
   phase("host status");
-  const { states, slow, problems } = await inspectHosts(hosts, undefined, spawnMs);
+  const { states, slow, problems } = await inspectHosts(hosts, undefined, budgetMs);
   phase("session rows");
   const line = readRows(processes, panes, args[0], sessionRecords, address => states.get(address)!);
   return { ...line, ...(slow.length ? { slowHosts: slow } : {}), ...(problems.length ? { machineProblems: problems } : {}) };

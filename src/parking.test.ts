@@ -140,14 +140,20 @@ try {
   const stuck = await settleParking({
     sessions: [session(two, "sid-two")],
     close: () => ({ ok: false, why: "it would not close" }),
+    now: () => 1_000,
   });
   assert.equal(stuck.length, 1);
   assert.equal(stuck[0]!.ok, false);
   assert.equal(read(keyOf(two))?.parkedAt, undefined);
 
+  assert.deepEqual(await settleParking({ sessions: [session(two, "sid-two")], close: () => assert.fail("retried at once"), now: () => 5_999 }), []);
+  assert.equal((await settleParking({ sessions: [session(two, "sid-two")], close: () => ({ ok: false, why: "still busy" }), now: () => 6_000 })).length, 1);
+  assert.deepEqual(await settleParking({ sessions: [session(two, "sid-two")], close: () => assert.fail("the second wait is longer"), now: () => 15_999 }), []);
+
   const yielded = await settleParking({
     sessions: [session(two, "sid-two")],
     close: () => ({ ok: true }),
+    now: () => 16_000,
   });
   assert.equal(yielded[0]!.ok, true);
   assert.equal(typeof read(keyOf(two))?.parkedAt, "number");
@@ -472,6 +478,7 @@ try {
   };
   const wake = () => unpark(read(parked.key)!, { model: "astra", effort: "high" }, request => openSession(request, io));
   try {
+    host.allocateAsync = host.launchAsync = undefined;
     host.allocate = () => hostAddress(randomUUID());
     host.inspect = () => ({ phase: "unknown-run" });
     host.launch = (address, tree, argv, env) => {
