@@ -136,7 +136,8 @@ export type PluginActivity = {
   onAction?(id: string, passe: PluginActivityApi): void;
   onDismiss?(id: string, passe: PluginActivityApi): void;
   onErrorHandled?(event: HandledErrors, passe: PluginActivityApi): void;
-  onTaskDone?(event: { task: string }, passe: PluginActivityApi): void;
+  retryTaskDone?: boolean;
+  onTaskDone?(event: { task: string; completionId: string }, passe: PluginActivityApi): void;
 };
 
 export type IdleSession = { sessionId: string; worktree: string; workflow?: { name: string; phase: string; status: string } };
@@ -343,7 +344,7 @@ export type UsageProvider = {
 };
 
 export type DoneItem = { id: string; name: string; link?: { label: string; url: string }; task?: string; doneAt: number };
-export type Completion = { session: PluginSession; task?: string; doneAt: number };
+export type Completion = { completionId?: string; session: PluginSession; task?: string; doneAt: number };
 export type DoneHistory = {
   list(taskHome: string): DoneItem[];
   record(event: Completion, taskHome: string): void;

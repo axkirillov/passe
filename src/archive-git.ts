@@ -16,6 +16,7 @@ export type State = {
   headRef: string;
   stash?: string;
   stashRef?: string;
+  trees?: string;
   fromTip?: true;
   admin?: string;
 };
@@ -29,6 +30,32 @@ export type Rebuilt =
   | { ok: false; why: string };
 
 export async function capture(worktree: string, key: string): Promise<Captured> {
+  const snapshot = await readSnapshot(worktree, key);
+  if (!snapshot.ok) return snapshot;
+  const { main, head, headRef, stashRef, stash } = snapshot.state;
+  const git = binary()!;
+  const pinned = await runGit(git, main, ["update-ref", headRef, head, ""]);
+  if (!pinned.ok) return { ok: false, why: firstLine(pinned.err) || headRef };
+  if (stash && stashRef) {
+    const held = await runGit(git, main, ["update-ref", stashRef, stash, ""]);
+    if (!held.ok) {
+      await runGit(git, main, ["update-ref", "-d", headRef, head]);
+      return { ok: false, why: firstLine(held.err) || stashRef };
+    }
+  }
+  return snapshot;
+}
+
+export async function verifySnapshot(worktree: string, key: string, saved: State): Promise<string | undefined> {
+  const current = await readSnapshot(worktree, key);
+  if (!current.ok) return current.why;
+  const { main, head, branch, trees, admin } = current.state;
+  if (admin || main !== saved.main || head !== saved.head || branch !== saved.branch || trees !== saved.trees) {
+    return "The worktree changed during shutdown. Its files were kept.";
+  }
+}
+
+async function readSnapshot(worktree: string, key: string): Promise<Captured> {
   const git = binary();
   if (!git) return { ok: false, why: "no git on this machine that passe can find." };
   if (!existsSync(worktree)) return { ok: false, why: `${worktree} is not there any more.` };
@@ -57,24 +84,12 @@ export async function capture(worktree: string, key: string): Promise<Captured> 
   const whole = !!ignored.out || existsSync(join(own, "modules")) || existsSync(join(worktree, ".gitmodules")) || entries.out.split("\0").some(entry => entry.startsWith("160000 ") || entry.endsWith("/"));
   if (whole && dirname(own) !== join(common, "worktrees")) return { ok: false, why: "this checkout has a nonstandard registration; it was left alone." };
   const headRef = refFor(key, "head");
-  const pinned = await runGit(git, main, ["update-ref", headRef, head]);
-  if (!pinned.ok) return { ok: false, why: firstLine(pinned.err) || `${headRef} could not be written.` };
-  if (whole) return { ok: true, state: { main, branch, head, headRef, admin: basename(own) } };
-
+  const state = { main, branch, head, headRef };
+  if (whole) return { ok: true, state: { ...state, admin: basename(own) } };
   const made = await stashOf(git, worktree, head, branch, key);
-  if ("why" in made) {
-    await runGit(git, main, ["update-ref", "-d", headRef]);
-    return { ok: false, why: made.why };
-  }
-  if (!made.stash) return { ok: true, state: { main, branch, head, headRef } };
-
-  const stashRef = refFor(key, "stash");
-  const held = await runGit(git, main, ["update-ref", stashRef, made.stash]);
-  if (!held.ok) {
-    await runGit(git, main, ["update-ref", "-d", headRef]);
-    return { ok: false, why: firstLine(held.err) || `${stashRef} could not be written.` };
-  }
-  return { ok: true, state: { main, branch, head, headRef, stash: made.stash, stashRef } };
+  if ("why" in made) return { ok: false, why: made.why };
+  if (!made.stash) return { ok: true, state };
+  return { ok: true, state: { ...state, ...made, stashRef: refFor(key, "stash") } };
 }
 
 export async function captureFromTip(worktree: string, key: string, places?: Places): Promise<Captured> {
@@ -99,7 +114,7 @@ export async function captureFromTip(worktree: string, key: string, places?: Pla
   }
   const head = tip.out.trim();
   const headRef = refFor(key, "head");
-  const pinned = await runGit(git, main, ["update-ref", headRef, head]);
+  const pinned = await runGit(git, main, ["update-ref", headRef, head, ""]);
   if (!pinned.ok) return { ok: false, why: firstLine(pinned.err) || `${headRef} could not be written.` };
   return { ok: true, state: { main, head, headRef, fromTip: true } };
 }
@@ -220,10 +235,14 @@ async function placing(
   };
 }
 
-export async function dropBranch(main: string, branch: string | undefined): Promise<string | undefined> {
+export async function dropBranch(main: string, branch: string | undefined, expected?: string): Promise<string | undefined> {
   if (!branch) return undefined;
   const git = binary();
   if (!git) return "no git on this machine that passe can find.";
+  if (expected) {
+    const current = await runGit(git, main, ["rev-parse", "--verify", "refs/heads/" + branch]);
+    if (!current.ok || current.out.trim() !== expected) return "the branch moved and was kept.";
+  }
   const deleted = await runGit(git, main, ["branch", "-D", branch]);
   if (deleted.ok) return undefined;
   return firstLine(deleted.err) || `\`${branch}\` could not be deleted.`;
@@ -248,7 +267,7 @@ async function stashOf(
   head: string,
   branch: string | undefined,
   key: string,
-): Promise<{ stash?: string } | { why: string }> {
+): Promise<{ stash?: string; trees?: string } | { why: string }> {
   const status = await runGit(git, worktree, ["status", "--porcelain", "--untracked-files=all"]);
   if (!status.ok) return { why: firstLine(status.err) || `${worktree} would not report what it is holding.` };
   if (!status.out.trim()) return {};
@@ -279,7 +298,7 @@ async function stashOf(
 
     const stash = await runGit(git, worktree, [...identity, "commit-tree", workTree.out.trim(), ...parents, "-m", `On ${on}: passe archived ${key}`]);
     if (!stash.ok) return { why: firstLine(stash.err) || "the stash commit could not be written." };
-    return { stash: stash.out.trim() };
+    return { stash: stash.out.trim(), trees: [indexTree.out, workTree.out, loose.tree].join("/") };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -291,7 +310,7 @@ async function untracked(
   scratch: string,
   on: string,
   key: string,
-): Promise<{ commit?: string } | { why: string }> {
+): Promise<{ commit?: string; tree?: string } | { why: string }> {
   const listed = await runGit(git, worktree, ["ls-files", "--others", "--exclude-standard", "-z"]);
   if (!listed.ok) return { why: firstLine(listed.err) || "the untracked files could not be listed." };
   const paths = listed.out.split("\0").filter(Boolean);
@@ -308,7 +327,7 @@ async function untracked(
   if (!tree.ok) return { why: firstLine(tree.err) || "the untracked tree could not be written out." };
   const commit = await runGit(git, worktree, [...identity, "commit-tree", tree.out.trim(), "-m", `untracked files on ${on}: ${key}`]);
   if (!commit.ok) return { why: firstLine(commit.err) || "the untracked commit could not be written." };
-  return { commit: commit.out.trim() };
+  return { commit: commit.out.trim(), tree: tree.out };
 }
 
 function message(e: unknown): string {

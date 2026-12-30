@@ -1,11 +1,16 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { atomic } from "./atomic.ts";
+import { archivedDir } from "./paths.ts";
+import { lockFolder } from "./folder-lock.ts";
+import { queueCompletion } from "./completion.ts";
 
 import { slug, taskOf } from "./about.ts";
 import { harnessOf } from "./agent.ts";
-import { capture, captureFromTip, dropBranch, rebuild, rebuiltAt, unpin, type Rebuilt } from "./archive-git.ts";
-import { checkoutGone, restoreCheckout, retainCheckout, trashCheckout } from "./archive-checkout.ts";
+import { verifySnapshot, capture, captureFromTip, dropBranch, rebuild, rebuiltAt, unpin, type Rebuilt } from "./archive-git.ts";
+import { recoverCheckout, checkoutGone, restoreCheckout, retainCheckout, trashCheckout } from "./archive-checkout.ts";
 import { clearRemoved, whyCheckoutStays, type Dispose } from "./archive-expiry.ts";
-import { allWithoutNotes, binDays, checkoutsOlderThan, expired, forget as forgetArchived, forgetRecord, freeKey, keep, markRebuilt, notePath as archivedNote, read as readArchived, rewrite, type Archived } from "./archived.ts";
+import { allWithoutNotes, binDays, checkoutsOlderThan, expired, forget as forgetArchived, forgetRecord, reserveKey, pendingPath, keepingOf, keep, markRebuilt, notePath as archivedNote, read as readArchived, rewrite, type Archived } from "./archived.ts";
 import { heldByRequest } from "./border.ts";
 import { binary, runGit } from "./git.ts";
 import { announceWorktree } from "./worktree-hooks.ts";
@@ -15,7 +20,7 @@ import { openSession, type Result } from "./lifecycle.ts";
 import { pickFlags, type ModelPick } from "./models.ts";
 import { idOf } from "./log.ts";
 import { endSession, rememberSession } from "./task-history.ts";
-import { chased, forget as forgetRequest, keyOf, noted, noteText, pendingRequest, read as readRequest, sameOwner, unask, waiting, type EndsTask, type Parked, type Stalled } from "./parked.ts";
+import { parkedOf, chased, forget as forgetRequest, keyOf, noted, noteText, pendingRequest, read as readRequest, sameOwner, unask, waiting, type EndsTask, type Parked, type Stalled } from "./parked.ts";
 import { askingFor, logOr, running, transcriptOr, workflowHandedTo } from "./parking.ts";
 import type { Places } from "./repo-places.ts";
 import { closeAnswered, closeHeldBack } from "./close-retry.ts";
@@ -202,6 +207,7 @@ export async function settleArchiving({
   hostFacts,
 }: Settling): Promise<Result[]> {
   const out: Result[] = [];
+  if (current()) resumeArchives(out, finished);
   for (const one of waiting("archive")) {
     if (!current()) break;
     if (settling.has(one.key) || !currentStop(one, sessions, hostFacts)) continue;
@@ -235,7 +241,7 @@ async function settleOne(
   let ended: boolean | undefined;
   let facts = hostFacts;
   settling.add(one.key);
-  const result = await takeAway(one, now, {
+  const result = await takeAway(still, now, {
     ...(live ? {
       close: async () => {
         const done = await close(live, one);
@@ -259,6 +265,7 @@ async function settleOne(
       finishStep(one, "archived", still.binned ? "put in the bin" : "archived", {}, facts);
     },
     closedWithoutArchive: () => {
+      queueCompletion(still.endsTask, now());
       ended = true;
       unask(one);
       finishStep(one, "ended", "closed without archive; worktree and repository were gone", {}, facts);
@@ -295,11 +302,69 @@ type Ending = {
   closedWithoutArchive?: () => void;
 };
 
-type Leaving = Pick<Parked, "cwd" | "agent" | "worktree" | "repo" | "sessionId" | "transcript" | "log" | "task">;
+function archiveLock(one: Parked) {
+  mkdirSync(archivedDir(), { recursive: true });
+  return lockFolder(archivedDir(), keyOf(one.cwd) + ".lock", "Archiving this worktree");
+}
 
-async function takeAway(one: Leaving, now: () => number, ending: Ending, places?: Places): Promise<Result> {
+function resumeArchives(out: Result[], finished: Settling["finished"]) {
+  if (!existsSync(archivedDir())) return;
+  for (const name of readdirSync(archivedDir())) {
+    if (!name.endsWith(".pending")) continue;
+    const key = name.slice(0, -8);
+    const file = pendingPath(key);
+    const text = readFileSync(file, "utf8");
+    if (!text) continue;
+    const pending = JSON.parse(text);
+    const saved = keepingOf(pending.saved);
+    const one = parkedOf(pending.request);
+    if (!saved || saved.key !== key || !one || one.key !== keyOf(one.cwd) || one.cwd !== saved.cwd) throw new Error("Invalid pending archive " + key);
+    if (settling.has(one.key)) continue;
+    const release = archiveLock(one);
+    try {
+      if (!existsSync(file)) continue;
+      const published = readArchived(key);
+      if (!published && saved.admin) recoverCheckout({ ...saved, admin: saved.admin });
+      if (!published && existsSync(saved.cwd) && !saved.fromTip) {
+        const why = one.worktree + " was left in place after an interrupted archive. Check the checkout before archiving again.";
+        discardStop(one, why);
+        out.push({ ok: false, why });
+        finished?.(one, false, { ok: false, why });
+      } else {
+        if (!published) keep(saved, pending.note);
+        if (one.mode === "archive") {
+          if (pendingRequest(one)) {
+            queueCompletion(one.endsTask, saved.archivedAt);
+            finishStep(one, "archived", "recovered archive");
+            unask(one);
+          }
+        } else {
+          const parked = readRequest(one.key);
+          if (parked && parked.askedAt === one.askedAt && sameOwner(parked, one)) forgetRequest(one.key);
+        }
+        const result = { ok: true as const, note: "Recovered archive for " + one.worktree };
+        out.push(result);
+        finished?.(one, true, result);
+      }
+      rmSync(file);
+    } finally { release(); }
+  }
+}
+
+async function takeAway(one: Parked, now: () => number, ending: Ending, places?: Places): Promise<Result> {
+  const release = archiveLock(one);
+  try {
+    const key = reserveKey(slug(taskOf(one.cwd)));
+    try {
+      return await takeReserved(one, key, now, ending, places);
+    } finally {
+      if (statSync(pendingPath(key), { throwIfNoEntry: false })?.size === 0) rmSync(pendingPath(key));
+    }
+  } finally { release(); }
+}
+
+async function takeReserved(one: Parked, key: string, now: () => number, ending: Ending, places?: Places): Promise<Result> {
   const verb = ending.binned ? "closed" : "archived";
-  const key = freeKey(slug(taskOf(one.cwd)));
   const missing = !existsSync(one.cwd);
   const held = missing ? await captureFromTip(one.cwd, key, places) : await capture(one.cwd, key);
   if (ending.current && !ending.current()) {
@@ -353,10 +418,36 @@ async function takeAway(one: Leaving, now: () => number, ending: Ending, places?
   try { if (ending.endHistory && taskId) endSession(taskId, one, now()); }
   catch (e) { historyError = e instanceof Error ? e.message : String(e); }
 
+  const saved = {
+    key,
+    cwd: one.cwd,
+    ...(held.state.admin ? { admin: held.state.admin } : {}),
+    agent: one.agent,
+    worktree: one.worktree,
+    ...(one.repo ? { repo: one.repo } : {}),
+    main: held.state.main,
+    sessionId: one.sessionId,
+    ...(one.transcript ? { transcript: one.transcript } : {}),
+    ...(one.log ? { log: one.log } : {}),
+    ...(one.task ? { task: one.task } : {}),
+    ...(held.state.branch ? { branch: held.state.branch } : {}),
+    head: held.state.head,
+    headRef: held.state.headRef,
+    ...(held.state.stash ? { stash: held.state.stash } : {}),
+    ...(held.state.stashRef ? { stashRef: held.state.stashRef } : {}),
+    archivedAt: now(),
+    ...(ending.binned ? { binned: true as const } : {}),
+    ...(held.state.fromTip ? { fromTip: true as const } : {}),
+  };
+  if (one.endsTask) one.endsTask.completionId ??= randomUUID();
+  atomic(pendingPath(key), JSON.stringify({ saved, request: one, note: ending.note }), true);
+  const save = () => keep(saved, ending.note);
   let left: string | undefined;
   if (!missing && !held.state.admin) {
-    const torn = await removeTree(one.cwd, undefined, "captured", true, false);
+    const torn = await removeTree(one.cwd, undefined, () => verifySnapshot(one.cwd, key, held.state), true, false);
     if (!torn.ok) {
+      if (!existsSync(one.cwd)) throw new Error(torn.why);
+      rmSync(pendingPath(key));
       await unpin(held.state.main, [held.state.headRef, held.state.stashRef]);
       ending.abandon();
       return {
@@ -366,42 +457,22 @@ async function takeAway(one: Leaving, now: () => number, ending: Ending, places?
           : `${one.worktree} was not ${verb}: its worktree would not go: ${torn.why}`,
       };
     }
-    left = await dropBranch(held.state.main, held.state.branch);
+    left = await dropBranch(held.state.main, held.state.branch, held.state.head);
   }
 
-  const save = () => keep(
-    {
-      key,
-      cwd: one.cwd,
-      ...(held.state.admin ? { admin: held.state.admin } : {}),
-      agent: one.agent,
-      worktree: one.worktree,
-      ...(one.repo ? { repo: one.repo } : {}),
-      main: held.state.main,
-      sessionId: one.sessionId,
-      ...(one.transcript ? { transcript: one.transcript } : {}),
-      ...(one.log ? { log: one.log } : {}),
-      ...(one.task ? { task: one.task } : {}),
-      ...(held.state.branch ? { branch: held.state.branch } : {}),
-      head: held.state.head,
-      headRef: held.state.headRef,
-      ...(held.state.stash ? { stash: held.state.stash } : {}),
-      ...(held.state.stashRef ? { stashRef: held.state.stashRef } : {}),
-      archivedAt: now(),
-      ...(ending.binned ? { binned: true as const } : {}),
-      ...(held.state.fromTip ? { fromTip: true as const } : {}),
-    },
-    ending.note,
-  );
   if (held.state.admin) {
     try { retainCheckout({ cwd: one.cwd, main: held.state.main, key, admin: held.state.admin }, save); }
     catch (error) {
+      if (!existsSync(one.cwd)) throw error;
+      rmSync(pendingPath(key));
       await unpin(held.state.main, [held.state.headRef]);
       ending.abandon();
       return { ok: false, why: `${one.worktree} was not ${verb}: ${error instanceof Error ? error.message : error}` };
     }
   } else save();
+  queueCompletion(one.endsTask, saved.archivedAt);
   ending.kept();
+  rmSync(pendingPath(key));
   if (historyError) return { ok: false, why: `${one.worktree} is ${verb}, but task history could not be updated: ${historyError}` };
   if (ending.binned) {
     return left
@@ -435,6 +506,7 @@ export async function close(session: Session, send: SendLater, { end = closeSess
       abandonStep(session, done.why ?? "it would not close", {}, ["close"]);
       return { ok: false, why: done.why ?? `${session.worktree} would not close.` };
     }
+    queueCompletion(endsTask, now());
     if (taskId) {
       try {
         rememberSession(taskId, session, transcriptOr(session));

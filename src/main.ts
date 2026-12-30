@@ -1,3 +1,4 @@
+import { deliverCompletion, pendingCompletions } from "./completion.ts";
 import { validHarnessId } from "./harness-models.ts";
 import { spawn } from "node:child_process";
 import { existsSync, watch, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -4561,6 +4562,7 @@ function main() {
       }
       usePullRequests(pullRequestsIn(loaded));
       useDoneHistory(doneHistoryIn(loaded));
+      for (const id of pendingCompletions()) void deliverDone(id);
       useTabs(loaded);
       loadedPlugins = loaded;
       useComposeCard(composeCardIn(loaded));
@@ -4809,7 +4811,7 @@ function main() {
     const endsTask: EndsTask = { ...(activity ? { activity } : {}), ...(task ? { task } : {}), session: found };
     const ended = keepsHistory ? await archiveRow(sessionId, endsTask) : await closeRow(sessionId, endsTask);
     if (!ended.ok || ended.awaitsNote) return ended;
-    await recordDone(found, task);
+    await recordDone(found, endsTask.completionId);
     return ended;
   }
 
@@ -4822,7 +4824,7 @@ function main() {
   function finishDone(request: Parked, ended: boolean, result: Result) {
     const ends = request.endsTask;
     const target = ends ? ends.session.named ?? ends.session.worktree : request.worktree;
-    if (ended && ends) void recordDone(ends.session, ends.task);
+    if (ended && ends) void recordDone(ends.session, ends.completionId);
     if (!ends?.activity) {
       if (ended) showLeftover(target, result);
       return;
@@ -4833,19 +4835,21 @@ function main() {
     else post({ id: ends.activity, state: "attention", title: notDone("done"), target, detail: result.ok ? result.note : result.why, error: `done:${ends.session.cwd}` });
   }
 
-  async function recordDone(found: Session, task: ReturnType<typeof taskIdFor>) {
+  async function recordDone(found: Session, completionId?: string) {
     closeCardsOf(found);
+    const task = taskIdFor(found);
     if (task) errorsWorked.finished(task);
+    if (completionId) await deliverDone(completionId);
+  }
+
+  async function deliverDone(id: string) {
     try {
       const loaded = await loadPlugins();
-      for (const { name, activity } of syncActivityPlugins(loaded)) {
-        if (task && activity.onTaskDone) runActivityHook(name, () => activity.onTaskDone!({ task }, pluginActivityApi));
-      }
       const history = doneHistoryIn(loaded);
-      history?.record({ session: found, task: task ?? undefined, doneAt: Date.now() }, taskHome());
+      deliverCompletion(id, history, syncActivityPlugins(loaded), pluginActivityApi);
       if (history && history === activeHistory && !stopHistoryWatch) sendDone();
     } catch (e) {
-      process.stderr.write(`passe: session finished but its completion hook failed: ${String(e)}\n`);
+      process.stderr.write("passe: completion delivery failed: " + String(e) + "\n");
     }
   }
 
@@ -4902,7 +4906,7 @@ function main() {
       post({ id, state: "running", title: underway.done, quiet: true, target, detail: ended.note });
       return { ok: true };
     }
-    await recordDone(found, task);
+    await recordDone(found, endsTask.completionId);
     if (ended.left) post({ id, state: "attention", title: endedWithProblem, target, detail: ended.note, error: `ended:${found.cwd}` });
     else post({ id, state: "success", title: underway.done, target, detail: ended.note, ...(ended.quiet ? { quiet: true as const } : {}) });
     return { ok: true };
