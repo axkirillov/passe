@@ -142,7 +142,12 @@ assert.match(ghost.why ?? "", /no longer has readable pages/, "an unknown log is
 console.log("ok   log browser: missing pages are said, not hidden");
 
 writeFileSync(join(archivedDir(), "broken.json"), "{not json");
-await assert.rejects(logList(owners, signal), /Could not read archived task broken\.json/, "an unreadable archive record fails the listing");
+for (const only of [undefined, asked]) {
+  const warnings: string[] = [];
+  const healthy = await logList(owners, signal, only, warnings);
+  assert.ok(healthy.some(book => book.id === asked));
+  assert.ok(warnings.includes("Could not read archived task broken.json"));
+}
 rmSync(join(archivedDir(), "broken.json"));
 writeFileSync(join(archivedDir(), "stranger.json"), JSON.stringify({ key: "stranger" }));
 assert.equal((await logList(owners, signal)).length, 6, "an archive record that is not a session is skipped");

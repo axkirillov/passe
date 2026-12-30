@@ -71,7 +71,7 @@ export function logId(id: unknown): id is string {
   return typeof id === "string" && !!id && id !== "." && id !== ".." && !/[/\\\\\0]/.test(id);
 }
 
-export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?: string): Promise<Log[]> {
+export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?: string, warnings: string[] = []): Promise<Log[]> {
   if (only !== undefined && !logId(only)) throw new Error("Invalid task ID.");
   const read = reading(signal);
   const ids = await read.names(tasksHome());
@@ -104,11 +104,23 @@ export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?:
     if (id && !owners.has(id)) owners.set(id, owner);
   }
   const archived = new Map<string, { archived?: true; binnedAt?: number }>();
-  const records = await concurrent((await read.names(archivedDir())).filter(name => name.endsWith(".json")), signal, async name => {
-    const text = await read.softText(join(archivedDir(), name));
-    if (text === undefined) return undefined;
-    try { return keepingOf(JSON.parse(text)); }
-    catch (error) { throw new Error(`Could not read archived task ${name}: ${String(error)}`); }
+  const archiveNames = await read.names(archivedDir()).catch(error => {
+    signal.throwIfAborted();
+    warnings.push(`Could not list archived tasks: ${String(error)}`);
+    return [];
+  });
+  const records = await concurrent(archiveNames.filter(name => name.endsWith(".json")), signal, async name => {
+    try {
+      const text = await read.softText(join(archivedDir(), name));
+      if (text === undefined) return undefined;
+      const record = keepingOf(JSON.parse(text));
+      if (!record) warnings.push(`Invalid archived task ${name}`);
+      return record;
+    } catch (error) {
+      signal.throwIfAborted();
+      warnings.push(`Could not read archived task ${name}`);
+      return undefined;
+    }
   });
   for (const record of records) {
     const id = record?.log ? idOf(record.log) : null;
