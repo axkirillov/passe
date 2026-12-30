@@ -6,7 +6,7 @@ import { join } from "node:path";
 const home = mkdtempSync(join(tmpdir(), "passe-defaults-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 const { defaultsSource, prepareDefaults, starterDefaults, starterInit } = await import("./default-plugins.ts");
-const { readInstallMeta, updatePlugins } = await import("./plugin-install.ts");
+const { installPluginDir, readInstallMeta, updatePlugins } = await import("./plugin-install.ts");
 const { pluginFolders } = await import("./init-script.ts");
 
 const config = join(home, "config");
@@ -100,6 +100,39 @@ try {
   assert.match(readFileSync(join(plugins, "expo", "index.ts"), "utf8"), /edited/, "an edited default is left alone");
   console.log("ok a new build updates its defaults, keeps settings, and leaves edited ones alone");
 
+  const renamedHome = join(home, "renamed");
+  const renamedPlugins = join(renamedHome, "plugins");
+  const renamedInit = join(renamedHome, "init.ts");
+  const old = join(renamedPlugins, "composer");
+  const next = join(renamedPlugins, "compose");
+  const oldRecord = { kind: "git" as const, source: url, subpath: "plugins/composer", commit: "one", managedByInit: true };
+  const oldSource = join(home, "old", "composer");
+  mkdirSync(oldSource, { recursive: true });
+  writeFileSync(join(oldSource, "index.ts"), "export const version = \"old\";\n");
+  mkdirSync(renamedHome, { recursive: true });
+  writeFileSync(renamedInit, starterInit(["line", "composer"]));
+  installPluginDir(oldSource, old, oldRecord);
+  writeFileSync(join(old, "plugin.json"), '{"task":"workhorse"}');
+  const unreachable = prepareDefaults(renamedPlugins, renamedInit, { kind: "git", url, commit: "two" }, () => { throw new Error("no network"); });
+  assert.match(unreachable.problems.join("\n"), /could not download line, compose .*no network/);
+  assert.ok(existsSync(join(old, "index.ts")), "the old folder stays until the new one is installed");
+  const moved = prepareDefaults(renamedPlugins, renamedInit, { kind: "git", url, commit: "two" }, fetch);
+  assert.deepEqual([moved.installed, moved.problems], [["line", "compose"], []]);
+  assert.deepEqual(pluginFolders(renamedPlugins, renamedInit).folders.map(folder => folder.name), ["line", "compose"], "init.ts may keep the old name");
+  assert.equal(readFileSync(join(next, "plugin.json"), "utf8"), '{"task":"workhorse"}');
+  assert.equal(readInstallMeta(next)?.subpath, "plugins/compose");
+  assert.ok(!existsSync(old));
+  assert.deepEqual(prepareDefaults(renamedPlugins, renamedInit, { kind: "git", url, commit: "three" }, fetch).updated, ["line", "compose"], "the renamed plugin keeps updating");
+
+  installPluginDir(oldSource, old, oldRecord);
+  writeFileSync(join(old, "index.ts"), "export const version = \"mine\";\n");
+  assert.match(prepareDefaults(renamedPlugins, renamedInit, { kind: "git", url, commit: "three" }, fetch).problems.join("\n"), /ships composer as compose .*edited in place \(index\.ts\)/);
+  assert.match(readFileSync(join(old, "index.ts"), "utf8"), /mine/, "an edited copy is kept");
+  rmSync(join(old, ".passe-plugin.json"));
+  assert.deepEqual(prepareDefaults(renamedPlugins, renamedInit, { kind: "git", url, commit: "three" }, fetch).problems, []);
+  assert.deepEqual(pluginFolders(renamedPlugins, renamedInit).folders.map(folder => folder.name), ["line", "composer"], "a plugin of the user's own keeps the old name");
+  console.log("ok a renamed default moves its settings, and an init.ts with the old name still loads it");
+
   const packaged = join(home, "packaged");
   const bundle = join(packaged, "default-plugins");
   const ship = (version: string, changed: string) => {
@@ -119,6 +152,19 @@ try {
   assert.match(readFileSync(join(plugins, "line", "index.ts"), "utf8"), /"five"/);
   assert.equal(readFileSync(prompt, "utf8"), "After installation");
   console.log("ok a packaged app needs no download and rewrites only changed defaults");
+
+  const carriedHome = join(home, "carried");
+  const carriedPlugins = join(carriedHome, "plugins");
+  const carriedInit = join(carriedHome, "init.ts");
+  mkdirSync(carriedHome, { recursive: true });
+  writeFileSync(carriedInit, starterInit(["line", "composer"]));
+  installPluginDir(oldSource, join(carriedPlugins, "composer"), oldRecord);
+  writeFileSync(join(carriedPlugins, "composer", "plugin.json"), '{"task":"workhorse"}');
+  const carriedMove = prepareDefaults(carriedPlugins, carriedInit, { kind: "git", url, commit: "five", shipped: bundle }, never);
+  assert.deepEqual([carriedMove.installed, carriedMove.problems], [["line", "compose"], []]);
+  assert.equal(readFileSync(join(carriedPlugins, "compose", "plugin.json"), "utf8"), '{"task":"workhorse"}');
+  assert.ok(!existsSync(join(carriedPlugins, "composer")));
+  console.log("ok a packaged app moves a renamed default without a download");
 
   const offline = prepareDefaults(plugins, init, { kind: "git", url, commit: "three" }, () => { throw new Error("no network"); });
   assert.match(offline.problems.join("\n"), /could not download .*no network/);

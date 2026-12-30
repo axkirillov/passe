@@ -643,6 +643,11 @@ plugin's and the expo plugin's `plugin.json` and keeps the old file as
 `~/.passe/models.json.migrated`. It does not move aliases: to keep them, install the aliases plugin
 and copy `aliases` from that file into its settings.
 
+One earlier build called the compose plugin `composer`. The first start of this passe installs
+`compose`, moves the settings to it and removes the `composer` folder. An `init.ts` that names
+`./plugins/composer` loads `compose`. A folder of that name that passe did not install, or that was
+edited in place, stays where it is.
+
 **Writing a harness plugin.** Install a folder containing `index.ts` and a `harness.ts` that
 exports `harnessPlugin` implementing [the version 1 contract](src/plugin-api.ts) (`HarnessPlugin`). Give the
 plugin a unique model profile with serializable metadata for the UI, a process matcher and
