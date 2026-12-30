@@ -6,8 +6,8 @@
 <link rel="stylesheet" href="design.css">
 <title>workflows</title>
 <style>
-  #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   .row[data-fresh] .what { color: var(--accent); }
+  .row[data-fresh] .what::first-letter { text-transform: uppercase; }
   .says { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .says.broken { color: var(--needs); }
   #trouble { margin-top: 6px; }
@@ -17,17 +17,19 @@
   <div id="scrim" class="scrim"></div>
   <div id="card" class="card">
     <div class="head"><span id="label" class="label">workflows</span></div>
-    <input id="find" type="text" spellcheck="false" autocomplete="off" placeholder="a workflow, or a new one's name">
-    <div id="list"></div>
+    <input id="find" class="lead" type="text" spellcheck="false" autocomplete="off" placeholder="Find a workflow, or name a new one">
+    <div id="list" class="list"></div>
     <div id="trouble" class="trouble" data-hidden></div>
     <button id="fix" class="fix" type="button">fix</button>
     <div class="keys failed">
-      <span class="spacer">back <kbd>esc</kbd></span>
+      <div class="hints"><span>back <kbd>esc</kbd></span></div>
     </div>
     <div class="keys">
-      <span>open <kbd>↩</kbd></span>
-      <span>move <kbd>↑↓</kbd></span>
-      <span class="spacer">close <kbd>esc</kbd></span>
+      <div class="hints">
+        <span>move <kbd>↑↓</kbd></span>
+        <span>close <kbd>esc</kbd></span>
+      </div>
+      <button id="open" class="button primary" type="button">Open <kbd>↩</kbd></button>
     </div>
   </div>
   <script src="assets/workflow.js"></script>

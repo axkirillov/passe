@@ -268,15 +268,16 @@ export function createLineMenu(
     entry.placeholder = "What should it know or do?";
     entry.setAttribute("aria-label", "Message for the session");
     entry.addEventListener("input", () => { drafts.set(parked.key, entry.value); });
-    showField(entry, "Sent with the parked note. ↩ wakes, ⇧↩ adds a line.", "Wake", () => void wakeWith(parked, action, entry.value));
+    showField(entry, "Sent with the parked note. New line ⇧↩.", "Wake", () => void wakeWith(parked, action, entry.value));
   }
 
   function showField(entry: HTMLInputElement | HTMLTextAreaElement, words: string, label: string, run: () => void) {
-    entry.className = "menu-field field";
-    const hint = text(words, "menu-path");
+    entry.className = "menu-field lead";
+    const hint = text(words, "menu-hint");
     hint.id = "menu-field-hint";
-    panel.append(entry, hint);
-    panel.append(button("Cancel", back), button(label, run));
+    const acts = text("", "menu-acts");
+    acts.append(command("Cancel", "esc", "soft", back), command(label, "↩", "primary", run));
+    panel.append(entry, hint, acts);
     field = entry;
     submit = run;
     panel.scrollTop = 0;
@@ -428,6 +429,17 @@ export function createLineMenu(
       run();
     });
     choices.push(node);
+    return node;
+  }
+
+  function command(label: string, key: string, look: "primary" | "soft", run: () => void) {
+    const node = document.createElement("button");
+    node.type = "button";
+    node.className = `button ${look}`;
+    const hint = document.createElement("kbd");
+    hint.textContent = key;
+    node.append(text(label, "menu-act"), " ", hint);
+    node.addEventListener("click", run);
     return node;
   }
 

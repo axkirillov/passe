@@ -28,7 +28,7 @@ export function wakePicker(api: WaitingCardApi, moveOf: MoveOf, report: (why: st
   function counts(): void {
     const wake = [...rows.values()].filter(row => row.check.checked).length;
     const snooze = rows.size - wake;
-    apply.textContent = [wake && `Wake ${wake}`, snooze && `Snooze ${snooze}`].filter(Boolean).join(" · ");
+    apply.replaceChildren([wake && `Wake ${wake}`, snooze && `Snooze ${snooze}`].filter(Boolean).join(" · "), " ", text("kbd", "↩"));
     apply.disabled = pending || !rows.size;
     preset.disabled = pending || !snooze;
     until.disabled = preset.disabled;
@@ -44,6 +44,7 @@ export function wakePicker(api: WaitingCardApi, moveOf: MoveOf, report: (why: st
     picks.replaceChildren();
     picks.setAttribute("data-hidden", "");
     footer.setAttribute("data-hidden", "");
+    apply.setAttribute("data-hidden", "");
     preset.value = "tomorrow";
     until.value = "";
     clearTimeError();
@@ -57,6 +58,7 @@ export function wakePicker(api: WaitingCardApi, moveOf: MoveOf, report: (why: st
     sessions = next;
     picks.removeAttribute("data-hidden");
     footer.removeAttribute("data-hidden");
+    apply.removeAttribute("data-hidden");
     const elements = [];
     for (const [index, one] of sessions.entries()) {
       const id = identity(one);

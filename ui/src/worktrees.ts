@@ -2,6 +2,7 @@ import { pruneOf, type Prune } from "./keys.ts";
 import { followTeardown } from "./progress.ts";
 import { ago, tilde } from "./say.ts";
 import { offerFix } from "./fix-line.ts";
+import { pressesKey } from "./key-button.ts";
 
 const field = document.getElementById("find") as HTMLInputElement;
 const list = document.getElementById("list")!;
@@ -12,8 +13,9 @@ const shownCount = document.getElementById("shown")!;
 const trouble = document.getElementById("trouble")!;
 offerFix(trouble, "Worktrees");
 const scrim = document.getElementById("scrim")!;
-const act = document.getElementById("act")!;
-const all = document.getElementById("all")!;
+const head = document.getElementById("head")!;
+const act = document.getElementById("act") as HTMLButtonElement;
+const all = document.getElementById("all") as HTMLButtonElement;
 const move = document.getElementById("move")!;
 const back = document.getElementById("back")!;
 
@@ -91,6 +93,8 @@ async function mark(opened: number): Promise<void> {
 }
 
 scrim.addEventListener("mousedown", () => passe.worktrees.close());
+pressesKey(act, { key: "d", ctrlKey: true });
+pressesKey(all, { key: "d", ctrlKey: true, shiftKey: true });
 
 field.addEventListener("input", () => {
   if (asking || lot) return;
@@ -184,6 +188,7 @@ async function tearDown(): Promise<void> {
     const row = list.children[at];
     if (row instanceof HTMLElement) row.scrollIntoView({ block: "nearest" });
     showTrouble(done.why);
+    field.focus();
     return;
   }
   trees = trees.filter((one) => one.path !== t.path);
@@ -255,6 +260,7 @@ async function finishLot(): Promise<void> {
   stopping = false;
   lot = null;
   refilterKeeping();
+  field.focus();
   const detail = [summary(gone(), batch.length, stopped), ...notes].join("\n");
   showTrouble(detail);
   passe.worktrees.report({
@@ -296,17 +302,21 @@ function refilterKeeping(): void {
 
 function render(): void {
   const now = Date.now();
+  const confirming = Boolean(asking || lot);
   total.textContent = counts();
-  all.toggleAttribute("data-hidden", Boolean(asking || lot));
+  field.toggleAttribute("data-hidden", confirming);
+  head.toggleAttribute("data-hidden", confirming);
+  move.toggleAttribute("data-hidden", confirming || matched.length < 2);
+  act.toggleAttribute("data-hidden", Boolean(lot) || (!asking && matched.length === 0));
+  all.toggleAttribute("data-hidden", Boolean(asking) || (!lot && !matched.some((t) => t.finished)));
 
   if (lot) {
     list.setAttribute("data-hidden", "");
     quiet.setAttribute("data-hidden", "");
     panel.removeAttribute("data-hidden");
     panel.replaceChildren(...askedLot(lot));
-    act.replaceChildren(span(going ? stopping ? "stopping after this one" : "stop after this one" : "tear them down"), " ", kbd("⌃⇧D"));
-    act.className = "does";
-    move.setAttribute("data-hidden", "");
+    face(all, going ? stopping ? "Stopping after this one" : "Stop after this one" : "Tear them down", "⌃⇧D", going ? "soft" : "danger");
+    all.disabled = stopping;
     back.replaceChildren(span(going ? "close — cleanup continues" : "back"), " ", kbd("esc"));
     shownCount.textContent = going ? `${gone()} of ${lot.length} torn down` : "";
     return;
@@ -317,18 +327,17 @@ function render(): void {
     quiet.setAttribute("data-hidden", "");
     panel.removeAttribute("data-hidden");
     panel.replaceChildren(...asked(asking));
-    act.replaceChildren(span(going ? "tearing it down" : "tear it down"), " ", kbd("⌃D"));
-    act.className = "does";
-    move.setAttribute("data-hidden", "");
+    face(act, going ? "Tearing it down" : "Tear it down", "⌃D", "danger");
+    act.disabled = going;
     back.replaceChildren(span(going ? "close — cleanup continues" : "back"), " ", kbd("esc"));
     shownCount.textContent = "";
     return;
   }
 
   panel.setAttribute("data-hidden", "");
-  act.replaceChildren(span("tear down"), " ", kbd("⌃D"));
-  act.className = "";
-  move.removeAttribute("data-hidden");
+  face(act, "Tear down…", "⌃D", "primary");
+  face(all, "All finished…", "⌃⇧D", "soft");
+  act.disabled = all.disabled = false;
   back.replaceChildren(span("close"), " ", kbd("esc"));
 
   const any = matched.length > 0;
@@ -347,7 +356,14 @@ function render(): void {
   list.replaceChildren(...showing.map((t, i) => row(t, i === at, now)));
   shownCount.textContent = matched.length > showing.length
     ? `${showing.length} of ${matched.length} shown — narrow it`
-    : `${matched.length} shown`;
+    : matched.length < trees.length ? `${matched.length} shown` : "";
+}
+
+function face(button: HTMLButtonElement, words: string, key: string, look: "primary" | "soft" | "danger"): void {
+  button.className = look === "soft" ? "button soft" : "button primary";
+  if (look === "danger") button.dataset.claim = "danger";
+  else delete button.dataset.claim;
+  button.replaceChildren(span(words), " ", kbd(key));
 }
 
 function counts(): string {

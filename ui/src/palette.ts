@@ -1,14 +1,14 @@
 import { commandOfLetter, searchPalette, termsOf, type PaletteRow } from "../../src/palette.ts";
 import { moveOf } from "./keys.ts";
 import { failedKey, markedLabel, offerFix } from "./fix-line.ts";
+import { pressesKey } from "./key-button.ts";
 import { lit } from "./hits.ts";
 
 const field = document.getElementById("find") as HTMLInputElement;
 const quiet = document.getElementById("quiet")!;
 const list = document.getElementById("list")!;
 const total = document.getElementById("total")!;
-const letters = document.getElementById("letters")!;
-const instant = document.getElementById("instant")!;
+const runButton = document.getElementById("run") as HTMLButtonElement;
 const slash = document.getElementById("slash")!;
 const trouble = document.getElementById("trouble")!;
 offerFix(trouble, "Command palette (⌘P)", markedLabel);
@@ -33,6 +33,7 @@ field.addEventListener("input", () => {
 });
 
 scrim.addEventListener("mousedown", () => passe.palette.close());
+pressesKey(runButton, { key: "Enter" });
 
 document.addEventListener("keydown", (e) => {
   if (failedKey(frame, e, clearTrouble) || e.isComposing) return;
@@ -61,7 +62,6 @@ function search(on: boolean): void {
   searching = on;
   field.value = "";
   field.toggleAttribute("data-hidden", !on);
-  instant.toggleAttribute("data-hidden", on || !all.some((c) => c.letter));
   slash.toggleAttribute("data-hidden", on);
   refilter();
   if (on) field.focus();
@@ -87,7 +87,7 @@ function land(next: number): void {
 
 function render(): void {
   total.textContent = all.length === 0 ? "" : matched.length === all.length ? `${all.length} commands` : `${matched.length} of ${all.length} commands`;
-  letters.textContent = all.flatMap((c) => (c.letter ? [c.letter] : [])).join(" ");
+  runButton.disabled = matched.length === 0;
   quiet.toggleAttribute("data-hidden", all.length === 0 || matched.length > 0);
   const terms = termsOf(field.value);
   list.replaceChildren(...matched.map((c, i) => row(c, i === at, terms)));

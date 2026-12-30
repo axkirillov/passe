@@ -8,6 +8,7 @@ import { artifactList } from "./artifact-list.ts";
 import { tokenUsage } from "./token-usage.ts";
 import { hitsOf, lit } from "./hits.ts";
 import { taskSearch } from "./task-search.ts";
+import { pressesKey } from "./key-button.ts";
 
 const field = document.getElementById("find") as HTMLInputElement;
 const list = document.getElementById("list")!;
@@ -22,6 +23,7 @@ const status = document.getElementById("search-status")!;
 const pages = document.getElementById("pages")!;
 const previous = document.getElementById("previous") as HTMLButtonElement;
 const next = document.getElementById("next") as HTMLButtonElement;
+const openButton = document.getElementById("open") as HTMLButtonElement;
 
 const shelves = ["all", "archived", "bin"] as const;
 type Shelf = (typeof shelves)[number];
@@ -126,7 +128,9 @@ function label(): void {
   field.toggleAttribute("data-hidden", counting || history.visible());
   document.getElementById("usage")!.toggleAttribute("data-hidden", !counting || history.visible());
   document.getElementById("card")!.toggleAttribute("data-wide", counting && !history.visible());
-  field.placeholder = artifacts ? "a file name, a task, words from its title, or .png" : "a heading, a task, a request, or anything written in one";
+  field.placeholder = artifacts ? "Find a file by name, task or type, like .png" : "Find a task by heading, request or anything in its log";
+  field.setAttribute("aria-label", artifacts ? "Find a file" : "Find a task");
+  if (history.visible() || counting) openButton.disabled = false;
   if (history.visible()) {
     for (const id of ["kind", "kind-key", "range-key", "done-key", "tab-key", "tabs", "search-status", "pages"]) document.getElementById(id)!.setAttribute("data-hidden", "");
     document.getElementById("side-hint")!.removeAttribute("data-hidden");
@@ -184,6 +188,7 @@ async function load(request: number, refresh = false): Promise<void> {
 }
 
 scrim.addEventListener("mousedown", () => passe.logs.close());
+pressesKey(openButton, { key: "Enter" });
 
 field.addEventListener("input", () => {
   if (mode === "artifacts") files.refilter();
@@ -270,6 +275,7 @@ function render(): void {
   total.textContent = counts();
 
   const any = matched.length > 0;
+  openButton.disabled = !any;
   list.toggleAttribute("data-hidden", !any);
   quiet.toggleAttribute("data-hidden", any);
   if (!any) {

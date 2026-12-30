@@ -16,13 +16,15 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
   const list = document.getElementById("list")!;
   const trouble = document.getElementById("trouble")!;
   const frame = document.getElementById("card")!;
-  const runKeys = document.getElementById("run")!;
+  const runButton = document.getElementById("run") as HTMLButtonElement;
+  const moveKeys = document.getElementById("move-keys")!;
+  const selectKeys = document.getElementById("select-keys")!;
   const esc = document.getElementById("esc")!;
   const escKeys = document.getElementById("esc-keys")!;
   const scrim = document.getElementById("scrim")!;
   const field = document.getElementById("when") as HTMLInputElement;
   const timeHint = field.placeholder;
-  const conditionHint = "what to wait for, in plain words: CI on PR 412 is green";
+  const conditionHint = "What to wait for, in plain words: CI on PR 412 is green";
 
   const settleMs = 600;
 
@@ -142,6 +144,8 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
     const picking = ready.length > 1 || picker.active;
     frame.toggleAttribute("data-picker", picking);
     list.toggleAttribute("data-hidden", picking);
+    runButton.toggleAttribute("data-hidden", picking);
+    selectKeys.toggleAttribute("data-hidden", !picking);
     title.removeAttribute("title");
     if (!picking) {
       const [one] = ready;
@@ -154,7 +158,7 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
         question.textContent = one.note;
         question.removeAttribute("data-hidden");
       }
-      runKeys.replaceChildren("run ", kbd("w s p"), " or ", kbd("↩"));
+      runs("Run");
       draw([
         { label: "Wake it", letter: "w", says: "opens a new session from the log and its note, on the model it was scheduled on", run: () => wake(one) },
         { label: "Snooze…", letter: "s", says: "asks again at a time you choose", run: () => snooze(one) },
@@ -167,7 +171,7 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
     meta.textContent = "Unchecked sessions will return at the time below.";
     meta.removeAttribute("data-hidden");
     note.setAttribute("data-hidden", "");
-    runKeys.replaceChildren("select ", kbd("space"), "· apply ", kbd("↩"));
+    moveKeys.removeAttribute("data-hidden");
     picker.show(ready);
   }
 
@@ -199,7 +203,7 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
     field.value = "";
     field.placeholder = timeHint;
     field.removeAttribute("data-hidden");
-    runKeys.replaceChildren("choose or snooze to the typed time ", kbd("↩"));
+    runs("Snooze");
     escSays(card && !ready ? "close" : "back");
     const now = Date.now();
     const tomorrow = nineTomorrow(now);
@@ -246,7 +250,8 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
     hideTrouble();
     const mine = generation;
     busy = true;
-    runKeys.replaceChildren("snoozing it…");
+    runButton.textContent = "Snoozing…";
+    runButton.disabled = true;
     let result: Woken;
     try { result = await api.snooze(one.key, at); }
     catch { result = { ok: false, why: `${one.title} could not be snoozed. Check its state before trying again.` }; }
@@ -254,6 +259,12 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
     busy = false;
     offer();
     showTrouble(result.why);
+  }
+
+  function runs(words: string): void {
+    runButton.replaceChildren(words, " ", kbd("↩"));
+    runButton.disabled = false;
+    runButton.removeAttribute("data-hidden");
   }
 
   function escSays(words: string): void {
@@ -274,7 +285,8 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
     note.toggleAttribute("data-hidden", !card.note);
     question.setAttribute("data-hidden", "");
     path.setAttribute("data-hidden", "");
-    runKeys.replaceChildren();
+    runButton.setAttribute("data-hidden", "");
+    selectKeys.setAttribute("data-hidden", "");
     escSays("close");
     draw([]);
   }
@@ -302,7 +314,7 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
     field.value = "";
     field.placeholder = conditionHint;
     field.removeAttribute("data-hidden");
-    runKeys.replaceChildren("schedule it ", kbd("↩"));
+    runs("Schedule");
     escSays("close");
     draw([]);
     field.focus();
@@ -345,6 +357,7 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
   }
 
   function render(): void {
+    moveKeys.toggleAttribute("data-hidden", rows.length < 2);
     list.replaceChildren(...rows.map((r, i) => row(r, i)));
   }
 

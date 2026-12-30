@@ -1,6 +1,7 @@
 import { picks, type Kind, type Pick } from "../../src/workflow-pick.ts";
 import { moveOf } from "./keys.ts";
 import { failedKey, markedLabel, offerFix } from "./fix-line.ts";
+import { pressesKey } from "./key-button.ts";
 
 const field = document.getElementById("find") as HTMLInputElement;
 const list = document.getElementById("list")!;
@@ -9,6 +10,7 @@ offerFix(trouble, "Workflow card", markedLabel);
 const label = document.getElementById("label")!;
 const frame = document.getElementById("card")!;
 const scrim = document.getElementById("scrim")!;
+const openButton = document.getElementById("open") as HTMLButtonElement;
 
 let kind: Kind = "workflow";
 let sheets: ListedFile[] = [];
@@ -19,7 +21,7 @@ passe.workflow.onOpen((page) => {
   kind = page.kind;
   sheets = page.entries;
   label.textContent = `${kind}s`;
-  field.placeholder = kind === "plugin" ? "a plugin" : `a ${kind}, or a new one's name`;
+  field.placeholder = kind === "plugin" ? "Find a plugin" : `Find a ${kind}, or name a new one`;
   document.title = `${kind}s`;
   field.value = "";
   hide();
@@ -28,6 +30,7 @@ passe.workflow.onOpen((page) => {
 });
 
 scrim.addEventListener("mousedown", () => passe.workflow.close());
+pressesKey(openButton, { key: "Enter" });
 
 field.addEventListener("input", () => {
   refilter();
@@ -69,6 +72,7 @@ async function choose(pick: Pick | undefined): Promise<void> {
 
 function render(): void {
   list.replaceChildren(...shown.map((p, i) => row(p, i === at)));
+  openButton.disabled = shown.length === 0;
 }
 
 function row(p: Pick, on: boolean): HTMLElement {

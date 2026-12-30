@@ -35,7 +35,7 @@ const css = `
 .activity-detail[data-clamped] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .activity-panel .activity-more-detail { display: block; margin: 2px 0 0 24px; }
 .activity-member { margin-top: 8px; }
-.activity-member + .activity-member { padding-top: 8px; border-top: 1px solid var(--line); }
+.activity-member + .activity-member { padding-top: 8px; border-top: 1px solid var(--divider); }
 .activity-member-title { display: block; margin-left: 24px; color: var(--fg); font-size: var(--small); overflow-wrap: anywhere; }
 .activity-tabs { padding: 0 var(--gutter) 8px; }
 .activity-clear, .activity-more { display: block; margin: 6px var(--gutter) 8px auto; }
