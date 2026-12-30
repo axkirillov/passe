@@ -56,7 +56,7 @@ assert.equal(parseCatalog(fixtureCatalog).aliases, undefined);
 for (const bad of [[], null, { "": aliases.workhorse }, { "has:colon": aliases.workhorse }, { "two  spaces": aliases.workhorse }, { "trailing\n": aliases.workhorse }]) {
   assert.throws(() => parseCatalog(withAliases(bad)), /alias/);
 }
-for (const target of [{ model: "sol", effort: "off" }, { model: "missing", effort: "high" }, { model: "opus" }, { ...aliases.workhorse, chrome: true }]) {
+for (const target of [{ model: "sol", effort: "off" }, { model: "missing", effort: "high" }, { model: "opus" }, { ...aliases.workhorse, extra: true }]) {
   assert.throws(() => parseCatalog(withAliases({ workhorse: target })), /alias workhorse/);
 }
 for (const role of ["task", "fixer"]) assert.throws(() => parseCatalog({ ...fixtureCatalog, defaults: { ...fixtureCatalog.defaults, [role]: "opus" } }), /unknown default/, `${role} belongs to the plugin that uses it`);

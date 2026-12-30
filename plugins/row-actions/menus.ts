@@ -1,4 +1,3 @@
-import { profile } from "../../src/harness-models.ts";
 import { effortLabel, modelAlias, modelAliases, modelFor, models, type Model, type EffortId as PickEffortId } from "../../src/models.ts";
 import type { Session } from "../../src/line.ts";
 import { matchesModel, parkedPick, restartFlag, waitingFor, type ParkedOn, type Restart } from "../../src/rowmenu.ts";
@@ -120,26 +119,26 @@ export function rowItems(session: Session, pending?: Restart, switcher?: LineSwi
   return withKeys(items);
 }
 
-function variant(session: Session, pending: Restart | undefined, model: Model, chrome: boolean): Item {
-  const { checked, effortItem } = modelChoice(session, pending, model, chrome);
+function modelItem(session: Session, pending: Restart | undefined, model: Model): Item {
+  const { checked, effortItem } = modelChoice(session, pending, model);
   return {
     kind: "submenu",
-    label: chrome ? `${model.label} with Chrome` : model.label,
+    label: model.label,
     checked,
     items: model.efforts.map(effortItem),
   };
 }
 
-function modelChoice(session: Session, pending: Restart | undefined, model: Model, chrome: boolean) {
+function modelChoice(session: Session, pending: Restart | undefined, model: Model) {
   const moving = typeof session.moving === "object" ? session.moving : undefined;
   const on = session.agent === model.agent && matchesModel(session.model, model);
-  const checked = moving ? moving.model === model.id && !!moving.chrome === chrome : on && (!chrome || !!pending?.chrome);
+  const checked = moving ? moving.model === model.id : on;
   const effortItem = (effort: PickEffortId): Extract<Item, { kind: "act" }> => {
-    const flag = `${restartFlag(model.agent, effort)}${chrome ? " --chrome" : ""}`;
+    const flag = restartFlag(model.agent, effort);
     return {
       kind: "act",
       label: effortLabel[effort],
-      act: `${on ? "pick" : "move"}:${model.id}:${effort}${chrome ? ":chrome" : ""}`,
+      act: `${on ? "pick" : "move"}:${model.id}:${effort}`,
       checked: checked && (moving ? moving.effort === effort : on && pending ? pending.flag === flag : session.effort === effort),
     };
   };
@@ -156,17 +155,13 @@ function switchItems(switcher: LineSwitcher | string, session: Session, pending?
       if (typeof group.label !== "string" || !group.label.trim()) throw new Error("Each switcher group needs a label.");
       let items: Item[];
       if ("models" in group && Array.isArray(group.models) && !("aliases" in group)) {
-        items = group.models.flatMap(id => {
-          const model = modelFor(id);
-          const plain = variant(session, pending, model, false);
-          return profile(model.agent)?.chrome && session.address ? [plain, variant(session, pending, model, true)] : [plain];
-        });
+        items = group.models.map(id => modelItem(session, pending, modelFor(id)));
       } else if ("aliases" in group && Array.isArray(group.aliases) && !("models" in group)) {
         items = group.aliases.map(name => {
           const pick = modelAlias(name);
           if (!pick) throw new Error(`Unknown alias: ${name}.`);
           const model = modelFor(pick.model);
-          const item = modelChoice(session, pending, model, false).effortItem(pick.effort);
+          const item = modelChoice(session, pending, model).effortItem(pick.effort);
           return { ...item, label: `${name} (${model.label}, ${item.label})` };
         });
       } else throw new Error(`Group ${group.label} needs a list of models or aliases.`);

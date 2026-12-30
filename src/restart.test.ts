@@ -28,7 +28,6 @@ const { beginLeaving, changeState, createRecord } = await import("./session-reco
 const { restartFor, withRestart } = await import("./rowmenu.ts");
 const { respawn } = await import("./fixture-tmux.ts");
 const { resumeCommand } = await import("./restarts.ts");
-const { specIn } = await import("./fixture-pane-command.ts");
 const { launchedInPane } = await import("./fixture-records.ts");
 launchedInPane("alive:@1.%1");
 
@@ -152,7 +151,6 @@ try {
   );
   check("and the level rides on the row itself", leaving(busy, "still-working", "restart", restartingAt("Max"), () => row("still-working")?.restarting), "Max");
   check("a restart a plugin asked for names what it adds", leaving(busy, "still-working", "restart", { want: { flag: "", label: "Artifacts", with: true } }, () => row("still-working")?.detail), "mid-turn · restarting with Artifacts");
-  check("a queued Chrome restart reads naturally", leaving(busy, "still-working", "restart", restartingAt("Chrome"), () => row("still-working")?.detail), "mid-turn · restarting with Chrome");
   check(
     "a row with nothing queued is untouched",
     leaving(busy, "still-working", "restart", restartingAt("Max"), () => row("between-turns")?.restarting),
@@ -175,7 +173,6 @@ try {
     held("Max")?.detail,
     "request window waiting · restarting at Max once you answer",
   );
-  check("a Chrome restart waits for the answer", held("Chrome")?.detail, "request window waiting · restarting with Chrome once you answer");
 
   const going = (target: "pi" | "claude" | "astra") =>
     leaving(border, "document-up", "move", { target }, () => row("document-up"));
@@ -226,10 +223,6 @@ try {
   const atMax = resumeCommand("claude", idle, "--effort max");
   check("the restart is taken", respawn("alive:@1.%1", atMax, "/w"), { ok: true, address: "alive:@1.%1" });
   check("tmux respawns the pane in the session's directory with the resume", sent(), [`respawn-pane -k -t alive:@1.%1 -c /w ${atMax}`]);
-  writeFileSync(calls, "");
-  const withChrome = resumeCommand("claude", idle, "--chrome");
-  check("Chrome restart is accepted by the pane", respawn("alive:@1.%1", withChrome, "/w").ok, true);
-  check("Chrome flag reaches the resume", specIn(withChrome)?.argv.includes("--chrome"), true);
 } finally {
   for (const pid of children) {
     try {

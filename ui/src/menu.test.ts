@@ -407,18 +407,6 @@ assert.match(f.panel.textContent, /review: a note above the actions/);
 console.log("ok   model submenus retain their identity and effort checks, and a note is described");
 
 f = fixture();
-Object.assign(f.targets[0], { agent: "claude", model: "claude-opus-5-5", effort: "max", address: "task-a:@1.%1" });
-await f.resolve();
-f.named("Switch to").click();
-f.named("Claude").click();
-assert.equal(f.named("Opus 5.5 with Chrome").getAttribute("aria-haspopup"), "menu");
-f.named("Opus 5.5 with Chrome").click();
-f.named("Max").click();
-await settle();
-assert.deepEqual(f.actions, [["a", "pick:opus:max:chrome"]]);
-
-
-f = fixture();
 f.setResult({ ok: true, note: "Closed task-a — in the bin for 7 days." });
 await f.resolve();
 const closeItem = f.named("Close");

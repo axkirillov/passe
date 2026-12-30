@@ -103,7 +103,6 @@ const picked = { flag: "--effort max", label: "Max" };
 const joined = restartAsked({ ...running, pendingRestart: picked }, asking);
 assert.deepEqual(joined, { flag: "--effort max", label: "Max with Artifacts", message: asking.message }, "a pick that is still waiting is kept");
 assert.equal(restartWords(joined), "at Max with Artifacts");
-assert.equal(restartWords({ label: "Chrome" }), "with Chrome");
 assert.equal(requestRestart(running, asking).ok, true);
 assert.equal(restartWords(steps.restartWanted(running)!), "with Artifacts");
 assert.equal(requestRestart({ ...running, sessionId: "h-paneless", address: undefined }, asking).ok, false);

@@ -1,4 +1,4 @@
-import { profile, requireProfile } from "./harness-models.ts";
+import { requireProfile } from "./harness-models.ts";
 import { defaultModelId, defaultPick, effortLabel, models, type Model, type ModelId as PickModelId, type ModelPick, type EffortId as PickEffortId } from "./models.ts";
 import type { Session } from "./line.ts";
 import type { SwitchGroup, LineSwitcher, RowMenuItem } from "./plugin-api.ts";
@@ -31,17 +31,15 @@ export type Act =
   | "wakeNowWith"
   | "models"
   | `pick:${PickModelId}:${PickEffortId}`
-  | `pick:${PickModelId}:${PickEffortId}:chrome`
   | `move:${PickModelId}:${PickEffortId}`
-  | `move:${PickModelId}:${PickEffortId}:chrome`
   | `wake:${PickModelId}:${PickEffortId}`
   | `wakeWith:${PickModelId}:${PickEffortId}`
   | `url:${string}`;
 
-export type Restart = { flag: string; label: string; choice?: ModelPick; chrome?: true; with?: true; message?: string };
+export type Restart = { flag: string; label: string; choice?: ModelPick; with?: true; message?: string };
 
 export function restartWords(want: Pick<Restart, "label" | "with">): string {
-  return `${want.with || want.label === "Chrome" ? "with" : "at"} ${want.label}`;
+  return `${want.with ? "with" : "at"} ${want.label}`;
 }
 
 export function restartFlag(agent: Session["agent"], effort: PickEffortId): string {
@@ -50,16 +48,13 @@ export function restartFlag(agent: Session["agent"], effort: PickEffortId): stri
 
 export function restartFor(act: string, session?: Session): Restart | undefined {
   const [kind, modelId, effortId, extra] = act.split(":");
-  if (kind !== "pick" || (extra !== undefined && extra !== "chrome")) return undefined;
+  if (kind !== "pick" || extra !== undefined) return undefined;
   const model = models.find((model) => model.id === modelId);
   if (!model) return undefined;
   if (session && !onModel(session, model.agent, model.id)) return undefined;
   const effort = model.efforts.find((effort) => effort === effortId);
   if (!effort) return undefined;
-  const choice = { model: model.id, effort };
-  if (extra !== "chrome") return { flag: restartFlag(model.agent, effort), label: effortLabel[effort], choice };
-  if (!profile(model.agent)?.chrome) return undefined;
-  return { flag: `${restartFlag(model.agent, effort)} --chrome`, label: `${effortLabel[effort]} with Chrome`, choice, chrome: true };
+  return { flag: restartFlag(model.agent, effort), label: effortLabel[effort], choice: { model: model.id, effort } };
 }
 
 function onModel(session: Session, agent: Session["agent"], id: PickModelId): boolean {

@@ -6,7 +6,7 @@ export type TaskAgent = string;
 export type TaskChoice = TaskAgent | ModelPick;
 
 export function agentName(agent: TaskChoice): string {
-  if (typeof agent !== "string") return `${modelFor(agent.model).label} ${agent.effort}${agent.chrome ? " with Chrome" : ""}`;
+  if (typeof agent !== "string") return `${modelFor(agent.model).label} ${agent.effort}`;
   return profile(agent)?.label ?? models.find(m => m.id === agent)?.label ?? agent;
 }
 
