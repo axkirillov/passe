@@ -386,7 +386,7 @@ if (process.argv.includes("--print")) {
       process.env.LC_CTYPE = "en_US.UTF-8";
     }
   }
-  app.setName("passe");
+  app.setName(process.platform === "darwin" ? "Passe" : "passe");
   protocol.registerSchemesAsPrivileged([{ scheme: uiScheme, privileges: { standard: true, secure: true } }]);
 
   if (round() === "refused") {

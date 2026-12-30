@@ -16,6 +16,16 @@ mkdir "$work/electron"
 unzip -q "$work/$zip" -d "$work/electron"
 app="$work/Passe.app"
 mv "$work/electron/Electron.app" "$app"
+python3 - "$app/Contents/Info.plist" <<'PY'
+import plistlib
+import sys
+from pathlib import Path
+
+plist = Path(sys.argv[1])
+info = plistlib.loads(plist.read_bytes())
+info["CFBundleName"] = info["CFBundleDisplayName"] = "Passe"
+plist.write_bytes(plistlib.dumps(info))
+PY
 
 resources="$app/Contents/Resources"
 mkdir "$resources/app"
