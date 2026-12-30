@@ -71,7 +71,7 @@ Write headings, filters and the tabs in the window header as small spaced capita
 `.group`. Row and event titles are semibold. Keep the original case of user content, commands and
 identifiers. Short labels and descriptions fit on one line where possible.
 Allow long details, warnings and paths to wrap. A row title can truncate when its full text
-is available elsewhere. Fields use 14px text on cards. The reader uses 15px text with extra
+is available elsewhere. In Line it fades out instead of ending in an ellipsis. Fields use 14px text on cards. The reader uses 15px text with extra
 line spacing.
 
 ## Controls and cards
@@ -79,6 +79,9 @@ line spacing.
 - **Rows.** A `.row` usually has a `.what` title, optional `.says` or `.where` detail
   and an `.age`. Keep the important part of a title visible beside icons and counts.
   Use `.group` for sections, and `.quiet` for loading and empty lists.
+- **Status icons.** Line shows a common status as a still 13px outline icon under the age, in the colour of
+  the row's state, with its words in the tooltip. A common working status has only the icon. A status that
+  needs the user or is rare keeps its words. Do not use spinners.
 - **Tabs and filters.** The top tab has an underline. Local choices use `.tabs` with
   `aria-selected`, `aria-pressed` or `data-on`. Line filters have a dot and a text label.
   An active filter adds a tinted background and outline. Allow controls to wrap.

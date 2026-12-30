@@ -107,6 +107,21 @@ header .clock[data-stale] { color: var(--needs); }
 .top .maker, .top .harness-mark { flex: 0 0 auto; align-self: center; }
 .harness-mark { display: inline-flex; width: 12px; height: 12px; }
 
+@property --title-fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes title-overflows { from, to { --title-fade: 5em; } }
+.top .what {
+  text-overflow: clip;
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--title-fade)), transparent);
+  animation: title-overflows linear;
+  animation-timeline: scroll(self inline);
+}
+
+.under { display: flex; align-items: flex-start; gap: 10px; }
+.under .meta { flex: 1 1 auto; min-width: 0; }
+.status-icon { flex: 0 0 auto; display: inline-flex; width: 13px; height: 13px; margin: 4px 0 0 auto; }
+.status-icon svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.status-icon[data-status="starting"] svg { stroke-dasharray: 2.2 2.5; }
+
 .meta {
   display: flex;
   flex-wrap: wrap;

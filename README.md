@@ -240,7 +240,11 @@ needs-you count.
 A row's title is the name you gave the session, or its worktree name written as a title:
 `tab-bar-overflow-scrollbar` reads as *Tab bar overflow scrollbar*. A ticket key at the front leaves the
 title when the row already links to that ticket. **Copy name** in the row's menu copies the real
-worktree name.
+worktree name. A title too long for the Line fades out at its right edge.
+
+An icon at the right of a row shows its status: mid-turn, waiting on a background job, in a shell call,
+starting up, a prompt in its pane, a document for you, or a window that is gone. Point at the icon to
+read it. The first four take the place of the words. Every other status keeps its words below.
 
 The Line is a default plugin, [line](plugins/line/README.md). It decides the groups, their order,
 which sessions go in each, the Filters row, the sender pin and keyboard navigation.
