@@ -3,6 +3,7 @@ import { adapterFor, adapters, addressBackend } from "./multiplexer-plugins.ts";
 
 export type { HostEvent, HostScreen, HostState } from "./plugin-api.ts";
 import { hostDetail } from "./host-state.ts";
+import { keyedTurns } from "./keyed-turns.ts";
 export { hostAddress, hostDetail, hostLive, hostPhaseDetail, hostUnconfirmed } from "./host-state.ts";
 
 export function isHost(address?: string): boolean {
@@ -19,6 +20,14 @@ function provider(id: string) {
 
 export function newHostAddress(cwd: string, backend: string): string {
   const address = provider(backend).allocate(cwd);
+  if (addressBackend(address) !== backend) throw new Error(`The ${backend} plugin returned another backend's address.`);
+  return address;
+}
+
+export async function newHostAddressAsync(cwd: string, backend: string): Promise<string> {
+  const adapter = provider(backend);
+  if (!adapter.allocateAsync) return newHostAddress(cwd, backend);
+  const address = await adapter.allocateAsync(cwd);
   if (addressBackend(address) !== backend) throw new Error(`The ${backend} plugin returned another backend's address.`);
   return address;
 }
@@ -106,5 +115,24 @@ export async function inspectHosts(addresses: string[], signal: AbortSignal = ne
 }
 
 export const launchHost = (address: string, cwd: string, argv: string[], env: Record<string, string>) => provider(addressBackend(address)).launch(address, cwd, argv, env);
+const launching = keyedTurns(lanesPerPlace);
+
+export async function launchHostAsync(address: string, cwd: string, argv: string[], env: Record<string, string>): Promise<HostState> {
+  const adapter = provider(addressBackend(address));
+  if (!adapter.launchAsync) return adapter.launch(address, cwd, argv, env);
+  const done = await launching(placeOf(address));
+  try { return await adapter.launchAsync(address, cwd, argv, env); }
+  finally { done(); }
+}
+
+export async function stopHostAsync(address: string): Promise<boolean> {
+  const adapter = provider(addressBackend(address));
+  return adapter.stopAsync ? adapter.stopAsync(address) : adapter.stop(address);
+}
+
+export async function inspectHostAsync(address: string): Promise<HostState> {
+  return (await inspectHosts([address])).states.get(address)!;
+}
+
 export const stopHost = (address: string) => provider(addressBackend(address)).stop(address);
 export const attachHost = (address: string, event: (e: HostEvent) => void, disconnected: (note: string) => void) => provider(addressBackend(address)).attach(address, event, disconnected);

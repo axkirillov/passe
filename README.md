@@ -3000,6 +3000,12 @@ The window adds links using the directories from the last PR and ticket lookups.
 worker checks up to four session-host addresses at once, once per distinct address. The
 batch has five seconds. If it times out, Passe discards the incomplete scan rather than
 treating missing replies as exits. Run plugins without `inspectAsync` still use `inspect`.
+Starts, wakes and closes check hosts the same way in the lifecycle worker, with a 20 second batch.
+Requests that arrive during a scan share the next one. A start looks once more after its deadline
+before it reports failure. Run plugins can add `allocateAsync`, `launchAsync` and `stopAsync` so
+one session's launch or stop does not hold up another; without them Passe uses the synchronous
+methods. A close that is refused is tried again after 5 seconds, then after twice as long each
+time, up to 2 minutes.
 The window log names the pending work on a refresh timeout.
 
 Each refresh also reads the round inventory in a worker, alongside the process and pane

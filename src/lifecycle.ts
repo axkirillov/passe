@@ -9,7 +9,7 @@ import { linked, taskOf } from "./about.ts";
 import type { Agent } from "./agent.ts";
 import { byFile, harnessFor, harnesses, journalDir, savedHarness, resumeFlags, guestHarness } from "./harness-plugins.ts";
 import { conversationFile } from "./conversation.ts";
-import { readProcesses, scan, stale, type Session } from "./line.ts";
+import { patientLine, readProcesses, scan, stale, type Session } from "./line.ts";
 import { openingMessage } from "./handoff-context.ts";
 import { loadHandoff, noHandoffPlugin } from "./handoff-plugins.ts";
 import { defaultModelId, defaultPick, modelFor } from "./models.ts";
@@ -20,7 +20,9 @@ import { allWithoutNotes as parkRecords, keyOf, read as readParked, sameOwner, u
 import { requestOf, roundIdOf } from "./paths.ts";
 import { carry } from "./rename.ts";
 import { backendOf, chosen, multiplexer, sessionNameFor, sessionOf, type Backend, type Multiplexer } from "./multiplexer.ts";
-import { hostDetail, inspectHost, isHost, launchHost, newHostAddress, sealHostLaunch, stopHost } from "./session-host.ts";
+import { hostDetail, inspectHost, inspectHostAsync, isHost, launchHostAsync, newHostAddressAsync, sealHostLaunch, stopHost, stopHostAsync, type HostState } from "./session-host.ts";
+import { sharedRead } from "./shared-read.ts";
+import { keyedTurns } from "./keyed-turns.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
 import { tmux } from "./tmux.ts";
 import { trust } from "./trust.ts";
@@ -69,6 +71,7 @@ export type Runtime = {
   zellij?: Runner;
   backend(): Backend;
   sessions(): Session[];
+  observe?(): Promise<Observed>;
   sleep(): Promise<void>;
   validate(cwd: string): string;
   received(session: Session, prompt: string): boolean;
@@ -77,11 +80,15 @@ export type Runtime = {
   timeout: number;
 };
 export type InPane = "running" | "absent" | "closed";
+export type Observed = { sessions: Session[]; hostFacts?: Record<string, HostState> };
+
+const observeBudgetMs = 20_000;
 
 export const runtime: Runtime = {
   tmux,
   backend: () => chosen(),
   sessions: () => { stale(); return scan().sessions; },
+  observe: sharedRead(() => patientLine(observeBudgetMs)),
   sleep: () => new Promise((done) => setTimeout(done, 250)),
   validate: requireWorktree,
   received: receivedPrompt,
@@ -89,6 +96,12 @@ export const runtime: Runtime = {
   inPane: agentInPane,
   timeout: 180_000,
 };
+
+export async function look(io: Runtime): Promise<Observed> {
+  return io.observe ? io.observe() : { sessions: io.sessions() };
+}
+
+const opening = keyedTurns();
 
 function muxFor(io: Runtime, backend: Backend): Multiplexer {
   return multiplexer(backend, io === runtime ? {} : { tmux: io.tmux, zellij: io.zellij });
@@ -103,8 +116,10 @@ function paneExists(target: string, io: Runtime): boolean {
   return !["ended", "launch-error"].includes(inspectHost(target).phase);
 }
 
+const hostInPane = (state: HostState): InPane => ["ended", "launch-error"].includes(state.phase) ? "closed" : "running";
+
 export function agentInPane(target: string, agent: Agent): InPane {
-  if (isHost(target)) return ["ended", "launch-error"].includes(inspectHost(target).phase) ? "closed" : "running";
+  if (isHost(target)) return hostInPane(inspectHost(target));
   let root: number | undefined;
   try { root = multiplexer(backendOf(target)).panePid(target); } catch { return "running"; }
   if (!root) return "closed";
@@ -170,15 +185,17 @@ function launchSpec(request: OpenRequest, dirs?: Plugins, naming: Naming = {}) {
 export async function openSession(request: OpenRequest, io: Runtime = runtime): Promise<Opened> {
   let target = "";
   let record: SessionRecord | undefined;
+  let endTurn: (() => void) | undefined;
   try {
     const cwd = io.validate(request.cwd);
+    endTurn = await opening(taskOf(cwd));
     if (request.resume && /[\r\n|]/.test(request.resume)) throw new Error("the resume reference contains a command separator.");
     if (request.resume && byFile(request.agent)) {
       const agent = savedHarness(request.agent, request.resume);
       request = { ...request, agent, flags: resumeFlags(agent, request.flags) };
     }
     const plugin = harnessFor(request.agent);
-    const before = io.sessions();
+    const before = (await look(io)).sessions;
     const oldPids = new Set(before.filter(s => !s.machine || !isHost(s.address)).map(s => s.pid));
     const resumeId = request.resumeId ?? request.resume;
     if (!request.source) {
@@ -207,7 +224,7 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
     const backend = request.recoveryOf ? "session-host" : io.backend();
     const adapter = adapterFor(backend);
     if (onMachine(cwd) && adapter.kind === "pane" && !adapter.guest) throw new Error(`${cwd} is on another machine; ${backend} does not support guest launches.`);
-    const address = adapter.kind === "run" ? newHostAddress(cwd, backend) : undefined;
+    const address = adapter.kind === "run" ? await newHostAddressAsync(cwd, backend) : undefined;
     const mux = address ? undefined : muxFor(io, backend);
     const exists = mux?.hasSession(name) ?? false;
     const source = request.source?.address;
@@ -235,7 +252,7 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
       if (!record) throw new Error("Could not save the run UUID before launch.");
       target = address;
       request.targeted?.(address);
-      launchHost(address, cwd, spec.argv, spec.env);
+      await launchHostAsync(address, cwd, spec.argv, spec.env);
     } else {
       target = mux!.launch({
         session: name, window: workflowWindowName ?? (exists ? "handoff" : name), cwd, env: {}, command: paneCommand(spec, cwd), alongside: exists, sized: true,
@@ -244,11 +261,14 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
       request.targeted?.(target);
       if (reference) mux!.tag(target, "passe_transcript", reference);
     }
+    endTurn();
     const until = Date.now() + io.timeout;
     let seen = false;
     let pane: InPane = "running";
-    do {
-      const found = io.sessions().find((s) =>
+    for (;;) {
+      const lastLook = Date.now() >= until;
+      const observed = await look(io);
+      const found = observed.sessions.find((s) =>
         (address || !oldPids.has(s.pid)) && s.address === target && taskOf(s.cwd) === cwd && s.agent === request.agent &&
         s.status !== "starting" && (!resumeId || s.sessionId === resumeId) &&
         (!request.source || resumeId || s.sessionId !== request.source.sessionId) &&
@@ -258,11 +278,14 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
         recordFound(record, found, () => request.recoveryOf && reference ? reference : transcriptOf(found), task);
         return { ok: true, session: found, reused: false };
       }
-      pane = io.inPane(target, request.agent);
+      pane = address && io.observe
+        ? hostInPane((record && observed.hostFacts?.[record.id]) ?? await inspectHostAsync(address))
+        : io.inPane(target, request.agent);
       if (pane === "running") seen = true;
       if (pane === "closed" || seen && pane === "absent") break;
+      if (lastLook) break;
       await io.sleep();
-    } while (Date.now() < until);
+    }
     if (address) throw new Error(`${address}: ${hostDetail(inspectHost(address))}. No ready successor was confirmed; the source was not stopped.`);
     if (pane === "closed") throw new Error(`the ${request.agent} agent's pane ${target} closed before it reported ready; the source was not closed.`);
     const screen = stoppedOn(target, io);
@@ -280,7 +303,7 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
     }
     if (!isHost(record?.run.pane)) recordFailed(record, error(e));
     return { ok: false, why: error(e) };
-  }
+  } finally { endTurn?.(); }
 }
 
 function recordSession(request: OpenRequest, session: Session): string | undefined {
@@ -455,7 +478,7 @@ export async function handoffSession(
       cancelPendingStop(source);
       return { ok: true, note: `${result.session.worktree} started on ${result.session.agent}. Passe closes this session once it ends its turn.` };
     }
-    const retired = retire(source, result.session, io);
+    const retired = await retireLater(source, result.session, io);
     if (retired.ok && taskId && (source.agent !== result.session.agent || source.sessionId !== result.session.sessionId)) endSession(taskId, source);
     if (!run) return retired;
     if (retired.ok) run.retired();
@@ -606,18 +629,38 @@ function cancelPendingStop(source: Identity): void {
   if (pending && sameOwner(source, pending)) unask(pending);
 }
 
+function hostHeld(source: Identity, sessions: Session[]): Result | undefined {
+  const live = sessions.find(s => s.address === source.address);
+  if (live && heldForHandoff(live)) return { ok: false, why: "The source has an unanswered request; cleanup is held." };
+}
+
+function hostStopped(source: Identity, target: Session, stopped: boolean): Result {
+  if (!stopped) return { ok: false, why: `The source run ${source.address} has not confirmed exit.` };
+  finishStep(source, "ended", "handed off", { leaving: null });
+  return { ok: true, note: `${target.worktree} handed off to ${target.agent}.` };
+}
+
+async function retireLater(source: Identity, target: Session, io: Runtime, forward = true, observed?: Session[]): Promise<Result> {
+  if (!source.address || source.address === target.address) return retire(source, target, io, forward, observed);
+  cancelPendingStop(source);
+  const sessions = observed ?? (await look(io)).sessions;
+  if (!isHost(source.address)) return retire(source, target, io, forward, sessions);
+  const refused = hostHeld(source, sessions);
+  if (refused) return refused;
+  try { return hostStopped(source, target, await stopHostAsync(source.address)); }
+  catch (e) { return { ok: false, why: error(e) }; }
+}
+
 function retire(source: Identity, target: Session, io: Runtime, forward = true, observed?: Session[]): Result {
   cancelPendingStop(source);
   if (!source.address) return { ok: true, note: `${target.worktree} started on ${target.agent}.` };
   if (isHost(source.address)) {
     if (source.address === target.address) return { ok: false, why: "The source and successor have the same run address." };
-    const live = (observed ?? io.sessions()).find(s => s.address === source.address);
-    if (live && heldForHandoff(live)) return { ok: false, why: "The source has an unanswered request; cleanup is held." };
+    const refused = hostHeld(source, observed ?? io.sessions());
+    if (refused) return refused;
     try {
-      if (!stopHost(source.address)) return { ok: false, why: `The source run ${source.address} has not confirmed exit.` };
+      return hostStopped(source, target, stopHost(source.address));
     } catch (e) { return { ok: false, why: error(e) }; }
-    finishStep(source, "ended", "handed off", { leaving: null });
-    return { ok: true, note: `${target.worktree} handed off to ${target.agent}.` };
   }
   const localTargetPid = target.machine && isHost(target.address) ? undefined : target.pid;
   const live = (observed ?? io.sessions()).find(s => matches(s, source) && s.pid !== localTargetPid);
@@ -656,17 +699,17 @@ export type WorkflowTransitions = {
   advance(round: string, index: number, source: Session): Promise<Result>;
 };
 
-export function retireRecorded(round: string, source: Identity, target: Session, forward: boolean): Result {
-  const observed = runtime.sessions();
+export async function retireRecorded(round: string, source: Identity, target: Session, forward: boolean): Promise<Result> {
+  const observed = (await look(runtime)).sessions;
   const successor = observed.find(s => sameRun(s, target) && s.status !== "starting" && (!isHost(s.address) || s.host?.phase === "ready"));
   if (!successor || !workflowsInUse()?.workflows.canRetire(round, source, successor, workflowsApi())) {
     return { ok: false, why: "The workflow handoff changed; no session was stopped." };
   }
   if (source.address && isHost(source.address) && !observed.some(s => sameRun(s, source))) {
-    const state = inspectHost(source.address);
+    const state = await inspectHostAsync(source.address);
     if (state.phase !== "ended" && state.phase !== "launch-error") return { ok: false, why: "The source session could not be verified; it was not stopped." };
   }
-  return retire(source, successor, runtime, forward, observed);
+  return retireLater(source, successor, runtime, forward, observed);
 }
 
 function sameRun(session: Identity, owner?: Identity): boolean {
@@ -674,7 +717,7 @@ function sameRun(session: Identity, owner?: Identity): boolean {
 }
 
 export async function advanceRecorded(round: string, index: number, source: Session): Promise<Result> {
-  const live = runtime.sessions().find(s => sameRun(s, source));
+  const live = (await look(runtime)).sessions.find(s => sameRun(s, source));
   if (!live || heldForAnswer(live) || !betweenTurns(live)) return { ok: false, why: "The session is no longer ready for that handoff." };
   return handoffSession(live, { advance: true, expectedPhase: { round, index } });
 }

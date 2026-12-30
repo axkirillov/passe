@@ -40,6 +40,7 @@ const scan = () => lineOf({ ...machine, args: [] });
 try {
   mkdirSync(workflowsDir(), { recursive: true });
   plantWorkflows(workflowsDir());
+  host.allocateAsync = host.launchAsync = undefined;
   host.allocate = () => hostAddress(randomUUID());
   host.inspect = pane => states.get(pane)!;
   for (const [withWorkflow, end] of [[false, false], [true, false], [false, true], [true, true]]) {

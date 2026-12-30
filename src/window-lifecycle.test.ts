@@ -113,6 +113,8 @@ try {
   const rehearsed = await jobs.startTask({ request: "Fix passe error: probe", worktree: "fix-probe", repo });
   assert.deepEqual(rehearsed, { ok: false, why: "a round with a private RELAY_QUEUE_DIR does not start a real session." });
   assert.deepEqual(completed.map(r => [r.action, r.outcome]), [["start", "ok"], ["open", "ok"], ["open", "refused"], ["close", "refused"], ["close", "ok"], ["startTask", "refused"]]);
+  assert.match(completed[3].why ?? "", /request to end it changed/);
+  assert.equal(completed[4].why, undefined);
 } finally { jobs.stop(); rmSync(home, { recursive: true, force: true }); }
 console.log("ok   a blocking task launch leaves the input thread free, and a wake still checks the exact live session");
 console.log("ok   parking a session that is slow to stop leaves the input thread free and settles once, after the exit is confirmed");

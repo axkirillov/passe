@@ -18,6 +18,7 @@ import { endSession, rememberSession } from "./task-history.ts";
 import { chased, forget as forgetRequest, keyOf, noted, noteText, pendingRequest, read as readRequest, sameOwner, unask, waiting, type EndsTask, type Parked, type Stalled } from "./parked.ts";
 import { askingFor, logOr, running, transcriptOr, workflowHandedTo } from "./parking.ts";
 import type { Places } from "./repo-places.ts";
+import { closeAnswered, closeHeldBack } from "./close-retry.ts";
 import { closeNoted, closeSession, isWorktree, removeTree, type CloseNoted } from "./teardown.ts";
 import { landed, sizeOf, type SendLater, type Sent } from "./send.ts";
 import { abandonStep, beginStep, currentStop, discardStop, finishStep, noteStep, pendingProcessAlive, requestStop, type HostFacts } from "./record-steps.ts";
@@ -230,6 +231,7 @@ async function settleOne(
     return { request: still, ended: false, result: { ok: false, why: `${one.worktree} ended before it ran passe archive; it was not ${still.binned ? "closed" : "archived"}.` } };
   }
 
+  if (live && closeHeldBack(one, now())) return undefined;
   let ended: boolean | undefined;
   let facts = hostFacts;
   settling.add(one.key);
@@ -237,6 +239,7 @@ async function settleOne(
     ...(live ? {
       close: async () => {
         const done = await close(live, one);
+        closeAnswered(one, done.ok, now());
         if (one.recordId && done.exit) facts = { ...hostFacts, [one.recordId]: done.exit };
         return done;
       },
