@@ -334,7 +334,21 @@ try {
   assert.equal(restingRecord.archivedAt, 1_800_000_000_000);
   assert.ok(restingRecord.stash);
   assert.equal(quiet(main, "rev-parse", "--verify", restingRecord.stashRef!), true);
+  assert.equal(fromParked.ok && fromParked.left, undefined);
   console.log("ok   a parked session is archived at once, with its parking note");
+
+  const twinned = tree("twinned");
+  const twin = join(home, "twin");
+  at(main, "worktree", "add", "--force", twin, "feat/twinned");
+  parkedAs(twinned, "sid-twinned");
+  stamp(keyOf(twinned), 2_000);
+  noted(keyOf(twinned), "Parked with its branch in use elsewhere.\n");
+  const withLeftover = await archiveParked(readRequest(keyOf(twinned))!);
+  assert.ok(withLeftover.ok, withLeftover.ok ? "" : withLeftover.why);
+  assert.match(withLeftover.note, /its worktree is gone, but /);
+  assert.deepEqual([withLeftover.left, withLeftover.quiet], [true, undefined], "a branch left behind is marked, not quiet");
+  at(main, "worktree", "remove", "--force", twin);
+  console.log("ok   an archive that leaves its branch behind says so");
 
   const withModule = tree("with-module", false);
   const nested = join(withModule, "vendor", "module");

@@ -1,4 +1,4 @@
-export type Result = { ok: true; note: string; awaitsNote?: true; quiet?: true } | { ok: false; why: string; uncertain?: true };
+export type Result = { ok: true; note: string; awaitsNote?: true; quiet?: true; left?: true } | { ok: false; why: string; uncertain?: true };
 
 export type PluginSession = {
   agent: string;

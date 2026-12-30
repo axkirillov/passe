@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { endedWithProblem, notDone, underway } from "./actions.ts";
 
 const text = readFileSync(new URL("./main.ts", import.meta.url), "utf8");
 const source = ts.createSourceFile("main.ts", text, ts.ScriptTarget.Latest, true);
@@ -9,11 +10,11 @@ const listeners: string[] = [];
 function visit(node: ts.Node) {
   if (ts.isCallExpression(node) && node.expression.getText(source) === "ipcMain.on"
     && ["\"activity:say\"", "\"worktrees:activity\"", "\"activity:take\"", "\"activity:dismiss\""].includes(node.arguments[0]?.getText(source) ?? "")) listeners.push(node.getText(source));
-  if (ts.isFunctionDeclaration(node) && ["sayActivity", "post", "runActivityHook", "resolveFirst", "announced", "eachActivityPlugin"].includes(node.name?.text ?? "")) listeners.push(node.getText(source));
+  if (ts.isFunctionDeclaration(node) && ["sayActivity", "post", "runActivityHook", "resolveFirst", "announced", "eachActivityPlugin", "showLeftover", "finishDone"].includes(node.name?.text ?? "")) listeners.push(node.getText(source));
   ts.forEachChild(node, visit);
 }
 visit(source);
-assert.equal(listeners.length, 10);
+assert.equal(listeners.length, 12);
 const handlers = new Map<string, (...args: any[]) => void>();
 const line = {};
 const trees = {};
@@ -36,7 +37,7 @@ const pluginActivityApi = {
   post: (update: unknown) => sent.push(["line:activity", update]),
 };
 const stderrLines: string[] = [];
-const vmApi = runInNewContext(ts.transpileModule(listeners.join(";\n") + ";\n({ post, announced })", {
+const vmApi = runInNewContext(ts.transpileModule(listeners.join(";\n") + ";\n({ post, announced, showLeftover, finishDone })", {
   compilerOptions: { target: ts.ScriptTarget.ES2022 },
 }).outputText, {
   ipcMain: { on: (name: string, handler: (...args: any[]) => void) => handlers.set(name, handler) },
@@ -46,6 +47,7 @@ const vmApi = runInNewContext(ts.transpileModule(listeners.join(";\n") + ";\n({ 
   randomUUID: () => "notice-one",
   activities: { hooks: () => activityHooks },
   pluginActivityApi,
+  endedWithProblem, notDone, underway, finishedDone: new Set<string>(), recordDone: async () => {},
   errorsWorked: { show: (update: unknown) => sent.push(["line:activity", update]), dismissed: (id: string) => hookEvents.push(`closed:${id}`) },
   reloadActivityPlugins: () => assert.fail("a press uses the plugins already loaded"),
   updateOffers: new Map([["update:local", "local"]]),
@@ -116,6 +118,24 @@ assert.equal(sent.length, 2, "a plugin can hide a notice that passe announces it
 activityHooks.pop();
 vmApi.announced({ ok: true, note: "tree is waking" });
 assert.deepEqual([sent[2][0], sent[2][1].title, sent.pop()![1].detail], ["line:activity", "Done", "tree is waking"]);
+const kept = { ok: true, note: "tree is archived; its worktree is gone, but its branch is in use", left: true };
+const shown = () => { const { state, title, target, detail } = sent.pop()![1]; return { state, title, target, detail }; };
+const problem = { state: "attention", title: endedWithProblem, target: "tree", detail: kept.note };
+assert.equal(vmApi.showLeftover("tree", kept).quiet, true, "the row menu adds no second card");
+assert.deepEqual(shown(), problem, "something left behind stays until dismissed");
+const clean = { ok: true, note: "tree is archived", quiet: true };
+assert.equal(vmApi.showLeftover("tree", clean), clean);
+assert.equal(sent.length, 2, "a clean ending posts nothing");
+vmApi.finishDone({ worktree: "tree" }, true, kept);
+assert.deepEqual(shown(), problem, "an archive from the row menu reports what it left");
+vmApi.finishDone({ worktree: "tree" }, true, clean);
+assert.equal(sent.length, 2);
+const ending = { worktree: "tree", endsTask: { activity: "end-one", session: { cwd: "/tree", worktree: "tree" } } };
+vmApi.finishDone(ending, true, kept);
+assert.equal(sent.at(-1)![1].id, "end-one");
+assert.deepEqual(shown(), problem, "the Done card's own item becomes the problem");
+vmApi.finishDone(ending, true, clean);
+assert.equal(shown().state, "success");
 const report = handlers.get("worktrees:activity")!;
 const update = { id: "cleanup", title: "Cleanup", state: "running" };
 report({ sender: trees }, update);

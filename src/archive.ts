@@ -323,6 +323,7 @@ async function takeAway(one: Leaving, now: () => number, ending: Ending, places?
       return {
         ok: true,
         note: `Closed ${one.worktree}; its worktree was already gone and its repository could not be found, so nothing was archived.`,
+        left: true,
       };
     }
     ending.abandon();
@@ -401,7 +402,7 @@ async function takeAway(one: Leaving, now: () => number, ending: Ending, places?
   if (historyError) return { ok: false, why: `${one.worktree} is ${verb}, but task history could not be updated: ${historyError}` };
   if (ending.binned) {
     return left
-      ? { ok: true, note: `Closed ${one.worktree} — in the bin for ${binDays} days, but ${left}` }
+      ? { ok: true, note: `Closed ${one.worktree} — in the bin for ${binDays} days, but ${left}`, left: true }
       : { ok: true, note: `Closed ${one.worktree} — in the bin for ${binDays} days.`, quiet: true };
   }
   if (held.state.admin) return { ok: true, note: `${one.worktree} is archived. Its original path is free; its checkout, branch and submodule work are kept together.`, quiet: true };
@@ -409,7 +410,7 @@ async function takeAway(one: Leaving, now: () => number, ending: Ending, places?
     return { ok: true, note: `${one.worktree} is archived; its worktree was already gone.`, quiet: true };
   }
   return left
-    ? { ok: true, note: `${one.worktree} is archived; its worktree is gone, but ${left}` }
+    ? { ok: true, note: `${one.worktree} is archived; its worktree is gone, but ${left}`, left: true }
     : { ok: true, note: `${one.worktree} is archived; its worktree and its branch are gone.`, quiet: true };
 }
 

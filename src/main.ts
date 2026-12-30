@@ -53,7 +53,7 @@ import { front } from "./front.ts";
 import { waiting, waitingPage, waitingSteps, type StopAsk } from "./waiting.ts";
 import { initWaiting } from "./waiting-load.ts";
 import { waitingSend } from "./waiting-host.ts";
-import { cardOf, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
+import { cardOf, endedWithProblem, notDone, readyOf, underway, type Card, type Lifecycle, type Ready, type Step } from "./actions.ts";
 import { restartFor, restartWords, waitingFor, withRestart, type Act, type Item, type Restart } from "./rowmenu.ts";
 import { commandOf, headless, round, speak, type Reading, type Seen } from "./headless.ts";
 import { answerGap, chromeRestarted, cutOff, due, keep, restarted, sessionResumeCommand } from "./restarts.ts";
@@ -2346,7 +2346,6 @@ function main() {
           return tell("attention", words.failed, done.why);
         }
         tell("success", words.title, done.note);
-        sayActivity(done.note, false, false);
       })
       .catch((e: unknown) => tell("attention", words.failed, e instanceof Error ? e.message : String(e)))
       .finally(() => {
@@ -2832,7 +2831,6 @@ function main() {
       if (done && !done.ok) return tell("attention", notDone(act, done), done.why);
       const note = done && "note" in done ? done.note : undefined;
       tell(done && "awaitsNote" in done && done.awaitsNote ? "running" : "success", underway[act], note ?? "Finished.");
-      if (note) sayActivity(note, false, false);
     } catch (e) {
       tell("attention", notDone(act), e instanceof Error ? e.message : String(e));
     } finally {
@@ -4782,14 +4780,23 @@ function main() {
     return ended;
   }
 
+  function showLeftover(target: string, result: Result): Result {
+    if (!result.ok || !result.left) return result;
+    post({ id: randomUUID(), state: "attention", title: endedWithProblem, target, detail: result.note, error: stableError("ended", result.note) });
+    return { ...result, quiet: true };
+  }
+
   function finishDone(request: Parked, ended: boolean, result: Result) {
     const ends = request.endsTask;
-    if (!ends) return;
-    const target = ends.session.named ?? ends.session.worktree;
-    if (ended) void recordDone(ends.session, ends.task);
-    if (!ends.activity) return;
+    const target = ends ? ends.session.named ?? ends.session.worktree : request.worktree;
+    if (ended && ends) void recordDone(ends.session, ends.task);
+    if (!ends?.activity) {
+      if (ended) showLeftover(target, result);
+      return;
+    }
     finishedDone.add(ends.activity);
-    if (ended) post({ id: ends.activity, state: "success", title: underway.done, target, detail: result.ok ? result.note : result.why, ...(result.ok && result.quiet ? { quiet: true as const } : {}) });
+    if (ended && (!result.ok || result.left)) post({ id: ends.activity, state: "attention", title: endedWithProblem, target, detail: result.ok ? result.note : result.why, error: `ended:${ends.session.cwd}` });
+    else if (ended) post({ id: ends.activity, state: "success", title: underway.done, target, detail: result.ok ? result.note : result.why, ...(result.ok && result.quiet ? { quiet: true as const } : {}) });
     else post({ id: ends.activity, state: "attention", title: notDone("done"), target, detail: result.ok ? result.note : result.why, error: `done:${ends.session.cwd}` });
   }
 
@@ -4863,7 +4870,8 @@ function main() {
       return { ok: true };
     }
     await recordDone(found, task);
-    post({ id, state: "success", title: underway.done, target, detail: ended.note, ...(ended.quiet ? { quiet: true as const } : {}) });
+    if (ended.left) post({ id, state: "attention", title: endedWithProblem, target, detail: ended.note, error: `ended:${found.cwd}` });
+    else post({ id, state: "success", title: underway.done, target, detail: ended.note, ...(ended.quiet ? { quiet: true as const } : {}) });
     return { ok: true };
   }
 
@@ -4925,12 +4933,9 @@ function main() {
       return { ok: false, why: "that session is not parked any more." };
     }
     const done = await underWay(record.key, underway.archive, record.worktree, () => archiveParked(record).catch(error => ({ ok: false as const, why: String(error) })));
-    if (!done.ok) {
-      process.stderr.write(`passe: ${done.why}\n`);
-      post({ id: randomUUID(), state: "attention", title: "Session was not archived", target: record.worktree, detail: done.why, error: `archive:${record.key}` });
-    }
+    if (!done.ok) process.stderr.write(`passe: ${done.why}\n`);
     refresh();
-    return done;
+    return showLeftover(record.worktree, done);
   }
 
   function scheduledSession(key: unknown, who?: { agent: unknown; sessionId: unknown }): Parked | undefined {
@@ -4984,14 +4989,13 @@ function main() {
         if (!done.ok && "failedWake" in done) return post({ id, state: "attention", title: "", gone: true });
         if (!done.ok) return tell("attention", "It was not woken", done.why);
         tell("success", "Waking", done.note);
-        sayActivity(done.note, false, false);
       })
       .catch((e: unknown) => tell("attention", "It was not woken", e instanceof Error ? e.message : String(e)))
       .finally(() => {
         wakingKeys.delete(record.key);
         openWake();
       });
-    return { ok: true, note: `${record.worktree} is waking.` };
+    return { ok: true, note: `${record.worktree} is waking.`, quiet: true };
   }
 
   function redrawn(): Promise<void> {
