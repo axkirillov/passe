@@ -8,18 +8,21 @@ export type Assigned = { key: string; summary: string; url: string; type?: strin
 export type Ledger = Record<string, string>;
 export type Plan = { add: Assigned[]; drop: { key: string; item?: string }[]; mark: { item: string; text: string }[] };
 export type Synced = { added: string[]; removed: string[]; underway: string[]; marked: string[]; blockedChanged: boolean; orderMoved: boolean };
-export type Syncing = { jql: string; flaggedJql: string; blockedFile: string; sprintJql: string; firstJql: string; started?: string[]; run?: RunTwg; site: string; inbox: Store; file: string; sprintFile: string; firstFile: string; now?: number };
+export type Syncing = { keepEdited?: boolean; jql: string; flaggedJql: string; blockedFile: string; sprintJql: string; firstJql: string; started?: string[]; run?: RunTwg; site: string; inbox: Store; file: string; sprintFile: string; firstFile: string; now?: number };
 
 const pageSize = 100;
 const mostPages = 50;
 
 export async function assigned(jql: string, run: RunTwg, site: string, links = false): Promise<Assigned[]> {
   const found = new Map<string, Assigned>();
+  const cursors = new Set<string>();
   let after: string | undefined;
   for (let page = 0; page < mostPages; page++) {
     const reply = parseReply(await run(["jira", "workitem", "query", "--jql", jql, "--fields", links ? "summary,issuetype,issuelinks" : "summary,issuetype", "--limit", String(pageSize), ...(after ? ["--after", after] : [])]), site);
     for (const one of reply.issues) found.set(one.key, one);
-    if (!reply.next || reply.next === after) return [...found.values()];
+    if (!reply.next) return [...found.values()];
+    if (cursors.has(reply.next)) throw new Error("Jira repeated a page cursor. The inbox was left alone.");
+    cursors.add(reply.next);
     after = reply.next;
   }
   throw new Error(`Jira listed more than ${pageSize * mostPages} tickets; the inbox was left alone.`);
@@ -33,6 +36,7 @@ function parseReply(text: string, site: string): { issues: Assigned[]; next?: st
   if (!Array.isArray(issues)) throw new Error("twg replied without data.issues.");
   const page = (said as { pageInfo?: { hasNextPage?: unknown; nextCursor?: unknown } }).pageInfo;
   const next = page?.hasNextPage === true && typeof page.nextCursor === "string" && page.nextCursor ? page.nextCursor : undefined;
+  if (page?.hasNextPage === true && !next?.trim()) throw new Error("Jira omitted the next page cursor. The inbox was left alone.");
   return { issues: issues.flatMap((issue) => assignedOf(issue, site)), next };
 }
 
@@ -85,7 +89,7 @@ export function plan(tickets: Assigned[], items: InboxItem[], ledger: Ledger, st
   const byId = new Map(items.map((item) => [item.id, item]));
   const unmarked = (ticket: Assigned) => {
     const item = byId.get(ledger[ticket.key] ?? "");
-    return item && ticket.type && item.text === itemText({ ...ticket, type: undefined }) ? [{ item: item.id, text: itemText(ticket) }] : [];
+    return item && item.editedAt === undefined && ticket.type && item.text === itemText({ ...ticket, type: undefined }) ? [{ item: item.id, text: itemText(ticket) }] : [];
   };
   return {
     add: waiting.filter((one) => !Object.hasOwn(ledger, one.key) && !named.has(one.key)).reverse(),
@@ -116,22 +120,28 @@ export function readKeys(file: string): string[] {
   }
 }
 
-export function withdraw(key: string, inbox: Store, file: string): boolean {
+export function withdraw(key: string, inbox: Store, file: string, keepEdited = true): boolean {
   const ledger = readLedger(file);
-  if (Object.hasOwn(ledger, key)) return inbox.remove(ledger[key]!);
+  if (Object.hasOwn(ledger, key)) {
+    const id = ledger[key]!;
+    if (!id) return false;
+    if (!keepEdited || inbox.list().find(item => item.id === id)?.editedAt === undefined) return inbox.remove(id, keepEdited);
+  }
   ledger[key] = "";
   writeLedger(ledger, file);
   return false;
 }
 
-export async function syncInbox({ jql, flaggedJql, blockedFile, sprintJql, firstJql, started = [], run = runTwg, site, inbox, file, sprintFile, firstFile, now = Date.now() }: Syncing): Promise<Synced> {
+export async function syncInbox({ keepEdited = true, jql, flaggedJql, blockedFile, sprintJql, firstJql, started = [], run = runTwg, site, inbox, file, sprintFile, firstFile, now = Date.now() }: Syncing): Promise<Synced> {
   const tickets = await assigned(jql, run, site, true);
   const flagged = new Set((await assigned(flaggedJql, run, site)).map(ticket => ticket.key));
   const blocked = tickets.filter(ticket => ticket.blocked || flagged.has(ticket.key)).map(ticket => ticket.key).sort();
   const sprint = (await assigned(sprintJql, run, site)).map((one) => one.key);
   const first = (await assigned(firstJql, run, site)).map((one) => one.key);
   const ledger = readLedger(file);
-  const planned = plan(tickets, inbox.list(), ledger, started);
+  const items = inbox.list();
+  const edited = new Set(items.filter(item => item.editedAt !== undefined).map(item => item.id));
+  const planned = plan(tickets, items, ledger, started);
   const added: string[] = [];
   const removed: string[] = [];
   const underway: string[] = [];
@@ -140,7 +150,7 @@ export async function syncInbox({ jql, flaggedJql, blockedFile, sprintJql, first
     added.push(ticket.key);
   });
   for (const { key, item } of planned.drop) {
-    if (item && inbox.remove(item)) (started.includes(key) ? underway : removed).push(key);
+    if (item && !(keepEdited && edited.has(item)) && inbox.remove(item, keepEdited)) (started.includes(key) ? underway : removed).push(key);
     delete ledger[key];
   }
   const marked = planned.mark.flatMap(({ item, text }) => (inbox.rewrite(item, text) ? [item] : []));

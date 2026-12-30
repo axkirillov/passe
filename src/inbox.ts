@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import type { InboxItem } from "./inbox-item.ts";
 import { inboxDir } from "./paths.ts";
+import { lockFolder } from "./folder-lock.ts";
 import { atomic } from "./atomic.ts";
 
 export { titleOf, type InboxItem } from "./inbox-item.ts";
@@ -40,26 +41,53 @@ export function add(text: string, dir = inboxDir(), now = new Date()): InboxItem
   return item;
 }
 
+export function reserveItem(id: string, dir = inboxDir()) {
+  const missing = () => new Error(`there is no inbox item ${id}.`);
+  if (!idShape.test(id) || !existsSync(dir)) throw missing();
+  const release = lockFolder(dir, `.${id}.lock`, "An operation on this inbox item");
+  const item = read(id, dir);
+  if (!item) {
+    release();
+    throw missing();
+  }
+  return {
+    item,
+    release,
+    consume() {
+      try { rmSync(join(dir, `${id}.json`)); }
+      finally { release(); }
+    },
+  };
+}
+
 export function edit(id: string, text: string, dir = inboxDir(), now = Date.now()): InboxItem {
   const body = text.trim();
   if (!body) throw new Error("an inbox item needs some text.");
-  const prior = read(id, dir);
-  if (!prior) throw new Error(`there is no inbox item ${id}.`);
-  const item = { ...prior, text: body, editedAt: now };
-  write(item, dir);
-  return item;
+  const reserved = reserveItem(id, dir);
+  try {
+    const item = { ...reserved.item, text: body, editedAt: now };
+    write(item, dir);
+    return item;
+  } finally { reserved.release(); }
 }
 
 export function rewrite(id: string, text: string, dir = inboxDir()): boolean {
-  const prior = read(id, dir);
-  if (!prior) return false;
-  write({ ...prior, text }, dir);
-  return true;
+  if (!read(id, dir)) return false;
+  const reserved = reserveItem(id, dir);
+  try {
+    write({ ...reserved.item, text }, dir);
+    return true;
+  } finally { reserved.release(); }
 }
 
-export function remove(id: string, dir = inboxDir()): boolean {
+export function remove(id: string, dir = inboxDir(), keepEdited = false): boolean {
   if (!read(id, dir)) return false;
-  rmSync(join(dir, `${id}.json`), { force: true });
+  const reserved = reserveItem(id, dir);
+  if (keepEdited && reserved.item.editedAt !== undefined) {
+    reserved.release();
+    return false;
+  }
+  reserved.consume();
   return true;
 }
 

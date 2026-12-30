@@ -41,7 +41,12 @@ try {
   const begun: string[] = [];
   const refused = run(["start", kept], (text) => { begun.push(text); return { ok: false, why: "choose a supported model and effort." }; });
   check("a start that does not begin keeps the item", [refused.code, begun, run([]).lines], ["fix the feed did not start: choose a supported model and effort.", ["fix the feed"], [`${kept}  fix the feed`]]);
-  const started = run(["start", kept], (_text, take) => { take(); return { ok: true, dir: "/tasks/fix" }; });
+  const failed = run(["start", kept], () => {
+    check("a second start cannot claim the item", String(run(["start", kept], () => ({ ok: true, dir: "duplicate" })).code).includes("already running"), true);
+    return { ok: false, dir: "/tasks/fix", why: "launch failed" };
+  });
+  check("launch failure preserves the item and names the task", [failed.code, run([]).lines], ["fix the feed did not start: launch failed Check /tasks/fix before retrying.", [`${kept}  fix the feed`]]);
+  const started = run(["start", kept], () => ({ ok: true, dir: "/tasks/fix" }));
   check("a started item leaves the inbox and names its task", [started.code, started.lines, run([]).lines], [0, ["started fix the feed; its task is /tasks/fix"], []]);
   check("starting a missing item is refused", run(["start", kept]).code, `there is no inbox item ${kept}.`);
 

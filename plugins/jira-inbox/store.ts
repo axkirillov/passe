@@ -6,7 +6,7 @@ export type InboxItem = { id: string; text: string; addedAt: number; editedAt?: 
 export type Store = {
   list(): InboxItem[];
   add(text: string, at: number): InboxItem;
-  remove(id: string): boolean;
+  remove(id: string, keepEdited?: boolean): boolean;
   rewrite(id: string, text: string): boolean;
 };
 

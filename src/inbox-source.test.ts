@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { inboxContext, orderedInbox, sourceCache } from "./inbox-sources.ts";
-import { takeFromInbox } from "./inbox-take.ts";
+import { edit, reserveItem } from "./inbox.ts";
+import { finishInboxLaunch } from "./inbox-take.ts";
 import { installPlugins, listInstalledPlugins, removePlugin } from "./plugin-install.ts";
 
 const home = mkdtempSync(join(tmpdir(), "passe-inbox-source-"));
@@ -18,7 +19,7 @@ try {
   const note = inbox.add("my note", Date.now());
   const manual = inbox.add("TASK-25", Date.now());
   assert.deepEqual(await installed(), []);
-  assert.deepEqual(takeFromInbox("TASK-23", undefined, undefined, await installed()), { changed: false });
+  assert.deepEqual(finishInboxLaunch(true, "TASK-23", undefined, undefined, await installed()), { changed: false });
   assert.equal(existsSync(ledger), false);
 
   const [plugin] = installPlugins(join(import.meta.dirname, "../plugins/jira-inbox"));
@@ -51,11 +52,19 @@ console.log(JSON.stringify({data: {issues: keys.map(key => ({ key, summary: "tas
   assert.equal(mirrored.text, "---\ntype: Bug\n---\nTASK-21 task\nhttps://example.atlassian.net/browse/TASK-21");
   assert.deepEqual(orderedInbox(inbox.list(), sources, context).map(({ id, onTop }) => [id, !!onTop]), [[manual.id, true], [mirrored.id, true], [note.id, false]]);
   assert.deepEqual(orderedInbox(inbox.list(), sources, context).filter(item => item.blocked).map(item => item.id), [mirrored.id]);
-  assert.deepEqual(takeFromInbox("TASK-21", undefined, undefined, sources), { changed: true });
+  const held = reserveItem(mirrored.id);
+  const original = readFileSync(ledger, "utf8");
+  assert.throws(() => edit(mirrored.id, "overwrite"), /already running/);
+  assert.throws(() => inbox.remove(mirrored.id), /already running/);
+  assert.deepEqual(finishInboxLaunch(false, "TASK-21", held, undefined, sources), { changed: false });
+  assert.equal(readFileSync(ledger, "utf8"), original);
+  assert.ok(inbox.list().some(item => item.id === mirrored.id));
+  edit(mirrored.id, "my notes");
+  assert.deepEqual(finishInboxLaunch(true, "TASK-21", reserveItem(mirrored.id), undefined, sources), { changed: true });
   removePlugin("jira-inbox");
   const record = readFileSync(ledger, "utf8");
   assert.deepEqual(await installed(), []);
-  takeFromInbox("TASK-77", manual.id, undefined, await installed());
+  finishInboxLaunch(true, "TASK-77", reserveItem(manual.id), undefined, await installed());
   assert.deepEqual(inbox.list(), [note]);
   assert.equal(readFileSync(ledger, "utf8"), record);
 } finally { rmSync(home, { recursive: true, force: true }); }

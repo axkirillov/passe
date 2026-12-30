@@ -1,23 +1,22 @@
 import { defaultHarness } from "./models.ts";
 import { markedWorkflow } from "./condition.ts";
-import { add, edit, list, read, remove, titleOf } from "./inbox.ts";
+import { add, edit, list, reserveItem, remove, titleOf } from "./inbox.ts";
 import type { Sources } from "./inbox-sources.ts";
-import { takeFromInbox } from "./inbox-take.ts";
+import { finishInboxLaunch } from "./inbox-take.ts";
 import { acceptTask, runTask, type Started } from "./task.ts";
 
 const usage = "usage: passe inbox [list] | add <text> | edit <id> <text> | remove <id> | start <id>";
 
-export type Begin = (text: string, take: () => unknown) => Started;
+export type Begin = (text: string) => Started;
 
 export function startedOn(text: string, workflows: readonly { name: string }[] = []): { workflow: string } | string {
   const workflow = markedWorkflow(workflows, text);
   return workflow ? { workflow } : defaultHarness();
 }
 
-export function beginTask(text: string, take: () => unknown, workflows: readonly { name: string }[] = []): Started {
+export function beginTask(text: string, workflows: readonly { name: string }[] = []): Started {
   const accepted = acceptTask(text, startedOn(text, workflows), "inbox-cli");
   if (!accepted.ok) return accepted;
-  take();
   return runTask(accepted);
 }
 
@@ -45,11 +44,21 @@ export function inboxFromCli(args: string[], dir?: string, say: (line: string) =
       return 0;
     case "start": {
       if (rest.length !== 1) throw new Error(usage);
-      const item = read(rest[0]!, dir);
-      if (!item) throw new Error(`there is no inbox item ${rest[0]}.`);
-      const started = begin(item.text, () => takeFromInbox(item.text, item.id, dir, sources));
-      if (!started.ok) throw new Error(`${titleOf(item)} did not start: ${started.why}`);
-      say(`started ${titleOf(item)}; its task is ${started.dir}`);
+      const reservation = reserveItem(rest[0]!, dir);
+      const { item } = reservation;
+      try {
+        const started = begin(item.text);
+        if (!started.ok) {
+          const recovery = started.dir ? ` Check ${started.dir} before retrying.` : "";
+          throw new Error(`${titleOf(item)} did not start: ${started.why}${recovery}`);
+        }
+        try {
+          finishInboxLaunch(started.ok, item.text, reservation, dir, sources);
+        } catch (error) {
+          throw new Error(`Task started at ${started.dir}, but the inbox could not be updated: ${error}`);
+        }
+        say(`started ${titleOf(item)}; its task is ${started.dir}`);
+      } finally { reservation.release(); }
       return 0;
     }
     default:

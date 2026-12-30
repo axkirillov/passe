@@ -354,7 +354,7 @@ export type InboxItem = { id: string; text: string; addedAt: number; editedAt?: 
 export type Inbox = {
   list(): InboxItem[];
   add(text: string, timestampMs: number): InboxItem;
-  remove(id: string): boolean;
+  remove(id: string, keepEdited?: boolean): boolean;
   rewrite(id: string, text: string): boolean;
 };
 export type InboxContext = { taskHome: string; inbox: Inbox };
