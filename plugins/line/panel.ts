@@ -2,7 +2,7 @@ import { ago, rig } from "../../ui/src/say.ts";
 import { relativeTime } from "../../ui/src/relative-time.ts";
 import { createLineMenu } from "./menu.ts";
 import { profile } from "../../src/harness-models.ts";
-import { makerMark, makerOf, harnessMark } from "./maker.ts";
+import { makerMark, makerOf, harnessMark } from "../../ui/src/maker.ts";
 import { idleDetail, requestDetail } from "../../src/line-detail.ts";
 import { createChips, selectChip } from "./chips.ts";
 import { createFilterBar } from "./filter-bar.ts";

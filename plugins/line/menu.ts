@@ -268,7 +268,7 @@ export function createLineMenu(
     entry.placeholder = "What should it know or do?";
     entry.setAttribute("aria-label", "Message for the session");
     entry.addEventListener("input", () => { drafts.set(parked.key, entry.value); });
-    showField(entry, "Sent with the parked note. ↵ wakes, ⇧↵ adds a line.", "Wake", () => void wakeWith(parked, action, entry.value));
+    showField(entry, "Sent with the parked note. ↩ wakes, ⇧↩ adds a line.", "Wake", () => void wakeWith(parked, action, entry.value));
   }
 
   function showField(entry: HTMLInputElement | HTMLTextAreaElement, words: string, label: string, run: () => void) {

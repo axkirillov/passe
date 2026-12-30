@@ -304,10 +304,10 @@ function render(): void {
     quiet.setAttribute("data-hidden", "");
     panel.removeAttribute("data-hidden");
     panel.replaceChildren(...askedLot(lot));
-    act.replaceChildren(kbd("⌃⇧D"), span(going ? stopping ? " stopping after this one" : " stop after this one" : " tear them down"));
+    act.replaceChildren(span(going ? stopping ? "stopping after this one" : "stop after this one" : "tear them down"), " ", kbd("⌃⇧D"));
     act.className = "does";
     move.setAttribute("data-hidden", "");
-    back.replaceChildren(kbd("esc"), span(going ? " close — cleanup continues" : " back"));
+    back.replaceChildren(span(going ? "close — cleanup continues" : "back"), " ", kbd("esc"));
     shownCount.textContent = going ? `${gone()} of ${lot.length} torn down` : "";
     return;
   }
@@ -317,19 +317,19 @@ function render(): void {
     quiet.setAttribute("data-hidden", "");
     panel.removeAttribute("data-hidden");
     panel.replaceChildren(...asked(asking));
-    act.replaceChildren(kbd("⌃D"), span(going ? " tearing it down" : " tear it down"));
+    act.replaceChildren(span(going ? "tearing it down" : "tear it down"), " ", kbd("⌃D"));
     act.className = "does";
     move.setAttribute("data-hidden", "");
-    back.replaceChildren(kbd("esc"), span(going ? " close — cleanup continues" : " back"));
+    back.replaceChildren(span(going ? "close — cleanup continues" : "back"), " ", kbd("esc"));
     shownCount.textContent = "";
     return;
   }
 
   panel.setAttribute("data-hidden", "");
-  act.replaceChildren(kbd("⌃D"), span(" tear down"));
+  act.replaceChildren(span("tear down"), " ", kbd("⌃D"));
   act.className = "";
   move.removeAttribute("data-hidden");
-  back.replaceChildren(kbd("esc"), span(" close"));
+  back.replaceChildren(span("close"), " ", kbd("esc"));
 
   const any = matched.length > 0;
   list.toggleAttribute("data-hidden", !any);
