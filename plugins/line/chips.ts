@@ -1,6 +1,8 @@
+import { stateMark } from "./marks.ts";
+
 export type Chips<T extends string> = {
   set(selected: ReadonlySet<T>): void;
-  label(value: T, words: string, hasMenu: boolean): void;
+  label(value: T, words: string, count: number | undefined, hasMenu: boolean): void;
   offer(values: T[]): void;
   keys(assigned: Partial<Record<T, string>>): void;
   dispose(): void;
@@ -23,8 +25,15 @@ export function createStateChip() {
   chip.title = selectionHint;
   const text = document.createElement("span");
   text.className = "chip-label";
-  chip.append(text);
-  return { chip, text };
+  const total = document.createElement("span");
+  total.className = "chip-count";
+  chip.append(text, total);
+  function write(words: string, count?: number) {
+    text.textContent = words;
+    total.textContent = count === undefined ? "" : ` ${count}`;
+    total.toggleAttribute("data-hidden", count === undefined);
+  }
+  return { chip, write };
 }
 
 export function createChips<T extends string>(
@@ -34,12 +43,13 @@ export function createChips<T extends string>(
   picked: (value: T, shift: boolean) => void,
   openMenu: (value: T, at: { x: number; y: number }) => void,
 ): Chips<T> {
-  const chips = new Map<T, { chip: HTMLElement; text: HTMLElement }>();
+  const chips = new Map<T, ReturnType<typeof createStateChip>>();
 
   for (const value of values) {
-    const { chip, text } = createStateChip();
+    const { chip, write } = createStateChip();
     chip.dataset.state = value;
-    text.textContent = titles[value] ?? value;
+    chip.prepend(stateMark(value));
+    write(titles[value] ?? value);
     chip.addEventListener("click", (event) => {
       event.stopPropagation();
       picked(value, event.shiftKey);
@@ -49,7 +59,7 @@ export function createChips<T extends string>(
       event.preventDefault();
       openMenu(value, { x: event.clientX, y: event.clientY });
     });
-    chips.set(value, { chip, text });
+    chips.set(value, { chip, write });
     host.append(chip);
   }
 
@@ -57,9 +67,9 @@ export function createChips<T extends string>(
     set(selected) {
       for (const [value, { chip }] of chips) chip.setAttribute("aria-pressed", String(selected.has(value)));
     },
-    label(value, words, hasMenu) {
-      const { chip, text } = chips.get(value)!;
-      text.textContent = words;
+    label(value, words, count, hasMenu) {
+      const { chip, write } = chips.get(value)!;
+      write(words, count);
       if (hasMenu) chip.setAttribute("aria-haspopup", "menu");
       else chip.removeAttribute("aria-haspopup");
       chip.title = hasMenu ? `${selectionHint} Right-click for group actions.` : selectionHint;
