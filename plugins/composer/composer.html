@@ -36,7 +36,7 @@
   #how-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #how-pick kbd { flex: none; }
   .card[data-step="pick"] #how-pick { background: var(--hover); }
-  .card[data-step="pick"] :is(#keys-write .hints, #start kbd) { visibility: hidden; }
+  .card[data-step="pick"] #keys-write .hints { visibility: hidden; }
   .card:not([data-step="pick"]) ~ #picker { display: none; }
   #picker {
     --gutter: 16px;
@@ -48,8 +48,8 @@
     flex-direction: column;
     width: 400px;
     max-width: 100%;
-    max-height: min(480px, 100%);
-    margin: 6px 0;
+    max-height: min(480px, calc(100% - 26px));
+    margin: 18px 0 8px;
     padding: 6px 0;
     overflow: hidden;
     border-radius: 12px;
@@ -60,10 +60,12 @@
   #query::after { content: ""; display: inline-block; width: 1px; height: 1.1em; margin-left: 1px; vertical-align: text-bottom; background: var(--accent); }
   #list { flex: 0 1 auto; padding: 0; }
   #list .row { display: flex; align-items: center; gap: 9px; padding-block: 6px; }
+  #list .row:hover { background: none; }
   #list .row[data-on] { background: var(--hover); box-shadow: none; }
   #list .logo { flex: none; display: flex; width: 13px; }
   #list .logo .maker { width: 13px; height: 13px; }
-  #list .says { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: var(--body); }
+  #list .what { flex: none; max-width: 60%; }
+  #list .says { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: var(--body); }
   #list button.says { flex: none; }
   #list button.says:hover { color: var(--title); text-decoration: none; }
   #list .end { flex: none; display: flex; align-items: baseline; gap: 9px; margin-left: auto; }
