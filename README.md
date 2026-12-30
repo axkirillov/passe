@@ -1340,20 +1340,16 @@ export const errorAction = {
 
 3. **`askCard`**: `{ kind, open(ctx) }` renders and handles the card above `~/.passe/<kind>-asks/`
    documents. `open(ctx)` returns `{ face(), press(buttonId), dispose?() }`
-   where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble?, queueKind? }`.
-   A command card can offer `queueKind: { label, description }` to hide all current and incoming
-   cards of its kind in a queue until the user turns it off. The queue has no end time and survives restarts. Passe tells each live session
-   whose card is hidden, including sessions that submit cards while the queue is on. It leaves requests
-   unanswered, so sessions using `wakeOnAnswer` keep waiting for an individual decision.
+   where `face()` gives `{ heading, subtitle?, prompt?, buttons, trouble? }`.
+   Every new card opens on screen. A button can call `ctx.queue()` to put its card in the queue, which
+   hides that card and no other until a panel opens it with `asks.open(kind, file)`. A queued card
+   survives restarts and still needs an answer. Passe tells its live session once that the card is queued.
+   Offer `ctx.queue()` only with a panel that lists the waiting cards.
    Set `wakeOnAnswer: true` to keep the card open after its session stops, whatever wake condition
    the session parks on. The card closes when it is answered or its task ends, and Passe writes
    `<ask file>.outcome` either way, also when the card's process dies. An answer wakes a parked
    session as if its own condition were met. The session, or the one that continues its work, gets
    the outcome in its wake message or as its next turn. A handoff lists the open cards and their state.
-   Pass `showWhileQueueing: true` to `ask` to open a new card even while the queue is on. While
-   `ctx.queueing()` is true, the card can offer `ctx.queue()`, which hides that card
-   until the queue is turned off. A panel turns it off with `asks.stopQueue(kind)`, so offer that wherever you offer `queueKind`. Turning the queue on hides every card already waiting, including these. When it is turned off, the cards
-   return in the order they were requested.
    For a decision that
    needs no document edits, supply `prompt: { label, icon, requester?, message, note? }`.
    The card shows the prompt in place of the editable document. Use `key` or `clock` for the
@@ -1622,10 +1618,10 @@ Artifacts`, and `message` is the resumed session's first prompt. It returns `{ o
 
    `serve({ taskHome, send, openUrl, asks })` runs in passe when the tab is chosen and returns
    `{ receive?(message), dispose?() }`. `asks.watch(kind, handler)` calls the handler with
-   `{ queueing, asks }`, now and after each change, until the function it returns is called.
+   `{ asks }`, now and after each change, until the function it returns is called.
    `asks` holds every waiting card of that kind, oldest first, each with its `file`, `sessionId`, `data`, the time
-   `at` which it was requested and whether the queue keeps it `hidden`. `asks.open(kind, file)` brings one card on
-   screen, even while the queue is on, and leaves the others hidden. `asks.stopQueue(kind)` turns the queue off.
+   `at` which it was requested and whether it is `hidden` in the queue. `asks.open(kind, file)` takes one card
+   out of the queue and brings it on screen.
 
    Each tab can use `activity.store` to retain items across renderer changes. The plugin
    chooses which updates to put into the store, whether to display `live()` or `recent()`,

@@ -216,7 +216,7 @@ try {
   const { cardCondition, cardLine, cardOwner, cardsOf, closeCardsOf, pendingCard } = await import("./card-wake.ts");
   const { cardNews, closedUnanswered, readCardRecord, readOutcome, told: markTold } = await import("./card-outcome.ts");
   const { closeCard } = await import("./cards.ts");
-  const { startQueue, stopQueue } = await import("./card-queue.ts");
+  const { queueCard, unqueueCard } = await import("./card-queue.ts");
   const { writeAsk, markDeclined, markWorking, writeReply, writeResult } = await import("./ask.ts");
   waitHost.useWakeConditions([cardCondition, relayFixture.wakeCondition]);
   const until = async (what: string, met: () => boolean) => {
@@ -237,9 +237,9 @@ try {
       assert.equal(pendingCard(owner.sessionId)?.server, server);
       assert.equal(pendingCard("different-session"), undefined);
       assert.match(cardsOf(owner).map(cardLine).join(), /merge card “Merge this change\?”: on screen/);
-      startQueue("merge");
-      assert.match(cardsOf(owner).map(cardLine).join(), /queued until the user turns off the queue for these cards/);
-      stopQueue("merge");
+      queueCard(file);
+      assert.match(cardsOf(owner).map(cardLine).join(), /in the queue until the user opens it/);
+      unqueueCard(file);
       const onCard = action === "decline";
       assert.equal(parkCaller(owner, "Check the decision.", onCard ? undefined : { command: "false", waitingOn: "merge" }).ok, true);
       const record = settled(keyOf(cwd))!;

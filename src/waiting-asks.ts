@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { askOf } from "./ask.ts";
-import { isQueueing, readVisibleCards, showWhileQueueing } from "./card-queue.ts";
+import { readVisibleCards, unqueueCard } from "./card-queue.ts";
 import { cards, readCards } from "./cards.ts";
 import type { WaitingAsk, WaitingAsks } from "./plugin-api.ts";
 
@@ -13,13 +13,13 @@ export async function waitingAsks(kind: string): Promise<WaitingAsks> {
     const data: unknown = await readFile(`${file}.data.json`, "utf8").then(JSON.parse).catch(() => undefined);
     return { file, sessionId, at: card.at, hidden: !shown.has(card.name), data };
   }));
-  return { queueing: isQueueing(kind), asks };
+  return { asks };
 }
 
 export function revealAsk(kind: string, file: string): boolean {
   const ask = askOf(file);
   if (ask?.kind !== kind || !cards().some(card => card.source && askOf(card.source)?.file === ask.file)) return false;
-  if (isQueueing(kind)) showWhileQueueing(ask.file);
+  unqueueCard(ask.file);
   return true;
 }
 

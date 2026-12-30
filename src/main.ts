@@ -33,7 +33,7 @@ import { paneServer } from "./pane-server.ts";
 import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
 import { currentPick, editedCatalog, harnessOwning, modelsTrouble, namedPicksPlugin, oldModelsFile, reloadModels, useNamedPicks, type CatalogEdit } from "./model-config.ts";
 import { migrateModels } from "./model-migration.ts";
-import { migratePauses } from "./queue-migration.ts";
+import { migratePauses, migrateQueues } from "./queue-migration.ts";
 import { configFile, fromScript, keyOf, langOf, targetOf, titleOf, type Problem, type Target } from "./config-page.ts";
 import { checkModels, probeWith, run, type Probe } from "./config-check.ts";
 import { uiFile, uiScheme } from "./ui-scheme.ts";
@@ -133,7 +133,7 @@ import { withoutSessionMarkers } from "./session-markers.ts";
 import { type Ask, askKey, askOf, markDeclined, markWorking, readAskData, takeReply, writeReply, writeResult } from "./ask.ts";
 import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts";
 import { askCardLayout, documentStage, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
-import { isQueueing, startQueue, queueNotices, queueCard, stopQueue } from "./card-queue.ts";
+import { queueNotices, queueCard } from "./card-queue.ts";
 import { askWatches, revealAsk } from "./waiting-asks.ts";
 import { cardNews, outcomeAt, settledOutcome, told } from "./card-outcome.ts";
 import { cardOwner, closeCardsOf } from "./card-wake.ts";
@@ -300,7 +300,7 @@ const acceptWaitMs = 5_000;
 const acceptPollMs = 200;
 const redrawMs = 50;
 const dark = headless() === "on";
-if (!dark) for (const problem of migratePauses(taskHome())) process.stderr.write(`passe: could not move ${problem}\n`);
+if (!dark) for (const problem of [...migratePauses(taskHome()), ...migrateQueues(taskHome())]) process.stderr.write(`passe: could not move ${problem}\n`);
 
 if (process.argv.includes("--print")) {
   void loadPlugins().then(async loaded => {
@@ -1113,18 +1113,6 @@ function main() {
       askHeaderHeight = height;
       if (win && hasCommandSubtitle(shownFace)) layout(win);
     });
-    ipcMain.handle("askCard:queue", (event, file: unknown): AskCardResult => {
-      if (event.sender !== askCardView?.webContents || !askCardFor || askCardFor.file !== file || !shownFace?.queueKind) {
-        return { ok: false, why: "This card can no longer be queued." };
-      }
-      try {
-        startQueue(askCardFor.kind);
-        waitingReads.request();
-        return { ok: true };
-      } catch (error) {
-        return { ok: false, why: error instanceof Error ? error.message : String(error) };
-      }
-    });
     ipcMain.handle("askCard:press", async (_event, buttonId: unknown) => pressAskCard(buttonId));
 
 
@@ -1558,7 +1546,6 @@ function main() {
           if (askCardFor === card) showAskFace(override && withKeys(override, card.keys));
         },
         decline: () => sendBackAsk(card.file),
-        queueing: () => isQueueing(card.kind),
         queue: async () => {
           try {
             queueCard(card.file);
@@ -4456,17 +4443,6 @@ function main() {
     if (typeof url === "string" && /^https?:\/\//.test(url)) void shell.openExternal(url);
   }
 
-  function stopWaitingQueue(kind: string): AskCardResult {
-    try {
-      stopQueue(kind);
-    } catch (e) {
-      return { ok: false, why: `The queue could not be turned off: ${e instanceof Error ? e.message : String(e)}` };
-    }
-    waitingReads.request();
-    if (askCardFor?.kind === kind) showAskFace();
-    return { ok: true };
-  }
-
   function openWaitingAsk(kind: string, file: string): AskCardResult {
     if (linkedEditor.active()) return { ok: false, why: "Return from Neovim before opening a card." };
     try {
@@ -4504,7 +4480,7 @@ function main() {
             taskHome: taskHome(),
             send: (message) => trackerView?.webContents.send("panel:message", tab.id, message),
             openUrl: openPanelUrl,
-            asks: { watch: askWatch.watch, open: openWaitingAsk, stopQueue: stopWaitingQueue },
+            asks: { watch: askWatch.watch, open: openWaitingAsk },
           });
           panelServers.set(tab.id, server as PanelServer | undefined);
         } catch (e) { problems.push(`plugin ${tab.plugin}: panel.serve failed: ${e instanceof Error ? e.message : String(e)}`); }

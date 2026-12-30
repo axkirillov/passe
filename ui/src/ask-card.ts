@@ -81,24 +81,7 @@ function renderButtons(place: HTMLElement, face: AskCardFace, file: string, erro
   place.replaceChildren(...face.buttons.map(button => renderButton(button, error)));
 }
 
-const queue = document.getElementById("queue")!;
-const queueButton = queue.querySelector("button")!;
-const queueError = document.getElementById("queue-error")!;
-let currentFile: string;
-
-queueButton.addEventListener("click", async () => {
-  queueError.textContent = "";
-  const file = currentFile;
-  const result = await passe.askCard.queue(file);
-  if (file === currentFile && !result.ok) queueError.textContent = result.why;
-});
-
 passe.askCard.onSet((face: AskCardFace, file) => {
-  queue.hidden = !face.queueKind || !hasCommandSubtitle(face) || !!face.prompt;
-  if (file !== currentFile || queue.hidden) queueError.textContent = "";
-  currentFile = file;
-  queueButton.textContent = face.queueKind?.label ?? "";
-  document.getElementById("queue-description")!.textContent = face.queueKind?.description ?? "";
   card.hidden = !!face.prompt;
   prompt.hidden = !face.prompt;
   if (face.prompt) {
