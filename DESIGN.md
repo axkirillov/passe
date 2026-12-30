@@ -117,7 +117,10 @@ line spacing.
 - **Menus.** A `.panel` anchors to its row. The target and its context appear once at the top.
   Keep shortcut letters and submenu arrows in their own columns. A menu that asks for text uses a
   `.menu-field.lead` with a `.menu-hint` under it and the buttons in `.menu-acts`. Bound the menu to
-  the viewport and scroll long lists.
+  the viewport and scroll long lists. A list that picks a button's value hangs from that button, and
+  the card behind it does not change. Its rows repeat the button's parts, such as logo, name and dim
+  detail. The row Return takes has the plain `--hover` fill, a check marks the current value, and thin
+  lines separate the kinds, without headings.
 - **Usage.** A `.track` is a 7px bar with a matching percentage. Two limits that belong together
   share one block: the one that matters more has the `.track`, the other has a 3px `.track.second`
   right below it. Each has its own line, with the name and percentage on the left and the reset time
