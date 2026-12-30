@@ -88,3 +88,16 @@ export function cardNews(): string[] {
 export function told(files: readonly string[]): void {
   for (const file of files) rmSync(newsFile(file), { force: true });
 }
+
+export async function tellingWith<T extends { ok: boolean }>(files: readonly string[], launch: () => Promise<T>): Promise<T> {
+  const news = files.filter(isNews);
+  told(news);
+  let delivered = false;
+  try {
+    const result = await launch();
+    delivered = result.ok;
+    return result;
+  } finally {
+    if (!delivered) news.forEach(addNews);
+  }
+}

@@ -135,7 +135,7 @@ import { dueNudges, nudged, type IdleCheck, type Nudging } from "./idle-nudge.ts
 import { askCardLayout, documentStage, hasCommandSubtitle, type Rect, relayTextHeight } from "./ask-card.ts";
 import { queueNotices, queueCard } from "./card-queue.ts";
 import { askWatches, revealAsk } from "./waiting-asks.ts";
-import { cardNews, outcomeAt, settledOutcome, told } from "./card-outcome.ts";
+import { cardNews, isNews, outcomeAt, settledOutcome, told } from "./card-outcome.ts";
 import { cardOwner, closeCardsOf } from "./card-wake.ts";
 import { cardName, closeCard } from "./cards.ts";
 import { forget, restore } from "./restore.ts";
@@ -5024,12 +5024,12 @@ function main() {
 
   async function tellCardAnswers() {
     for (const file of cardNews()) {
-      if (settledOutcome(file) === undefined || tellingCards.has(file)) continue;
+      if (!isNews(file) || settledOutcome(file) === undefined || tellingCards.has(file)) continue;
       const age = Date.now() - (outcomeAt(file) ?? Date.now());
       if (age > cardNewsKeptMs) told([file]);
       if (age < cardAskerReadsMs || age > cardNewsKeptMs) continue;
       const session = cardOwner([...line?.sessions ?? []].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)), file);
-      if (!session?.address || session.parking || session.archiving) continue;
+      if (!session?.address || session.status === "starting" || session.parking || session.archiving) continue;
       tellingCards.add(file);
       const message = `Passe: Your ${askOf(file)!.kind} card has closed. Its outcome: ${settledOutcome(file)!.trim()}`;
       try {

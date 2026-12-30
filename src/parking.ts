@@ -1,4 +1,4 @@
-import { told } from "./card-outcome.ts";
+import { tellingWith } from "./card-outcome.ts";
 import { cardReport, pendingCard } from "./card-wake.ts";
 import { existsSync } from "node:fs";
 
@@ -307,7 +307,7 @@ async function launchWake(record: Parked, choice: ModelPick, launch: typeof open
   }
   catch (e) { return { ok: false, why: `${record.worktree} could not be woken: ${e instanceof Error ? e.message : String(e)}` }; }
   const fingerprint = wakeFingerprint(record);
-  const result = await launch({
+  const result = await tellingWith(reported, () => launch({
     cwd: record.cwd,
     requireNew: true,
     ...(fingerprint ? { wake: { key: record.key, source: record.recordId, fingerprint, choice } } : {}),
@@ -316,9 +316,8 @@ async function launchWake(record: Parked, choice: ModelPick, launch: typeof open
     previous: { agent: record.agent, sessionId: record.sessionId },
     message,
     flags: pickFlags(choice),
-  });
+  }));
   if (!result.ok) return result;
-  told(reported);
   if (!samePark(record, read(record.key))) return { ok: false, why: "A new session started, but the parking record changed and was kept." };
   workflow?.ready(result.session);
   forget(record.key);
