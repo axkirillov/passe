@@ -1,4 +1,4 @@
-import { ago, clock, nth, rig, tilde } from "./say.ts";
+import { ago, clock, nth, rig, tilde, titled } from "./say.ts";
 
 let fails = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -63,6 +63,16 @@ check("an id naming no family we know says the id", rig("gpt-9"), "gpt-9");
 check("a model alone is the model", rig("claude-opus-5-5"), "Opus");
 check("an effort alone is the effort", rig(undefined, "max"), "Max");
 check("and a session with neither says nothing", rig(), "");
+
+check("a worktree name reads as a title", titled("tab-bar-overflow-scrollbar"), "Tab bar overflow scrollbar");
+check("underscores are gaps too", titled("retry_the_import"), "Retry the import");
+check("initialisms keep their capitals", titled("ui-api-cleanup"), "UI API cleanup");
+check("a date keeps its hyphens", titled("release-2026-12-30-notes"), "Release 2026-12-30 notes");
+check("a name that is already a title stays", titled("Fix the build"), "Fix the build");
+check("the ticket the row links to leaves the title", titled("proj-6308-refund-fix", "PROJ-6308"), "Refund fix");
+check("another ticket stays", titled("proj-6308-refund-fix", "PROJ-1"), "Proj 6308 refund fix");
+check("a name that is only the ticket is the ticket", titled("proj-6308", "PROJ-6308"), "PROJ-6308");
+check("a name of gaps alone stays as it is", titled("--"), "--");
 
 console.log(fails === 0 ? "\nall ok" : `\n${fails} failed`);
 process.exit(fails === 0 ? 0 : 1);
