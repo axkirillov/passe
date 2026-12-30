@@ -255,7 +255,7 @@ assert.deepEqual(letters(rowItems(session(everything))), ["o", "s", "h", "p", "n
 assert.deepEqual(letters(rowItems(session({ bucket: "noWindow" }))), ["o", "s", "b", "c", "m"]);
 assert.deepEqual(letters(submenu(rowItems(session(everything)), "Open").items), ["t", "l", "p", "r"]);
 assert.deepEqual(letters(submenu(rowItems(session(everything)), "Switch to").items), ["c", "g"]);
-assert.deepEqual(letters(family(rowItems(session(everything)), "Claude").items), ["o", "p", "f", "a"]);
+assert.deepEqual(letters(family(rowItems(session(everything)), "Claude").items), ["o", "f"]);
 assert.deepEqual(letters(submenu(rowItems(session()), "More").items), ["r", "e"]);
 assert.deepEqual(letters(submenu(family(rowItems(session()), "Claude").items, "Opus 5.5").items), ["m", "h", "x", "a"]);
 assert.deepEqual(letters(family(rowItems(session()), "GPT").items), ["a", "s"]);
