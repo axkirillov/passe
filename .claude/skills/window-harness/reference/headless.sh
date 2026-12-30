@@ -15,7 +15,7 @@ export PASSE_HEADLESS=1
 
 {
   sleep 1.5
-  echo compose
+  echo composer
   echo "type the feed drops custom_label_0"
   echo "caret 9"
   echo state
@@ -61,8 +61,8 @@ const after = readings.slice(at);
 const want = [
   ["the overlay stays up", (r) => r.composing === true],
   ["the window stays held up", (r) => r.up === true],
-  ["the overlay keeps the keys", (r) => r.views.compose && r.views.compose.keys === true],
-  ["the sentence is untouched, caret mid-word", (r) => r.views.compose && r.views.compose.caret === 9],
+  ["the overlay keeps the keys", (r) => r.views.composer && r.views.composer.keys === true],
+  ["the sentence is untouched, caret mid-word", (r) => r.views.composer && r.views.composer.caret === 9],
   ["the document pane never takes the keys", (r) => r.views.doc && r.views.doc.keys === false],
 ];
 console.log("\n--- the arrival: " + JSON.stringify(after[0]));
