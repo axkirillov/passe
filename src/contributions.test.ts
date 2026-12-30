@@ -11,8 +11,8 @@ const extra = {
   sender: () => ({ label: "Reviewing" }),
 };
 const condition: WakeCondition = {
-  matches: value => value === "approved" || value === "cancelled",
-  status: record => record.wake === "cancelled" ? "cancel" : "ready",
+  matches: value => value === "approved" || value === "cancelled" || value === "open",
+  status: record => record.wake === "cancelled" ? "cancel" : record.wake === "open" ? "waiting" : "ready",
   immediate: true,
   row: () => "waiting for a review",
   why: () => "approved",
@@ -33,10 +33,14 @@ assert.match(invalid.problems.join(" "), /wakeCondition/);
 
 const record = (key: string): PendingStart => ({ key, sessionId: key, agent: "test", worktree: "", cwd: "", wake: key });
 const cleared: string[] = [];
+const stamped: string[] = [];
 const api = {
   pending: {
-    waiting: () => ["approved", "cancelled", "clock"].map(record),
-    checked: (key: string, at: number, ready: boolean) => ({ ...record(key), readyAt: ready ? at : undefined }),
+    waiting: () => ["approved", "cancelled", "open", "clock"].map(record),
+    checked: (key: string, at: number, ready: boolean) => {
+      stamped.push(key);
+      return { ...record(key), readyAt: ready ? at : undefined };
+    },
     clearWake: (key: string) => { cleared.push(key); },
   },
 } as unknown as WaitingApi;
@@ -51,6 +55,7 @@ const wait = extendWaiting(base, api, [condition]);
 const approved = record("approved");
 assert.deepEqual(await wait.check({ now: 22 }), [{ ...approved, readyAt: 22 }]);
 assert.deepEqual(cleared, ["cancelled"]);
+assert.deepEqual(stamped, ["approved"], "a condition that is still open does not rewrite its record on every check");
 assert.equal(wait.rowText(approved), "waiting for a review");
 assert.equal(wait.startsAtOnce(approved), true);
 assert.equal(wait.wokenBecause(approved), "The review passed.");

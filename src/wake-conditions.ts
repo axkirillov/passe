@@ -41,8 +41,8 @@ export function extendWaiting(base: PluginWaiting, api: WaitingApi, conditions: 
         if (record.readyAt !== undefined || run.busy?.has(record.key)) continue;
         const status = condition.status(record);
         if (status === "cancel") api.pending.clearWake(record.key);
-        else {
-          const checked = api.pending.checked(record.key, run.now, status === "ready", record);
+        else if (status === "ready") {
+          const checked = api.pending.checked(record.key, run.now, true, record);
           if (checked?.readyAt !== undefined) ready.push(checked);
         }
       }
