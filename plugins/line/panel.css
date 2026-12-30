@@ -10,8 +10,7 @@ header {
   border-bottom: 1px solid var(--divider);
   padding: 0 var(--gutter);
 }
-header .name { font-weight: 600; font-size: var(--heading); color: var(--title); }
-header .name::first-letter { text-transform: uppercase; }
+header .name { font-weight: 600; color: var(--title); }
 header .clock { margin-left: auto; white-space: nowrap; color: var(--dim); font-size: var(--small); }
 header .clock[data-stale] { color: var(--needs); }
 
@@ -50,7 +49,6 @@ header .clock[data-stale] { color: var(--needs); }
 #filter, .filter-choices { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 8px; }
 .filter-choices { --state: var(--accent); }
 .chip-label { overflow-wrap: anywhere; min-width: 0; }
-[data-state] .chip-label::first-letter { text-transform: uppercase; }
 .filter-empty { color: var(--dim); padding: 4px 8px; }
 [data-state] { --state: var(--dim); }
 [data-state="relay"] { --state: var(--needs); }
@@ -66,13 +64,15 @@ header .clock[data-stale] { color: var(--needs); }
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  font-size: var(--small);
-  font-weight: 500;
-  color: var(--said);
+  font-size: var(--label);
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--dim);
   background: none;
   border: 0;
   border-radius: var(--radius-control);
-  padding: 3px 6px;
+  padding: 4px 8px;
   cursor: pointer;
 }
 .state-chip[data-state]::before {
@@ -99,6 +99,7 @@ header .clock[data-stale] { color: var(--needs); }
 .line-panel[data-keyed] .row .body { flex: 1; }
 .row[data-ended] { opacity: .45; cursor: default; }
 .row .digit, .state-chip .chip-key { flex: none; font: 600 var(--small)/19px var(--mono); text-align: center; color: var(--ref); }
+.state-chip .chip-key { line-height: 1; letter-spacing: 0; text-transform: none; }
 .row .digit { width: 19px; background: var(--hover); border-radius: var(--radius-mark); }
 
 .top { display: flex; align-items: baseline; gap: 8px; }

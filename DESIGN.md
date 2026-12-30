@@ -52,23 +52,24 @@ In a menu the pointer moves the selection, so one item carries both signals.
 
 ## Type and spacing
 
-Use the system UI font for names, descriptions, labels and actions. Use `--mono` for code,
-commands, paths, letter shortcuts in rows and menus, and columns measured in characters. Tabular figures keep
-ages, clocks and percentages aligned as they change.
+Passe is monospace. `--family` sets the font of every pane and card and follows `--mono`, which
+code, commands, paths and letter shortcuts use directly. Only key hints use the system font, through
+`--keys`, because a code font squeezes ⌘, ⇧ and ⇥ into narrow columns.
 
 | Measure | Default | Use |
 | --- | --- | --- |
-| `--small` | 12px | Metadata, counts, secondary text, key hints and filters |
-| `--body` | 13px | Pane and card text, tabs in the window header, row titles |
-| `--heading` | 15px | Surface names and section titles |
+| `--label` | 10px | Surface names, section titles, filters and tabs in the window header |
+| `--small` | 11px | Metadata, counts, secondary text and key hints |
+| `--body` | 12px in panes, 13px on cards | Text and row titles |
 | `--gutter` | 16px | Left and right content edges in panes and cards |
 | `--inset` | 6px | Outer margin of a row |
 | `--row-padding` | 8px vertically, 10px horizontally | Align the row text with the content edge |
 | `--band` | 44px | Header and drag area |
 | Corner radii | 4px, 6px, 8px, 14px | Marks, controls, rows and menus, cards |
 
-Use sentence case and semibold text for a heading or name. Keep the original case of user
-content, commands and identifiers. Short labels and descriptions fit on one line where possible.
+Write headings, filters and the tabs in the window header as small spaced capitals, with `.label` or
+`.group`. Row and event titles are semibold. Keep the original case of user content, commands and
+identifiers. Short labels and descriptions fit on one line where possible.
 Allow long details, warnings and paths to wrap. A row title can truncate when its full text
 is available elsewhere. Fields use 14px text on cards. The reader uses 15px text with extra
 line spacing.
