@@ -85,8 +85,12 @@ export function recordsHome(): string {
   return join(taskHome(), "sessions");
 }
 
+export function isRecordId(id: string): boolean {
+  return /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/.test(id);
+}
+
 export function recordDir(id: string): string {
-  if (!/^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/.test(id)) throw new Error(`${id} is not a session record id.`);
+  if (!isRecordId(id)) throw new Error(`${id} is not a session record id.`);
   return join(recordsHome(), id);
 }
 

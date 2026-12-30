@@ -57,19 +57,17 @@ async function check(name: string, reply: object, make: (create: () => Worker) =
   const first = requests.request({ kind: "check" });
   requests.renew();
   const second = requests.request({ kind: "check" });
-  await turn();
-  assert.equal(workers[0].sent.length, 1);
-  workers[0].answer({ value: "old" });
-  assert.equal(await first, "old");
-  await turn();
-  workers[1].answer({ value: "new" });
-  assert.equal(await second, "new");
-  const running = requests.request({ kind: "check" });
   requests.renew();
-  const queued = requests.request({ kind: "check" });
+  const third = requests.request({ kind: "check" });
+  assert.deepEqual(workers.map(worker => worker.sent.length), [1, 1, 1]);
+  workers[0].emit("error", new Error("old generation failed"));
+  await assert.rejects(first, /old generation failed/);
+  workers[1].answer({ value: "middle" });
+  assert.equal(await second, "middle");
+  assert.deepEqual(workers.map(worker => worker.ended), [true, true, false]);
+  workers[2].answer({ value: "new" });
+  assert.equal(await third, "new");
   requests.stop();
-  await Promise.all([assert.rejects(running, /closed/), assert.rejects(queued, /closed/)]);
-  assert.equal(workers.length, 2);
 }
 
 await check("requests", { value: null }, create => {
@@ -89,3 +87,29 @@ await check("expo", {}, create => {
   return { ask: () => ender.end({ cwd: "/", address: "", dir: "/" }), renew: ender.renew };
 });
 console.log("ok   workers are replaced once their current job finishes");
+
+{
+  const workers: FakeWorker[] = [];
+  const reader = workerRequests<{ read: string }, { kind: "read" }>("fixture", "closed", String, () => {
+    const worker = new FakeWorker();
+    workers.push(worker);
+    return worker as unknown as Worker;
+  });
+  const first = reader.request({ kind: "read" });
+  reader.renew();
+  const second = reader.request({ kind: "read" });
+  assert.equal(workers.length, 2);
+  assert.equal(workers[0].ended, false);
+  workers[1].answer({ value: "fresh" });
+  assert.equal(await second, "fresh");
+  workers[0].answer({ value: "earlier" });
+  assert.equal(await first, "earlier");
+  assert.equal(workers[0].ended, true);
+  assert.equal(workers[1].ended, false);
+  const old = assert.rejects(reader.request({ kind: "read" }), /closed/);
+  reader.renew();
+  const fresh = assert.rejects(reader.request({ kind: "read" }), /closed/);
+  reader.stop();
+  await Promise.all([old, fresh]);
+  assert.ok(workers.every(worker => worker.ended));
+}

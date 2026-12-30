@@ -3189,8 +3189,10 @@ function main() {
     browsingTask = id;
     let book = books?.find(book => book.id === id);
     if (!book) {
-      [book] = await reader.read({ kind: "list", owners: line ? owners(line) : [], only: id });
+      const listing = await reader.read({ kind: "list", owners: line ? owners(line) : [], only: id });
       if (!browsing || request !== historyRequest) return null;
+      reportArchiveWarnings(listing.warnings);
+      [book] = listing.books;
       if (!book) throw new Error("This task's log is missing or has no pages. Its saved Done entry has not been removed.");
       books = [book];
     }
@@ -3218,14 +3220,21 @@ function main() {
     return await taskReads?.read({ kind: "detail", task: drawn.id, sessions: line?.sessions ?? [] }) ?? drawn;
   }
 
+  function reportArchiveWarnings(warnings: string[]) {
+    const id = "task-archive-status";
+    if (warnings.length) post({ id, state: "attention", title: "Task archive status is incomplete", detail: warnings.sort().join("\n") });
+    else post({ id, state: "attention", title: "", gone: true });
+  }
+
   async function listLogs(): Promise<Log[]> {
     const reader = taskReads;
     if (!browsing || !reader) throw new Error("The task browser is closed.");
     const request = ++booksRequest;
     const found = await reader.read({ kind: "list", owners: line ? owners(line) : [] });
     if (!browsing || request !== booksRequest) throw new Error("The task list changed.");
-    books = found;
-    return found;
+    reportArchiveWarnings(found.warnings);
+    books = found.books;
+    return found.books;
   }
 
 
