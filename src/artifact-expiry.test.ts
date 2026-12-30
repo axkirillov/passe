@@ -10,7 +10,7 @@ const { installSessionPlugins } = await import("./fixture-session-plugins.ts");
 installSessionPlugins();
 const { expireArtifacts, largeArtifactBytes } = await import("./artifact-expiry.ts");
 const { start } = await import("./log.ts");
-const { ask } = await import("./parked.ts");
+const { ask, settled } = await import("./parked.ts");
 const { artifactsDir, logDir } = await import("./paths.ts");
 const { endReplacedParks } = await import("./parked-records.ts");
 const { changeState, createRecord, readRecord } = await import("./session-record.ts");
@@ -52,7 +52,8 @@ try {
   const running = task("running");
   createRecord({ origin: "launched", agent: "claude", harnessId: running.session.sessionId, task: running.id, state: "live", run: { worktree: running.session.cwd, startedAt: old } }, { cause: "test", by: "window" });
   const parked = task("parked");
-  ask({ mode: "park", cwd: parked.session.cwd, worktree: "parked", agent: "claude", sessionId: parked.session.sessionId, pid: 30, log: parked.log });
+  const request = ask({ mode: "park", cwd: parked.session.cwd, worktree: "parked", agent: "claude", sessionId: parked.session.sessionId, pid: 30, log: parked.log });
+  assert.ok(settled(request.key));
 
   const entry = { cause: "test", by: "window" } as const;
   const stopRecord = (one: ReturnType<typeof task>) => {
