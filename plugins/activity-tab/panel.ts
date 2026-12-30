@@ -1,39 +1,44 @@
 import type { Activity, ActivityUpdate, PanelApi, PanelMount } from "passe/plugin-api";
 
 const css = `
-.activity-panel .action { font-size: 11px; }
-.activity-panel .label.action { font-size: 10px; }
-.activity-heading { flex-wrap: wrap; padding-top: 10px; }
-.activity-heading .total { order: 1; flex-basis: 100%; margin-left: 0; }
+.activity-panel .action { font-size: var(--small); }
+.activity-heading { flex-wrap: wrap; align-items: center; padding-block: 12px 8px; }
+.activity-heading .total { margin-left: 0; }
 .activity-heading .action:not(.label) { margin-left: auto; white-space: nowrap; }
-.activity-item { margin: 0 10px 8px; }
-.activity-item-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
-.activity-icon { flex: 0 0 10px; }
+.activity-item { padding: 10px var(--gutter); }
+.activity-item + .activity-item { border-top: 1px solid var(--divider); }
+.activity-item-heading { display: flex; align-items: baseline; gap: 8px; }
+.activity-icon { flex: 0 0 16px; text-align: center; font-weight: 600; color: var(--accent); }
 .running .activity-icon { color: var(--working); }
 .success .activity-icon { color: var(--dim); }
 .attention .activity-icon { color: var(--needs); }
-.offer .activity-icon { color: var(--accent); }
-.activity-title { flex: 1; min-width: 0; color: var(--fg); overflow-wrap: anywhere; }
-.activity-time { margin-left: auto; white-space: nowrap; color: var(--dim); font-size: 11px; }
-.activity-panel .activity-dismiss { font-size: 14px; line-height: 1; padding: 0 2px; }
-.activity-target, .activity-detail { margin-left: 16px; font-size: 11px; overflow-wrap: anywhere; white-space: pre-wrap; }
-.activity-target { margin-top: 4px; color: var(--fg); }
-.activity-fix.fix, .activity-act.button { display: block; margin: 6px 0 0 auto; }
-.activity-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 6px; }
-.activity-buttons .activity-fix.fix, .activity-buttons .activity-act.button { margin: 0; }
-.activity-worker { margin: 4px 0 0 16px; color: var(--accent); font-size: 11px; overflow-wrap: anywhere; }
+.activity-item-heading:not(:has(.activity-dismiss)) { padding-right: 26px; }
+.activity-title { flex: 1; min-width: 0; color: var(--title); font-weight: 600; overflow-wrap: anywhere; }
+.activity-time { margin-left: auto; white-space: nowrap; color: var(--dim); font-size: var(--small); }
+.activity-heading .action::first-letter { text-transform: uppercase; }
+.activity-panel .activity-dismiss { flex: none; margin: -2px -4px -2px 0; width: 22px; font-size: 16px; line-height: 22px; border-radius: var(--radius-control); }
+@media (max-width: 280px) {
+  .activity-item-heading { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 8px; }
+  .activity-item-heading:not(:has(.activity-dismiss)) { padding-right: 0; }
+  .activity-time { grid-column: 2; grid-row: 2; margin-left: 0; }
+  .activity-panel .activity-dismiss { grid-column: 3; grid-row: 1; }
+}
+.activity-panel .activity-dismiss:hover { color: var(--title); background: var(--hover); text-decoration: none; }
+.activity-target, .activity-detail { margin-left: 24px; font-size: var(--small); overflow-wrap: anywhere; white-space: pre-wrap; }
+.activity-target { display: block; margin-top: 2px; color: var(--said); }
+.activity-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 24px; }
+.activity-buttons .fix { margin: 0; }
+.activity-buttons button { max-width: 100%; overflow-wrap: anywhere; }
+.activity-worker { margin: 4px 0 0 24px; color: var(--accent); font-size: var(--small); overflow-wrap: anywhere; }
 .activity-item.worked .activity-icon { color: var(--accent); }
-.activity-detail { color: var(--dim); }
+.activity-detail { margin-top: 2px; color: var(--dim); }
 .activity-detail[data-clamped] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.activity-panel .activity-more-detail { display: block; margin: 2px 0 0 16px; }
-.tracked .activity-icon { color: var(--accent); }
+.activity-panel .activity-more-detail { display: block; margin: 2px 0 0 24px; }
 .activity-member { margin-top: 8px; }
 .activity-member + .activity-member { padding-top: 8px; border-top: 1px solid var(--line); }
-.activity-member-title { display: block; margin-left: 16px; color: var(--fg); font-size: 12px; overflow-wrap: anywhere; }
-.activity-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 var(--gutter) 8px; }
-[data-history] .activity-item { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 10px var(--gutter); background: none; }
+.activity-member-title { display: block; margin-left: 24px; color: var(--fg); font-size: var(--small); overflow-wrap: anywhere; }
+.activity-tabs { padding: 0 var(--gutter) 8px; }
 .activity-clear, .activity-more { display: block; margin: 6px var(--gutter) 8px auto; }
-.activity-panel .quiet { display: block; padding: 0 var(--gutter) 12px; font-size: 11px; }
 .activity-announcer { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 `;
 
@@ -92,7 +97,7 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
 
   function entry(item: Activity): HTMLElement {
     const el = document.createElement("article");
-    el.className = `activity-item lined ${item.state}${item.worker ? " worked" : ""}`;
+    el.className = `activity-item ${item.state}${item.worker ? " worked" : ""}`;
     if (item.state === "attention") el.dataset.claim = item.worker ? "accent" : "needs";
     if (item.state === "offer" || item.state === "standing" || item.state === "tracked") el.dataset.claim = "accent";
     const header = document.createElement("div");
@@ -224,7 +229,7 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
     const [latest] = members;
     const el = document.createElement("article");
     const worker = latest.worker;
-    el.className = `activity-item lined attention activity-group${worker ? " worked" : ""}`;
+    el.className = `activity-item attention activity-group${worker ? " worked" : ""}`;
     el.dataset.claim = worker ? "accent" : "needs";
     const header = document.createElement("div");
     header.className = "activity-item-heading";
@@ -258,7 +263,7 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
       el.append(one);
     }
     if (worker) appendButtons(el, workerButtons(latest));
-    else if (fix && actionLabel) el.append(fixButton(members, `${actionLabel} ${title}`));
+    else if (fix && actionLabel) appendButtons(el, [fixButton(members, `${actionLabel} ${title}`)]);
     return el;
   }
 

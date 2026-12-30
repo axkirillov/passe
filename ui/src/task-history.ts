@@ -350,6 +350,7 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
         const present = live.length ? live : archived.length ? archived : sessions.slice(0, 1);
         for (const session of present) {
           const row = div("task-current");
+          row.toggleAttribute("data-live", !!session.address);
           const summary = div("schedule-reason");
           summary.append(text("span", stateOf(session), "state"), text("div", names.get(session)!, "muted"));
           row.append(summary);

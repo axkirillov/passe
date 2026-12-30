@@ -7,16 +7,15 @@
 <title>session actions</title>
 <style>
   #title { color: var(--title); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #meta { padding: 0 var(--gutter) 10px; margin-bottom: 6px; font-size: 11px; color: var(--dim); border-bottom: 1px solid var(--line); }
+  #meta { padding: 0 var(--gutter) 10px; margin-bottom: 6px; font-size: var(--small); color: var(--dim); border-bottom: 1px solid var(--line); }
   #note { padding: 4px var(--gutter) 8px; }
   #question { padding: 4px var(--gutter); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; }
-  #path { padding: 0 var(--gutter) 10px; font-size: 11px; color: var(--dim); overflow-wrap: anywhere; }
+  #path { font-family: var(--mono); padding: 0 var(--gutter) 10px; font-size: var(--small); color: var(--dim); overflow-wrap: anywhere; }
   #when { margin: 6px var(--gutter) 0; }
   #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-  .row .letter { display: inline-block; width: 1.5em; color: var(--accent); text-transform: uppercase; }
   .row.danger .what { color: var(--danger); }
-  .row .says { display: block; font-size: 11px; color: var(--dim); }
-  #card[data-picker] { --gutter: 20px; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Liberation Sans", system-ui, sans-serif; color-scheme: dark; }
+  .row .says { display: block; }
+  #card[data-picker] { font-size: 14px; }
   [data-picker] .head { align-items: baseline; padding-bottom: 3px; }
   [data-picker] #title { font-size: 19px; line-height: 1.25; white-space: normal; }
   [data-picker] #label { order: 1; margin-left: auto; color: var(--said); font: inherit; font-size: 12px; letter-spacing: normal; text-transform: none; }
@@ -33,17 +32,16 @@
   .pick summary { cursor: pointer; width: fit-content; padding: 3px 2px 3px 0; font-size: 12px; }
   .pick summary:hover { color: var(--title); }
   .pick details p { margin: 5px 0; user-select: text; white-space: pre-wrap; }
-  .pick .context { font: 12px/1.5 var(--family); }
+  .pick .context { font: var(--small)/1.5 var(--mono); }
   #decision { flex-wrap: wrap; align-items: end; gap: 8px 16px; border-top: 1px solid var(--line); padding: 12px var(--gutter) 0; }
   #card:not([data-failed]) #decision { display: flex; }
   .snooze-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; flex: 1 1 260px; min-width: 0; font-size: 13px; }
   #preset, #until { max-width: 100%; min-height: 32px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--pane); color: var(--title); padding: 4px 8px; font: inherit; }
   #until { width: 11em; }
   #time-error { flex-basis: 100%; color: var(--needs); }
-  #apply { margin-left: auto; min-height: 34px; padding: 5px 14px; border: 0; background: var(--wake); color: var(--crust); font: inherit; font-weight: 600; }
-  #apply:hover:not(:disabled) { background: var(--text); }
+  #apply { margin-left: auto; min-height: 34px; padding: 5px 14px; border: 0; background: var(--wake); color: var(--deep); font: inherit; font-weight: 600; }
+  #apply:hover:not(:disabled) { background: var(--title); }
   [data-picker] :is(input, select, summary, #apply):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  [data-picker] .keys { color: var(--said); }
   @media (max-width: 600px) {
     #card[data-picker] { width: 94%; --gutter: 14px; }
     #apply { flex-basis: 100%; }
