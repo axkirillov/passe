@@ -37,12 +37,12 @@ try {
   assert.deepEqual(read(join(plugins, "claude", "plugin.json")), { models: [{ id: "opus", label: "Opus 5.5", spec: "claude-opus-5-5", efforts: ["medium", "high"] }], default: "opus" });
   assert.deepEqual(read(join(plugins, "provider", "plugin.json")), { openai: "codex", drivers: {}, models: [{ id: "sol", label: "6.2 Sol", spec: "openai-codex/gpt-6.2-sol", efforts: ["xhigh"] }], default: "sol" }, "an installed harness keeps its own settings and gains its models");
   assert.deepEqual(read(join(plugins, "pi", "plugin.json")), { models: [{ id: "neon", label: "Neon", spec: "google/gemini-4-neon", efforts: ["high"] }] });
-  assert.deepEqual(read(join(plugins, "compose", "plugin.json")), { task: "workhorse" });
+  assert.deepEqual(read(join(plugins, "composer", "plugin.json")), { task: "workhorse" });
   assert.deepEqual(read(join(plugins, "expo", "plugin.json")), { prompt: "prompt.md", agent: "claude", spec: "claude-opus-5-5", effort: "medium" });
   assert.equal(existsSync(file), false, "nothing stays in models.json, not even the aliases");
   assert.deepEqual(read(`${file}.migrated`), old, "the old file is kept");
   assert.ok(notes.some((note) => note.includes("No pi harness is installed")));
-  console.log("ok   models.json moves into the harness, compose and expo settings once, keeping the old file");
+  console.log("ok   models.json moves into the harness, composer and expo settings once, keeping the old file");
 
   writeFileSync(file, JSON.stringify({ aliases: old.aliases }));
   assert.deepEqual(migrateModels(file, plugins, owners), [], "a models.json with only aliases is left alone");

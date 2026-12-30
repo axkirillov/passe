@@ -4,7 +4,9 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { PasseInit } from "./plugin-api.ts";
 import { Generation, pinnedFor, requireModule, type Pinned } from "./plugin-modules.ts";
 
-export const starterDefaults: readonly string[] = ["pi", "session-host", "line", "expo", "settings-editor", "compose", "activity-tab"];
+export const starterDefaults: readonly string[] = ["pi", "session-host", "line", "expo", "settings-editor", "composer", "activity-tab"];
+
+export const renamedPlugins: ReadonlyMap<string, string> = new Map([["compose", "composer"]]);
 
 export function starterInit(names: readonly string[] = starterDefaults): string {
   return [
@@ -22,6 +24,21 @@ export type UsedFolders = PluginFolders & { requested: string[] };
 
 export function initFileBeside(pluginsDir: string): string {
   return join(dirname(pluginsDir), "init.ts");
+}
+
+export function managedByInit(dir: string): boolean {
+  const record = join(dir, ".passe-plugin.json");
+  return existsSync(record) && JSON.parse(readFileSync(record, "utf8")).managedByInit === true;
+}
+
+function currentDir(dir: string, pluginsDir: string): string {
+  const next = dirname(dir) === pluginsDir ? renamedPlugins.get(basename(dir)) : undefined;
+  if (!next) return dir;
+  try {
+    return existsSync(join(dir, "index.ts")) && !managedByInit(dir) ? dir : join(pluginsDir, next);
+  } catch {
+    return dir;
+  }
 }
 
 export function readInit(file: string, generation = pinnedFor(file)?.generation ?? new Generation()): UsedFolders {
@@ -43,7 +60,7 @@ export function readInit(file: string, generation = pinnedFor(file)?.generation 
         return;
       }
       const home = folder === "~" || folder.startsWith("~/") ? join(homedir(), folder.slice(1)) : folder;
-      const dir = isAbsolute(home) ? resolve(home) : resolve(dirname(file), home);
+      const dir = currentDir(isAbsolute(home) ? resolve(home) : resolve(dirname(file), home), resolve(dirname(file), "plugins"));
       const used = basename(dir);
       requested.push(dir);
       if (!existsSync(join(dir, "index.ts"))) problems.push(`${name}: use("${folder}") has no index.ts in ${dir}.`);
@@ -90,14 +107,11 @@ function selectFolders(dir: string, init: string, generation: Generation, instal
     const folder = { name, dir: join(dir, name) };
     const same = chosen.get(name);
     if (!same) {
-      const record = join(folder.dir, ".passe-plugin.json");
-      if (existsSync(record)) {
-        try {
-          if (JSON.parse(readFileSync(record, "utf8")).managedByInit === true) continue;
-        } catch {
-          problems.push(`Cannot read the install record at ${record}.`);
-          continue;
-        }
+      try {
+        if (managedByInit(folder.dir)) continue;
+      } catch {
+        problems.push(`Cannot read the install record at ${join(folder.dir, ".passe-plugin.json")}.`);
+        continue;
       }
       folders.push(folder);
     }

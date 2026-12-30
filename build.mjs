@@ -88,11 +88,11 @@ for (const name of ["file-editor", "terminal", "host-terminal", "line", "logs", 
 }
 
 await build({
-  entryPoints: ["plugins/compose/compose.ts"],
+  entryPoints: ["plugins/composer/composer.ts"],
   bundle: true,
   format: "iife",
   target: "es2022",
-  outfile: "dist/assets/compose.js",
+  outfile: "dist/assets/composer.js",
   minify: !dev,
   sourcemap: dev,
   logLevel: "info",

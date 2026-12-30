@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { ComposeIntake } from "./compose-intake.ts";
+import { ComposerIntake } from "./composer-intake.ts";
 
-const intake = new ComposeIntake();
-const url = "file:///app/compose.html";
+const intake = new ComposerIntake();
+const url = "file:///app/composer.html";
 const frame = { url };
 const sender = { mainFrame: frame };
 const event = { sender, senderFrame: frame };

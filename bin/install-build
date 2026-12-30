@@ -55,6 +55,7 @@ ditto -x -k "$zip" "$stage/unpacked" || giveUp "the zip of $tag would not unpack
 xattr -dr com.apple.quarantine "$stage/unpacked/Passe.app" 2>/dev/null || true
 
 new="$stage/unpacked/Passe.app"
+touch "$new" "$new/Contents/Info.plist" || say "could not refresh app timestamps, continuing installation"
 if [ -e "$app" ]; then
   swapPaths "$app" "$new" || giveUp "macOS could not swap the new app with the old one."
   mkdir -p "$HOME/.Trash"
@@ -64,7 +65,6 @@ if [ -e "$app" ]; then
 else
   mv "$new" "$app"
 fi
-touch "$app" "$app/Contents/Info.plist"
 rm -rf "$stage"
 stage=""
 say "installed $app"

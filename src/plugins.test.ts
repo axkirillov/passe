@@ -10,7 +10,7 @@ const {
   askCardIn,
   bundledAskCards,
   cliCommandIn,
-  composeCardIn,
+  composerIn,
   errorActionIn,
   lineNavigationActionOf,
   lineNavigationEventOf,
@@ -175,32 +175,35 @@ export const cli = [{ name: "phase", summary: "end a phase", run: () => 0 }, { n
   for (const name of ["notes", "my-palette", "other-palette", "bad-commands"]) rmSync(join(dir, name), { recursive: true });
   console.log("ok plugins register commands with keys from plugin.json, and an installed palette replaces passe's");
 
-  assert.deepEqual(composeCardIn(await loadPlugins()), { plugin: "", keys: {} });
-  plugin("my-compose", `export const composeCard = { page: "card.html" };`);
-  assert.match((await loadPlugins()).problems.join("\n"), /plugin my-compose: composeCard.page card.html does not exist/);
-  writeFileSync(join(dir, "my-compose", "card.html"), "<!doctype html>");
-  const noKeys = composeCardIn(await loadPlugins());
-  assert.equal(noKeys.page, join(dir, "my-compose", "card.html"), "an installed new task card replaces passe's page");
+  assert.deepEqual(composerIn(await loadPlugins()), { plugin: "", keys: {} });
+  plugin("my-composer", `export const composer = { page: "card.html" };`);
+  assert.match((await loadPlugins()).problems.join("\n"), /plugin my-composer: composer.page card.html does not exist/);
+  writeFileSync(join(dir, "my-composer", "card.html"), "<!doctype html>");
+  const noKeys = composerIn(await loadPlugins());
+  assert.equal(noKeys.page, join(dir, "my-composer", "card.html"), "an installed composer replaces passe's page");
   assert.deepEqual(noKeys.keys, {}, "and without keys in its plugin.json it has none");
-  writeFileSync(join(dir, "my-compose", "plugin.json"), JSON.stringify({ keys: { "open-task": ["Cmd+T"], start: ["Ctrl+J"] } }));
-  assert.deepEqual(composeCardIn(await loadPlugins()).keys, { "open-task": ["Cmd+T"], start: ["Ctrl+J"] });
-  writeFileSync(join(dir, "my-compose", "plugin.json"), JSON.stringify({ keys: { launch: ["Cmd+T"] } }));
-  const badCompose = await loadPlugins();
-  assert.match(badCompose.problems.join("\n"), /plugin my-compose: keys: launch is not one of open-task/);
-  assert.deepEqual(composeCardIn(badCompose).keys, {});
-  writeFileSync(join(dir, "my-compose", "settings.schema.json"), JSON.stringify({ properties: { keys: { default: { start: ["Enter"], hold: ["Tab"] } } } }));
-  writeFileSync(join(dir, "my-compose", "plugin.json"), JSON.stringify({ task: "custom", keys: { hold: [] } }));
-  assert.deepEqual(composeCardIn(await loadPlugins()).keys, { start: ["Enter"], hold: [] });
-  plugin("outside", `export const composeCard = { page: "../my-compose/card.html" };`);
-  assert.match((await loadPlugins()).problems.join("\n"), /plugin outside: composeCard.page must stay inside the plugin's folder/);
+  writeFileSync(join(dir, "my-composer", "plugin.json"), JSON.stringify({ keys: { "open-task": ["Cmd+T"], start: ["Ctrl+J"] } }));
+  assert.deepEqual(composerIn(await loadPlugins()).keys, { "open-task": ["Cmd+T"], start: ["Ctrl+J"] });
+  writeFileSync(join(dir, "my-composer", "plugin.json"), JSON.stringify({ keys: { launch: ["Cmd+T"] } }));
+  const badComposer = await loadPlugins();
+  assert.match(badComposer.problems.join("\n"), /plugin my-composer: keys: launch is not one of open-task/);
+  assert.deepEqual(composerIn(badComposer).keys, {});
+  writeFileSync(join(dir, "my-composer", "settings.schema.json"), JSON.stringify({ properties: { keys: { default: { start: ["Enter"], hold: ["Tab"] } } } }));
+  writeFileSync(join(dir, "my-composer", "plugin.json"), JSON.stringify({ task: "custom", keys: { hold: [] } }));
+  assert.deepEqual(composerIn(await loadPlugins()).keys, { start: ["Enter"], hold: [] });
+  plugin("old-name", `export const composeCard = { page: "card.html" };`);
+  assert.match((await loadPlugins()).problems.join("\n"), /plugin old-name: composeCard is now composer/);
+  rmSync(join(dir, "old-name"), { recursive: true });
+  plugin("outside", `export const composer = { page: "../my-composer/card.html" };`);
+  assert.match((await loadPlugins()).problems.join("\n"), /plugin outside: composer.page must stay inside the plugin's folder/);
   rmSync(join(dir, "outside"), { recursive: true });
-  plugin("second-compose", `export const composeCard = { page: "card.html" };`);
-  writeFileSync(join(dir, "second-compose", "card.html"), "<!doctype html>");
-  const twoCompose = composeCardIn(await loadPlugins());
-  assert.equal(twoCompose.page, undefined);
-  assert.equal(twoCompose.trouble, "more than one plugin offers the new task card: my-compose, second-compose.");
-  rmSync(join(dir, "second-compose"), { recursive: true });
-  rmSync(join(dir, "my-compose"), { recursive: true });
+  plugin("second-composer", `export const composer = { page: "card.html" };`);
+  writeFileSync(join(dir, "second-composer", "card.html"), "<!doctype html>");
+  const twoComposer = composerIn(await loadPlugins());
+  assert.equal(twoComposer.page, undefined);
+  assert.equal(twoComposer.trouble, "more than one plugin offers the composer: my-composer, second-composer.");
+  rmSync(join(dir, "second-composer"), { recursive: true });
+  rmSync(join(dir, "my-composer"), { recursive: true });
   console.log("ok only the installed card supplies its page and keys");
 
   mkdirSync(join(dir, "done-card"), { recursive: true });

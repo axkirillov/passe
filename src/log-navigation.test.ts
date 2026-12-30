@@ -50,7 +50,7 @@ const context = vm.createContext({
   logPagesOf: () => [{ path: first }, { path: second }], parkedRecord: () => row, parkedTaskId: () => book.id,
   drawnSession: (id: string) => new Promise((resolve, reject) => lookups.push({ resolve: seen => resolve(seen.sessions.find(one => one.sessionId === id)), reject })),
   browsing: true, booksView: { webContents: { focus() {}, send() {} } }, endWorkflows() {}, closeRowMenu() {},
-  endCompose() {}, endPrune() {}, reloadModels() {}, windowUp: () => true, startTaskReads() {}, whenLoaded() {},
+  endComposer() {}, endPrune() {}, reloadModels() {}, windowUp: () => true, startTaskReads() {}, whenLoaded() {},
   browsingTask: null, historyRequest: 0, booksRequest: 0, browsingDirect: false,
   process: { env: {}, stderr: { write: (text: string) => errors.push(text) } },
   stopReader: () => assert.fail("reading a page must not touch a relay"),

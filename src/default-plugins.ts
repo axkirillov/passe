@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { buildRepository } from "./app-update.ts";
-import { readInit, starterInit } from "./init-script.ts";
-import { installPluginDir, readInstallMeta } from "./plugin-install.ts";
+import { readInit, renamedPlugins, starterInit } from "./init-script.ts";
+import { editedInPlace, installPluginDir, readInstallMeta } from "./plugin-install.ts";
 
 export { starterDefaults, starterInit } from "./init-script.ts";
 
@@ -40,15 +40,43 @@ export const fetchRepository: FetchRepository = (url, commit, target) => {
 
 export type PreparedDefaults = { wroteStarter: boolean; installed: string[]; updated: string[]; problems: string[] };
 
+function carrySettings(old: string, next: string): void {
+  if (existsSync(join(next, "index.ts"))) return;
+  for (const file of ["plugin.json", ...readInstallMeta(old)?.documents ?? []]) {
+    if (!existsSync(join(old, file)) || existsSync(join(next, file))) continue;
+    mkdirSync(next, { recursive: true });
+    copyFileSync(join(old, file), join(next, file));
+  }
+}
+
+function retireOld(old: string, next: string): string | undefined {
+  if (!existsSync(join(next, "index.ts"))) return undefined;
+  const edited = editedInPlace(old);
+  if (edited.length) return `Passe now ships ${basename(old)} as ${basename(next)} and no longer loads ${old}, which was edited in place (${edited.join(", ")}). Move those edits to a plugin of your own, then remove the folder.`;
+  rmSync(old, { recursive: true, force: true });
+  return undefined;
+}
+
 export function prepareDefaults(pluginsDir: string, init: string, source: DefaultsSource, fetch: FetchRepository = fetchRepository): PreparedDefaults {
+  const home = resolve(pluginsDir);
+  const renamed = [...renamedPlugins].map(([from, to]) => [join(home, from), join(home, to)] as const).filter(([old]) => readInstallMeta(old)?.managedByInit);
+  for (const [old, next] of renamed) carrySettings(old, next);
+  const done = installDefaults(home, init, source, fetch);
+  for (const [old, next] of renamed) {
+    const problem = retireOld(old, next);
+    if (problem) done.problems.push(problem);
+  }
+  return done;
+}
+
+function installDefaults(pluginsDir: string, init: string, source: DefaultsSource, fetch: FetchRepository): PreparedDefaults {
   const done: PreparedDefaults = { wroteStarter: false, installed: [], updated: [], problems: [] };
   if (!existsSync(init)) {
     mkdirSync(dirname(init), { recursive: true });
     writeFileSync(init, starterInit());
     done.wroteStarter = true;
   }
-  const home = resolve(pluginsDir);
-  const requested = [...new Set(readInit(init).requested)].filter(dir => dirname(dir) === home && /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(basename(dir)));
+  const requested = [...new Set(readInit(init).requested)].filter(dir => dirname(dir) === pluginsDir && /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(basename(dir)));
   const missing = requested.filter(dir => !existsSync(join(dir, "index.ts")));
   const trees = shippedTrees(source.kind === "git" ? source.shipped : undefined);
   const stale = source.kind === "git" && source.commit

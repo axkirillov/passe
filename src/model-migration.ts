@@ -55,7 +55,7 @@ export function migrateModels(file: string, pluginsDir: string, owners: readonly
     if (!owner) notes.push(`No ${agent} harness is installed; its models went to ${tilde(target)}.`);
   }
   if (typeof defaults.task === "string") {
-    const target = settingsFileOf(pluginsDir, "compose");
+    const target = settingsFileOf(pluginsDir, "composer");
     const settings = readSettings(target);
     if (settings.task === undefined) writes.push([target, { ...settings, task: defaults.task }]);
   }

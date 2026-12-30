@@ -6,7 +6,6 @@
 <link rel="stylesheet" href="design.css">
 <title>palette</title>
 <style>
-  #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   .title .what { display: block; }
   .says { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
@@ -14,24 +13,23 @@
 <body class="over">
   <div id="scrim" class="scrim"></div>
   <div id="card" class="card">
-    <div class="head" id="head">
-      <span class="label">command palette</span>
-      <span class="total" id="total"></span>
-    </div>
-    <input id="find" type="text" spellcheck="false" autocomplete="off" aria-label="search commands" placeholder="a command, or what it does" data-hidden>
+    <div class="head" id="head"><span class="label">command palette</span></div>
+    <input id="find" class="lead" type="text" spellcheck="false" autocomplete="off" aria-label="Search commands" placeholder="Search commands" data-hidden>
     <div id="quiet" class="quiet" data-hidden>no command matches that.</div>
-    <div id="list"></div>
+    <div id="list" class="list"></div>
     <div id="trouble" class="trouble" data-hidden></div>
     <button id="fix" class="fix" type="button">fix</button>
     <div class="keys failed">
-      <span class="spacer">back <kbd>esc</kbd></span>
+      <div class="hints"><span>back <kbd>esc</kbd></span></div>
     </div>
     <div class="keys" id="keys">
-      <span>run <span id="instant" data-hidden><kbd id="letters"></kbd> or </span><kbd>↩</kbd></span>
-      <span id="slash" data-hidden>search <kbd>/</kbd></span>
-      <span>move <kbd>↑↓</kbd></span>
-      <span class="spacer"></span>
-      <span>close <kbd>esc</kbd></span>
+      <span class="count" id="total"></span>
+      <div class="hints">
+        <span id="slash" data-hidden>search <kbd>/</kbd></span>
+        <span>move <kbd>↑↓</kbd></span>
+        <span>close <kbd>esc</kbd></span>
+      </div>
+      <button id="run" class="button primary" type="button">Run <kbd>↩</kbd></button>
     </div>
   </div>
   <script src="assets/palette.js"></script>

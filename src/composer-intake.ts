@@ -2,7 +2,7 @@ type Frame = { readonly url: string };
 type Contents = { readonly mainFrame: Frame };
 type Submission = { readonly sender: Contents; readonly senderFrame: Frame | null };
 
-export class ComposeIntake {
+export class ComposerIntake {
   private card?: { contents: Contents; url: string; intake: "task-window" | "inbox-window" };
 
   open(contents: Contents, url: string, mode: "task" | "inbox"): void {
