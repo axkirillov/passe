@@ -88,61 +88,59 @@ assert.equal(limits.hidden, false);
 const [claude, codex, gemini] = panel.children;
 assert.deepEqual(panel.all("provider-name").map(node => node.textContent), ["CLAUDE", "CODEX", "GEMINI"]);
 assert.equal(panel.all("token-rate").length, 0);
-assert.deepEqual(claude.children.map(node => node.className), ["provider-head", "quota", "quota", "funding"]);
-const first = claude.children[1];
-assert.deepEqual(first.children.map(node => node.className), ["quota-head", "track", "note", "estimate"]);
-assert.equal(first.one("name").textContent, "5 hours");
-assert.equal(first.one("pct").textContent, "68% used");
-assert.equal(first.one("note").textContent, `Resets ${clock(reset)}`);
-assert.equal(first.one("estimate").textContent, `Estimated full ${clock(reset - 1_800_000)}`);
-assert.equal(claude.children[2].one("name").textContent, "Week");
-assert.equal(claude.one("funding").one("name").textContent, "Extra usage");
-assert.equal(claude.one("funding").one("value").textContent, "€12.50 of €100.00");
-assert.equal(claude.one("funding").one("pct").textContent, "13% used");
-assert.equal(claude.all("status").length, 0);
-console.log("ok   quotas own their bar, reset and forecast; Claude funding stays separate");
+assert.deepEqual(claude.children.map(node => node.className), ["provider-head", "pair", "extras"]);
+const shared = claude.one("pair");
+assert.deepEqual(shared.children.map(node => node.className), ["ends", "track", "track second", "ends"]);
+assert.deepEqual(shared.all("end").map(node => node.children.map(child => child.textContent)), [["Week", "41%"], ["68%", "5 hours"]]);
+assert.deepEqual(shared.all("fill").map(node => node.style.width), ["41%", "68%"]);
+assert.deepEqual(shared.all("note").map(node => node.textContent), [`Resets ${day(reset + 5 * 86_400_000)}`, `Estimated full ${clock(reset - 1_800_000)}`]);
+assert.deepEqual(shared.all("end").map(node => node.title), [
+  `Week 41% used · Resets ${day(reset + 5 * 86_400_000)}`,
+  `5 hours 68% used · Resets ${clock(reset)} · Estimated full ${clock(reset - 1_800_000)}`,
+]);
+assert.equal(claude.one("extras").textContent, "Extra usage €12.50 of €100.00");
+assert.equal(claude.one("extra").title, "Extra usage 13% used · Spent €12.50 of €100.00");
+assert.equal(claude.one("extras").all("track").length, 0);
+assert.equal(claude.all("why").length, 0);
+console.log("ok   the week leads the pair of bars, 5 hours follows, and extra usage has no bar");
 
-assert.deepEqual(codex.children.map(node => node.className), ["provider-head", "status-note", "quota", "quota", "funding", "additional"]);
-assert.equal(codex.one("status").textContent, "STALE");
-assert.equal(codex.children[1].textContent, fixture.codex!.why);
-const funding = codex.one("funding");
-assert.deepEqual(funding.children.map(node => node.className), ["funding-name label", "fact", "quota", "fact"]);
-assert.equal(funding.children[1].one("name").textContent, "Credit balance");
-assert.equal(funding.children[1].one("value").textContent, "12.50");
-assert.equal(funding.one("quota").one("name").textContent, "Monthly credits");
-assert.deepEqual(funding.one("quota").all("note").map(node => node.textContent), ["123,456 of 1,000,000 credits", `Resets ${day(reset + 21 * 86_400_000)}`]);
-assert.equal(funding.children[3].one("name").textContent, "Banked resets");
-assert.equal(funding.children[3].one("value").textContent, "2");
-assert.equal(codex.one("additional").one("limit-name").textContent, "Additional model allowance");
-assert.equal(codex.one("additional").one("pct").textContent, "88% used");
+assert.deepEqual(codex.children.map(node => node.className), ["provider-head", "pair", "additional", "extras"]);
+assert.equal(codex.one("provider-head").one("why").textContent, fixture.codex!.why);
+assert.deepEqual(codex.one("pair").all("fill").map(node => node.className), ["fill under", "fill near"]);
+assert.deepEqual(codex.one("extras").children.map(node => node.textContent), ["Credit balance 12.50", "Monthly credits 12%", "Banked resets 2"]);
+assert.equal(codex.one("extras").children[1].title, `Monthly credits 12% used · 123,456 of 1,000,000 credits · Resets ${day(reset + 21 * 86_400_000)}`);
+const review = codex.one("additional").one("quota");
+assert.deepEqual(review.children.map(node => node.className), ["quota-head", "track"]);
+assert.deepEqual(review.one("quota-head").children.map(node => node.textContent), ["Additional model allowance", `Resets ${clock(reset)}`, "88%"]);
+assert.equal(review.title, `5 hours 88% used · Resets ${clock(reset)}`);
+assert.equal(codex.all("limit-name").length, 0);
 assert.deepEqual(gemini.children.map(node => node.className), ["provider-head"]);
 assert.equal(gemini.one("provider-summary").textContent, "$1.64 today · $12.50 mo");
 assert.equal(gemini.one("provider-summary").title, "Today $1.64 · Week $4.20 · Month $12.50 · Total $42.00");
-console.log("ok   stale status comes first; credit balances, monthly usage, resets, model limits and compact Gemini spend survive");
+console.log("ok   the reason for old numbers stands in the heading; credits, resets, model limits and compact Gemini spend survive");
 
 for (const provider of ["claude", "codex"] as const) {
   render({ [provider]: { why: "the usage call was refused" } });
-  assert.equal(panel.one("status").textContent, "UNAVAILABLE");
-  assert.equal(panel.one("status-note").textContent, "the usage call was refused");
-  assert.equal(panel.all("quota").length, 0);
-  assert.equal(panel.all("funding").length, 0);
+  assert.equal(panel.one("why").textContent, "the usage call was refused");
+  assert.equal(panel.all("track").length, 0);
+  assert.equal(panel.all("extras").length, 0);
   render({ [provider]: { session: { pct: 0 } } });
-  assert.equal(panel.all("status").length, 0);
-  assert.equal(panel.all("status-note").length, 0);
-  assert.equal(panel.one("pct").textContent, "0% used");
+  assert.equal(panel.all("why").length, 0);
+  assert.equal(panel.one("pct").textContent, "0%");
   assert.equal(panel.all("note").length, 0);
 }
 render({ claude: { sessionEta: reset } });
 assert.equal(limits.hidden, true);
 render({ codex: { credits: { unlimited: true } } });
-assert.equal(panel.one("value").textContent, "unlimited");
+assert.equal(panel.one("extra").textContent, "Credit balance unlimited");
 render({ codex: { credits: { unlimited: false, balance: "0" } } });
-assert.equal(panel.one("value").textContent, "0");
+assert.equal(panel.one("extra").textContent, "Credit balance 0");
 render({ codex: { credits: { unlimited: false } } });
-assert.equal(panel.one("value").textContent, "available");
+assert.equal(panel.one("extra").textContent, "Credit balance available");
 render({ codex: { resetCredits: 1 } });
-assert.equal(panel.one("name").textContent, "Banked resets");
-assert.equal(panel.one("value").textContent, "1");
+assert.equal(panel.one("extra").textContent, "Banked resets 1");
+render({ claude: { credits: { pct: 80, spent: 80, limit: 100, currency: "EUR" } } });
+assert.equal(panel.one("extra").className, "extra near");
 console.log("ok   unavailable, recovered, zero, unlimited and partial states do not invent values");
 
 for (const [minutes, label] of [[1, "1 minute"], [30, "30 minutes"], [60, "1 hour"], [300, "5 hours"], [1440, "1 day"], [2880, "2 days"], [10080, "Week"], [20160, "2 weeks"]] as const) {
@@ -151,18 +149,27 @@ for (const [minutes, label] of [[1, "1 minute"], [30, "30 minutes"], [60, "1 hou
 }
 render({ codex: { primary: "week", week: { pct: 96, minutes: 10080 }, additional: [{ name: "<model & name>", primary: { pct: 2 }, secondary: { pct: 3, minutes: 30 } }] } });
 assert.equal(panel.one("name").textContent, "Week");
-assert.deepEqual(panel.one("additional").all("name").map(node => node.textContent), ["Primary", "30 minutes"]);
+assert.deepEqual(panel.one("additional").all("name").map(node => node.textContent), ["30 minutes", "Primary"]);
 assert.equal(panel.one("limit-name").textContent, "<model & name>");
 for (const [pct, tier, width] of [[-1, "under", "0%"], [0, "under", "0%"], [79, "under", "79%"], [80, "near", "80%"], [95, "spent", "95%"], [110, "spent", "100%"]] as const) {
   render({ claude: { session: { pct } } });
   assert.equal(panel.one("fill").className, `fill ${tier}`);
   assert.equal(panel.one("fill").style.width, width);
-  assert.equal(panel.one("pct").textContent, `${pct}% used`);
+  assert.equal(panel.one("pct").textContent, `${pct}%`);
 }
 console.log("ok   provider durations, weekly primary, thresholds and fill clamping remain accurate");
 
+const quota = (label: string) => ({ label, pct: 10 });
+display([{ name: "THREE", rows: [quota("a"), quota("b"), quota("c")] }]);
+assert.deepEqual(panel.children[0].children.map(node => node.className), ["provider-head", "quota", "quota", "quota"]);
+display([{ name: "APART", rows: [quota("a"), { label: "balance", value: "3" }, quota("b")] }]);
+assert.deepEqual(panel.children[0].children.map(node => node.className), ["provider-head", "quota", "fact", "quota"]);
+display([{ name: "BARE", rows: [quota("a"), quota("b")] }]);
+assert.deepEqual(panel.one("pair").children.map(node => node.className), ["ends", "track", "track second"]);
+console.log("ok   only two limits in a row share a pair of bars");
+
 const page = readFileSync(new URL("../tracker.html", import.meta.url), "utf8");
-assert.match(page, /\.quota \+ \.quota\s*\{\s*margin-top:/);
+assert.match(page, /\.provider-head ~ \*\s*\{\s*margin-top:/);
 assert.doesNotMatch(page, /\.window \+ \.window/);
 assert.match(page, /grid-template-columns:\s*auto minmax\(0, 1fr\)/);
 assert.match(page, /overflow-y:\s*auto/);

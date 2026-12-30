@@ -52,33 +52,35 @@
   .left-panel .quiet { display: block; padding: 8px var(--gutter) 12px; font-size: var(--small); }
   #limits { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: auto; border-top: 1px solid var(--line); padding: 14px var(--gutter) 18px; -webkit-app-region: no-drag; }
   #limits > .head { padding: 0 0 12px; }
-  .provider + .provider { margin-top: 20px; }
-  .provider-head { display: flex; flex-wrap: wrap; overflow-wrap: anywhere; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
-  .provider-inline .provider-head { margin-bottom: 0; }
-  .provider-name, .funding-name { margin: 0; color: var(--dim); }
-  .provider-meta { display: flex; align-items: baseline; gap: 8px; }
+  .provider + .provider { margin-top: 16px; }
+  .provider-head { display: flex; flex-wrap: wrap; overflow-wrap: anywhere; justify-content: space-between; align-items: baseline; gap: 2px 8px; }
+  .provider-name { margin: 0; color: var(--dim); }
   .provider-summary { font-size: var(--small); color: var(--fg); }
   .provider-summary .period, .provider-summary .sep { color: var(--dim); }
-  .status { color: var(--needs); }
-  .status-note { color: var(--dim); font-size: var(--small); margin: -4px 0 12px; overflow-wrap: anywhere; }
+  .why { min-width: 0; color: var(--needs); font-size: var(--small); }
+  .provider-head ~ * { margin-top: 10px; }
+  .provider-head + * { margin-top: 7px; }
 
-  .quota + .quota { margin-top: 10px; }
-  .quota-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .quota-head .name { min-width: 0; font-size: var(--small); overflow-wrap: anywhere; }
-  .pct { flex: 0 0 auto; font-weight: 600; text-align: right; white-space: nowrap; }
-  .track { margin-top: 4px; }
-  .note { color: var(--dim); font-size: var(--small); margin-top: 4px; overflow-wrap: anywhere; }
-  .estimate { color: var(--dim); font-size: var(--small); margin-top: 2px; overflow-wrap: anywhere; }
+  .ends, .quota-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: var(--small); }
+  .ends > * { min-width: 0; overflow-wrap: anywhere; }
+  .ends > :last-child { text-align: right; }
+  .end { display: flex; gap: 1ch; }
+  .end .name { min-width: 0; }
+  .quota-head .name { flex: 1 1 0; min-width: min-content; overflow-wrap: break-word; }
+  .pct { flex: none; font-weight: 600; white-space: nowrap; }
+  .quota-head .pct { min-width: 4ch; text-align: right; }
+  .note { color: var(--said); }
+  .track { margin-top: 5px; }
+  .track.second { margin: 2px 0 5px; }
 
-  .funding { margin-top: 16px; }
-  .funding-name { margin-bottom: 8px; }
-  .fact { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; font-size: var(--small); margin-top: 6px; }
+  .provider > .extras { margin-top: 7px; }
+  .extras { display: flex; flex-wrap: wrap; gap: 0 14px; color: var(--faint); font-size: var(--label); overflow-wrap: anywhere; }
+  .extra.near, .extra.spent { color: var(--level); }
+  .fact { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; font-size: var(--small); }
   .fact .name { color: var(--dim); }
   .fact .value { min-width: 0; color: var(--fg); overflow-wrap: anywhere; text-align: right; }
-  .funding .fact + .quota { margin-top: 12px; }
-  .funding .quota + .fact { margin-top: 10px; }
-  .additional { margin-top: 16px; }
-  .limit-name { color: var(--fg); font-size: var(--small); font-weight: 400; margin: 0 0 8px; overflow-wrap: anywhere; }
+  .limit-name { color: var(--fg); font-size: var(--small); font-weight: 400; margin: 0 0 4px; overflow-wrap: anywhere; }
+  .limit-name ~ * + * { margin-top: 10px; }
 </style>
 </head>
 <body>
