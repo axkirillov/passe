@@ -20,12 +20,12 @@ and a third for cards and menus. The pane headers share a 44px band. Keep the ma
 controls clear of clickable content. The tab strip scrolls independently of that space and
 moves below it in a narrow pane. It shows no scrollbar: tabs that do not fit fade out at the edge.
 
-Line is a list. Activity is a stack of outlined boxes, and its history is a list. Align names and
-details down the column. Put the age at the right, with a consistent space for dismissal in Activity. Hovering or focusing the age
+Line and Activity are lists. Align names, details and actions down the column. Put the age
+at the right, with a consistent space for dismissal in Activity. Hovering or focusing the age
 shows the exact local timestamp. Activity measures running work from its start and other
 events from their latest update. At small widths let the age move below the title.
-Subtle separators divide events in the history. Use a stronger surface only when it carries
-information, such as the open document, an event that needs attention or a confirmation.
+Subtle separators divide events. Use a stronger surface only when
+it carries information, such as the open document or a confirmation.
 
 The built-in Markdown reader centres a column up to 76ch wide. Text wraps, images shrink to fit,
 and wide tables and code blocks scroll within the column. When a request source has an empty
@@ -111,12 +111,11 @@ line spacing.
 Describe what happened and give the next action near the relevant control. Preserve the
 reason from the process that refused an action. Show paths and command names as code.
 Use `.warning` for something to read before acting. Use `.trouble` for a failed action,
-with `.fix` beside it when a plugin offers a remedy. Reserve `.lined` for Activity events,
-notices and confirmations within a surface. `data-claim` tints it when it needs attention or offers
-something.
+with `.fix` beside it when a plugin offers a remedy. Reserve `.lined` for notices and
+confirmations within a surface.
 
 Activity pairs a state icon with a title. Keep details under the title and group related
-actions below them on the right. Long details fold after three lines with a *more* or *less* control.
+actions below them. Long details fold after three lines with a *more* or *less* control.
 Grouped failures share a heading, a dismissal and any common action. A tracked item can
 offer navigation and actions without a dismissal mark.
 
