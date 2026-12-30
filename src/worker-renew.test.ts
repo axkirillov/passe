@@ -47,6 +47,31 @@ async function check(name: string, reply: object, make: (create: () => Worker) =
   assert.equal(workers[1].ended, true, `${name}: an idle worker ends at once`);
 }
 
+{
+  const workers: FakeWorker[] = [];
+  const requests = workerRequests<{ check: string }, { kind: "check" }>("fixture", "closed", String, () => {
+    const worker = new FakeWorker();
+    workers.push(worker);
+    return worker as unknown as Worker;
+  });
+  const first = requests.request({ kind: "check" });
+  requests.renew();
+  const second = requests.request({ kind: "check" });
+  await turn();
+  assert.equal(workers[0].sent.length, 1);
+  workers[0].answer({ value: "old" });
+  assert.equal(await first, "old");
+  await turn();
+  workers[1].answer({ value: "new" });
+  assert.equal(await second, "new");
+  const running = requests.request({ kind: "check" });
+  requests.renew();
+  const queued = requests.request({ kind: "check" });
+  requests.stop();
+  await Promise.all([assert.rejects(running, /closed/), assert.rejects(queued, /closed/)]);
+  assert.equal(workers.length, 2);
+}
+
 await check("requests", { value: null }, create => {
   const worker = workerRequests<{ check: null }, { kind: "check" }>("fixture", "closed", String, create);
   return { ask: () => worker.request({ kind: "check" }), renew: worker.renew };

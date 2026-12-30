@@ -4,20 +4,23 @@ export function workerRequests<Replies, Request extends { kind: keyof Replies }>
   let worker: Worker | undefined;
   let sequence = 0;
   let stopped = false;
-  let outdated = false;
+  let retiring: Promise<void> | undefined;
+  let retired: (() => void) | undefined;
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
 
   function discard(target: Worker, error: Error) {
     if (worker !== target) return;
     worker = undefined;
-    outdated = false;
+    retiring = undefined;
+    retired?.();
+    retired = undefined;
     for (const request of pending.values()) request.reject(error);
     pending.clear();
     void target.terminate().catch(() => {});
   }
 
   function renewIdle() {
-    if (outdated && worker && !pending.size) discard(worker, new Error(closed));
+    if (retiring && worker && !pending.size) discard(worker, new Error(closed));
   }
 
   function ready(): Worker {
@@ -41,8 +44,9 @@ export function workerRequests<Replies, Request extends { kind: keyof Replies }>
   }
 
   return {
-    request<K extends keyof Replies>(request: Request & { kind: K }): Promise<Replies[K]> {
-      if (stopped) return Promise.reject(new Error(closed));
+    async request<K extends keyof Replies>(request: Request & { kind: K }): Promise<Replies[K]> {
+      while (retiring) await retiring;
+      if (stopped) throw new Error(closed);
       return new Promise((resolve, reject) => {
         const target = ready();
         const id = ++sequence;
@@ -53,7 +57,7 @@ export function workerRequests<Replies, Request extends { kind: keyof Replies }>
       });
     },
     renew() {
-      outdated = worker !== undefined;
+      if (worker && !retiring) retiring = new Promise(resolve => { retired = resolve; });
       renewIdle();
     },
     stop() {
