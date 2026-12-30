@@ -37,10 +37,7 @@ export function nameOf(task: string): string | undefined {
 export function rename(task: string, name: string): string | undefined {
   const wanted = tidy(name);
   if (!wanted) {
-    try {
-      rmSync(file(task));
-    } catch {
-    }
+    rmSync(file(task), { force: true });
     return undefined;
   }
   mkdirSync(dir(task), { recursive: true });

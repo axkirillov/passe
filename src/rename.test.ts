@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -90,6 +91,11 @@ writeFileSync(join(tasksDir(), slug(b), "name"), "  \n");
 check("a file holding only whitespace reads as unnamed", nameOf(b), undefined);
 
 check("a named directory holds the name and the task", readdirSync(join(tasksDir(), slug(a))).sort(), ["name", "task"]);
+
+assert.equal(rename(b, ""), undefined);
+assert.equal(rename(b, ""), undefined);
+mkdirSync(join(tasksDir(), slug(b), "name"));
+assert.throws(() => rename(b, ""), /directory|EISDIR/i);
 
 function exists(path: string): boolean {
   try {

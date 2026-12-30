@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { builtCommit, installerBin, latestBuild, newerBuild, updateOffer, type Gh } from "./app-update.ts";
+import { builtCommit, installerBin, startDetached, newerBuild, updateOffer, type Gh } from "./app-update.ts";
 
 const built = "a".repeat(40);
 const latest = "b".repeat(40);
@@ -20,34 +20,34 @@ function fakeGh(replies: Record<string, { ok: boolean; out: string }>): Gh & { a
 
 const release = { ok: true, out: JSON.stringify({ tag: "build-bbbbbbb", commit: latest }) };
 
-assert.deepEqual(await latestBuild(fakeGh({ "releases/latest": release })), { tag: "build-bbbbbbb", commit: latest });
-assert.equal(await latestBuild(fakeGh({ "releases/latest": { ok: true, out: JSON.stringify({ tag: "build-x", commit: "main" }) } })), undefined);
-assert.equal(await latestBuild(fakeGh({ "releases/latest": { ok: true, out: "not json" } })), undefined);
-assert.equal(await latestBuild(fakeGh({})), undefined);
-console.log("ok   the newest build is the latest release, and only a full commit hash counts");
+for (const out of [JSON.stringify({ tag: "build-x", commit: "main" }), "not json"]) {
+  assert.equal((await newerBuild(fakeGh({ "releases/latest": { ok: true, out } }), built)).state, "failed");
+}
+assert.equal((await newerBuild(fakeGh({}), built)).state, "failed");
+assert.equal((await newerBuild(async () => { throw new Error("offline"); }, built)).state, "failed");
 
 const ahead = fakeGh({
   "releases/latest": release,
   [`compare/${built}...${latest}`]: { ok: true, out: JSON.stringify({ status: "ahead", messages: ["Older change\n\nbody", "Newer change"] }) },
 });
-assert.deepEqual(await newerBuild(ahead, built), { tag: "build-bbbbbbb", commit: latest, subjects: ["Newer change", "Older change"] });
+assert.deepEqual(await newerBuild(ahead, built), { state: "available", build: { tag: "build-bbbbbbb", commit: latest, subjects: ["Newer change", "Older change"] } });
 assert.equal(ahead.asked[1][0], "api");
 console.log("ok   a newer build lists its commit subjects, newest first");
 
 const same = fakeGh({ "releases/latest": { ok: true, out: JSON.stringify({ tag: "build-aaaaaaa", commit: built }) } });
-assert.equal(await newerBuild(same, built), undefined);
+assert.deepEqual(await newerBuild(same, built), { state: "current" });
 assert.equal(same.asked.length, 1);
 console.log("ok   the running build is current when the latest release is its commit");
 
 for (const status of ["behind", "diverged", "identical"]) {
   const gh = fakeGh({ "releases/latest": release, compare: { ok: true, out: JSON.stringify({ status, messages: [] }) } });
-  assert.equal(await newerBuild(gh, built), undefined, status);
+  assert.equal((await newerBuild(gh, built)).state, status === "diverged" ? "failed" : "current", status);
 }
-assert.equal(await newerBuild(fakeGh({ "releases/latest": release }), built), undefined);
+assert.equal((await newerBuild(fakeGh({ "releases/latest": release }), built)).state, "failed");
 console.log("ok   no offer when the latest release is not ahead of the running build, or the compare fails");
 
 const unknown = fakeGh({ "releases/latest": release });
-assert.equal(await newerBuild(unknown, undefined), undefined);
+assert.equal((await newerBuild(unknown, undefined)).state, "failed");
 assert.equal(unknown.asked.length, 0);
 console.log("ok   a window without a build commit does not ask GitHub");
 
@@ -73,3 +73,11 @@ console.log("ok   the running build's commit comes from dist/build.json");
 
 assert.equal(installerBin("/Applications/Passe.app/Contents/Resources/passe/dist"), "/Applications/Passe.app/Contents/Resources/passe/bin/install-build");
 console.log("ok   the installer is the bin/install-build beside the running dist");
+
+process.env.PASSE_LOG = join(dist, "update.log");
+const keepAlive = setInterval(() => {}, 1000);
+try {
+  await assert.rejects(startDetached(join(dist, "absent"), []), /ENOENT/);
+  await assert.rejects(startDetached(process.execPath, ["-e", "process.exit(1)"]), /exit code 1/);
+  await startDetached(process.execPath, ["-e", "process.exit(0)"]);
+} finally { clearInterval(keepAlive); }

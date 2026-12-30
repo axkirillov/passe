@@ -594,6 +594,7 @@ export type PendingStart = {
   note?: string;
   parkedAt?: number;
   wake?: unknown;
+  wakeRevision?: string;
   waitRequest?: unknown;
   checkedAt?: number;
   readyAt?: number;
@@ -644,7 +645,7 @@ export type WaitingApi = {
     waiting(): PendingStart[];
     setWake(key: string, wake: unknown): PendingStart | undefined;
     clearWake(key: string): PendingStart | undefined;
-    checked(key: string, at: number, ready: boolean): PendingStart | undefined;
+    checked(key: string, at: number, ready: boolean, expected?: PendingStart): PendingStart | undefined;
     note(key: string): string | undefined;
   };
   taskTitle(path: string): string | undefined;

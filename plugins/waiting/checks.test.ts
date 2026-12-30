@@ -291,6 +291,20 @@ try {
   assert.equal(parked().some((one) => one.key === unansweredKey), true);
   console.log("ok   a relay window closed without a reply drops the wake and leaves the session parked");
 
+  const previousWake = read(wordedKey)!.wake!;
+  const originalSchedule = read(wordedKey)!;
+  for (const result of [true, false]) {
+    const late = await checkSchedules({ now: Date.now(), everyMs: 60_000, timeoutMs: 30_000, records: only(wordedKey), run: async () => {
+      scheduleOn(wordedKey, { at: Date.now() + 60_000 });
+      return result;
+    } });
+    assert.deepEqual(late, []);
+    assert.equal(read(wordedKey)?.checkedAt, undefined);
+    assert.equal(read(wordedKey)?.readyAt, undefined);
+    scheduleOn(wordedKey, previousWake);
+  }
+  assert.equal(passe.pending.checked(wordedKey, Date.now(), true, originalSchedule), undefined);
+  assert.equal(read(wordedKey)?.readyAt, undefined);
   const checking = checkSchedules({ now: Date.now(), everyMs: 60_000, timeoutMs: 30_000, records: only(wordedKey), run: async () => {
     unschedule(wordedKey);
     return true;

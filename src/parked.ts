@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { lockFolder } from "./folder-lock.ts";
 import { legacyAgent } from "./harness-plugins.ts";
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -42,6 +44,7 @@ export type Parked = {
   binned?: true;
   endsTask?: EndsTask;
   wake?: Wake;
+  wakeRevision?: string;
   checkedAt?: number;
   readyAt?: number;
   transcriptFrom?: number;
@@ -68,74 +71,90 @@ export function notePath(key: string): string {
 
 export function ask(one: Asking, now = Date.now()): Parked {
   const key = keyOf(one.cwd);
-  const record: Parked = { ...one, key, askedAt: now };
-  mkdirSync(parkedDir(), { recursive: true });
-  rmSync(notePath(key), { force: true });
-  write(record);
-  return record;
+  return changePark(key, () => {
+    const record: Parked = { ...one, key, askedAt: now, ...(one.wake && { wakeRevision: randomUUID() }) };
+    rmSync(notePath(key), { force: true });
+    write(record);
+    return record;
+  });
 }
 
 export function noted(key: string, note: string, now = Date.now()): Parked | undefined {
-  if (!note.trim()) throw new Error("the note for the next session is empty.");
-  const record = read(key);
-  if (!record) return undefined;
-  const file = notePath(key);
-  writeFileSync(`${file}.${process.pid}`, note);
-  renameSync(`${file}.${process.pid}`, file);
-  const next = { ...record, notedAt: now };
-  write(next);
-  return next;
+  return changePark(key, () => {
+    if (!note.trim()) throw new Error("the note for the next session is empty.");
+    const record = read(key);
+    if (!record) return undefined;
+    const file = notePath(key);
+    writeFileSync(`${file}.${process.pid}`, note);
+    renameSync(`${file}.${process.pid}`, file);
+    const next = { ...record, notedAt: now };
+    write(next);
+    return next;
+  });
 }
 
 export function settled(key: string, now = Date.now()): Parked | undefined {
-  const record = read(key);
-  if (!record) return undefined;
-  const next = { ...record, parkedAt: now };
-  write(next);
-  return next;
+  return changePark(key, () => {
+    const record = read(key);
+    if (!record) return undefined;
+    const next = { ...record, parkedAt: now };
+    write(next);
+    return next;
+  });
 }
 
 export function chased(one: Parked, change: { resentAt?: number; stalled?: Stalled }): Parked | undefined {
-  const record = pendingRequest(one);
-  if (!record || record.notedAt !== undefined) return undefined;
-  const { stalled: _stalled, ...rest } = record;
-  const next: Parked = { ...rest, ...change };
-  write(next);
-  return next;
+  return changePark(one.key, () => {
+    const record = pendingRequest(one);
+    if (!record || record.notedAt !== undefined) return undefined;
+    const { stalled: _stalled, ...rest } = record;
+    const next: Parked = { ...rest, ...change };
+    write(next);
+    return next;
+  });
 }
 
 export function scheduleOn(key: string, wake: Wake): Parked | undefined {
-  const record = read(key);
-  if (!record) return undefined;
-  const { checkedAt: _checked, readyAt: _ready, ...rest } = record;
-  const next: Parked = { ...rest, wake };
-  write(next);
-  return next;
+  return changePark(key, () => {
+    const record = read(key);
+    if (!record) return undefined;
+    const { checkedAt: _checked, readyAt: _ready, ...rest } = record;
+    const next: Parked = { ...rest, wake, wakeRevision: randomUUID() };
+    write(next);
+    return next;
+  });
 }
 
 export function unschedule(key: string): Parked | undefined {
-  const record = read(key);
-  if (!record?.wake) return undefined;
-  const { wake: _wake, checkedAt: _checked, readyAt: _ready, scheduling: _scheduling, waitRequest: _request, ...rest } = record;
-  write(rest);
-  return rest;
+  return changePark(key, () => {
+    const record = read(key);
+    if (!record?.wake) return undefined;
+    const { wake: _wake, wakeRevision: _revision, checkedAt: _checked, readyAt: _ready, scheduling: _scheduling, waitRequest: _request, ...rest } = record;
+    write(rest);
+    return rest;
+  });
 }
 
 export function leaveMessage(key: string, message: WakeWords): Parked | undefined {
-  const record = read(key);
-  if (!record) return undefined;
-  const { message: _message, ...rest } = record;
-  const next: Parked = message.text.trim() ? { ...rest, message } : rest;
-  write(next);
-  return next;
+  return changePark(key, () => {
+    const record = read(key);
+    if (!record) return undefined;
+    const { message: _message, ...rest } = record;
+    const next: Parked = message.text.trim() ? { ...rest, message } : rest;
+    write(next);
+    return next;
+  });
 }
 
-export function checked(key: string, now: number, ready: boolean): Parked | undefined {
-  const record = read(key);
-  if (!record?.wake || record.readyAt !== undefined) return record;
-  const next: Parked = { ...record, checkedAt: now, ...(ready ? { readyAt: now } : {}) };
-  write(next);
-  return next;
+export function checked(key: string, now: number, ready: boolean, expected?: Pick<Parked, "sessionId" | "wakeRevision">): Parked | undefined {
+  return changePark(key, () => {
+    const record = read(key);
+    if (expected && (expected.sessionId !== record?.sessionId || expected.wakeRevision !== record?.wakeRevision)) return undefined;
+    if (!record?.wake || record.readyAt !== undefined) return record;
+    const next: Parked = { ...record, checkedAt: now, ...(ready ? { readyAt: now } : {}) };
+    write(next);
+    return next;
+  });
 }
 
 type Owner = Pick<Parked, "agent" | "sessionId" | "pid" | "recordId">;
@@ -226,13 +245,21 @@ export function noteOf(key: string): string | undefined {
 }
 
 export function forget(key: string): void {
-  rmSync(recordPath(key), { force: true });
+  return changePark(key, () => {
+    rmSync(recordPath(key), { force: true });
+  });
+}
+
+function changePark<T>(key: string, change: () => T): T {
+  mkdirSync(parkedDir(), { recursive: true });
+  const release = lockFolder(parkedDir(), `${key}.change.lock`, "a parking record change");
+  try { return change(); }
+  finally { release(); }
 }
 
 function write(record: Parked): void {
   const file = recordPath(record.key);
   const scratch = `${file}.${process.pid}`;
-  mkdirSync(parkedDir(), { recursive: true });
   writeFileSync(scratch, JSON.stringify(record, null, 2) + "\n");
   renameSync(scratch, file);
 }
@@ -270,6 +297,7 @@ function sound(value: unknown): Parked | undefined {
     ...(one.binned === true ? { binned: true as const } : {}),
     ...(endsTaskOf(one.endsTask) ? { endsTask: endsTaskOf(one.endsTask) } : {}),
     ...(wakeOf(one.wake) ? { wake: wakeOf(one.wake) } : {}),
+    ...(typeof one.wakeRevision === "string" ? { wakeRevision: one.wakeRevision } : {}),
     ...(typeof one.checkedAt === "number" ? { checkedAt: one.checkedAt } : {}),
     ...(typeof one.readyAt === "number" ? { readyAt: one.readyAt } : {}),
     ...(typeof one.transcriptFrom === "number" ? { transcriptFrom: one.transcriptFrom } : {}),

@@ -29,21 +29,27 @@ export function takeoverBin(dist = __dirname): string {
   return join(dirname(dist), "bin", "takeover");
 }
 
-function startDetached(bin: string, args: string[]): void {
-  const log = openSync(windowLog(process.env), "a");
-  try {
-    spawn(bin, args, { detached: true, stdio: ["ignore", log, log], env: moveEnv(process.env) }).unref();
-  } finally {
-    closeSync(log);
-  }
+export function startDetached(bin: string, args: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const log = openSync(windowLog(process.env), "a");
+    try {
+      const child = spawn(bin, args, { detached: true, stdio: ["ignore", log, log], env: moveEnv(process.env) });
+      child.once("error", reject);
+      child.once("exit", (code, signal) => {
+        if (code === 0) resolve();
+        else reject(new Error(`${bin} stopped with ${signal ?? `exit code ${code}`}. See ${windowLog(process.env)} for details.`));
+      });
+      child.unref();
+    } finally { closeSync(log); }
+  });
 }
 
-export function startInstall(tag: string): void {
-  startDetached(installerBin(), [tag]);
+export function startInstall(tag: string): Promise<void> {
+  return startDetached(installerBin(), [tag]);
 }
 
 export function startRestart(): void {
-  startDetached(takeoverBin(), []);
+  void startDetached(takeoverBin(), []).catch(error => process.stderr.write(`passe: restart failed: ${error}\n`));
 }
 
 export function builtCommit(dist: string): string | undefined {
@@ -55,24 +61,28 @@ export function builtCommit(dist: string): string | undefined {
   }
 }
 
-export async function latestBuild(gh: Gh): Promise<Build | undefined> {
-  const ran = await gh(latestBuildArgs);
-  return ran.ok ? parsePublishedBuild(ran.out) : undefined;
-}
+export type BuildCheck = { state: "current" } | { state: "available"; build: Newer } | { state: "failed"; why: string };
 
-export async function newerBuild(gh: Gh, built: string | undefined): Promise<Newer | undefined> {
-  if (!built) return undefined;
-  const latest = await latestBuild(gh);
-  if (!latest || latest.commit === built) return undefined;
-  const ran = await gh(["api", `repos/${buildRepository}/compare/${built}...${latest.commit}`, "--jq", "{status, messages: [.commits[] | select(.parents | length == 1) | .commit.message]}"]);
-  if (!ran.ok) return undefined;
+export async function newerBuild(gh: Gh, built: string | undefined): Promise<BuildCheck> {
+  if (!built) return { state: "failed", why: "This passe has no build commit." };
   try {
+    const release = await gh(latestBuildArgs);
+    if (!release.ok) return { state: "failed", why: "GitHub CLI could not fetch the latest release." };
+    const latest = parsePublishedBuild(release.out);
+    if (!latest) return { state: "failed", why: "The latest release has no valid build tag and commit." };
+    if (latest.commit === built) return { state: "current" };
+    const ran = await gh(["api", `repos/${buildRepository}/compare/${built}...${latest.commit}`, "--jq", "{status, messages: [.commits[] | select(.parents | length == 1) | .commit.message]}"]);
+    if (!ran.ok) return { state: "failed", why: "GitHub CLI could not compare the two builds." };
     const { status, messages } = JSON.parse(ran.out) as { status?: unknown; messages?: unknown };
-    if (status !== "ahead" || !Array.isArray(messages)) return undefined;
-    const subjects = messages.filter((m): m is string => typeof m === "string").map((m) => m.split("\n")[0].trim()).reverse();
-    return { ...latest, subjects };
+    if (status === "behind" || status === "identical") return { state: "current" };
+    if (status === "diverged") return { state: "failed", why: "The installed and published builds have diverged." };
+    if (status !== "ahead" || !Array.isArray(messages) || !messages.every(m => typeof m === "string")) {
+      return { state: "failed", why: "GitHub returned an invalid build comparison." };
+    }
+    const subjects = messages.map(m => m.split("\n")[0].trim()).reverse();
+    return { state: "available", build: { ...latest, subjects } };
   } catch {
-    return undefined;
+    return { state: "failed", why: "The GitHub release check could not be completed." };
   }
 }
 

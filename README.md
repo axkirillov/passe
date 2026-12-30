@@ -1006,7 +1006,9 @@ run `bin/install-build`, which downloads the zip with `gh`, swaps the new app wi
 the new one, restarts the guard and replaces the window. The app is never missing from its folder:
 without it a running window can crash, and macOS then stops the sessions that window started. When a newer build comes out, a new card replaces the old one, so × keeps
 one build quiet, not the next. **Task → Install Update** with no card checks right away and says
-when passe is up to date.
+when passe is up to date. A failed check keeps any confirmed offer. If the installer fails,
+Activity shows the failure and restores the Install option. Repeated clicks during an
+installation do not launch another installer.
 
 ## ⌘I — the inbox, work saved for later
 
@@ -2686,7 +2688,9 @@ session takes over the same phase when it wakes.
 The bundled [waiting plugin](plugins/waiting/README.md) adds time and command checks
 to parking. Use **Snooze it…** to pick a time or **Schedule it…** to describe a condition.
 The plugin supplies the **Scheduled** and **Waiting** groups, `passe schedule` and the
-[wake card](plugins/waiting/README.md#wake-card).
+[wake card](plugins/waiting/README.md#wake-card). Rescheduling discards results from checks
+still running for the previous schedule. The time picker rejects impossible dates and local
+times skipped when clocks move forward.
 
 To keep only manual parking and waking, set `"enabled": false` in
 `~/.passe/plugins/waiting/plugin.json` with no replacement installed. Existing waits appear

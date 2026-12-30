@@ -30,7 +30,7 @@ export function extendWaiting(base: PluginWaiting, api: WaitingApi, conditions: 
       for (const record of records) {
         const condition = match(record);
         if (record.readyAt === undefined && !run.busy?.has(record.key) && interrupted(record)) {
-          const woken = api.pending.checked(record.key, run.now, true);
+          const woken = api.pending.checked(record.key, run.now, true, record);
           if (woken?.readyAt !== undefined) ready.push(woken);
           continue;
         }
@@ -42,7 +42,7 @@ export function extendWaiting(base: PluginWaiting, api: WaitingApi, conditions: 
         const status = condition.status(record);
         if (status === "cancel") api.pending.clearWake(record.key);
         else {
-          const checked = api.pending.checked(record.key, run.now, status === "ready");
+          const checked = api.pending.checked(record.key, run.now, status === "ready", record);
           if (checked?.readyAt !== undefined) ready.push(checked);
         }
       }

@@ -15,6 +15,19 @@ assert.equal(nineNextMonday(sunday), local(2026, 10, 12, 9));
 assert.equal(nineNextMonday(local(2026, 10, 9, 8)), local(2026, 10, 12, 9));
 console.log("ok   9:00 next Monday is a week on from a Monday, and the next day from a Sunday");
 
+assert.equal(parseWhen("2027-02-29 12:00", monday), undefined);
+assert.equal(parseWhen("2028-02-29 12:00", monday), local(2028, 2, 29, 12));
+assert.equal(parseWhen("2027-13-01 12:00", monday), undefined);
+assert.equal(parseWhen("2027-03-00 12:00", monday), undefined);
+const originalZone = process.env.TZ;
+try {
+  process.env.TZ = "Europe/Berlin";
+  assert.equal(parseWhen("2027-03-28 02:30", monday), undefined);
+  assert.equal(parseWhen("sun 02:30", local(2027, 3, 27)), undefined);
+} finally {
+  if (originalZone === undefined) delete process.env.TZ;
+  else process.env.TZ = originalZone;
+}
 assert.equal(parseWhen("30m", monday), monday + 30 * 60_000);
 assert.equal(parseWhen("2h", monday), monday + 2 * 3_600_000);
 assert.equal(parseWhen(" 1d ", monday), monday + 86_400_000);

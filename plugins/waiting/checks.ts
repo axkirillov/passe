@@ -16,7 +16,7 @@ export async function checkSchedules(passe: WaitingApi, { now, everyMs, timeoutM
     try {
       const wake = wakeOf(one.wake)!;
       const ready = "command" in wake ? await run(wake.command, one.cwd, timeout) : now >= wake.at;
-      return passe.pending.checked(one.key, Date.now(), ready);
+      return passe.pending.checked(one.key, Date.now(), ready, one);
     } finally { busy.delete(one.key); }
   }));
   return results.filter((one): one is PendingStart => one?.readyAt !== undefined);

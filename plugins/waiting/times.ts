@@ -41,6 +41,8 @@ export function parseWhen(text: string, now: number): number | undefined {
   if (year) at.setFullYear(Number(year), Number(month) - 1, Number(day));
   at.setHours(Number(hour), Number(minute), 0, 0);
   if (!year && at.getTime() <= now) at.setDate(at.getDate() + 1);
+  if (year && (at.getFullYear() !== Number(year) || at.getMonth() !== Number(month) - 1 || at.getDate() !== Number(day))) return undefined;
+  if (at.getHours() !== Number(hour) || at.getMinutes() !== Number(minute)) return undefined;
   return at.getTime() > now ? at.getTime() : undefined;
 }
 
@@ -53,7 +55,7 @@ function onWeekday(word: string, hour: number, minute: number, now: number): num
   at.setDate(at.getDate() + ((day - at.getDay() + 7) % 7));
   at.setHours(hour, minute, 0, 0);
   if (at.getTime() <= now) at.setDate(at.getDate() + 7);
-  return at.getTime();
+  return at.getHours() === hour && at.getMinutes() === minute ? at.getTime() : undefined;
 }
 
 export function waitingFor(wake: { command: string; waitingOn?: string }): string {

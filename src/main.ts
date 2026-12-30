@@ -110,7 +110,7 @@ import { prLinkReporter } from "./pr-link-report.ts";
 import { harnessSettingsOf, harnesses, loadHarnesses } from "./harness-plugins.ts";
 import { defaultsSource, prepareDefaults } from "./default-plugins.ts";
 import { initFileBeside } from "./init-script.ts";
-import { builtCommit, ghRunner, newerBuild, startInstall, startRestart, updateCheckMs, updateOffer, type Newer } from "./app-update.ts";
+import { builtCommit, ghRunner, newerBuild, startInstall, startRestart, updateCheckMs, updateOffer, type BuildCheck, type Newer } from "./app-update.ts";
 import { fseventsdCheckMs, fseventsdFootprint, watchFseventsd } from "./fseventsd-watch.ts";
 import { activityRunner } from "./activity-plugins.ts";
 import { pluginCodeCheckMs, pluginsChangedCardId, reloadFailedCard, reloadFailedCardId, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
@@ -483,6 +483,7 @@ function main() {
   const offeredHarnessUpdates = new Set<string>();
   let buildOffered: Newer | undefined;
   let installingBuild = false;
+  let checkingBuild: Promise<BuildCheck> | undefined;
   const guestHostUpdates = new Map<string, Promise<HostUpdate>>();
   let fseventsdPosted = false;
   let reloadProblems: string[] = [];
@@ -2591,11 +2592,14 @@ function main() {
     post(offer);
   }
 
-  async function checkBuild(): Promise<Newer | undefined> {
-    const newer = await newerBuild(ghRunner, builtCommit(__dirname));
-    buildOffered = newer;
-    showUpdates();
-    return newer;
+  function checkBuild(): Promise<BuildCheck> {
+    return checkingBuild ??= newerBuild(ghRunner, builtCommit(__dirname)).then(result => {
+      if (!installingBuild && result.state !== "failed") {
+        buildOffered = result.state === "available" ? result.build : undefined;
+        showUpdates();
+      }
+      return result;
+    }).finally(() => { checkingBuild = undefined; });
   }
 
   function showUpdates() {
@@ -2650,17 +2654,31 @@ function main() {
 
   async function installUpdate() {
     if (!builtCommit(__dirname)) return post({ id: "build-unknown", state: "attention", title: "This passe has no build commit", detail: "Install a build from GitHub with bin/install-build.", error: "build-unknown" });
-    const newer = buildOffered ?? await checkBuild();
-    if (newer) installBuild(newer);
+    if (installingBuild) return;
+    if (buildOffered) return installBuild(buildOffered);
+    const result = await checkBuild();
+    if (result.state === "available") installBuild(result.build);
+    else if (result.state === "failed") post({ id: randomUUID(), state: "attention", title: "Could not check for a passe update", detail: result.why });
     else post({ id: "build-current", state: "success", title: "passe is up to date" });
   }
 
-  function installBuild(build: Newer) {
+  async function installBuild(build: Newer) {
+    if (installingBuild) return;
     buildOffered = undefined;
     installingBuild = true;
     showUpdates();
-    post({ id: `install-${build.tag}`, state: "running", title: "Installing passe", detail: build.tag });
-    startInstall(build.tag);
+    const id = randomUUID();
+    post({ id, state: "running", title: "Installing passe", detail: build.tag });
+    try {
+      await startInstall(build.tag);
+      post({ id, state: "success", title: "Installed passe", detail: build.tag });
+    } catch (error) {
+      buildOffered = build;
+      post({ id, state: "attention", title: "Passe installation failed", detail: `${error} Retry with Install or Task → Install Update.` });
+    } finally {
+      installingBuild = false;
+      showUpdates();
+    }
   }
 
   async function checkFseventsd() {
