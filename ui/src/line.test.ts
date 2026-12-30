@@ -423,6 +423,7 @@ for (const [overrides, icon, words] of [
   [{ bucket: "noWindow", detail: "window gone — still running" }, "windowGone", "window gone — still running"],
   [{}, undefined, undefined],
 ] as const) {
+  render({ ...blank, sessions: [session(overrides)] });
   [row] = draw(session(overrides));
   assert.equal(row.find("status-icon")?.dataset.status, icon);
   assert.equal(row.find("detail")?.textContent, words);
