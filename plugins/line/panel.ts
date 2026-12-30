@@ -446,11 +446,11 @@ export const mount: LinePanelMount = (element, api) => {
     body.append(top);
     const icon = statusIconOf(session);
     if (icon) {
-      const under = document.createElement("div");
-      under.className = "under";
-      if (meta.children.length > 0) under.append(meta);
-      under.append(statusMark(icon));
-      body.append(under);
+      const metaLine = document.createElement("div");
+      metaLine.className = "meta-line";
+      if (meta.children.length > 0) metaLine.append(meta);
+      metaLine.append(statusMark(icon));
+      body.append(metaLine);
     } else if (meta.children.length > 0) body.append(meta);
     if (session.workflow) {
       const w = session.workflow;
