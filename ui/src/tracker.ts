@@ -56,18 +56,17 @@ function additional({ label, rows }: UsageGroup): HTMLElement {
 
 function pair(lead: UsageQuota, other: UsageQuota): HTMLElement {
   const node = el("div", "pair");
-  const names = el("div", "ends");
-  const start = titled(el("div", "end"), lead);
-  start.append(el("span", "name", lead.label), percentage(lead));
-  const end = titled(el("div", "end"), other);
-  end.append(percentage(other), el("span", "name", other.label));
-  names.append(start, end);
-  node.append(names, track(lead, "track"), track(other, "track second"));
-  if (noteOf(lead) || noteOf(other)) {
-    const notes = el("div", "ends");
-    notes.append(el("div", "note", noteOf(lead)), el("div", "note", noteOf(other)));
-    node.append(notes);
-  }
+  node.append(ends(lead), track(lead, "track"), track(other, "track second"), ends(other));
+  return node;
+}
+
+function ends(item: UsageQuota): HTMLElement {
+  const node = titled(el("div", "ends"), item);
+  const amount = el("div", "amount");
+  amount.append(el("span", "name", item.label), percentage(item));
+  node.append(amount);
+  const note = noteOf(item);
+  if (note) node.append(el("div", "note", note));
   return node;
 }
 

@@ -91,10 +91,10 @@ assert.equal(panel.all("token-rate").length, 0);
 assert.deepEqual(claude.children.map(node => node.className), ["provider-head", "pair", "extras"]);
 const shared = claude.one("pair");
 assert.deepEqual(shared.children.map(node => node.className), ["ends", "track", "track second", "ends"]);
-assert.deepEqual(shared.all("end").map(node => node.children.map(child => child.textContent)), [["Week", "41%"], ["68%", "5 hours"]]);
+assert.deepEqual(shared.all("amount").map(node => node.children.map(child => child.textContent)), [["Week", "41%"], ["5 hours", "68%"]]);
 assert.deepEqual(shared.all("fill").map(node => node.style.width), ["41%", "68%"]);
 assert.deepEqual(shared.all("note").map(node => node.textContent), [`Resets ${day(reset + 5 * 86_400_000)}`, `Estimated full ${clock(reset - 1_800_000)}`]);
-assert.deepEqual(shared.all("end").map(node => node.title), [
+assert.deepEqual(shared.all("ends").map(node => node.title), [
   `Week 41% used · Resets ${day(reset + 5 * 86_400_000)}`,
   `5 hours 68% used · Resets ${clock(reset)} · Estimated full ${clock(reset - 1_800_000)}`,
 ]);
@@ -102,7 +102,7 @@ assert.equal(claude.one("extras").textContent, "Extra usage €12.50 of €100.0
 assert.equal(claude.one("extra").title, "Extra usage 13% used · Spent €12.50 of €100.00");
 assert.equal(claude.one("extras").all("track").length, 0);
 assert.equal(claude.all("why").length, 0);
-console.log("ok   the week leads the pair of bars, 5 hours follows, and extra usage has no bar");
+console.log("ok   the week and its reset stand above the bars, 5 hours and its reset below, and extra usage has no bar");
 
 assert.deepEqual(codex.children.map(node => node.className), ["provider-head", "pair", "additional", "extras"]);
 assert.equal(codex.one("provider-head").one("why").textContent, fixture.codex!.why);
@@ -165,7 +165,7 @@ assert.deepEqual(panel.children[0].children.map(node => node.className), ["provi
 display([{ name: "APART", rows: [quota("a"), { label: "balance", value: "3" }, quota("b")] }]);
 assert.deepEqual(panel.children[0].children.map(node => node.className), ["provider-head", "quota", "fact", "quota"]);
 display([{ name: "BARE", rows: [quota("a"), quota("b")] }]);
-assert.deepEqual(panel.one("pair").children.map(node => node.className), ["ends", "track", "track second"]);
+assert.deepEqual(panel.one("pair").children.map(node => node.className), ["ends", "track", "track second", "ends"]);
 console.log("ok   only two limits in a row share a pair of bars");
 
 const page = readFileSync(new URL("../tracker.html", import.meta.url), "utf8");
