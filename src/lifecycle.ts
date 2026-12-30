@@ -1,10 +1,11 @@
 import { tellingWith } from "./card-outcome.ts";
 import { cardReport } from "./card-wake.ts";
 import { execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
+import { reserveDestination } from "./destination.ts";
 import { linked, taskOf } from "./about.ts";
 import type { Agent } from "./agent.ts";
 import { byFile, harnessFor, harnesses, journalDir, savedHarness, resumeFlags, guestHarness } from "./harness-plugins.ts";
@@ -17,7 +18,7 @@ import { preparedMessage } from "./continuation.ts";
 import { claim, dir as logDir, idOf, open as logFor, taskAt } from "./log.ts";
 import { allWithoutNotes as archivedRecords } from "./archived.ts";
 import { allWithoutNotes as parkRecords, keyOf, read as readParked, sameOwner, unask } from "./parked.ts";
-import { taskHome, requestOf, roundIdOf } from "./paths.ts";
+import { requestOf, roundIdOf } from "./paths.ts";
 import { carry } from "./rename.ts";
 import { backendOf, chosen, multiplexer, sessionNameFor, sessionOf, type Backend, type Multiplexer } from "./multiplexer.ts";
 import { hostDetail, inspectHost, inspectHostAsync, isHost, launchHostAsync, newHostAddressAsync, sealHostLaunch, stopHost, stopHostAsync, type HostState } from "./session-host.ts";
@@ -103,13 +104,6 @@ export async function look(io: Runtime): Promise<Observed> {
 }
 
 const opening = keyedTurns();
-
-export function reserveDestination(cwd: string) {
-  const root = join(taskHome(), "launches");
-  mkdirSync(root, { recursive: true });
-  const key = createHash("sha256").update(JSON.stringify([onMachine(cwd)?.machine, taskOf(cwd)])).digest("hex");
-  return lockFolder(root, key + ".lock", "A launch in this worktree");
-}
 
 function muxFor(io: Runtime, backend: Backend): Multiplexer {
   return multiplexer(backend, io === runtime ? {} : { tmux: io.tmux, zellij: io.zellij });

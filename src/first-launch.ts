@@ -13,9 +13,10 @@ import { confirmLaunchFailure, hostDetail, hostLive, isHost, type HostState } fr
 import { allRecords, current, readRecord, recordDir, type SessionRecord } from "./session-record.ts";
 import type { Identity } from "./session-identity.ts";
 import type { Session } from "./line.ts";
+import { checkedOutBranch } from "./destination.ts";
 import type { Runtime } from "./lifecycle.ts";
 
-type Attempt = { task: string; round: string; cwd: string; pane: string; expo?: Identity };
+type Attempt = { task: string; round: string; cwd: string; pane: string; expo?: Identity; branch?: string };
 export type FirstLaunch = Attempt & { record: string; detail: string; exited?: true; grouped?: true; replacement?: string };
 
 export function taskRound(task: string): string {
@@ -30,19 +31,22 @@ export function exitedBeforeReady(state?: HostState): boolean {
 const firstTargetFile = (round: string) => join(round, "first-target.json");
 
 export function saveFirstTarget(round: string, cwd: string, pane: string, record?: string) {
-  atomic(firstTargetFile(round), JSON.stringify({ task: roundIdOf(round), cwd, pane, record, prior: claimed(cwd) }), true);
+  const branch = checkedOutBranch(cwd);
+  atomic(firstTargetFile(round), JSON.stringify({ task: roundIdOf(round), cwd, pane, record, branch, prior: claimed(cwd) }), true);
 }
 
 function firstTarget(record: SessionRecord): Attempt | undefined {
   const { task, previous, run } = record;
   if (!task || record.origin !== "launched" || record.runs !== 1 || !run.pane || !isHost(run.pane)) return;
   const round = roundDir(task);
+  let branch: string | undefined;
   if (existsSync(firstTargetFile(round))) {
     let target;
     try { target = JSON.parse(readFileSync(firstTargetFile(round), "utf8")); }
     catch { return; }
     if (!target || typeof target !== "object") return;
     if (target.task !== task || target.record !== record.id || target.cwd !== run.worktree || target.pane !== run.pane) return;
+    if (typeof target.branch === "string") branch = target.branch;
     const owner = claimed(run.worktree);
     if (owner !== task && owner !== target.prior) return;
     if (!previous && !readExpo(round)) return { task, round, pane: run.pane, cwd: run.worktree };
@@ -51,7 +55,7 @@ function firstTarget(record: SessionRecord): Attempt | undefined {
   const expo = readExpo(round);
   const source = readRecord(previous);
   if (!expo || !source || source.harnessId !== expo.sessionId || source.run.worktree !== expo.cwd || source.agent !== expo.agent) return;
-  return { task, round, expo: expoIdentity(expo), pane: run.pane, cwd: run.worktree };
+  return { task, round, ...(branch && { branch }), expo: expoIdentity(expo), pane: run.pane, cwd: run.worktree };
 }
 
 function newestLaunch(task: string, records: readonly SessionRecord[]): SessionRecord | undefined {
@@ -167,7 +171,7 @@ export function checkFirstLaunch(task: string, expected: string | undefined, wai
   if (occupied || stopRequest(keyOf(cwd)) || io.sessions().some(s => s.cwd === cwd)) {
     throw new Error("Another session or stop request occupies this worktree.");
   }
-  return { cwd, expo, latest, pane };
+  return { cwd, expo, latest, pane, branch: attempt.branch };
 }
 
 export function sealFirstLaunch(task: string, expected: string | undefined, waiting: ((attempt: Attempt) => boolean) | undefined, io: Runtime) {

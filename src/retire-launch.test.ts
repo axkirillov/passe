@@ -8,13 +8,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { workflowActivityUpdates, type Block } from "../plugins/workflows/blocked-workflows.ts";
+import { saveFirstTarget } from "./first-launch.ts";
+import { slug } from "./about.ts";
+import { passConfigFile } from "./passe-config.ts";
 import { expoIdentity } from "./expo.ts";
 import { plantWorkflows } from "./fixture-workflows.ts";
 import { retireFirstLaunch, retryFirstLaunch, type Runtime } from "./lifecycle.ts";
 import { lineOf, plainText, type Session } from "./line.ts";
 import { claim, claimed, start } from "./log.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
-import { roundDir, workflowsDir } from "./paths.ts";
+import { logAtDir, roundDir, workflowsDir } from "./paths.ts";
 import { readRoundInventory } from "./round-inventory.ts";
 import { hostAddress, type HostState } from "./session-host.ts";
 import { changeState, createRecord, recordDir } from "./session-record.ts";
@@ -48,6 +51,7 @@ try {
   git(home, "init", "-b", "main", main);
   const who = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
   git(main, ...who, "commit", "--allow-empty", "-m", "seed");
+  writeFileSync(passConfigFile(), JSON.stringify({ worktreeBranchPrefix: "try/" }));
   const cwd = createWorktree(main, "original", root);
   for (const dir of [round, later]) {
     mkdirSync(dir, { recursive: true });
@@ -55,7 +59,6 @@ try {
   }
   const run = workflow.create(round, start(task, request), snapshot("bug"));
   const other = workflow.create(later, start(replacement, request), snapshot("bug"));
-  claim(cwd, task);
   const expo = { agent: "claude" as const, started: Date.now(), cwd: home, pid: 101, sessionId: randomUUID() };
   writeFileSync(join(round, "expo.json"), JSON.stringify(expo));
   writeFileSync(join(round, "failed.md"), "Launch failed");
@@ -71,6 +74,9 @@ try {
   const transcript = join(home, "agent.jsonl");
   const record = createRecord({ origin: "launched", agent: "claude", task, transcript, previous: source.id, run: { worktree: cwd, startedAt: Date.now(), pane: address, hostExit: exit } }, entry);
   changeState(record.id, "ended", entry);
+  saveFirstTarget(round, cwd, address, record.id);
+  writeFileSync(passConfigFile(), JSON.stringify({ worktreeBranchPrefix: "changed/" }));
+  claim(cwd, task);
   const scan = () => lineOf({ processes: { parents: new Map(), args: new Map() }, panes: { live: new Set<string>(), panes: [] }, args: [] });
   const first = scan().firstLaunches![0];
   assert.equal(first.exited, true);
@@ -131,17 +137,18 @@ try {
   rmSync(join(cwd, "ignored"));
   git(cwd, ...who, "commit", "--allow-empty", "-m", "unique");
   assert.equal(retire().ok, false);
-  git(main, "merge", "--ff-only", "feat/original");
-  const lock = join(main, ".git/refs/heads/feat/original.lock");
+  git(main, "merge", "--ff-only", "try/original");
+  const lock = join(main, ".git/refs/heads/try/original.lock");
   writeFileSync(lock, "");
   assert.equal(retire().ok, false, "a failed branch removal restores the checkout and metadata");
   rmSync(lock);
-  assert.equal(git(cwd, "branch", "--show-current"), "feat/original");
+  assert.equal(git(cwd, "branch", "--show-current"), "try/original");
   assert.equal(claimed(cwd), task);
   assert.deepEqual(workflow.read(round), JSON.parse(JSON.stringify(run)));
   assert.equal(readFileSync(join(round, "failed.md"), "utf8"), "Launch failed");
   assert.ok(!existsSync(join(round, "superseded")));
   assert.ok(!existsSync(join(round, "ended.md")));
+  rmSync(join(logAtDir(), slug(cwd)));
   const retired = retire();
   assert.ok(retired.ok, JSON.stringify(retired));
   assert.ok(existsSync(join(retired.trash, "passe-checkout", ".git")));

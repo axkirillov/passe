@@ -2,10 +2,10 @@ import type { PastRequest, RequestAnswer } from "./plugin-api.ts";
 import { validHarnessId } from "./harness-models.ts";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { resolve, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { opened, stamped, taskOf } from "./about.ts";
 
-import { insidePath, onMac, onMachine } from "./machine.ts";
+import { checkedOutBranch } from "./destination.ts";
 import type { Session } from "./line.ts";
 import { all as archivedRows, daysLeft } from "./archived.ts";
 import { all as parkedRows, keyOf as parkKeyOf } from "./parked.ts";
@@ -81,17 +81,6 @@ function parse(file: string, id: string): Membership {
     throw new Error(`invalid task membership: ${file}`);
   }
   return value;
-}
-
-function checkedOutBranch(cwd: string) {
-  try {
-    const link = /^gitdir: (.+)$/m.exec(readFileSync(join(cwd, ".git"), "utf8"));
-    if (!link) return;
-    const machine = onMachine(cwd);
-    const dir = resolve(insidePath(cwd), link[1]);
-    const head = readFileSync(join(machine ? onMac(machine.machine, dir) : dir, "HEAD"), "utf8");
-    return /^ref: refs\/heads\/(.+)$/m.exec(head)?.[1];
-  } catch { return; }
 }
 
 export function rememberSession(id: string, session: Pick<Session, "agent" | "sessionId" | "cwd" | "startedAt" | "model" | "effort">,
