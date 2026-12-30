@@ -156,7 +156,7 @@ function fixture() {
   const buttons = () => panel.all(node => node.tag === "button");
   const plain = (node: Element | undefined) => node && node.text + node.children.filter(child => child.className !== "menu-key").map(child => child.textContent).join("");
   const named = (label: string) => {
-    const node = buttons().find(button => plain(button.children[1]) === label);
+    const node = buttons().find(button => button.children.slice(0, 2).some(child => plain(child) === label));
     assert.ok(node, `button exists: ${label}`);
     return node;
   };

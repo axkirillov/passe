@@ -43,7 +43,7 @@ function keyText(key: string): string {
 
 function renderButton(spec: AskCardButton, error: HTMLElement): HTMLButtonElement {
   const el = document.createElement("button");
-  el.className = "button end";
+  el.className = spec.tone === "primary" ? "button primary" : "button soft";
   el.type = "button";
   if (spec.tone === "primary") el.dataset.tone = "primary";
   el.disabled = !!spec.disabled;
@@ -54,7 +54,7 @@ function renderButton(spec: AskCardButton, error: HTMLElement): HTMLButtonElemen
   if (spec.key) {
     const kbd = document.createElement("kbd");
     kbd.textContent = keyText(spec.key);
-    el.append(kbd);
+    el.append(" ", kbd);
   }
   el.addEventListener("click", async () => {
     error.textContent = "";

@@ -1,14 +1,14 @@
-# New task card
+# Composer
 
-Draws the ⌘N card and the ⌘I inbox card. The starter loads it with
-`passe.use("./plugins/compose")`. Change this path to use a different card.
+Draws the composer: the ⌘N card for a new task and the ⌘I card for the inbox. The starter loads it with
+`passe.use("./plugins/composer")`. Change this path to use a different one.
 
-Edit `~/.passe/plugins/compose/plugin.json` under **Task ▸ Plugin Settings ▸ compose**.
+Edit `~/.passe/plugins/composer/plugin.json` under **Task ▸ Plugin Settings ▸ composer**.
 
-`task` names the alias or model ID the ⌘N card opens with. Without it, or when it names
+`task` names the alias or model ID the composer opens with. Without it, or when it names
 nothing passe knows, the card opens with the default model.
 
-The page loads passe's built card script from `passe-ui://app/assets/compose.js`, so it
+The page loads passe's built card script from `passe-ui://app/assets/composer.js`, so it
 runs without a build step.
 
 `keys` maps each action to a list of keys. The first key in a list is the one the card shows. An

@@ -35,15 +35,15 @@
   header .button, header input { -webkit-app-region: no-drag; }
   header input {
     width: 24ch;
-    padding: 2px 6px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    background: var(--deep);
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
     color: var(--title);
     font: inherit;
     font-weight: 600;
+    caret-color: var(--accent);
   }
-  header input:focus { outline: 1px solid var(--accent); outline-offset: 0; }
   header .spacer { flex: 1 1 auto; }
   #path, #under { font: var(--small)/1.45 var(--mono); }
   #path, #under, #history-title { overflow: hidden; text-overflow: ellipsis; }
@@ -57,16 +57,13 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 10px var(--gutter);
-    border-top: 1px solid var(--divider);
-    background: var(--pane);
+    padding: 10px var(--gutter) 12px;
     color: var(--dim);
     user-select: none;
   }
   footer > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
   footer .spacer { flex: 1 1 auto; }
-  footer .button kbd { margin-left: .4em; }
-  footer .button.primary, #compare .button.primary { font-size: var(--small); }
+  footer span kbd { margin-inline-start: 4px; color: inherit; font-family: var(--keys); }
   #mode { font: 600 var(--small)/1.5 var(--mono); min-width: 6.5ch; color: var(--dim); }
   #mode.insert { color: var(--working); }
   #mode.visual { color: var(--needs); }
@@ -80,8 +77,8 @@
   #help-card {
     width: min(760px, 88%);
     max-height: 80vh;
-    padding: 14px var(--gutter);
-    border: 1px solid var(--line);
+    padding: 18px 20px;
+    border: 1px solid var(--line-strong);
     border-radius: var(--radius-card);
     background: var(--surface);
     color: var(--fg);
@@ -113,10 +110,10 @@
     gap: 8px 16px;
     align-items: center;
     padding: 10px var(--gutter);
-    background: var(--pane);
+    border-bottom: 1px solid var(--divider);
   }
   #compare label { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  #compare select { min-width: 0; font-size: 13px; }
+  #compare select { min-width: 0; }
   #restore { margin-left: auto; }
   #changes {
     flex: 1 1 auto;
@@ -160,8 +157,8 @@
   <header>
     <span class="name" id="name"></span>
     <input id="rename-to" spellcheck="false" autocomplete="off" data-hidden>
-    <button class="button beside" id="rename" data-hidden>Rename</button>
-    <button class="button beside" id="history" title=":history" data-hidden>History</button>
+    <button class="button soft" id="rename" data-hidden>Rename</button>
+    <button class="button soft" id="history" title=":history" data-hidden>History</button>
     <span id="path"></span>
     <span class="spacer"></span>
     <span id="under"></span>
@@ -175,9 +172,9 @@
       <span id="edits">no edits</span>
       <span id="count"></span>
       <span class="spacer"></span>
-      <button class="button beside" id="help" title=":help">Help</button>
-      <button class="button beside" id="close" title=":q closes without saving">Close<kbd>:q</kbd></button>
-      <button class="button primary" id="save" title="⌘S, :w or ZZ saves">Save<kbd>⌘S</kbd></button>
+      <button class="button soft" id="help" title=":help">Help</button>
+      <button class="button soft" id="close" title=":q closes without saving">Close <kbd>:q</kbd></button>
+      <button class="button primary" id="save" title="⌘S, :w or ZZ saves">Save <kbd>⌘S</kbd></button>
     </div>
     <div>
       <span id="hint"></span>
@@ -189,17 +186,20 @@
     <header>
       <span class="name" id="history-title"></span>
       <span class="spacer"></span>
-      <button class="button beside" id="back">Back to editor</button>
+      <button class="button soft" id="back">Back to editor</button>
     </header>
     <div id="compare" data-hidden>
-      <label><span class="minus">− From</span><select class="field" id="from"></select></label>
-      <label><span class="plus">+ To</span><select class="field" id="to"></select></label>
+      <label><span class="minus">− From</span><select class="button soft" id="from"></select></label>
+      <label><span class="plus">+ To</span><select class="button soft" id="to"></select></label>
       <button class="button primary" id="restore" disabled>Restore to editor</button>
     </div>
     <div id="changes" tabindex="0" aria-label="Workflow differences"></div>
     <footer>
-      <span>Back <kbd>Esc</kbd></span>
-      <span>Restore replaces the editor text. <kbd>u</kbd> undoes it. <kbd>:w</kbd> checks and saves.</span>
+      <div>
+        <span>Restore replaces the editor text. <kbd>u</kbd> undoes it, <kbd>:w</kbd> checks and saves.</span>
+        <span class="spacer"></span>
+        <span>Back <kbd>esc</kbd></span>
+      </div>
     </footer>
   </dialog>
 

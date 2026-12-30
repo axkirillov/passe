@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { browserCatalog as fixtureCatalog } from "./fixture-catalog.ts";
-import composeSchema from "../plugins/compose/settings.schema.json" with { type: "json" };
+import composerSchema from "../plugins/composer/settings.schema.json" with { type: "json" };
 
 if (process.platform !== "linux" || !process.env.GITHUB_ACTIONS || !process.env.DISPLAY) {
   console.log("SKIP native picture paste: needs CI's isolated X clipboard");
@@ -25,17 +25,17 @@ app.whenReady().then(async () => {
   protocol.handle("passe-ui", request => net.fetch(pathToFileURL(join(${JSON.stringify(resolve("dist"))}, new URL(request.url).pathname)).href));
   ipcMain.on("models:get", event => { event.returnValue = catalog; });
   ipcMain.handle("errors:action", () => null);
-  ipcMain.handle("compose:suggestWorkflow", () => null);
-  const ready = new Promise(resolve => ipcMain.handle("compose:instantWorkflow", () => { resolve(); return null; }));
-  const submitted = new Promise(resolve => ipcMain.handle("compose:start", (_event, text, choice, workflow, inbox, ...pictures) => {
+  ipcMain.handle("composer:suggestWorkflow", () => null);
+  const ready = new Promise(resolve => ipcMain.handle("composer:instantWorkflow", () => { resolve(); return null; }));
+  const submitted = new Promise(resolve => ipcMain.handle("composer:start", (_event, text, choice, workflow, inbox, ...pictures) => {
     resolve({ text, pictures });
     return { ok: true };
   }));
   const win = new BrowserWindow({ webPreferences: { preload: ${JSON.stringify(resolve("dist/preload.cjs"))} } });
   const page = win.webContents;
   const run = script => page.executeJavaScript(script);
-  await win.loadFile(${JSON.stringify(resolve("plugins/compose/compose.html"))});
-  page.send("compose:open", { catalog, choice: { model: "opus", effort: "medium" }, workflows: [], keys: ${JSON.stringify(composeSchema.properties.keys.default)}, mac: false });
+  await win.loadFile(${JSON.stringify(resolve("plugins/composer/composer.html"))});
+  page.send("composer:open", { catalog, choice: { model: "opus", effort: "medium" }, workflows: [], keys: ${JSON.stringify(composerSchema.properties.keys.default)}, mac: false });
   await ready;
   win.focus();
   page.focus();

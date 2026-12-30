@@ -39,12 +39,12 @@ export function createDoneList(
   let drawnOn = "";
 
   const pick = document.createElement("select");
-  pick.className = "done-range field";
+  pick.className = "done-range button soft";
   pick.setAttribute("aria-label", "Done in");
   for (const one of doneRanges) {
     const option = document.createElement("option");
     option.value = one;
-    option.textContent = one;
+    option.textContent = one.charAt(0).toUpperCase() + one.slice(1);
     pick.append(option);
   }
   pick.value = range;
@@ -102,7 +102,7 @@ export function createDoneList(
 
 const css = `
 .done-heading { justify-content: flex-end; padding-top: 10px; }
-.done-range { max-width: 100%; cursor: pointer; font-size: var(--small); }
+.done-heading .done-range { max-width: 100%; height: 26px; padding: 0 6px; font-size: var(--small); }
 .done-row { display: flex; align-items: baseline; gap: 8px; }
 .done-row .what { flex: 1; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .done-link { flex: 0 0 auto; color: var(--ref); font-size: var(--small); }

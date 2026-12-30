@@ -15,7 +15,7 @@ export function round(): Headless {
 }
 
 export type Command =
-  | { do: "compose" }
+  | { do: "composer" }
   | { do: "logs" }
   | { do: "worktrees" }
   | { do: "palette" }
@@ -43,8 +43,8 @@ export function commandOf(line: string): Command | null {
   const verb = space === -1 ? said : said.slice(0, space);
   const rest = space === -1 ? "" : said.slice(space + 1);
   switch (verb) {
-    case "compose":
-      return { do: "compose" };
+    case "composer":
+      return { do: "composer" };
     case "logs":
       return { do: "logs" };
     case "worktrees":
@@ -149,7 +149,7 @@ export type Reading = {
   up: boolean;
   surfaced: number;
   views: Partial<
-    Record<"doc" | "compose" | "logs" | "worktrees" | "palette" | "actions" | "workflow" | "settings" | "read" | "line" | "terminal" | "editor", Seen>
+    Record<"doc" | "composer" | "logs" | "worktrees" | "palette" | "actions" | "workflow" | "settings" | "read" | "line" | "terminal" | "editor", Seen>
   >;
 };
 

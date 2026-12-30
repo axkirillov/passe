@@ -20,6 +20,8 @@ const howPick = document.getElementById("how-pick")!;
 const howMark = document.getElementById("how-mark");
 const startButton = document.getElementById("start") as HTMLButtonElement | null;
 const chooseButton = document.getElementById("choose") as HTMLButtonElement | null;
+const saveButton = document.getElementById("save") as HTMLButtonElement | null;
+const startListedButton = document.getElementById("start-listed") as HTMLButtonElement | null;
 const howName = document.getElementById("how-name")!;
 const howDetail = document.getElementById("how-detail")!;
 const queryShown = document.getElementById("query")!;
@@ -198,6 +200,7 @@ field.addEventListener("input", () => {
   grow();
   if (step === "write") writing.text = field.value;
   drawStart();
+  drawSave();
   if (step === "inbox") passe.inbox.dirty(Boolean(field.value.trim()));
   else void propose();
   if (!missing) hideTrouble();
@@ -224,6 +227,17 @@ startButton?.addEventListener("click", () => {
 chooseButton?.addEventListener("click", () => {
   const row = shown[on];
   if (row) take(row);
+});
+
+saveButton?.addEventListener("click", () => {
+  field.focus();
+  saveToInbox();
+});
+
+startListedButton?.addEventListener("click", () => {
+  const item = inbox[at];
+  field.focus();
+  if (item) startFromInbox(item);
 });
 
 field.addEventListener("keydown", (e) => {
@@ -333,6 +347,10 @@ function onInboxField(e: KeyboardEvent): void {
   if (intent === "hold") return e.preventDefault();
   if (intent !== "start") return;
   e.preventDefault();
+  saveToInbox();
+}
+
+function saveToInbox(): void {
   const text = field.value.trim();
   if (!text) return;
   const saving = editing;
@@ -434,6 +452,7 @@ function drawInbox(): void {
   field.setAttribute("aria-label", listing ? "Inbox item" : "Task");
   card.toggleAttribute("data-listed", listing && at >= 0);
   inboxList.toggleAttribute("data-hidden", !listing);
+  drawSave();
   if (!listing) return inboxList.replaceChildren();
   if (!inbox.length) {
     const quiet = document.createElement("div");
@@ -513,6 +532,10 @@ function drawStart(): void {
   const empty = !field.value.trim() && !writing.pictures.length;
   card.toggleAttribute("data-empty", empty);
   if (startButton) startButton.disabled = Boolean(starting) || !picked || (empty && !("workflow" in picked));
+}
+
+function drawSave(): void {
+  if (saveButton) saveButton.disabled = !field.value.trim();
 }
 
 function drawList(): void {

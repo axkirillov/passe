@@ -11,6 +11,7 @@ export function artifactList(error: (why: string) => void, openTask: (task: stri
   const total = document.getElementById("total")!;
   const shown = document.getElementById("shown")!;
   const kindLabel = document.getElementById("kind")!;
+  const openButton = document.getElementById("open") as HTMLButtonElement;
   let files: TaskArtifact[] = [];
   let titles = new Map<string, string>();
   let state: "loading" | "ready" | "failed" = "loading";
@@ -71,6 +72,7 @@ export function artifactList(error: (why: string) => void, openTask: (task: stri
     kindLabel.toggleAttribute("data-hidden", kind === undefined);
     total.textContent = files.length ? `${files.length} files in ${new Set(files.map(file => file.task)).size} tasks` : "";
     const any = matched.length > 0;
+    openButton.disabled = !any;
     list.toggleAttribute("data-hidden", !any);
     quiet.toggleAttribute("data-hidden", any);
     if (!any) {
