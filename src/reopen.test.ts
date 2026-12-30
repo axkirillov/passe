@@ -140,6 +140,22 @@ try {
     const id = "20261026-000000-reopen";
     mkdirSync(join(taskDir(id), "log"), { recursive: true });
     writeFileSync(join(taskDir(id), "request.md"), "reopen me\n");
+    const { rememberSession, memberships } = await import("./task-history.ts");
+    const { createWorktree } = await import("./worktree.ts");
+    const { passConfigFile } = await import("./passe-config.ts");
+    const configure = (worktreeBranchPrefix: string) => writeFileSync(passConfigFile(), JSON.stringify({ worktreeBranchPrefix }));
+    configure("team/");
+    const custom = createWorktree(main, "remembered", root);
+    check("new branches use the configured prefix", at(custom, "branch", "--show-current"), "team/remembered");
+    at(custom, "branch", "-m", "chosen/topic");
+    rememberSession(id, { agent: "claude", sessionId: "renamed", cwd: custom });
+    const saved = memberships(id).sessions[0].branches?.[custom];
+    check("membership records a renamed branch", saved, "chosen/topic");
+    removed(custom);
+    configure("elsewhere/");
+    const restored = await placeTree(custom, places, saved);
+    check("restore uses the recorded branch after reconfiguration", restored.ok && at(custom, "branch", "--show-current"), "chosen/topic");
+    configure("feat/");
     const cwd = tree("whole-task");
     removed(cwd);
     const member = {

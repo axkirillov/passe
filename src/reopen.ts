@@ -15,7 +15,7 @@ import { mainFor, namesOf, usual, type Places } from "./repo-places.ts";
 import { parkedPick } from "./rowmenu.ts";
 import type { Conversation, HistorySession, TaskHistory } from "./task-history.ts";
 import { isWorktree } from "./teardown.ts";
-import { baseBranch } from "./worktree.ts";
+import { branchForWorktree, baseBranch } from "./worktree.ts";
 import { announceWorktree } from "./worktree-hooks.ts";
 
 export type Placed = { ok: true; rebuilt: boolean; said: string } | { ok: false; why: string };
@@ -30,7 +30,7 @@ const fromBin: Unbin = async (key, choice, launch) => {
   return unarchive(record, choice, launch);
 };
 
-export async function placeTree(cwd: string, places: Places = usual()): Promise<Placed> {
+export async function placeTree(cwd: string, places: Places = usual(), savedBranch?: string): Promise<Placed> {
   const git = binary();
   if (!git) return { ok: false, why: "no git on this machine that passe can find." };
   if (await isWorktree(cwd)) return { ok: true, rebuilt: false, said: "" };
@@ -41,7 +41,10 @@ export async function placeTree(cwd: string, places: Places = usual()): Promise<
   const main = await mainFor(git, named.repo, places);
   if ("why" in main) return { ok: false, why: main.why };
 
-  const branch = `feat/${named.name}`;
+  const branch = savedBranch ?? branchForWorktree(named.name);
+  if (branch.startsWith("-") || !(await run(git, ["check-ref-format", "refs/heads/" + branch])).ok) {
+    return { ok: false, why: "The recorded worktree branch is invalid." };
+  }
   if ((await run(git, ["-C", main.path, "remote", "get-url", "origin"])).ok) {
     await run(git, ["-C", main.path, "fetch", "--quiet", "origin"], { GIT_TERMINAL_PROMPT: "0" });
   }
@@ -94,7 +97,7 @@ export async function reopenTask(history: TaskHistory, choice: ModelPick, places
   const closed = binnedIn(history, cwd);
   if (closed?.archived) return unbin(closed.archived, choice, launch);
 
-  const placed = await placeTree(cwd, places);
+  const placed = await placeTree(cwd, places, session.branches?.[cwd]);
   if (!placed.ok) return placed;
 
   const log = logDir(history.id);
@@ -136,7 +139,7 @@ export async function reopenConversation(history: TaskHistory, who: Conversation
   const transcript = session.transcripts.findLast(path => existsSync(path));
   if (!transcript) return { ok: false, why: "that conversation's transcript is not on disk any more, so there is nothing to hand off from." };
 
-  const placed = await placeTree(cwd, places);
+  const placed = await placeTree(cwd, places, session.branches?.[cwd]);
   if (!placed.ok) return placed;
 
   const log = logDir(history.id);

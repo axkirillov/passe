@@ -19,7 +19,7 @@ import { openingMessage } from "./handoff-context.ts";
 import { openSession, type Result } from "./lifecycle.ts";
 import { pickFlags, type ModelPick } from "./models.ts";
 import { idOf } from "./log.ts";
-import { endSession, rememberSession } from "./task-history.ts";
+import { endSession, memberships, rememberSession } from "./task-history.ts";
 import { parkedOf, chased, forget as forgetRequest, keyOf, noted, noteText, pendingRequest, read as readRequest, sameOwner, unask, waiting, type EndsTask, type Parked, type Stalled } from "./parked.ts";
 import { askingFor, logOr, running, transcriptOr, workflowHandedTo } from "./parking.ts";
 import type { Places } from "./repo-places.ts";
@@ -418,6 +418,10 @@ async function takeReserved(one: Parked, key: string, now: () => number, ending:
   try { if (ending.endHistory && taskId) endSession(taskId, one, now()); }
   catch (e) { historyError = e instanceof Error ? e.message : String(e); }
 
+  if (held.state.fromTip && taskId) {
+    const member = memberships(taskId).sessions.find(s => s.agent === one.agent && s.sessionId === one.sessionId);
+    held.state.branch = member?.branches?.[one.cwd] ?? held.state.branch;
+  }
   const saved = {
     key,
     cwd: one.cwd,

@@ -9,8 +9,10 @@ process.env.RELAY_QUEUE_DIR = join(home, "relay", "queue");
 const { passConfigFile, passConfigProblems, defaultConfig, loadPassConfig, parsePassConfig } = await import("./passe-config.ts");
 
 assert.equal(passConfigFile(), join(home, "relay", "task", "passe.json"));
-assert.deepEqual(loadPassConfig(), { schedule: { everySeconds: 60, timeoutSeconds: 30 }, handoffLimit: 200_000, archivedCheckoutDays: 14, taskArtifactDays: 0, theme: "macchiato", cardKeymap: "vim" });
+assert.deepEqual(loadPassConfig(), { schedule: { everySeconds: 60, timeoutSeconds: 30 }, handoffLimit: 200_000, worktreeBranchPrefix: "feat/", archivedCheckoutDays: 14, taskArtifactDays: 0, theme: "macchiato", cardKeymap: "vim" });
 assert.deepEqual(parsePassConfig({}), defaultConfig);
+for (const prefix of ["", "topic/", "teams/abc/", "change-"]) assert.equal(parsePassConfig({ worktreeBranchPrefix: prefix }).worktreeBranchPrefix, prefix);
+for (const prefix of [false, "../", "-D", "/", "a//b", "foo bar"]) assert.throws(() => parsePassConfig({ worktreeBranchPrefix: prefix }), /worktreeBranchPrefix/);
 assert.equal(parsePassConfig({ cardKeymap: "standard" }).cardKeymap, "standard");
 assert.equal(parsePassConfig({ cardKeymap: "vim" }).cardKeymap, "vim");
 assert.throws(() => parsePassConfig({ cardKeymap: "other" }), /cardKeymap must be/);

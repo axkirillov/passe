@@ -6,7 +6,7 @@ import { refFor } from "./archived.ts";
 import { binary, firstLine, runGit } from "./git.ts";
 import { makeFolder } from "./machine.ts";
 import { mainFor, namesOf, placesFor, type Places } from "./repo-places.ts";
-import { baseBranch } from "./worktree.ts";
+import { branchForWorktree, baseBranch } from "./worktree.ts";
 import { announceWorktree } from "./worktree-hooks.ts";
 
 export type State = {
@@ -116,7 +116,7 @@ export async function captureFromTip(worktree: string, key: string, places?: Pla
   const headRef = refFor(key, "head");
   const pinned = await runGit(git, main, ["update-ref", headRef, head, ""]);
   if (!pinned.ok) return { ok: false, why: firstLine(pinned.err) || `${headRef} could not be written.` };
-  return { ok: true, state: { main, head, headRef, fromTip: true } };
+  return { ok: true, state: { main, head, headRef, branch: branchForWorktree(named.name), fromTip: true } };
 }
 
 export async function unpin(main: string, refs: (string | undefined)[]): Promise<void> {
@@ -169,7 +169,7 @@ export async function rebuild(record: {
 
 async function rebuildFromTip(
   git: string,
-  record: { cwd: string; main: string; head: string },
+  record: { cwd: string; main: string; head: string; branch?: string },
 ): Promise<Rebuilt> {
   if ((await runGit(git, record.main, ["remote", "get-url", "origin"])).ok) {
     await runGit(git, record.main, ["fetch", "--quiet", "origin"], { GIT_TERMINAL_PROMPT: "0" });
@@ -188,7 +188,7 @@ async function rebuildFromTip(
   try { makeFolder(dirname(record.cwd)); }
   catch (e) { return { ok: false, why: `${dirname(record.cwd)} could not be made: ${message(e)}` }; }
 
-  const branch = await freshTipBranch(git, record.main, record.cwd);
+  const branch = await freshTipBranch(git, record.main, record.branch ?? branchForWorktree(basename(record.cwd)));
   const added = await runGit(git, record.main, ["worktree", "add", "--no-track", "-b", branch, record.cwd, tip]);
   if (!added.ok) {
     return { ok: false, why: `git would not put the worktree back: ${firstLine(added.err) || firstLine(added.out)}` };
@@ -198,8 +198,7 @@ async function rebuildFromTip(
   return { ok: true, branch: "recreated", applied: "none" };
 }
 
-async function freshTipBranch(git: string, main: string, worktree: string): Promise<string> {
-  const stem = `feat/${basename(worktree)}`;
+async function freshTipBranch(git: string, main: string, stem: string): Promise<string> {
   const exists = async (name: string) =>
     (await runGit(git, main, ["rev-parse", "--verify", "--quiet", `refs/heads/${name}`])).ok;
   if (!(await exists(stem))) return stem;

@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 
 import { checkoutFailure, requireRoom } from "./checkout-room.ts";
 import { harnessFor } from "./harness-plugins.ts";
+import { loadPassConfig } from "./passe-config.ts";
 import { taskHome } from "./paths.ts";
 import { cloneOnto, existsThere, gitArgv, localPlaces, placesOn, macLines, makeFolder, onMachine, routeFor, runWords, sessionEnv, treeFor } from "./machine.ts";
 import { announceWorktree } from "./worktree-hooks.ts";
@@ -122,10 +123,14 @@ export function checkWorktreeName(name: string): void {
   }
 }
 
+export function branchForWorktree(name: string) {
+  return loadPassConfig().worktreeBranchPrefix + name;
+}
+
 export function createWorktree(repo: string, name: string, root = worktreesRoot()): string {
   checkWorktreeName(name);
   const main = mainCheckout(repo);
-  const branch = `feat/${name}`;
+  const branch = branchForWorktree(name);
   const target = join(root, basename(main), name);
   requireRoom(target, main);
   if (hasOrigin(main)) fetchOrigin(main);
