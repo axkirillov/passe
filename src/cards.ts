@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { performance } from "node:perf_hooks";
 
 import type { QueuedRequest as Waiting } from "./plugin-api.ts";
 
@@ -48,6 +49,29 @@ const isAlive = (pid: number) => {
   }
 };
 
+const aliveForMs = 2_000;
+
+export function recentlyAlive(check = isAlive, now: () => number = () => performance.now(), forMs = aliveForMs): (pid: number) => boolean {
+  const seen = new Map<number, number>();
+  let swept = now();
+  return pid => {
+    const at = now();
+    if (at - swept >= forMs) {
+      for (const [known, checkedAt] of seen) if (at - checkedAt >= forMs) seen.delete(known);
+      swept = at;
+    }
+    if (seen.has(pid) && at - seen.get(pid)! < forMs) return true;
+    if (!check(pid)) {
+      seen.delete(pid);
+      return false;
+    }
+    seen.set(pid, at);
+    return true;
+  };
+}
+
+const serverAlive = recentlyAlive();
+
 function waitingOf(name: string, text: string): Waiting | undefined {
   try {
     const ticket = JSON.parse(text) as Partial<CardTicket>;
@@ -92,19 +116,30 @@ export function cards(alive = isAlive): Waiting[] {
   return inOrder(out);
 }
 
-export async function readCards(alive = isAlive): Promise<Waiting[]> {
+const tickets = new Map<string, Waiting>();
+
+export async function readCards(alive = serverAlive): Promise<Waiting[]> {
   let names: string[];
   try { names = await readdir(cardsDir()); } catch { return []; }
+  const present = new Set(names);
+  for (const name of tickets.keys()) if (!present.has(name)) tickets.delete(name);
   const read = await Promise.all(names.map(async (name) => {
     const match = ticketPattern.exec(name);
     if (!match) return undefined;
     const file = join(cardsDir(), name);
     if (!alive(Number(match[2]))) {
+      tickets.delete(name);
       await readFile(file, "utf8").then(text => closeDead(name, text)).catch(() => {});
       await rm(file, { force: true });
       return undefined;
     }
-    try { return waitingOf(name, await readFile(file, "utf8")); } catch { return undefined; }
+    const known = tickets.get(name);
+    if (known) return known;
+    try {
+      const ticket = waitingOf(name, await readFile(file, "utf8"));
+      if (ticket) tickets.set(name, ticket);
+      return ticket;
+    } catch { return undefined; }
   }));
   return inOrder(read.filter((entry): entry is Waiting => entry !== undefined));
 }
