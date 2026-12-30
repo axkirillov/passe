@@ -11,9 +11,10 @@ const { visibleCards } = await import("./card-queue.ts");
 const { migratePauses, migrateQueues } = await import("./queue-migration.ts");
 
 const now = Date.now();
+let asked = 0;
 const request = (sessionId: string) => {
   const file = writeAsk("review", { sessionId }, "Ready?");
-  enterCard(file, "http://127.0.0.1:8000", sessionId, sessionId, process.pid, now);
+  enterCard(file, "http://127.0.0.1:8000", sessionId, sessionId, process.pid, now + asked++);
   return file;
 };
 const hidden = request("one");
