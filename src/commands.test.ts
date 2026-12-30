@@ -15,7 +15,7 @@ const core = coreCommands(describedOnly, [{ id: "pi", label: "Update Pi", run: (
     "update-pi", "install-update",
   ]);
   assert.deepEqual(commands.filter(c => c.keys).map(c => [c.id, c.keys]), [["new-task", ["Cmd+N"]], ["inbox", ["Cmd+I"]]]);
-  console.log("ok   passe registers its own commands, with the composer's ⌘N and ⌘I, and harness updates before the upkeep ones");
+  console.log("ok   passe registers its own commands, with the new task card's ⌘N and ⌘I, and harness updates before the upkeep ones");
 }
 
 {

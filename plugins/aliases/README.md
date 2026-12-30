@@ -1,7 +1,7 @@
 # Aliases
 
 Gives a model and an effort one name, such as `deep review` for Sol at XHigh. Workflows use it with
-`alias:`, and the composer and a session's **Switch to ▸ Aliases** menu offer it. The plugin is
+`alias:`, and the ⌘N card and a session's **Switch to ▸ Aliases** menu offer it. The plugin is
 optional: without it, or another plugin that exports `namedPicks`, passe knows no alias, and a name
 that is not a model ID is unknown.
 

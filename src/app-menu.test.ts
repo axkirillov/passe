@@ -40,8 +40,8 @@ console.log("ok   a command's first key is its menu shortcut");
 
 const unkeyed = taskMenu(registryOf(coreCommands(describedOnly), [], () => { throw new Error("unused"); }).commands, () => {});
 assert.ok(!unkeyed.some(item => item.label === "Restart tmux Server…"));
-assert.equal(unkeyed[0]!.accelerator, undefined, "without a key in the composer's keymap, New Task has no shortcut");
-console.log("ok   New Task and Inbox take their shortcuts from the composer's keymap");
+assert.equal(unkeyed[0]!.accelerator, undefined, "without a key in the new task card's keymap, New Task has no shortcut");
+console.log("ok   New Task and Inbox take their shortcuts from the new task card's keymap");
 
 for (const item of items) {
   if (typeof item.click === "function") (item.click as () => void)();

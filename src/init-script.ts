@@ -4,9 +4,9 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { PasseInit } from "./plugin-api.ts";
 import { Generation, pinnedFor, requireModule, type Pinned } from "./plugin-modules.ts";
 
-export const starterDefaults: readonly string[] = ["pi", "session-host", "line", "expo", "settings-editor", "composer", "activity-tab"];
+export const starterDefaults: readonly string[] = ["pi", "session-host", "line", "expo", "settings-editor", "compose", "activity-tab"];
 
-export const renamedPlugins: ReadonlyMap<string, string> = new Map([["compose", "composer"]]);
+export const renamedPlugins: ReadonlyMap<string, string> = new Map([["composer", "compose"]]);
 
 export function starterInit(names: readonly string[] = starterDefaults): string {
   return [

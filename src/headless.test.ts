@@ -29,7 +29,7 @@ gate("asked for under a private tree is on", { headless: "1", queue: "/tmp/round
 
 const says = (name: string, line: string, want: Command | null) => check(name, commandOf(line), want);
 
-says("a verb on its own", "composer", { do: "composer" });
+says("a verb on its own", "compose", { do: "compose" });
 says("the tasks overlay", "logs", { do: "logs" });
 says("the key that takes two", "esc", { do: "esc" });
 says("and the one that shuts the log", "shut", { do: "shut" });
@@ -52,7 +52,7 @@ says("focus with no view is nothing", "focus", { do: "unknown", said: "focus" })
 says("a blank line is nothing", "   ", null);
 says("a comment is nothing", "# the overlay is up by now", null);
 
-says("indented, still a verb", "   composer  ", { do: "composer" });
+says("indented, still a verb", "   compose  ", { do: "compose" });
 
 says("a sentence keeps its spaces", "type the feed drops custom_label_0", {
   do: "type",
@@ -90,15 +90,15 @@ const report: Reading = {
   reading: null,
   up: true,
   surfaced: 1,
-  views: { composer: { keys: true, at: "text", caret: 9 }, doc: { keys: false, at: "cm-content", caret: null } },
+  views: { compose: { keys: true, at: "text", caret: 9 }, doc: { keys: false, at: "cm-content", caret: null } },
 };
 
 const first = speak(report, null);
 check("the first reading always speaks", first !== null, true);
-check("and it is the report itself", first && JSON.parse(first.line).views.composer.caret, 9);
+check("and it is the report itself", first && JSON.parse(first.line).views.compose.caret, 9);
 check("the same reading again is silence", speak(report, first!.kept), null);
 
-const moved: Reading = { ...report, views: { ...report.views, composer: { keys: false, at: "text", caret: 9 } } };
+const moved: Reading = { ...report, views: { ...report.views, compose: { keys: false, at: "text", caret: 9 } } };
 check("the keys leaving the overlay speaks", speak(moved, first!.kept) !== null, true);
 const drifted: Reading = { ...report, views: { ...report.views, doc: { keys: false, at: "BODY", caret: null } } };
 check("so does a change two levels down", speak(drifted, first!.kept) !== null, true);

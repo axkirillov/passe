@@ -16,7 +16,7 @@ export PASSE_ROUND=1
 
 {
   sleep 1.5
-  echo composer
+  echo compose
   sleep 13
   echo quit
 } | "$repo/bin/passe" 2> "$out/probe.log" &

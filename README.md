@@ -23,7 +23,7 @@ The core keeps only what every setup needs and nothing else can own:
 - the `passe` command as a frame for subcommands.
 
 On first launch the starter selects Pi, the session host, Line, Expo, the settings editor,
-Activity and Composer. Passe installs these defaults automatically. Waiting and the Done
+Activity and Compose. Passe installs these defaults automatically. Waiting and the Done
 card are available in Passe. Add other features such as Inbox, the Done tab, workflows
 and Relay as needed. See [Plugins](#plugins).
 
@@ -419,7 +419,7 @@ records PRs created with `passe pr create`. Use `passe pr attach <URL>` to add a
 prepare an argument vector and working directory for a local or machine checkout.
 
 Line and the **Open** submenu show the first issue link an installed inbox source returns for
-the task's `request.md`. The same source can link items in Inbox and Composer. Install `jira-inbox`
+the task's `request.md`. The same source can link items in Inbox and Compose. Install `jira-inbox`
 to recognize a Jira browse URL, a bare key with a configured site, or a matching summary and
 browse URL. The plugin reads `site` from its settings and supports legacy settings in `passe.json`.
 
@@ -483,7 +483,7 @@ The snapshot contains no command output, remote URLs or session messages.
         └──────────────────────────────────────────────────┘
 ```
 
-Every key on this card is a setting of the [composer](plugins/composer/README.md) plugin, which
+Every key on this card is a setting of the [compose](plugins/compose/README.md) plugin, which
 passe ships. The keys below are its defaults.
 
 An overlay passe renders itself, over both panes. `↩` or `⌃J` starts the task, `⇧↩` adds a line,
@@ -634,8 +634,8 @@ time one of them opens. Settings that no longer parse leave the list passe alrea
 harness has a model, ⌘N says why under the text and offers **open plugin settings**, ↩ starts
 nothing, and the row menu's **Switch to** and the parked menu say the same in place of the models.
 
-The model the composer (⌘N) opens with is the composer plugin's `task` setting (see
-[its README](plugins/composer/README.md)). The expo's model is the expo plugin's setting.
+The model the ⌘N card opens with is the compose plugin's `task` setting (see
+[its README](plugins/compose/README.md)). The expo's model is the expo plugin's setting.
 
 To save a model and effort under one name, install the optional
 [aliases](plugins/aliases/README.md) plugin (`passe plugin install axkirillov/passe/plugins/aliases`)
@@ -643,14 +643,14 @@ and add the names in **Task ▸ Plugin Settings… ▸ aliases**. Without it, or
 exports `namedPicks`, passe knows no alias, and a workflow phase with `alias:` is refused.
 
 An older passe kept models, defaults, aliases and the expo's pick in `~/.passe/models.json`. The
-first start of this passe moves the models and defaults into the harness plugins', the composer
+first start of this passe moves the models and defaults into the harness plugins', the compose
 plugin's and the expo plugin's `plugin.json` and keeps the old file as
 `~/.passe/models.json.migrated`. It does not move aliases: to keep them, install the aliases plugin
 and copy `aliases` from that file into its settings.
 
-An older passe called the composer plugin `compose`. The first start of this passe installs
-`composer`, moves the settings to it and removes the old folder. An `init.ts` that still names
-`./plugins/compose` loads `composer`. A folder of that name that passe did not install, or that was
+One earlier build called the compose plugin `composer`. The first start of this passe installs
+`compose`, moves the settings to it and removes the `composer` folder. An `init.ts` that names
+`./plugins/composer` loads `compose`. A folder of that name that passe did not install, or that was
 edited in place, stays where it is.
 
 **Writing a harness plugin.** Install a folder containing `index.ts` and a `harness.ts` that
@@ -686,7 +686,7 @@ caller that omits the agent gets the first catalog harness. Passe rejects invali
 is written.
 
 Only `⌘N` is taken from relay's page (`⌃⇧N` off a Mac), or whatever `open-task` names in the
-[composer's keys](plugins/composer/README.md). `:q` in a document now dismisses **that
+[new task card's keys](plugins/compose/README.md). `:q` in a document now dismisses **that
 document** and shows the next one instead of closing the window; the red button still dismisses the
 whole line.
 
@@ -937,10 +937,10 @@ through the matches and `↩` runs the one the highlight is on.
 `plugin.json`, a letter runs its command the moment it is pressed, and `/` opens the search field.
 
 **A command's key works anywhere in the window.** A key is written the way the
-[composer's keys](plugins/composer/README.md) are, such as `"Cmd+P"`, and must hold `Cmd` or
+[new task card's keys](plugins/compose/README.md) are, such as `"Cmd+P"`, and must hold `Cmd` or
 `Ctrl`. `Cmd` is `⌘` on a Mac and `⌃⇧` elsewhere, where `⌃` alone belongs to the terminal. A
-command's first key is its shortcut in the Task menu. New Task and Inbox take theirs from the
-composer's `open-task` and `open-inbox` keys (`⌘N` and `⌘I`), and the palette plugin gives Command
+command's first key is its shortcut in the Task menu. New Task and Inbox take theirs from the new
+task card's `open-task` and `open-inbox` keys (`⌘N` and `⌘I`), and the palette plugin gives Command
 Palette `⌘P`. While a card is up, its button letters come first. `commandOfChord` in
 `src/commands.ts` decides which command a press runs, as a pure function.
 
@@ -949,7 +949,7 @@ Palette `⌘P`. While a card is up, its button letters come first. `commandOfCho
 the command is **run**, not when the key is pressed. When a plugin's command or key is refused, the
 palette opens with the reason on its trouble line; `esc` clears it.
 
-**`⌃J` is `↩` wherever a row is chosen.** The composer has taken it as *accept* since `⌘N` was
+**`⌃J` is `↩` wherever a row is chosen.** The compose box has taken it as *accept* since `⌘N` was
 built (`intentOf`, and `⌃⇧J` too, where `⌘J` and `⌃⌥J` are nobody's); it now means the same in the
 palette, in both lists and in a read. One `isCtrlJ` in `ui/src/keys.ts` answers for all of them, so
 the chord cannot mean *run this* in one card and nothing in the next.
@@ -1048,9 +1048,9 @@ installation do not launch another installer.
         └──────────────────────────────────────────────┘
 ```
 
-⌘I (**Task → Inbox**) opens the composer in inbox mode, same size and place. The text field has the
+⌘I (**Task → Inbox**) opens the ⌘N card in inbox mode, same size and place. The text field has the
 caret: write a line and `↩` saves it for later. `↓` moves into the list, and `↑↓` walk it. On an
-item, `↩` puts its text in the usual composer — `↩` again starts it — and starting removes the
+item, `↩` puts its text on the usual ⌘N card — `↩` again starts it — and starting removes the
 item. `e` edits it, `⌫` removes it. `esc` closes the card. With unsaved text in the field, the first
 `esc` warns and a second one closes, as in ⌘N.
 
@@ -1059,7 +1059,7 @@ Clicking an item opens the ⌘I card on it; **add ⌘I** opens it empty. **Refre
 
 The Jira source uses `jql` to select tickets and `flaggedJql` to identify flagged ones. A custom `jql` must include flagged tickets for them to appear. On refresh, a ticket returns to **issues** when its flag is clear and all incoming Blocks links point to completed issues.
 
-The tab and composer display the provider's label before a linked item's title.
+The tab and compose card display the provider's label before a linked item's title.
 Click the label to open the issue in the browser.
 
 Each item is one file, `~/.passe/inbox/<id>.json`, holding `{ id, text, addedAt, editedAt? }`. The
@@ -1245,7 +1245,7 @@ export default function (passe) {
   passe.use("./plugins/line");
   passe.use("./plugins/expo");
   passe.use("./plugins/settings-editor");
-  passe.use("./plugins/composer");
+  passe.use("./plugins/compose");
   passe.use("./plugins/activity-tab");
 }
 ```
@@ -1356,7 +1356,7 @@ export const errorAction = {
 - `startTask` makes a worktree named `worktree` in `repo`, which it needs,
   writes `request` as the new task, claims its log and opens a session there with `model`, an alias
   or a model ID from the catalog (the default Claude model when left out). There is no expo and no
-  composer. A taken worktree name gets `-2`, `-3` and so on. It returns `{ ok, worktree, dir, task,
+  ⌘N card. A taken worktree name gets `-2`, `-3` and so on. It returns `{ ok, worktree, dir, task,
   pane }`, or `{ ok: false, why }`. Names use lowercase letters and digits separated by
   single hyphens, up to 80 characters. Passe checks the name before accepting the request.
   Hosted starts save the task, worktree and run identity before launch. The window can recover
@@ -1433,7 +1433,7 @@ After a plugin reload, new jobs go to a fresh worker. Older workers finish their
    `{ ok: false, why }`. A note or a reason shows in Activity.
 
    **Keys are settings here too.** `commands` in the plugin's `plugin.json` maps a command ID to a
-   list of keys, written as in the composer's keys and holding `Cmd` or `Ctrl`. For example,
+   list of keys, written as in the new task card's keys and holding `Cmd` or `Ctrl`. For example,
    `{"commands": {"standup": ["Cmd+J"]}}`. A key works anywhere in the window, and the first one is
    the command's Task menu shortcut. Passe refuses a key that another command already holds, and
    the keys the system menus use (`Cmd+A`, `C`, `H`, `Q`, `V`, `W`, `X`, `Z`). A command whose ID
@@ -1596,18 +1596,18 @@ Artifacts`, and `message` is the resumed session's first prompt. It returns `{ o
 12. **`skills/`**: passe passes every installed plugin's `skills/` directory to Claude sessions
    (`--plugin-dir`) and pi sessions (`PASSE_PLUGIN_SKILLS`).
 
-13. **`composer`**: `{ page }` names an `.html` file in the plugin's folder. Passe loads it in
-   place of its own composer, with the same `passe.task` and `passe.inbox` bridge. Passe sends
+13. **`composeCard`**: `{ page }` names an `.html` file in the plugin's folder. Passe loads it in
+   place of its own ⌘N card, with the same `passe.task` and `passe.inbox` bridge. Passe sends
    `keys` and `mac` with each open. Passe does not build the page: ship ready-to-run HTML and
    JavaScript. The page may load passe's own UI files from `passe-ui://app/`, such as
-   `passe-ui://app/design.css` and the built card script `passe-ui://app/assets/composer.js`.
-   The starter loads [composer](plugins/composer/README.md). With no composer the new task and
+   `passe-ui://app/design.css` and the built card script `passe-ui://app/assets/compose.js`.
+   The starter loads [compose](plugins/compose/README.md). With no card the new task and
    inbox commands are unavailable. With two, Activity reports the conflict.
 
    **Its keys are settings too.** `keys` in the plugin's `plugin.json` maps each action to a list
    of keys, such as `"start": ["Enter", "Ctrl+J"]`. This includes `open-task` (⌘N) and
    `open-inbox` (⌘I), which open the card from anywhere in passe. An action with no entry has no
-   key. Edit `~/.passe/plugins/composer/plugin.json` to change the starter's composer keys.
+   key. Edit `~/.passe/plugins/compose/plugin.json` to change the starter card's keys.
 
 14. **`pane`**: `{ page }` puts a page in the window beside the document. See [Panes](#panes).
 
@@ -1633,7 +1633,7 @@ Artifacts`, and `message` is the resumed session's first prompt. It returns `{ o
      `window.passePage` has `send(channel, data)`, `invoke(channel, data)` (a promise of the
      plugin's answer) and `on(channel, handler)`. Channels are lowercase letters, digits, colons
      and hyphens. Passe does not build the page; it may load `passe-ui://app/design.css` and
-     other files from passe's UI folder, as the composer does.
+     other files from passe's UI folder, as the ⌘N card does.
    - `terminal(command, args, { cwd, title })` runs a program in a terminal over the window,
      such as `nvim`. It returns `onExit(handler)` and `close()`; the terminal closes when the
      program exits. Edit a copy of the file, not `file.path`, then pass its text to `save`, so
@@ -1685,17 +1685,17 @@ Artifacts`, and `message` is the resumed session's first prompt. It returns `{ o
 **`inboxSource`** supports five optional hooks.
 
 - `issueLink({ taskHome }, text)` returns `{ label, url }` synchronously or `undefined` for unrecognized text.
-  Line, Inbox and Composer use the first valid match in plugin order. Use an HTTP or HTTPS URL without credentials.
+  Line, Inbox and Compose use the first valid match in plugin order. Use an HTTP or HTTPS URL without credentials.
 - `sync(context)` runs periodically in the window and returns whether the list changed. The context includes
   `taskHome`, `openRequests()` and an `inbox` with `list()`, `add(text, timestampMs)`,
   `rewrite(id, text)` and `remove(id)`. The source controls its polling interval.
   When `context.manual` is true, skip the delay and respect the source's enabled setting.
 - `priority(context, items)` returns IDs to pin in order. `blocked(context, items)` returns blocked IDs.
-- `take(context, text)` runs on an accepted task start from Composer or `passe inbox start`
+- `take(context, text)` runs on an accepted task start from Compose or `passe inbox start`
   and returns whether it removed an item.
 
 Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind, a
-given command ID, the composer, or the settings editor.
+given command ID, the ⌘N card, or the settings editor.
 With two, or with a plugin that does not load or offers a malformed export, passe reports the
 problem.
 
@@ -2024,8 +2024,8 @@ links to `conversations/` and `workflow/`. The move skips anything already in pl
 
 ### Where the file is, and how it survives a move
 
-- **`~/.passe/tasks/<id>/log/`.** `<id>` is the ⌘N round id when the task came from the
-  composer, and `about.slug(task)` when it did not — a session that was started some other way still gets
+- **`~/.passe/tasks/<id>/log/`.** `<id>` is the ⌘N round id when the task came from the compose
+  box, and `about.slug(task)` when it did not — a session that was started some other way still gets
   one, keyed on its worktree. `passe --log` prints the directory; `logId()` answers for
   the directory and for any page inside it.
 - **`~/.passe/at/<slug(worktree)>` holds the id that worktree is on.** That pointer is the
@@ -3197,7 +3197,7 @@ when this checkout is built or tested.
 
 `bin/passe --capture <path>.png` writes each view to a PNG once there is something in it, then
 quits — `<path>`, `<path>-doc.png`, and one more for each overlay open when it fires, such as
-`<path>-composer.png`. A window laid out from views cannot be captured as one
+`<path>-compose.png`. A window laid out from views cannot be captured as one
 image, and nothing here can see the compositing: whether the overlay's scrim really dims the panes
 under it is only knowable from the screen. Expect the capture to fail outright while another
 passe is frontmost — a covered window has no display surface, `capturePage` says so, and
@@ -3220,7 +3220,7 @@ true})`, since every keystroke a round delivers is synthetic anyway.
 
 **`PASSE_HEADLESS=1` beside it takes the window away entirely.** The real window is built and
 never shown — no window, no tray, no dock icon — and the round is driven through a
-channel instead: readings out on stdout, one JSON line per change, and `composer`, `esc`,
+channel instead: readings out on stdout, one JSON line per change, and `compose`, `esc`,
 `type <sentence>`, `caret <n>`, `state`, `quit` in on stdin. Measured against a control arm, twice:
 the on-screen window order is byte-identical across a whole round. What makes it possible is that
 `document.hasFocus()`, read *inside* each view, says which view holds the keys even when the window
