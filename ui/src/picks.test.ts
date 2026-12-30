@@ -36,7 +36,7 @@ const withAlias = picks([three]);
 const alias = withAlias[0]!;
 assert.deepEqual(withAlias.map(kindOf), ["alias", "workflow", "model", "model", "model", "model"]);
 assert.deepEqual(alias, { alias: "default", pick: { model: "sol", effort: "xhigh" } });
-assert.equal(detailOf([three], alias), "6.2 Sol / XHigh");
+assert.equal(detailOf([three], alias), "6.2 Sol XHigh");
 assert.equal(same(alias, { workflow: "default" }), false);
 assert.equal(same(alias, defaultPick("sol")), false);
 assert.deepEqual(steppedEffort(alias, 1), alias);

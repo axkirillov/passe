@@ -19,7 +19,7 @@ const discardKey = document.getElementById("discard")!;
 const howPick = document.getElementById("how-pick")!;
 const howMark = document.getElementById("how-mark");
 const startButton = document.getElementById("start") as HTMLButtonElement | null;
-const chooseButton = document.getElementById("choose") as HTMLButtonElement | null;
+const picker = document.getElementById("picker");
 const saveButton = document.getElementById("save") as HTMLButtonElement | null;
 const startListedButton = document.getElementById("start-listed") as HTMLButtonElement | null;
 const howName = document.getElementById("how-name")!;
@@ -128,11 +128,14 @@ function typed(e: KeyboardEvent): boolean {
   return !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1;
 }
 
+function labelOf(actions: string): string {
+  return actions.split(" ").map((action) => keys[action]?.[0]).filter((spec): spec is string => Boolean(spec)).map((spec) => keyLabel(spec, mac)).join("");
+}
+
 function drawKeys(): void {
   for (const kbd of Array.from(document.querySelectorAll<HTMLElement>("kbd[data-keys]"))) {
-    const shown = (kbd.dataset.keys ?? "").split(" ").map((action) => keys[action]?.[0]).filter((spec): spec is string => Boolean(spec));
-    kbd.textContent = shown.map((spec) => keyLabel(spec, mac)).join("");
-    kbd.parentElement?.toggleAttribute("data-unbound", shown.length === 0);
+    kbd.textContent = labelOf(kbd.dataset.keys ?? "");
+    kbd.parentElement?.toggleAttribute("data-unbound", !kbd.textContent);
   }
   const models = keys.models?.[0];
   if (models) marked(openModels as HTMLButtonElement, "Open plugin settings", keyLabel(models, mac));
@@ -149,7 +152,16 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
 });
 
-scrim.addEventListener("mousedown", () => passe.task.cancel());
+scrim.addEventListener("mousedown", () => {
+  if (step === "pick") go("write");
+  else passe.task.cancel();
+});
+
+card.addEventListener("mousedown", (e) => {
+  if (step === "pick" && !howPick.contains(e.target as Node)) go("write");
+});
+
+picker?.addEventListener("mousedown", (e) => e.preventDefault());
 
 field.addEventListener("paste", (event) => {
   const data = event.clipboardData;
@@ -214,7 +226,7 @@ field.addEventListener("mousedown", () => {
 
 howPick.addEventListener("click", () => {
   if (starting) return;
-  go("pick");
+  go(step === "pick" ? "write" : "pick");
   field.focus();
 });
 
@@ -222,11 +234,6 @@ startButton?.addEventListener("click", () => {
   if (starting) return;
   field.focus();
   void start();
-});
-
-chooseButton?.addEventListener("click", () => {
-  const row = shown[on];
-  if (row) take(row);
 });
 
 saveButton?.addEventListener("click", () => {
@@ -508,6 +515,7 @@ function go(to: Step): void {
   step = to;
   card.setAttribute("data-step", to);
   field.readOnly = to === "pick";
+  howPick.setAttribute("aria-expanded", String(to === "pick"));
   if (to === "pick") {
     query = "";
     shown = all;
@@ -521,11 +529,15 @@ function go(to: Step): void {
 function drawHow(): void {
   howName.textContent = picked ? nameOf(picked) : "";
   howDetail.textContent = starting ? "starting…" : picked ? detailOf(workflows, picked) : "";
-  const model = picked && ("alias" in picked ? picked.pick.model : "model" in picked ? picked.model : null);
-  const known = model ? modelFor(model) : null;
-  const maker = known && makerOf(known.spec, undefined, known.agent);
-  howMark?.replaceChildren(...(maker ? [makerMark(maker)] : []));
+  howMark?.replaceChildren(...logoOf(picked));
   drawStart();
+}
+
+function logoOf(pick: Pick | null): HTMLElement[] {
+  if (!pick || "workflow" in pick) return [];
+  const known = modelFor("alias" in pick ? pick.pick.model : pick.model);
+  const maker = makerOf(known.spec, undefined, known.agent);
+  return maker ? [makerMark(maker)] : [];
 }
 
 function drawStart(): void {
@@ -540,8 +552,6 @@ function drawSave(): void {
 
 function drawList(): void {
   queryShown.textContent = query;
-  const row = shown[on];
-  card.toggleAttribute("data-efforts", step === "pick" && Boolean(row) && "model" in row!);
   if (!shown.length) {
     const quiet = document.createElement("div");
     quiet.className = "quiet";
@@ -549,34 +559,61 @@ function drawList(): void {
     return list.replaceChildren(quiet);
   }
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-  list.setAttribute("style", `--name-column:${Math.max(...all.map((pick) => nameOf(pick).length))}ch`);
   const drawn: HTMLElement[] = [];
   shown.forEach((pick, i) => {
-    if (i === 0 || kindOf(shown[i - 1]!) !== kindOf(pick)) drawn.push(heading(kindOf(pick)));
-    const row = document.createElement("div");
-    row.className = "row";
-    if ("model" in pick) row.dataset.model = pick.model;
-    else if ("alias" in pick) row.dataset.alias = pick.alias;
-    else row.dataset.workflow = pick.workflow;
-    if (i === on) row.setAttribute("data-on", "");
-    if (picked && same(pick, picked)) row.setAttribute("data-screen", "");
-    const title = document.createElement("div");
-    title.className = "title";
-    title.append(marking(nameOf(pick), terms, "what"), "model" in pick ? effortsOf(pick) : marking(detailOf(workflows, pick), terms, "says"));
-    row.append(title);
-    row.addEventListener("click", () => take(pick));
-    drawn.push(row);
+    if (i > 0 && kindOf(shown[i - 1]!) !== kindOf(pick)) drawn.push(separator());
+    drawn.push(rowFor(pick, i, terms));
   });
   list.replaceChildren(...drawn);
-  const lit = drawn.find((row) => row.hasAttribute("data-on"));
-  if (lit) lit.scrollIntoView({ block: "nearest" });
+  drawn.find((row) => row.hasAttribute("data-on"))?.scrollIntoView({ block: "nearest" });
 }
 
-function heading(kind: ReturnType<typeof kindOf>): HTMLElement {
-  const group = document.createElement("div");
-  group.className = "group";
-  group.textContent = kind === "alias" ? "aliases" : kind === "workflow" ? "workflows" : "models";
-  return group;
+function rowFor(pick: Pick, i: number, terms: readonly string[]): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "row";
+  if ("model" in pick) row.dataset.model = pick.model;
+  else if ("alias" in pick) row.dataset.alias = pick.alias;
+  else row.dataset.workflow = pick.workflow;
+  if (i === on) row.setAttribute("data-on", "");
+  const logo = document.createElement("span");
+  logo.className = "logo";
+  logo.replaceChildren(...logoOf(pick));
+  const detail = "model" in pick ? effortOf(pick, i) : marking(detailOf(workflows, pick), terms, "says");
+  const end = document.createElement("span");
+  end.className = "end";
+  if (steppable(pick)) {
+    const arrows = document.createElement("kbd");
+    arrows.textContent = labelOf("less more");
+    end.append(arrows);
+  }
+  if (picked && same(pick, picked)) {
+    row.setAttribute("data-current", "");
+    const check = document.createElement("span");
+    check.className = "check";
+    check.textContent = "✓";
+    check.setAttribute("aria-label", "current choice");
+    end.append(check);
+  }
+  row.append(logo, marking(nameOf(pick), terms, "what"), detail, end);
+  row.addEventListener("click", () => take(pick));
+  row.addEventListener("mousemove", () => point(i));
+  return row;
+}
+
+function point(i: number): void {
+  if (i === on) return;
+  on = i;
+  Array.from(list.children).filter((el) => el.className === "row").forEach((row, at) => row.toggleAttribute("data-on", at === on));
+}
+
+function steppable(pick: Pick): boolean {
+  return "model" in pick && modelFor(pick.model).efforts.length > 1;
+}
+
+function separator(): HTMLElement {
+  const line = document.createElement("div");
+  line.className = "sep";
+  return line;
 }
 
 function marking(text: string, terms: readonly string[], className: string): HTMLElement {
@@ -596,21 +633,19 @@ function marking(text: string, terms: readonly string[], className: string): HTM
   return el;
 }
 
-function effortsOf(pick: Extract<Pick, { model: string }>): HTMLElement {
-  const says = document.createElement("span");
-  says.className = "says tabs";
-  for (const effort of modelFor(pick.model).efforts) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = effortLabel[effort];
-    button.setAttribute("aria-pressed", String(pick.effort === effort));
-    button.addEventListener("click", (e) => {
-      e.stopPropagation();
-      take({ model: pick.model, effort });
-    });
-    says.append(button);
-  }
-  return says;
+function effortOf(pick: Extract<Pick, { model: string }>, i: number): HTMLElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "action says";
+  button.textContent = effortLabel[pick.effort];
+  button.title = "Change the effort";
+  button.disabled = !steppable(pick);
+  button.addEventListener("click", (e) => {
+    e.stopPropagation();
+    on = i;
+    retune(steppedEffort(pick, 1));
+  });
+  return button;
 }
 
 function marked(button: HTMLButtonElement, name: string, key: string): void {
