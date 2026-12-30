@@ -169,10 +169,10 @@ async function load(request: number, refresh = false): Promise<void> {
     const found = await passe.logs.list(refresh);
     if (request !== opening) return;
     books = found;
-    search = taskSearch(passe.logs, () => {
+    search = taskSearch(passe.logs, previewId => {
       if (request !== opening || history.visible()) return;
-      if (field.value) refilter(matched[at]);
-      else updatePreview();
+      if (previewId === undefined && field.value) refilter(matched[at]);
+      else if (previewId === matched[at]?.id) updatePreview();
     });
     loadState = "ready";
   } catch (error) {

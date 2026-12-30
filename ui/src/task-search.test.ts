@@ -68,6 +68,14 @@ function harness() {
   assert.equal(h.search.complete(), true);
   assert.equal(h.search.status(), "Searched log text and saved Request titles and replies.");
   assert.equal(h.previews.length, 1);
+  h.search.search(["needle"]);
+  assert.equal(h.search.matches(book), true);
+  assert.equal(h.calls.length, 1);
+  h.search.search(["needle", "extra"]);
+  assert.deepEqual(h.calls[1].terms, ["extra"]);
+  h.calls[1].result.resolve({ hits: [["b3"]], unreadable: 0 });
+  await settle();
+  assert.equal(h.search.matches(book), true);
   console.log("ok   task search: only the preview loads text, terms can match across all sources");
 }
 
