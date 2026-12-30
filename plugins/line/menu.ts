@@ -1,6 +1,7 @@
 import type { LineBucket as Bucket, LineButtonFace, LinePanelApi, LineParked as Parked, LineSession as Session, ModelPick, RowMenuItem as Item } from "passe/plugin-api";
 import { moveOf } from "../../ui/src/keys.ts";
 import { spot } from "../../ui/src/spot.ts";
+import { titleOf } from "./titles.ts";
 
 type Submenu = Extract<Item, { kind: "submenu" }>;
 type Page = { label: string; items: Item[]; selected: number };
@@ -78,7 +79,7 @@ export function createLineMenu(
         return;
       }
       close();
-      say(`Could not open actions for ${session.worktree}. Try again.`, true);
+      say(`Could not open actions for ${titleOf(session)}. Try again.`, true);
     }
   }
 
@@ -110,7 +111,7 @@ export function createLineMenu(
         return;
       }
       close();
-      say(`Could not open actions for ${parked.worktree}. Try again.`, true);
+      say(`Could not open actions for ${titleOf(parked)}. Try again.`, true);
     }
   }
 
@@ -178,7 +179,7 @@ export function createLineMenu(
       current.kind === "session" ? states[current.value.bucket] : current.value.waitGroup ?? "parked"].filter(Boolean).join(" · ");
     const purpose = asking ? asking === "rename" ? "rename" : "wake with a message" : pages.at(-1)?.label ?? "session actions";
     panel.setAttribute("role", asking ? "dialog" : "menu");
-    panel.setAttribute("aria-label", current.kind === "group" ? `${current.title} actions` : `${current.value.worktree} · ${meta}: ${purpose}`);
+    panel.setAttribute("aria-label", current.kind === "group" ? `${current.title} actions` : `${titleOf(current.value)} · ${meta}: ${purpose}`);
     panel.toggleAttribute("aria-modal", false);
     panel.removeAttribute("aria-describedby");
     if (asking) {
@@ -186,7 +187,7 @@ export function createLineMenu(
       panel.setAttribute("aria-describedby", "menu-field-hint");
     }
     const header = text("", "menu-target");
-    const title = text(titleOf(current), "menu-title");
+    const title = text(headingOf(current), "menu-title");
     if (current.kind !== "group") title.title = current.value.cwd;
     header.append(title);
     if (meta) header.append(text(meta, "menu-meta"));
@@ -249,7 +250,7 @@ export function createLineMenu(
     const entry = document.createElement("input");
     entry.type = "text";
     entry.value = target.value.named ?? "";
-    entry.placeholder = target.value.worktree;
+    entry.placeholder = titleOf({ ...target.value, named: undefined });
     entry.maxLength = 60;
     entry.setAttribute("aria-label", "Session name");
     showField(entry, "Empty puts the worktree name back.", "Rename", () => void save());
@@ -295,7 +296,7 @@ export function createLineMenu(
       drafts.delete(parked.key);
       say(result.note, false, result.quiet);
     } catch {
-      say(`${parked.worktree} could not be woken. Check its state before trying again.`, true);
+      say(`${titleOf(parked)} could not be woken. Check its state before trying again.`, true);
     }
   }
 
@@ -305,8 +306,8 @@ export function createLineMenu(
   }
 
   function copyName() {
-    if (!target) return;
-    const name = titleOf(target);
+    if (!target || target.kind === "group") return;
+    const name = (target.kind === "session" && target.value.named) || target.value.worktree;
     close();
     api.copy(name);
     say(`Copied ${name}.`);
@@ -320,9 +321,9 @@ export function createLineMenu(
     try {
       const result = await api.rename(session.sessionId, wanted);
       if (!result.ok) say(result.why, true);
-      else say(result.named ? `Now ${result.named}.` : `Back to ${session.worktree}.`);
+      else say(result.named ? `Now ${result.named}.` : `Back to ${titleOf({ ...session, named: undefined })}.`);
     } catch {
-      say(`${session.worktree} could not be renamed. Try again.`, true);
+      say(`${titleOf(session)} could not be renamed. Try again.`, true);
     }
   }
 
@@ -336,7 +337,7 @@ export function createLineMenu(
       if (!result.ok) say(result.why, true);
       else if (result.note) say(result.note, false, result.quiet);
     } catch {
-      say(`The action for ${session.worktree} did not complete. Check its state before trying again.`, true);
+      say(`The action for ${titleOf(session)} did not complete. Check its state before trying again.`, true);
     }
   }
 
@@ -354,7 +355,7 @@ export function createLineMenu(
         if (!result.ok) say(result.why, true);
         else say(result.note, false, result.quiet);
       } catch {
-        say(`${parked.worktree} could not be archived. Check its state before trying again.`, true);
+        say(`${titleOf(parked)} could not be archived. Check its state before trying again.`, true);
       }
       return;
     }
@@ -366,7 +367,7 @@ export function createLineMenu(
         if (!result.ok) say(result.why, true);
         else say(result.note, false, result.quiet);
       } catch {
-        say(`${parked.worktree} could not be ${action === "parkScheduled" ? "parked" : "woken"}. Check its state before trying again.`, true);
+        say(`${titleOf(parked)} could not be ${action === "parkScheduled" ? "parked" : "woken"}. Check its state before trying again.`, true);
       }
       return;
     }
@@ -379,7 +380,7 @@ export function createLineMenu(
         const result = await (action === "parkedTask" ? api.parkedTask(parked.key) : api.parkedLog(parked.key));
         if (!result.ok) say(result.why, true);
       } catch {
-        say(`${parked.worktree} could not be opened. Try again.`, true);
+        say(`${titleOf(parked)} could not be opened. Try again.`, true);
       }
       return;
     }
@@ -391,7 +392,7 @@ export function createLineMenu(
       if (!result.ok) say(result.why, true);
       else say(result.note);
     } catch {
-      say(`${parked.worktree} could not be brought back. Check its state before trying again.`, true);
+      say(`${titleOf(parked)} could not be brought back. Check its state before trying again.`, true);
     }
   }
 
@@ -531,7 +532,6 @@ export function createLineMenu(
   return { open, openParked, openGroup, syncGroup, close, dispose, isOpen: () => !!target };
 }
 
-function titleOf(target: Target): string {
-  if (target.kind === "group") return target.title;
-  return target.kind === "session" ? target.value.named ?? target.value.worktree : target.value.worktree;
+function headingOf(target: Target): string {
+  return target.kind === "group" ? target.title : titleOf(target.value);
 }
