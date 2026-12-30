@@ -34,11 +34,6 @@
   #subtitle :is(.arguments, .reference) { display: inline-block; width: 100%; padding-left: 2ch; color: var(--fg); }
   #subtitle .reference { color: var(--ref); }
   .with-command #subtitle:focus-visible { outline: 2px solid var(--accent); }
-  #queue { margin-top: 14px; font-size: 13px; }
-  #queue[hidden] { display: none; }
-  #queue p { margin: 8px 0 0; color: var(--dim); line-height: 1.5; }
-  #queue-error { display: block; margin-top: 6px; color: var(--needs); }
-  #queue-error:empty { display: none; }
   #subtitle:empty { display: none; }
   #trouble { flex: 1 1 auto; min-width: 0; color: var(--needs); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #prompt { padding: 0; overflow: auto; overflow-wrap: anywhere; }
@@ -83,11 +78,6 @@
   <div id="card">
     <header>
       <h1 id="heading"></h1><code id="subtitle"></code>
-      <div id="queue" hidden>
-        <button type="button" class="button end" aria-describedby="queue-description queue-error"></button>
-        <p id="queue-description"></p>
-        <span id="queue-error" role="alert"></span>
-      </div>
     </header>
     <footer>
       <div id="buttons"></div>

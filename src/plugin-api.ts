@@ -57,7 +57,7 @@ export type Started = { ok: true; worktree: string; dir: string; task: string; p
 export type PluginApi = { taskHome: string; startTask(start: TaskStart): Promise<Started> };
 export type ErrorAction = { label: string; key?: string; run(reports: ErrorReport[], passe: PluginApi): Promise<Started> | Started };
 
-export type PluginAskOptions = { kind: string; message: string; data?: unknown; declinedText?: string; showWhileQueueing?: boolean };
+export type PluginAskOptions = { kind: string; message: string; data?: unknown; declinedText?: string };
 export type WorkflowOutcome = { ok: true; note: string } | { ok: false; why: string };
 export type PhaseEnd = { ok: true; note: string; final: boolean } | { ok: false; why: string };
 export type WorkflowCommands = {
@@ -74,7 +74,6 @@ export type AskCardFace = {
   heading: string;
   subtitle?: string;
   subtitleKind?: "command";
-  queueKind?: { label: string; description: string };
   prompt?: AskCardPrompt;
   buttons: AskCardButton[];
   trouble?: string;
@@ -100,7 +99,6 @@ export type AskCardContext = {
   session(): Promise<AskCardSession | undefined>;
   update(face?: AskCardFace): void;
   decline(): Promise<AskCardResult>;
-  queueing(): boolean;
   queue(): Promise<AskCardResult>;
   complete(run: () => Promise<AskCardRunResult>, activity: AskCardActivity): Promise<AskCardResult>;
   openUrl(url: string): void;
@@ -375,7 +373,7 @@ export type PaneSettings = { side: PaneSide; order: number; width: number; shown
 export type PluginPane = { page: string };
 
 export type WaitingAsk = { file: string; sessionId: string; at: number; hidden: boolean; data?: unknown };
-export type WaitingAsks = { queueing: boolean; asks: WaitingAsk[] };
+export type WaitingAsks = { asks: WaitingAsk[] };
 export type PanelServeApi = {
   taskHome: string;
   send(message: unknown): void;
@@ -383,7 +381,6 @@ export type PanelServeApi = {
   asks: {
     watch(kind: string, handler: (waiting: WaitingAsks) => void): Unsubscribe;
     open(kind: string, file: string): AskCardResult;
-    stopQueue(kind: string): AskCardResult;
   };
 };
 export type PanelServer = { receive?(message: unknown): unknown; dispose?(): void };
@@ -1281,7 +1278,6 @@ export type PasseInit = {
 export type QueuedRequest = {
   name: string;
   at: number;
-  askedAt?: number;
   pid: number;
   client?: number;
   rank: "top" | "normal";

@@ -279,9 +279,6 @@ contextBridge.exposeInMainWorld("passe", {
     onSet(handler: (face: AskCardFace, file: string) => void) {
       ipcRenderer.on("askCard:set", (_event, face, file) => handler(face, file));
     },
-    queue(file: string) {
-      return ipcRenderer.invoke("askCard:queue", file);
-    },
     onPlace(handler: (card: { x: number; y: number; width: number; height: number }) => void) {
       ipcRenderer.on("askCard:place", (_event, card) => handler(card));
     },

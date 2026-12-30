@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "passe-card-queue-"));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
-const { asksDir, writeAsk } = await import("./ask.ts");
+const { writeAsk } = await import("./ask.ts");
 const { enterCard, cards } = await import("./cards.ts");
-const { isQueueing, startQueue, queueCard, stopQueue, showWhileQueueing, visibleCards, readVisibleCards } = await import("./card-queue.ts");
-const { userQueue, readUserQueue, allRequests, inOrder } = await import("./user-queue.ts");
+const { queueCard, queueNotices, readVisibleCards, unqueueCard, visibleCards } = await import("./card-queue.ts");
+const { userQueue, readUserQueue, allRequests } = await import("./user-queue.ts");
 const { pendingCard } = await import("./card-wake.ts");
 
 const now = Date.now();
@@ -20,73 +20,49 @@ function request(kind: string, sessionId: string, at: number) {
 }
 
 const first = request("review", "one", now);
-startQueue("review", now);
 const second = request("review", "two", now + 1);
 const other = request("other", "three", now + 2);
-assert.deepEqual(userQueue().map(t => t.source), [other]);
-assert.deepEqual(await readUserQueue(), userQueue());
-assert.equal(allRequests().length, 3);
-assert.equal(pendingCard("one")?.card, first);
-assert.equal(pendingCard("two")?.card, second);
-const stoppedAt = now + 60_000;
-stopQueue("review", stoppedAt);
-const released = visibleCards(cards());
-assert.deepEqual(released.map(t => t.source), [first, second, other]);
-assert.deepEqual(released.map(t => t.at), [stoppedAt, stoppedAt, now + 2]);
-assert.deepEqual(await readVisibleCards(cards()), released);
-stopQueue("review", stoppedAt + 1);
-assert.deepEqual(visibleCards(cards()), released, "turning the queue off twice changes nothing");
-assert.deepEqual(inOrder([
-  { ...released[0]!, name: "late", askedAt: now + 9, pid: 1 },
-  { ...released[0]!, name: "early", askedAt: now, pid: 2 },
-]).map(t => t.name), ["early", "late"]);
-assert.equal(pendingCard("one")?.card, first);
-assert.equal(pendingCard("two")?.card, second);
+const sources = () => userQueue().map(card => card.source);
+assert.deepEqual(sources(), [first, second, other], "every new card opens");
 
-startQueue("review", now + 5);
-startQueue("review", now + 6);
-const { queueNotices } = await import("./card-queue.ts");
+queueCard(first);
+assert.deepEqual(sources(), [second, other], "queueing one card leaves the others open");
+assert.deepEqual(await readUserQueue(), userQueue());
+assert.deepEqual(await readVisibleCards(cards()), visibleCards(cards()));
+assert.equal(allRequests().length, 3);
+assert.equal(pendingCard("one")?.card, first, "a queued card still waits for an answer");
+const third = request("review", "four", now + 3);
+assert.deepEqual(sources(), [second, other, third], "a new card opens while another is queued");
+
+unqueueCard(first);
+assert.deepEqual(sources(), [first, second, other, third], "an opened card returns to its place");
+assert.throws(() => queueCard(join(home, "elsewhere.md")), /cannot be queued/);
+
+queueCard(first);
+queueCard(second);
 const notices: string[] = [];
 const deliver = async (id: string, message: string) => {
   notices.push(id);
-  assert.match(message, /review card is queued/);
-  assert.match(message, /stay in the queue until the user turns it off/);
+  assert.match(message, /put your review card in the queue/);
   return id !== "two" || notices.filter(one => one === id).length > 1;
 };
-let hidden: import("./card-queue.ts").QueuedCard[] = [];
-await readUserQueue(cards => { hidden = cards; });
-assert.deepEqual(hidden.map(card => [card.file, card.since]), [[first, now + 5], [second, now + 5]], "turning the queue on twice keeps the first start");
+let hidden: import("./ask.ts").Ask[] = [];
+const read = () => readUserQueue(cards => { hidden = cards; });
+await read();
+assert.deepEqual(hidden.map(card => card.file), [first, second]);
 const notify = queueNotices(deliver);
 await Promise.all([notify(hidden), notify(hidden)]);
 assert.deepEqual(notices.sort(), ["one", "two"]);
 await notify(hidden);
 await queueNotices(deliver)(hidden);
-assert.deepEqual(notices, ["one", "two", "two"]);
+assert.deepEqual(notices, ["one", "two", "two"], "a failed notice is sent again and a delivered one is not");
+assert.ok(existsSync(first + ".queue-notice"));
 
-const insistent = request("review", "four", now + 3);
-showWhileQueueing(insistent);
-const sources = () => visibleCards(cards()).map(t => t.source);
-assert.equal(isQueueing("review"), true);
-assert.equal(isQueueing("other"), false);
-assert.deepEqual(sources(), [other, insistent]);
-await readVisibleCards(cards(), cards => { hidden = cards; });
-assert.deepEqual(hidden.map(card => card.file), [first, second]);
-assert.deepEqual(await readVisibleCards(cards()), visibleCards(cards()));
-queueCard(insistent);
-assert.deepEqual(sources(), [other]);
-await readVisibleCards(cards(), cards => { hidden = cards; });
-assert.deepEqual(hidden.map(card => card.file), [first, second, insistent]);
-assert.throws(() => queueCard(other), /queue is off/);
-
-showWhileQueueing(insistent);
-assert.deepEqual(sources(), [other, insistent]);
-stopQueue("review", stoppedAt);
-assert.equal(isQueueing("review"), false);
-assert.deepEqual(sources(), [first, second, other, insistent]);
-await readVisibleCards(cards(), cards => { hidden = cards; });
-assert.equal(hidden.length, 0);
-assert.throws(() => queueCard(insistent), /queue is off/);
-startQueue("review");
-assert.deepEqual(sources(), [other], "a new queue hides cards that an earlier one let through");
-writeFileSync(join(asksDir("review"), ".queue"), "not a queue");
-assert.equal(isQueueing("review"), false);
+unqueueCard(first);
+await read();
+await notify(hidden);
+queueCard(first);
+await read();
+await notify(hidden);
+assert.deepEqual(notices, ["one", "two", "two"], "queueing a card again does not repeat the notice");
+console.log("ok   cards are queued one at a time and every new card opens");
