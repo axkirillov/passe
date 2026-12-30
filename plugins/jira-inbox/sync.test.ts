@@ -126,11 +126,11 @@ try {
   check("the most recently updated ticket is on top", titles(), ["PROJ-13 newest", "PROJ-12 middle", "PROJ-11 oldest"]);
   check("an item is the key, the summary and the link", list(dir)[0]!.text, `PROJ-13 newest\n${url("PROJ-13")}`);
   const ledger = JSON.parse(readFileSync(file, "utf8"));
-  const before = list(dir);
+  const itemsBeforePartialSync = list(dir);
   for (const nextCursor of ["same", undefined]) {
     const partial = async () => JSON.stringify({ data: { issues: listed.slice(0, 1) }, pageInfo: { hasNextPage: true, nextCursor } });
     await rejects("incomplete sync fails", () => syncing(partial), /page cursor/);
-    check("later pages survive", [list(dir), readLedger(file)], [before, ledger]);
+    check("later pages survive", [list(dir), readLedger(file)], [itemsBeforePartialSync, ledger]);
   }
   check("the ledger maps each key to the item made for it", Object.keys(ledger).sort(), ["PROJ-11", "PROJ-12", "PROJ-13"]);
   check("the ledger points at real items", list(dir).map((item) => item.id).sort(), Object.values(ledger).sort());
