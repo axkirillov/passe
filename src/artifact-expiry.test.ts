@@ -1,6 +1,6 @@
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -11,8 +11,8 @@ installSessionPlugins();
 const { expireArtifacts, largeArtifactBytes } = await import("./artifact-expiry.ts");
 const { start } = await import("./log.ts");
 const { ask } = await import("./parked.ts");
-const { artifactsDir, logDir } = await import("./paths.ts");
-const { createRecord } = await import("./session-record.ts");
+const { artifactsDir, logDir, parkedDir, taskDir } = await import("./paths.ts");
+const { createRecord, recordsHome } = await import("./session-record.ts");
 const { endSession, rememberSession } = await import("./task-history.ts");
 
 const day = 24 * 60 * 60 * 1000;
@@ -53,6 +53,19 @@ try {
   const parked = task("parked");
   ask({ mode: "park", cwd: parked.session.cwd, worktree: "parked", agent: "claude", sessionId: parked.session.sessionId, pid: 30, log: parked.log });
 
+  const unknown = artifactsDir("20261101-120000-unknown");
+  file(join(unknown, "unknown.bin"), largeArtifactBytes);
+  const unconfirmed = task("unconfirmed");
+  rememberSession(unconfirmed.id, unconfirmed.session, undefined, undefined, old);
+  const linked = task("linked");
+  const shared = join(home, "shared");
+  renameSync(linked.folder, shared);
+  symlinkSync(shared, linked.folder);
+  const linkedTask = task("linked-task");
+  const external = join(home, "external");
+  renameSync(taskDir(linkedTask.id), external);
+  symlinkSync(external, taskDir(linkedTask.id));
+
   const trashed: string[] = [];
   const dispose = async (path: string) => {
     trashed.push(path);
@@ -67,13 +80,29 @@ try {
   assert.deepEqual(swept.gone.sort(), [`${finished.id}/capture.bin`, `${finished.id}/parts`]);
   assert.deepEqual(readdirSync(finished.folder).sort(), ["fresh.bin", "link.bin", "notes.md"]);
   assert.ok(existsSync(join(home, "elsewhere.bin")));
+  assert.ok(existsSync(join(unknown, "unknown.bin")));
   assert.ok(existsSync(logDir(finished.id)));
   console.log("ok   large old artifacts of a finished task expire; small, new and linked files stay");
 
-  for (const kept of [recent, running, parked]) assert.ok(existsSync(join(kept.folder, "capture.bin")), kept.id);
+  for (const kept of [recent, running, parked, unconfirmed, linked, linkedTask]) assert.ok(existsSync(join(kept.folder, "capture.bin")), kept.id);
   console.log("ok   recent, running and parked tasks keep their artifacts");
 
   const stuck = task("stuck");
+  const broken = join(parkedDir(), "broken.json");
+  writeFileSync(broken, "{");
+  const uncertain = await expireArtifacts(30, dispose, now);
+  assert.deepEqual(uncertain.gone, []);
+  assert.ok(uncertain.failed.some(message => message.includes("broken.json")));
+  rmSync(broken);
+  const savedRecords = join(home, "saved-records");
+  renameSync(recordsHome(), savedRecords);
+  writeFileSync(recordsHome(), "");
+  const unreadable = await expireArtifacts(30, dispose, now);
+  assert.deepEqual(unreadable.gone, []);
+  assert.ok(unreadable.failed.some(message => message.includes(stuck.id)));
+  assert.ok(existsSync(join(stuck.folder, "capture.bin")));
+  rmSync(recordsHome());
+  renameSync(savedRecords, recordsHome());
   const refused = await expireArtifacts(30, async () => { throw new Error("no trash"); }, now);
   assert.deepEqual(refused, { gone: [], failed: [`${stuck.id}/capture.bin: no trash`] });
   console.log("ok   an artifact that could not be moved is reported");

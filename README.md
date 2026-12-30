@@ -1747,6 +1747,9 @@ write, check, install loop.
 
 ## tasks — the thread across handoffs
 
+If an archive record cannot be read, Tasks still shows readable logs. Activity names the
+affected records and warns that archive status may be incomplete.
+
 `⌘P → tasks` lists every task, one per log, newest written first. Three tabs sit above the
 list: **All**, **Archived** and **Bin**. `Tab` and `⇧Tab` move between them, or click one.
 Archived holds the tasks with an archived conversation; Bin holds the tasks with a closed one,
@@ -2721,7 +2724,9 @@ directory; `0` keeps it for good. `taskArtifactDays` is how long a finished task
 artifacts: files or folders directly in its `artifacts` folder that hold 10 MB or more. `0`, the
 default, keeps them for good. A task counts as finished when none of its sessions is running, parked,
 scheduled or lost, and the days count from its last session or the newest file in the artifact,
-whichever is later. Expired artifacts go to the Trash; the request, the log and smaller artifacts
+whichever is later. Expiry requires a recorded end for every known session and skips tasks without
+session history. Unreadable session or parking records defer expiry. Linked task and artifact
+directories are skipped. Expired artifacts go to the Trash. The request, the log and smaller artifacts
 stay. Restoring an archived session does not bring them back. Edit the file from **Task ▸ Settings…**, which opens it in
 the settings editor and refuses unknown keys and invalid values. The same file holds the `jira`
 key for the inbox's Jira sync, described under ⌘I. Its `tabs` key chooses and orders the left column's tabs (see

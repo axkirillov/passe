@@ -42,7 +42,12 @@ parentPort!.on("message", async ({ id, request }: { id: number; request: TaskRea
     await pluginsReady;
     let value: unknown;
     switch (request.kind) {
-      case "list": value = await logList(request.owners, signal, request.only); break;
+      case "list": {
+        const warnings: string[] = [];
+        const books = await logList(request.owners, signal, request.only, warnings);
+        value = { books, warnings };
+        break;
+      }
       case "texts": value = await logTexts(request.ids, signal); break;
       case "requests": value = await requestText(request.ids, await rounds(), pause); break;
       case "detail": {
