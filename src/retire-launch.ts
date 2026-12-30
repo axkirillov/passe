@@ -1,6 +1,8 @@
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
+import { reserveDestination } from "./destination.ts";
+import { defaultConfig } from "./passe-config.ts";
 import { slug } from "./about.ts";
 import { retainCheckout } from "./archive-checkout.ts";
 import { checkFirstLaunch, exitedBeforeReady, taskRound, type FirstLaunch } from "./first-launch.ts";
@@ -16,6 +18,7 @@ export type Retirement = { ok: false; why: string } | { ok: true; note: string; 
 
 export function retireLaunch(first: FirstLaunch, replacement: string, io: Runtime): Retirement {
   let release: (() => void) | undefined;
+  let releaseDestination: (() => void) | undefined;
   let releaseReplacement: (() => void) | undefined;
   try {
     const round = taskRound(first.task);
@@ -27,12 +30,13 @@ export function retireLaunch(first: FirstLaunch, replacement: string, io: Runtim
     if (!plan) {
       throw new Error("Cannot confirm a later completed workflow with the same request.");
     }
-    const { cwd, latest, pane } = checkFirstLaunch(first.task, first.record, attempt => plan.waitingFor(attempt), io);
+    releaseDestination = reserveDestination(first.cwd);
+    const { cwd, latest, pane, branch: expected } = checkFirstLaunch(first.task, first.record, attempt => plan.waitingFor(attempt), io);
     if (first.round !== round || pane !== first.pane || cwd !== first.cwd || latest.state !== "ended" || !exitedBeforeReady(latest.run.hostExit) ||
         !exitedBeforeReady(inspectHost(pane))) {
       throw new Error("The original host and record must confirm an exit before readiness.");
     }
-    const branch = `feat/${basename(cwd)}`;
+    const branch = expected ?? defaultConfig.worktreeBranchPrefix + basename(cwd);
     const common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
     const registration = git(cwd, "rev-parse", "--absolute-git-dir");
     const main = dirname(common);
@@ -47,7 +51,9 @@ export function retireLaunch(first: FirstLaunch, replacement: string, io: Runtim
     const archive = join(round, "superseded");
     const ended = join(round, "ended.md");
     const note = `Superseded by ${replacement}. The first session at ${pane} exited before readiness.`;
-    if (existsSync(trash) || claimed(cwd) !== first.task || existsSync(join(recordDir(latest.id), "report.json")) ||
+    const owner = claimed(cwd);
+    const available = owner === first.task || (!owner && !!expected);
+    if (existsSync(trash) || !available || existsSync(join(recordDir(latest.id), "report.json")) ||
         (latest.transcript && existsSync(latest.transcript)) || existsSync(join(round, "worktree"))) {
       throw new Error("The checkout is no longer available for retirement.");
     }
@@ -70,7 +76,7 @@ export function retireLaunch(first: FirstLaunch, replacement: string, io: Runtim
         move(join(round, "failed.md"), join(archive, "failed.md"));
         const handoff = join(round, "handoff-failed");
         if (existsSync(handoff)) move(handoff, join(archive, "handoff-failed"));
-        move(join(logAtDir(), slug(cwd)), join(archive, "claim"));
+        if (owner) move(join(logAtDir(), slug(cwd)), join(archive, "claim"));
         move(registration, trash);
         if (git(main, "rev-parse", `refs/heads/${branch}`) !== head) throw new Error("The branch changed during retirement.");
         git(main, "branch", "-d", "--", branch);
@@ -85,6 +91,7 @@ export function retireLaunch(first: FirstLaunch, replacement: string, io: Runtim
   } catch (error) {
     return { ok: false, why: error instanceof Error ? error.message : String(error) };
   } finally {
+    releaseDestination?.();
     releaseReplacement?.();
     release?.();
   }

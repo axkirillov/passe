@@ -1,7 +1,7 @@
 import "./fixture-catalog.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { rmdirSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -563,6 +563,61 @@ try {
   assert.equal((await settleArchiving({ sessions: [lostRow], close: () => ({ ok: true }) }))[0]?.ok, true);
   await discardArchive(readArchived(archivedKeyOf(lostTree))!);
   console.log("ok   an archive ask that never arrived is sent once more, then the row waits for the user to ask again");
+
+  const edited = tree("late-edit");
+  const editor = session(edited, "sid-editor");
+  assert.ok((await archive(editor, send)).ok);
+  noted(keyOf(edited), "edited");
+  const [changed] = await settleArchiving({ sessions: [editor], close: () => {
+    writeFileSync(join(edited, "loose.txt"), "saved during shutdown");
+    return { ok: true };
+  } });
+  assert.equal(changed.ok, false);
+  assert.equal(readFileSync(join(edited, "loose.txt"), "utf8"), "saved during shutdown");
+  assert.equal(readArchived(archivedKeyOf(edited)), undefined);
+
+  const unpinned = tree("lost-pin");
+  const lostPin = session(unpinned, "sid-pin");
+  assert.ok((await archive(lostPin, send)).ok);
+  noted(keyOf(unpinned), "a ref changed");
+  const [unverified] = await settleArchiving({ sessions: [lostPin], close: () => {
+    at(main, "update-ref", "-d", refFor(archivedKeyOf(unpinned), "stash"));
+    return { ok: true };
+  } });
+  assert.equal(unverified.ok, false);
+  assert.ok(existsSync(join(unpinned, "loose.txt")));
+
+  const interrupted = tree("interrupted");
+  const owner = session(interrupted, "sid-interrupted");
+  const recoveryKey = archivedKeyOf(interrupted);
+  assert.ok((await archive(owner, send, false, undefined, { session: owner, task: "interrupted" })).ok);
+  noted(keyOf(interrupted), "saved before removal");
+  mkdirSync(archivedNotePath(recoveryKey));
+  await assert.rejects(settleArchiving({ sessions: [owner], close: () => ({ ok: true }) }));
+  assert.equal(existsSync(interrupted), false);
+  const { freeKey } = await import("./archived.ts");
+  assert.notEqual(freeKey(recoveryKey), recoveryKey);
+  rmdirSync(archivedNotePath(recoveryKey));
+  const { forget: forgetInterrupted } = await import("./parked.ts");
+  forgetInterrupted(keyOf(interrupted));
+  assert.equal((await settleArchiving({ sessions: [] }))[0]?.ok, true);
+  assert.equal(readArchived(recoveryKey)?.note, "saved before removal");
+  assert.equal(at(main, "show", refFor(recoveryKey, "stash") + "^3:loose.txt").trim(), "untracked in interrupted");
+  assert.equal(readRequest(keyOf(interrupted)), undefined);
+
+  const { deliverCompletion, pendingCompletions } = await import("./completion.ts");
+  const [delivery] = pendingCompletions();
+  assert.ok(delivery);
+  let recorded = 0, called = 0, retried = 0;
+  const history = { list: () => [], record: () => { recorded++; } };
+  const hooks = [
+    { name: "once", activity: { onTaskDone() { called++; } } },
+    { name: "retry", activity: { retryTaskDone: true, onTaskDone() { if (!retried++) throw new Error("retry"); } } },
+  ];
+  await assert.rejects(deliverCompletion(delivery, history, hooks, {} as never), /retry/);
+  await deliverCompletion(delivery, history, hooks, {} as never);
+  assert.deepEqual([recorded, called, retried], [1, 1, 2]);
+  assert.ok(!pendingCompletions().includes(delivery));
 
   const heardTree = tree("heard-ask", false);
   const heardTranscript = join(home, "heard.jsonl");

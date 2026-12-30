@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { opened, stamped, taskOf } from "./about.ts";
 
+import { checkedOutBranch } from "./destination.ts";
 import type { Session } from "./line.ts";
 import { all as archivedRows, daysLeft } from "./archived.ts";
 import { all as parkedRows, keyOf as parkKeyOf } from "./parked.ts";
@@ -24,6 +25,7 @@ export type Membership = Conversation & {
   recordedAt: number;
   endedAt?: number;
   worktrees: string[];
+  branches?: Record<string, string>;
   transcripts: string[];
   model?: string;
   effort?: string;
@@ -72,6 +74,8 @@ function parse(file: string, id: string): Membership {
       (value.effort !== undefined && typeof value.effort !== "string") ||
       (value.previous !== undefined && (!value.previous || !validHarnessId(value.previous.agent) ||
         typeof value.previous.sessionId !== "string" || !value.previous.sessionId)) ||
+      (value.branches !== undefined && (!value.branches || typeof value.branches !== "object" || Array.isArray(value.branches) ||
+        !Object.values(value.branches).every(branch => typeof branch === "string"))) ||
       !Array.isArray(value.worktrees) || !value.worktrees.every(path => typeof path === "string") ||
       !Array.isArray(value.transcripts) || !value.transcripts.every(path => typeof path === "string")) {
     throw new Error(`invalid task membership: ${file}`);
@@ -91,6 +95,8 @@ export function rememberSession(id: string, session: Pick<Session, "agent" | "se
     model: session.model ?? prior?.model, effort: session.effort ?? prior?.effort,
     previous: prior?.previous ?? (previous && !same(session, previous) ? { agent: previous.agent, sessionId: previous.sessionId } : undefined),
   };
+  const branch = checkedOutBranch(session.cwd);
+  if (branch) value.branches = { ...prior?.branches, [session.cwd]: branch };
   delete value.endedAt;
   save(file, value);
 }

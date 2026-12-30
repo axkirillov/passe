@@ -40,7 +40,7 @@ passe start --repo /absolute/repository --create-work-tree semantic-name
 
 A working session moving to a new worktree makes the same call with `passe handoff --message <file.md>`.
 
-Passe creates `<worktrees>/<repo>/<name>` on `feat/<name>`, where `<worktrees>` is `local.worktrees` in `~/.passe/plugins/machines/plugin.json` (see Other machines). Passe has no default folder: without that setting it refuses to create a worktree and names the setting. It runs `git fetch origin`
+Passe creates `<worktrees>/<repo>/<name>` on `feat/<name>` by default, where `<worktrees>` is `local.worktrees` in `~/.passe/plugins/machines/plugin.json` (see Other machines). Passe has no default folder: without that setting it refuses to create a worktree and names the setting. It runs `git fetch origin`
 first, then branches from `origin/HEAD`, or from an unambiguous `origin/main` or `origin/master`.
 If the fetch fails, it stops with an error and creates nothing.
 Before that, it checks that the disk has room for the checkout: the size of the files in the main
@@ -409,15 +409,10 @@ records PRs created with `passe pr create`. Use `passe pr attach <URL>` to add a
 `passe pr links` to see the task’s links. Plugin CLIs can use `passe.commandIn(cwd, argv)` to
 prepare an argument vector and working directory for a local or machine checkout.
 
-After the PR links comes the row's Jira ticket, `PROJ-104`, drawn the same way and opening the issue on
-a click; the **Open** submenu has **PROJ-104** under the PR line, on live and parked rows alike. The key is
-read from the session's task folder, not from the branch: first a `*.atlassian.net/browse/` link in
-`request.md`, then a bare key on the request's first line ("PROJ-200"), then the first browse
-link in the log's pages, in table-of-contents order. Only the first line is searched for a
-bare key, because further down a request carries pasted code and URLs that look like keys. A bare
-key opens on the configured `site` (from `~/.passe/plugins/jira-inbox/plugin.json` or
-`~/.passe/passe.json`). Any project key
-works, not only `PROJ`. Across 379 tasks, 50 get a ticket and the whole sweep takes 145 ms.
+Line and the **Open** submenu show the first issue link an installed inbox source returns for
+the task's `request.md`. The same source can link items in Inbox and Compose. Install `jira-inbox`
+to recognize a Jira browse URL, a bare key with a configured site, or a matching summary and
+browse URL. The plugin reads `site` from its settings and supports legacy settings in `passe.json`.
 
 It is blue, and the only blue in the pane. Every other accent there is a session state, so a colour
 no state wears is the one that cannot be misread as one; it is also what a reference already wears
@@ -822,7 +817,9 @@ the message as the Done popup, as `passe task done` does. **Done** marks the pha
 workflow, and then archives or closes, as the workflow's `keepsHistory` says.
 **Not yet** (`⌘Y`) marks nothing, and your reply goes back to the session, which carries on.
 
-`<round>/workflow-state.json` records progress, session identity and the pending handoff. Passe
+`<round>/workflow-state.json` records progress, session identity and the pending handoff.
+One atomic write saves phase completion together with any selected destination. The plugin
+mirrors the decision to a `.done` file for compatibility and can still read older markers. Passe
 commits the ready successor before closing the old pane, and checks recorded attempts after a
 restart rather than launching duplicates. A failed or unidentifiable launch blocks progress and
 keeps the source. If a recorded target later becomes ready, reconciliation completes that handoff.
@@ -1030,15 +1027,12 @@ item. `e` edits it, `⌫` removes it. `esc` closes the card. With unsaved text i
 `esc` warns and a second one closes, as in ⌘N.
 
 The **INBOX** tab in the left column lists the same items, newest first, with a count on the tab.
-Clicking an item opens the ⌘I card on it; **add ⌘I** opens it empty. **Refresh** rereads saved items and asks installed inbox sources to check now, without changing the selected filter. **jira** opens by default and shows unblocked tickets. **blocked** shows tickets flagged in Jira or blocked by another ticket whose status category is still open. **notes** shows items without a ticket.
+Clicking an item opens the ⌘I card on it; **add ⌘I** opens it empty. **Refresh** rereads saved items and asks installed inbox sources to check now, without changing the selected filter. **issues** opens by default and shows unblocked items with issue links. **blocked** shows tickets flagged in Jira or blocked by another ticket whose status category is still open. **notes** shows items without a ticket.
 
-The Jira source uses `jql` to select tickets and `flaggedJql` to identify flagged ones. A custom `jql` must include flagged tickets for them to appear. On refresh, a ticket returns to **jira** when its flag is clear and all incoming Blocks links point to completed issues.
+The Jira source uses `jql` to select tickets and `flaggedJql` to identify flagged ones. A custom `jql` must include flagged tickets for them to appear. On refresh, a ticket returns to **issues** when its flag is clear and all incoming Blocks links point to completed issues.
 
-An item that names a ticket, with a key such as `PROJ-123` at the start of its first line or a Jira
-link anywhere in it, shows the key as a button before its title, in the tab and in the card.
-Clicking the key opens the ticket in the browser. Titles wrap onto more lines instead of ending in
-an ellipsis.
-
+The tab and composer display the provider's label before a linked item's title.
+Click the label to open the issue in the browser.
 
 Each item is one file, `~/.passe/inbox/<id>.json`, holding `{ id, text, addedAt, editedAt? }`. The
 first line of the text is its title. Passe watches the folder, so anything that writes there shows
@@ -1335,7 +1329,14 @@ export const errorAction = {
   writes `request` as the new task, claims its log and opens a session there with `model`, an alias
   or a model ID from the catalog (the default Claude model when left out). There is no expo and no
   ⌘N card. A taken worktree name gets `-2`, `-3` and so on. It returns `{ ok, worktree, dir, task,
-  pane }`, or `{ ok: false, why }`.
+  pane }`, or `{ ok: false, why }`. Names use lowercase letters and digits separated by
+  single hyphens, up to 80 characters. Passe checks the name before accepting the request.
+  Hosted starts save the task, worktree and run identity before launch. The window can recover
+  late readiness or offer the same guarded retry as it does for a session started by Expo.
+
+CLI and worker launches reserve the same worktree on the same machine while checking occupancy
+and waiting for readiness. A handoff publishes the new log and name once its successor is ready.
+After a plugin reload, new jobs go to a fresh worker. Older workers finish their outstanding jobs before exiting.
 
 2. **`cli`**: `{ name, summary, run(args, passe) }`, or a list of them, registers `passe <name>`
    subcommands. One plugin may not name a command twice. `passe`
@@ -1434,7 +1435,9 @@ export const errorAction = {
      by passe itself).
    - `onErrorHandled(event, passe)` runs after an `errorAction` starts a session, with
      `{ reports, task, worktree, dir, pane }` (each report carrying its stable `error` id).
-   - `onTaskDone(event, passe)` runs when a task finishes via Done, with `{ task }`.
+   - `onTaskDone(event, passe)` runs when a task finishes via Done, with `{ task, completionId }`.
+     By default Passe attempts a hook once. Set `activity.retryTaskDone` to true only if
+     the hook can safely repeat a delivery with the same completion ID after an interruption.
 
    `passe` gives `{ taskHome, post(update), harnessEnabled(id), settingsProblems(dir), linksErrors }`.
    `linksErrors` is true when Passe itself shows which session works on a failure, so a plugin need not.
@@ -1534,7 +1537,7 @@ keeps no prices of its own: without one, the usage view counts tokens and shows 
 passe kept prices in `~/.passe/prices.json` and does not move them; copy them into the providing
 plugin's settings.
 
-10. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ session, task?, doneAt }, taskHome)`. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
+10. **`doneHistory`**: one plugin can provide completion history. After a successful Done, Passe calls `record({ completionId, session, task?, doneAt }, taskHome)`. Use `completionId` to deduplicate retries. Passe saves pending completions before releasing archive requests, retries delivery at startup and checks existing history before writing. `list(taskHome)` returns newest-first rows with `id`, `name`, `doneAt` (milliseconds since epoch), an optional `task` ID and an optional `link: { label, url }` for an HTTP or HTTPS link. The Done tab shows these rows; task usage uses their completion dates. Both functions are synchronous. If the provider exports `directory(taskHome)`, Passe watches that directory for JSON file changes.
 
 11. **`worktree-hook.ts`**: a file beside `index.ts` exporting `worktreeReady(event)`. Passe loads
    it synchronously and calls it in every plugin that has it after it creates a worktree, restores
@@ -1649,7 +1652,17 @@ Artifacts`, and `message` is the resumed session's first prompt. It returns `{ o
    A tab left out is not shown. An ID that no plugin provides is named under Activity. The Done tab
    hides itself while no `doneHistory` provider is installed.
 
-**`inboxSource`**: a source can export any of `sync(context)`, `priority(context, items)` and `take(context, text)`. The context includes `taskHome` and an `inbox` with `list()`, `add(text, timestampMs)`, `rewrite(id, text)` and `remove(id)`. In windowed mode, Passe calls `sync` periodically, with `openRequests()` for running or parked tasks. The source controls its own polling interval and returns whether the list changed. When the user clicks **refresh**, `context.manual` is true: skip the polling delay, but still respect the source’s enabled setting. `priority` returns IDs to pin in order. `take` runs on an accepted task start from the composer or `passe inbox start`; it returns whether it removed an item.
+**`inboxSource`** supports five optional hooks.
+
+- `issueLink({ taskHome }, text)` returns `{ label, url }` synchronously or `undefined` for unrecognized text.
+  Line, Inbox and Compose use the first valid match in plugin order. Use an HTTP or HTTPS URL without credentials.
+- `sync(context)` runs periodically in the window and returns whether the list changed. The context includes
+  `taskHome`, `openRequests()` and an `inbox` with `list()`, `add(text, timestampMs)`,
+  `rewrite(id, text)` and `remove(id)`. The source controls its polling interval.
+  When `context.manual` is true, skip the delay and respect the source's enabled setting.
+- `priority(context, items)` returns IDs to pin in order. `blocked(context, items)` returns blocked IDs.
+- `take(context, text)` runs on an accepted task start from Compose or `passe inbox start`
+  and returns whether it removed an item.
 
 Only one plugin may offer an error action, a given CLI subcommand name, a given ask-card kind, a
 given command ID, the ⌘N card, or the settings editor.
@@ -2212,6 +2225,14 @@ stop being held so git can collect them, and the branch name, which went when th
 archived, is never coming back. Forgetting removes the record and the note, and nothing else. `esc`
 backs out of either panel before it leaves the page.
 
+### Interrupted archives
+
+Passe reserves the archive key before pinning Git refs and writes the note, request and restore
+data to `archived/<key>.pending` before removing the worktree. It checks the branch, commit,
+index, working files and untracked files again after shutdown. If those checks fail or detect
+a change, the checkout stays in place. On restart Passe can publish an interrupted archive
+from the pending file without recapturing a missing tree.
+
 ### Nothing touches the shared stash stack
 
 The uncommitted work is not `git stash push`. Other worktrees and other sessions share that stack
@@ -2711,11 +2732,16 @@ Set the context handoff limit and the card keymap in `~/.passe/passe.json`.
 ```json
 {
   "handoffLimit": 200000,
+  "worktreeBranchPrefix": "feat/",
   "archivedCheckoutDays": 14,
   "taskArtifactDays": 0,
   "cardKeymap": "vim"
 }
 ```
+
+`worktreeBranchPrefix` controls new branch names. For example, use `topic/` for a namespace or
+an empty string to use just the worktree name. A conversation remembers its checked out branch
+so a later setting change leaves that branch in use when Passe rebuilds the tree.
 
 A missing file or key means these values. `handoffLimit` is the context size in tokens at which
 passe sends its first handoff reminder (repeating every 10k tokens after a turn ends); a row

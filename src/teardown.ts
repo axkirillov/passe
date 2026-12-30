@@ -79,7 +79,7 @@ const removing = new Set<string>();
 export async function removeTree(
   worktree: string,
   session: Session | undefined,
-  discard: boolean | "captured",
+  discard: boolean | (() => Promise<string | undefined>),
   leaveBranch = false,
   landed = false,
   said: Said = () => {},
@@ -97,7 +97,7 @@ export async function removeTree(
 async function removeUnlocked(
   worktree: string,
   session: Session | undefined,
-  discard: boolean | "captured",
+  discard: boolean | (() => Promise<string | undefined>),
   leaveBranch = false,
   landed = false,
   said: Said = () => {},
@@ -130,8 +130,12 @@ async function removeUnlocked(
     await reapNow(stranded);
   }
 
+  if (typeof discard === "function") {
+    const why = await discard();
+    if (why) return { ok: false, why };
+  }
   said("removing the worktree");
-  const removed = await runGit(git, main, ["worktree", "remove", ...(discard === "captured" ? ["--force"] : []), tree.worktree]);
+  const removed = await runGit(git, main, ["worktree", "remove", ...(typeof discard === "function" ? ["--force"] : []), tree.worktree]);
   if (!removed.ok) {
     return { ok: false, why: firstLine(removed.err) || `${tree.worktree} could not be removed.` };
   }

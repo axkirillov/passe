@@ -6,12 +6,13 @@ import { taskHome } from "./paths.ts";
 import { themeName } from "./themes.ts";
 
 export type Schedule = { everySeconds: number; timeoutSeconds: number };
-export type PassConfig = { schedule: Schedule; handoffLimit: number; archivedCheckoutDays: number; taskArtifactDays: number; theme: string; cardKeymap: "vim" | "standard"; harnesses?: string[]; tabs?: string[] };
+export type PassConfig = { worktreeBranchPrefix: string; schedule: Schedule; handoffLimit: number; archivedCheckoutDays: number; taskArtifactDays: number; theme: string; cardKeymap: "vim" | "standard"; harnesses?: string[]; tabs?: string[] };
 
 export const defaultConfig: PassConfig = {
   schedule: { everySeconds: 60, timeoutSeconds: 30 },
   handoffLimit: 200_000,
   archivedCheckoutDays: 14,
+  worktreeBranchPrefix: "feat/",
   taskArtifactDays: 0,
   theme: "macchiato",
   cardKeymap: "vim",
@@ -35,15 +36,20 @@ export function loadPassConfig(file = passConfigFile()): PassConfig {
 export function parsePassConfig(input: unknown): PassConfig {
   if (!isRecord(input)) throw new Error("expected an object.");
   if ("vm" in input || "machines" in input || "route" in input) throw new Error("install the machines plugin and move machines and route to plugins/machines/plugin.json.");
-  const unknown = Object.keys(input).filter((key) => !["schedule", "handoffLimit", "archivedCheckoutDays", "taskArtifactDays", "mergeMethod", "theme", "cardKeymap", "jira", "harnesses", "tabs"].includes(key));
+  const unknown = Object.keys(input).filter((key) => !["worktreeBranchPrefix", "schedule", "handoffLimit", "archivedCheckoutDays", "taskArtifactDays", "mergeMethod", "theme", "cardKeymap", "jira", "harnesses", "tabs"].includes(key));
   if (unknown.length) throw new Error(`unknown field ${unknown[0]}.`);
   const { harnesses, cardKeymap = defaultConfig.cardKeymap } = input;
   if (cardKeymap !== "vim" && cardKeymap !== "standard") throw new Error("cardKeymap must be vim or standard.");
   if (harnesses !== undefined && (!Array.isArray(harnesses) || !harnesses.every(validHarnessId) || new Set(harnesses).size !== harnesses.length)) throw new Error("harnesses must be a list of distinct harness IDs.");
   const tabs = tabsOrderOf(input.tabs);
+  const { worktreeBranchPrefix = defaultConfig.worktreeBranchPrefix } = input;
+  if (typeof worktreeBranchPrefix !== "string" || (worktreeBranchPrefix && !/^[a-zA-Z0-9_][a-zA-Z0-9_-]*(?:\/[a-zA-Z0-9_][a-zA-Z0-9_-]*)*\/?$/.test(worktreeBranchPrefix))) {
+    throw new Error("worktreeBranchPrefix must be empty or a branch prefix like feature/ or work-.");
+  }
   return {
     ...(harnesses && { harnesses }),
     ...(tabs && { tabs }),
+    worktreeBranchPrefix,
     schedule: scheduleOf(input.schedule),
     handoffLimit: handoffLimitOf(input.handoffLimit),
     archivedCheckoutDays: daysOf(input.archivedCheckoutDays, "archivedCheckoutDays", "archived checkouts"),

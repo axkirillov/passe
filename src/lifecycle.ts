@@ -2,9 +2,10 @@ import { tellingWith } from "./card-outcome.ts";
 import { cardReport } from "./card-wake.ts";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
+import { reserveDestination } from "./destination.ts";
 import { linked, taskOf } from "./about.ts";
 import type { Agent } from "./agent.ts";
 import { byFile, harnessFor, harnesses, journalDir, savedHarness, resumeFlags, guestHarness } from "./harness-plugins.ts";
@@ -36,7 +37,7 @@ import { matches, type Identity } from "./session-identity.ts";
 import { lockFolder } from "./folder-lock.ts";
 import { atomic } from "./atomic.ts";
 import { retireLaunch } from "./retire-launch.ts";
-import { checkLateLaunch, sealFirstLaunch, taskRound, type FirstLaunch } from "./first-launch.ts";
+import { saveFirstTarget, checkLateLaunch, sealFirstLaunch, taskRound, type FirstLaunch } from "./first-launch.ts";
 import { noWorkflows, workflowsInUse } from "./workflows-use.ts";
 import { firstLaunchWorkflow, workflowsApi } from "./workflow-services.ts";
 import type { FirstLaunchRun, HandoffRun, PhaseEnd, WorkflowRow } from "./plugin-api.ts";
@@ -56,13 +57,14 @@ export type OpenRequest = {
   recoveryOf?: string;
   wake?: SessionRecord["run"]["wake"] & { source?: string };
   requireNew?: boolean;
+  openLog?: boolean;
   log?: string;
   message?: string;
   flags?: string[];
   source?: Session;
   launchId?: string;
   previous?: Conversation;
-  targeted?: (pane: string) => void;
+  targeted?: (pane: string, record?: string) => void;
 };
 export type Opened = { ok: true; session: Session; reused: boolean } | { ok: false; why: string; failedWake?: string };
 export type Ticked = Result & { stuck?: { round: string; since: number } };
@@ -185,10 +187,12 @@ function launchSpec(request: OpenRequest, dirs?: Plugins, naming: Naming = {}) {
 export async function openSession(request: OpenRequest, io: Runtime = runtime): Promise<Opened> {
   let target = "";
   let record: SessionRecord | undefined;
+  let release: (() => void) | undefined;
   let endTurn: (() => void) | undefined;
   try {
     const cwd = io.validate(request.cwd);
     endTurn = await opening(taskOf(cwd));
+    release = reserveDestination(cwd);
     if (request.resume && /[\r\n|]/.test(request.resume)) throw new Error("the resume reference contains a command separator.");
     if (request.resume && byFile(request.agent)) {
       const agent = savedHarness(request.agent, request.resume);
@@ -198,8 +202,13 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
     const before = (await look(io)).sessions;
     const oldPids = new Set(before.filter(s => !s.machine || !isHost(s.address)).map(s => s.pid));
     const resumeId = request.resumeId ?? request.resume;
-    if (!request.source) {
-      const existing = before.filter((s) => taskOf(s.cwd) === cwd);
+    const existing = before.filter(s => taskOf(s.cwd) === taskOf(cwd));
+    if (request.source) {
+      const source = request.source;
+      if (existing.some(s => !matches(s, source) || s.pid !== source.pid || s.address !== source.address)) {
+        throw new Error(cwd + " already has another live session. Nothing was replaced.");
+      }
+    } else {
       if (existing.length) {
         if (request.requireNew) return { ok: false, why: "A session is already running. The original task was not sent again." };
         const same = existing.find((s) => s.agent === request.agent && (!resumeId || s.sessionId === resumeId));
@@ -231,6 +240,7 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
     if (exists && !(source && backendOf(source) === backend && sessionOf(source) === name)) {
       throw new Error(`${backend} session ${name} already exists; nothing was replaced.`);
     }
+    if (request.openLog) request = { ...request, log: logFor(cwd) };
     const workflowWindowName = request.launchId ? `workflow-${request.launchId}` : undefined;
     let launching: OpenRequest = { ...request, cwd, flags: launchFlags(request) };
     let reference = byFile(request.agent) ? request.resume : undefined;
@@ -251,17 +261,16 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
     if (address) {
       if (!record) throw new Error("Could not save the run UUID before launch.");
       target = address;
-      request.targeted?.(address);
+      request.targeted?.(address, record.id);
       await launchHostAsync(address, cwd, spec.argv, spec.env);
     } else {
       target = mux!.launch({
         session: name, window: workflowWindowName ?? (exists ? "handoff" : name), cwd, env: {}, command: paneCommand(spec, cwd), alongside: exists, sized: true,
       });
       recordPane(record, target);
-      request.targeted?.(target);
+      request.targeted?.(target, record?.id);
       if (reference) mux!.tag(target, "passe_transcript", reference);
     }
-    endTurn();
     const until = Date.now() + io.timeout;
     let seen = false;
     let pane: InPane = "running";
@@ -303,7 +312,7 @@ export async function openSession(request: OpenRequest, io: Runtime = runtime): 
     }
     if (!isHost(record?.run.pane)) recordFailed(record, error(e));
     return { ok: false, why: error(e) };
-  } finally { endTurn?.(); }
+  } finally { release?.(); endTurn?.(); }
 }
 
 function recordSession(request: OpenRequest, session: Session): string | undefined {
@@ -312,6 +321,8 @@ function recordSession(request: OpenRequest, session: Session): string | undefin
   if (!id) return undefined;
   const transcript = byFile(session.agent) && request.recoveryOf ? request.resume : conversationFile(session.agent, session.sessionId, session.cwd);
   rememberSession(id, session, transcript, request.previous ?? request.source);
+  if (request.source || request.requireNew) claim(taskOf(session.cwd), id);
+  if (request.source) carry(taskOf(request.source.cwd), taskOf(session.cwd));
   return id;
 }
 
@@ -428,14 +439,12 @@ export async function handoffSession(
       destination = await destination(harness);
     }
     const cwd = io.validate(destination);
-    const log = run?.log ?? bookFor(taskOf(source.cwd), cwd);
+    const log = run?.log ?? bookFor(taskOf(source.cwd), taskOf(source.cwd));
     if (log) {
       if (!existsSync(log)) throw new Error(`the log is missing: ${log}`);
       const logId = idOf(log);
       if (!logId) throw new Error("the session log is not in the log store.");
-      claim(cwd, logId);
     }
-    carry(taskOf(source.cwd), taskOf(cwd));
     const taskId = log ? idOf(log) : undefined;
     if (taskId) rememberSession(taskId, source, transcript);
     const roundId = run ? roundIdOf(run.round) : taskId;
@@ -511,7 +520,7 @@ export function lockLaunch(round: string): () => void {
   } catch (error) { release(); throw error; }
 }
 
-type FirstSession = { cwd: string; expo: Identity; agent: Agent; flags?: string[] };
+type FirstSession = { cwd: string; expo?: Identity; agent: Agent; flags?: string[] };
 
 export function startSession(
   round: string,
@@ -558,23 +567,29 @@ export function endFirstLaunch(task: string, expected: string, io: Runtime = run
 
 export function routeLateLaunch(task: string, expected: string, io: Runtime = runtime): Result {
   let release: (() => void) | undefined;
+  let destination: (() => void) | undefined;
   try {
     const round = taskRound(task);
     release = lockLaunch(round);
     if (firstLaunchWorkflow(round)) throw new Error("The workflow records its own successor.");
+    destination = reserveDestination(checkLateLaunch(task, expected).cwd);
     const { cwd, expo, pane, pid } = checkLateLaunch(task, expected);
     const session = io.sessions().find(s => s.address === pane && taskOf(s.cwd) === cwd && s.host?.phase === "ready" &&
       (pid === undefined || s.pid === pid) && !s.sessionId.startsWith("record:"));
     if (!session) throw new Error(`${pane} is no longer the ready session of this launch.`);
-    recordSession({ cwd, agent: session.agent, log: logDir(task), previous: expo }, session);
-    publishExpoRoute(round, expo, cwd, session);
-    endSession(task, expo);
+    recordSession({ cwd, agent: session.agent, log: logDir(task), previous: expo, requireNew: true }, session);
+    publishRoute(round, expo, cwd, session);
+    if (expo) endSession(task, expo);
     return { ok: true, note: `${session.worktree} started on ${session.agent}. Its readiness was confirmed late.` };
   } catch (e) { return { ok: false, why: error(e) }; }
-  finally { release?.(); }
+  finally { destination?.(); release?.(); }
 }
 
-async function launchFirst(round: string, io: Runtime, prepare: (run?: FirstLaunchRun) => FirstSession | Promise<FirstSession>): Promise<Result> {
+export function startDirectSession(round: string, first: Omit<FirstSession, "expo">, io: Runtime = runtime, open?: (request: OpenRequest) => Promise<Opened>) {
+  return launchFirst(round, io, () => first, open);
+}
+
+async function launchFirst(round: string, io: Runtime, prepare: (run?: FirstLaunchRun) => FirstSession | Promise<FirstSession>, open?: (request: OpenRequest) => Promise<Opened>): Promise<Result & { session?: Session }> {
   let run: FirstLaunchRun | undefined;
   let release: (() => void) | undefined;
   let first: FirstSession;
@@ -592,26 +607,33 @@ async function launchFirst(round: string, io: Runtime, prepare: (run?: FirstLaun
     if (!existsSync(log)) throw new Error(`the log is missing: ${log}`);
     const taskId = idOf(log);
     if (!taskId) throw new Error("the task log is not in the log store.");
-    claim(cwd, taskId);
-    const transcript = conversationFile(expo.agent, expo.sessionId, expo.cwd);
-    if (!transcript) throw new Error(`the expo's transcript ${expo.sessionId} was not found.`);
-    rememberSession(taskId, expo, transcript);
+    let transcript: string | undefined;
+    if (expo) {
+      transcript = conversationFile(expo.agent, expo.sessionId, expo.cwd);
+      if (!transcript) throw new Error(`the expo's transcript ${expo.sessionId} was not found.`);
+      rememberSession(taskId, expo, transcript);
+    } else if (run) throw new Error("A workflow requires an Expo predecessor.");
     const request = existsSync(requestOf(id)) ? requestOf(id) : undefined;
     let message = initialTaskPrompt(cwd, openingMessage({ kind: "start", log, task: request, transcript }));
     let { agent, flags } = first;
     let launchId: string | undefined;
-    if (run) ({ agent, flags, prompt: message, launchId } = run.launch(expo, cwd, message));
-    const result = await openSession({ cwd, agent, log, message, flags, previous: expo, requireNew: true,
-      launchId, targeted: run && (pane => run!.targeted(pane)) }, io);
+    if (run && expo) ({ agent, flags, prompt: message, launchId } = run.launch(expo, cwd, message));
+    const opening: OpenRequest = { cwd, agent, log, message, flags, previous: expo, requireNew: true,
+      launchId, targeted: (pane, record) => {
+        saveFirstTarget(round, cwd, pane, record);
+        run?.targeted(pane);
+      } };
+    const result = await (open ? open(opening) : openSession(opening, io));
     if (!result.ok) {
       run?.failed(result.why);
       return result;
     }
+    if (open) claim(cwd, taskId);
     run?.ready(result.session);
-    publishExpoRoute(round, expo, cwd, result.session);
-    endSession(taskId, expo);
+    publishRoute(round, expo, cwd, result.session);
+    if (expo) endSession(taskId, expo);
     run?.settled();
-    return { ok: true, note: `${result.session.worktree} started on ${result.session.agent}.` };
+    return { ok: true, ...(expo ? {} : { session: result.session }), note: `${result.session.worktree} started on ${result.session.agent}.` };
   } catch (e) {
     run?.failed(error(e));
     return { ok: false, why: error(e) };
@@ -752,7 +774,7 @@ export function launchApi(io: Runtime = runtime) {
     },
     recordSuccessor(round: string, log: string, source: Identity, target: Session) {
       claim(target.cwd, idOf(log)!);
-      if (!source.address) publishExpoRoute(round, source, target.cwd, target);
+      if (!source.address) publishRoute(round, source, target.cwd, target);
       advanceStep(source, "successor-ready", `successor ${target.address ?? target.sessionId} is ready`, { detail: { successor: target.sessionId } });
       recordSession({ cwd: target.cwd, agent: target.agent, log, previous: source }, target);
     },
@@ -786,10 +808,10 @@ function archiveLaunchFailure(round: string): void {
   for (const name of stale) renameSync(join(round, name), join(archive, name));
 }
 
-function publishExpoRoute(round: string, expo: Identity, cwd: string, target: Session): void {
-  writeFileSync(join(round, "session"), sessionOf(target.address!) + "\n");
-  recordExpoHandoff(expo, target.sessionId);
-  writeFileSync(join(round, "worktree"), cwd + "\n");
+function publishRoute(round: string, expo: Identity | undefined, cwd: string, target: Session): void {
+  atomic(join(round, "session"), sessionOf(target.address!) + "\n", true);
+  if (expo) recordExpoHandoff(expo, target.sessionId);
+  atomic(join(round, "worktree"), cwd + "\n", true);
   archiveLaunchFailure(round);
 }
 

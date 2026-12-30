@@ -141,7 +141,9 @@ for (const invalidatedAt of ["before", "validation", "marked"] as const) {
 }
 
 current = true;
+let recoveries = 0;
 const archive = vm.runInNewContext(extract("./archive.ts", "settleArchiving"), {
+  resumeArchives: () => { recoveries++; },
   closeNoted: () => {}, running: () => true, settling: new Set(), currentStop: () => true,
   waiting: () => [{ key: "one" }, { key: "two" }],
   settleOne: async (one: { key: string }) => { calls.push(one.key); await Promise.resolve(); current = false; return { ok: true }; },
@@ -150,6 +152,7 @@ assert.equal((await archive({ sessions: [], current: () => current })).length, 1
 assert.deepEqual(calls, ["one"], "a second archive cannot start from an invalidated snapshot after the first archive yields");
 calls.length = 0;
 assert.equal((await archive({ sessions: [], current: () => false })).length, 0);
+assert.equal(recoveries, 1, "only a current snapshot may resume pending archives");
 assert.equal(calls.length, 0);
 
 for (const stopAt of ["unrouted", "ask", "remind", "long-waits", "parking", "archive", "restart"] as const) {

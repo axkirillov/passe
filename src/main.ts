@@ -1,3 +1,4 @@
+import { deliverCompletion, pendingCompletions } from "./completion.ts";
 import { validHarnessId } from "./harness-models.ts";
 import { spawn } from "node:child_process";
 import { existsSync, watch, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -41,8 +42,8 @@ import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
 import { doneItems, type DoneHistory } from "./done.ts";
 import type { DoneItem } from "./done-item.ts";
 import { add as addToInbox, edit as editInInbox, list as inboxList, read as inboxItem, reserveItem, remove as removeFromInbox } from "./inbox.ts";
-import { ticketIn } from "./inbox-item.ts";
-import { inboxChecks, inboxContext, orderedInbox, reportSourceError, sourceCache, type Sources } from "./inbox-sources.ts";
+import { issueLink } from "./issue-links.ts";
+import { sourcesIn, inboxChecks, inboxContext, orderedInbox, reportSourceError, sourceCache, type Sources } from "./inbox-sources.ts";
 import { finishInboxLaunch } from "./inbox-take.ts";
 
 import { closesLog } from "./close.ts";
@@ -115,7 +116,7 @@ import { fseventsdCheckMs, fseventsdFootprint, watchFseventsd } from "./fsevents
 import { activityRunner } from "./activity-plugins.ts";
 import { pluginCodeCheckMs, pluginsChangedCardId, reloadFailedCard, reloadFailedCardId, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
 import { pluginReloader, type Reload } from "./plugin-reload.ts";
-import { configuredJiraSite, reticket } from "./tickets.ts";
+import { useIssueSources, reticket } from "./tickets.ts";
 import { rename as renameTask, type Renamed } from "./rename.ts";
 import { holdScreen, noteClosed, stillHere, sourceOwnsWindow } from "./presence.ts";
 import type { Log, Owner } from "./logs.ts";
@@ -308,6 +309,7 @@ if (process.argv.includes("--print")) {
   void loadPlugins().then(async loaded => {
     usePullRequests(pullRequestsIn(loaded));
     const seen = scan();
+    useIssueSources(sourcesIn(loaded));
     reticket(prCwds(seen));
     await repr(prCwds(seen));
     const runner = workflowsIn(loaded);
@@ -2098,7 +2100,7 @@ function main() {
 
   function openInboxTicket(id: unknown) {
     const item = typeof id === "string" ? inboxItem(id) : undefined;
-    const ticket = item && ticketIn(item, configuredJiraSite());
+    const ticket = item && issueLink(inboxSources, taskHome(), item.text);
     if (ticket) void shell.openExternal(ticket.url);
   }
 
@@ -4570,7 +4572,9 @@ function main() {
         endActions();
       }
       usePullRequests(pullRequestsIn(loaded));
+      useIssueSources(sourcesIn(loaded));
       useDoneHistory(doneHistoryIn(loaded));
+      for (const id of pendingCompletions()) void deliverDone(id);
       useTabs(loaded);
       loadedPlugins = loaded;
       useComposeCard(composeCardIn(loaded));
@@ -4819,7 +4823,7 @@ function main() {
     const endsTask: EndsTask = { ...(activity ? { activity } : {}), ...(task ? { task } : {}), session: found };
     const ended = keepsHistory ? await archiveRow(sessionId, endsTask) : await closeRow(sessionId, endsTask);
     if (!ended.ok || ended.awaitsNote) return ended;
-    await recordDone(found, task);
+    await recordDone(found, endsTask);
     return ended;
   }
 
@@ -4832,7 +4836,7 @@ function main() {
   function finishDone(request: Parked, ended: boolean, result: Result) {
     const ends = request.endsTask;
     const target = ends ? ends.session.named ?? ends.session.worktree : request.worktree;
-    if (ended && ends) void recordDone(ends.session, ends.task);
+    if (ended && ends) void recordDone(ends.session, ends);
     if (!ends?.activity) {
       if (ended) showLeftover(target, result);
       return;
@@ -4843,19 +4847,20 @@ function main() {
     else post({ id: ends.activity, state: "attention", title: notDone("done"), target, detail: result.ok ? result.note : result.why, error: `done:${ends.session.cwd}` });
   }
 
-  async function recordDone(found: Session, task: ReturnType<typeof taskIdFor>) {
+  async function recordDone(found: Session, { task, completionId }: EndsTask) {
     closeCardsOf(found);
     if (task) errorsWorked.finished(task);
+    if (completionId) await deliverDone(completionId);
+  }
+
+  async function deliverDone(id: string) {
     try {
       const loaded = await loadPlugins();
-      for (const { name, activity } of syncActivityPlugins(loaded)) {
-        if (task && activity.onTaskDone) runActivityHook(name, () => activity.onTaskDone!({ task }, pluginActivityApi));
-      }
       const history = doneHistoryIn(loaded);
-      history?.record({ session: found, task: task ?? undefined, doneAt: Date.now() }, taskHome());
+      await deliverCompletion(id, history, syncActivityPlugins(loaded), pluginActivityApi);
       if (history && history === activeHistory && !stopHistoryWatch) sendDone();
     } catch (e) {
-      process.stderr.write(`passe: session finished but its completion hook failed: ${String(e)}\n`);
+      process.stderr.write("passe: completion delivery failed: " + String(e) + "\n");
     }
   }
 
@@ -4912,7 +4917,7 @@ function main() {
       post({ id, state: "running", title: underway.done, quiet: true, target, detail: ended.note });
       return { ok: true };
     }
-    await recordDone(found, task);
+    await recordDone(found, endsTask);
     if (ended.left) post({ id, state: "attention", title: endedWithProblem, target, detail: ended.note, error: `ended:${found.cwd}` });
     else post({ id, state: "success", title: underway.done, target, detail: ended.note, ...(ended.quiet ? { quiet: true as const } : {}) });
     return { ok: true };
@@ -5110,7 +5115,11 @@ function main() {
 
   async function checkInboxSources(manual: boolean) {
     const sources = await loadInboxSources();
-    if (manual || sources !== inboxSources) { inboxSources = sources; sendInbox(); }
+    if (manual || sources !== inboxSources) {
+      inboxSources = sources;
+      useIssueSources(sources);
+      sendInbox();
+    }
     const seen = line;
     if (!seen) {
       if (manual && sources.some(source => source.sync)) throw new Error("Inbox sources are not ready yet.");

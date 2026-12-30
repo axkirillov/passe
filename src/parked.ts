@@ -13,7 +13,7 @@ import type { Session } from "./line.ts";
 
 export type Mode = "park" | "archive";
 
-export type EndsTask = { activity?: string; task?: string; session: Session };
+export type EndsTask = { completionId?: string; activity?: string; task?: string; session: Session };
 
 export type Wake = { readonly [field: string]: unknown };
 
@@ -193,7 +193,7 @@ export function unask(one: Parked): void {
 export function read(key: string): Parked | undefined {
   let raw: unknown;
   try { raw = JSON.parse(readStateText(recordPath(key))); } catch { return undefined; }
-  return sound(raw);
+  return parkedOf(raw);
 }
 
 export function all(): Parked[] {
@@ -264,7 +264,7 @@ function write(record: Parked): void {
   renameSync(scratch, file);
 }
 
-function sound(value: unknown): Parked | undefined {
+export function parkedOf(value: unknown): Parked | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const one = value as Partial<Parked> & { condition?: unknown };
   if (typeof one.key !== "string" || !one.key) return undefined;
@@ -314,11 +314,11 @@ function wakeWordsOf(value: unknown): WakeWords | undefined {
   return { text, ...(typeof from === "string" && from ? { from } : {}) };
 }
 
-function endsTaskOf(value: unknown): EndsTask | undefined {
+export function endsTaskOf(value: unknown): EndsTask | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const one = value as { activity?: unknown; task?: unknown; session?: Partial<Session> };
+  const one = value as { completionId?: unknown; activity?: unknown; task?: unknown; session?: Partial<Session> };
   if (typeof one.session !== "object" || one.session === null || typeof one.session.worktree !== "string" || typeof one.session.cwd !== "string") return undefined;
-  return { ...(typeof one.activity === "string" && one.activity ? { activity: one.activity } : {}), ...(typeof one.task === "string" ? { task: one.task } : {}), session: one.session as Session };
+  return { ...(typeof one.completionId === "string" ? { completionId: one.completionId } : {}), ...(typeof one.activity === "string" && one.activity ? { activity: one.activity } : {}), ...(typeof one.task === "string" ? { task: one.task } : {}), session: one.session as Session };
 }
 
 export function wakeOf(value: unknown): Wake | undefined {
