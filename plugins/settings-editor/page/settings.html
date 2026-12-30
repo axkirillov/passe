@@ -7,6 +7,7 @@
 <title>settings</title>
 <style>
   body {
+    --body: 13px;
     background: var(--deep);
     display: flex;
     flex-direction: column;
@@ -88,7 +89,7 @@
     box-shadow: var(--shadow-card);
   }
   #help-card::backdrop { background: var(--scrim); }
-  #help-card h2 { margin: 0 0 6px; font-size: var(--heading); color: var(--title); }
+  #help-card h2 { margin: 0 0 6px; font-size: var(--small); font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
   #help-card section + section { margin-top: 14px; }
   #keys > div, #fields > div { display: grid; grid-template-columns: 14ch 1fr; gap: 1rem; padding: 2px 0; }
   #keys kbd { color: var(--fg); }

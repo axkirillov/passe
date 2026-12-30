@@ -34,14 +34,13 @@
   .left-tabs::-webkit-scrollbar { display: none; }
   .left-tabs .label {
     flex: none;
-    font-size: var(--body);
     color: var(--dim);
     white-space: nowrap;
   }
   .left-tabs .label:hover { color: var(--title); text-decoration: none; }
   .left-tabs .label:focus-visible { outline-offset: -2px; }
   .left-tabs .label[aria-selected="true"] { color: var(--title); box-shadow: inset 0 -2px var(--accent); }
-  .left-tabs .count:not(:empty) { margin-left: 4px; font-size: var(--small); font-weight: 400; color: var(--dim); }
+  .left-tabs .count:not(:empty) { margin-left: 5px; letter-spacing: 0; font-weight: 400; color: var(--dim); }
   .left-tabs [aria-selected="true"] .count { color: var(--accent); }
   @media (max-width: 325px) {
     body { padding-top: var(--band); }
@@ -56,11 +55,11 @@
   .provider + .provider { margin-top: 20px; }
   .provider-head { display: flex; flex-wrap: wrap; overflow-wrap: anywhere; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
   .provider-inline .provider-head { margin-bottom: 0; }
-  .provider-name, .funding-name { margin: 0; color: var(--title); font-size: var(--body); }
+  .provider-name, .funding-name { margin: 0; color: var(--dim); }
   .provider-meta { display: flex; align-items: baseline; gap: 8px; }
   .provider-summary { font-size: var(--small); color: var(--fg); }
   .provider-summary .period, .provider-summary .sep { color: var(--dim); }
-  .status { color: var(--needs); font-size: var(--small); }
+  .status { color: var(--needs); }
   .status-note { color: var(--dim); font-size: var(--small); margin: -4px 0 12px; overflow-wrap: anywhere; }
 
   .quota + .quota { margin-top: 10px; }
