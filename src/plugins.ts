@@ -189,18 +189,19 @@ function composeCardOf(value: unknown, dir: string): PluginComposeCard | string 
 function inboxSourceOf(value: unknown): InboxSource | string | undefined {
   if (value === undefined) return undefined;
   if (!value || typeof value !== "object") return "inboxSource must be an object.";
-  const hooks = ["sync", "priority", "blocked", "take"] as const;
+  const hooks = ["sync", "priority", "blocked", "take", "issueLink"] as const;
   const source = value as InboxSource;
   for (const hook of hooks) {
     if (source[hook] !== undefined && typeof source[hook] !== "function") return `inboxSource.${hook} must be a function.`;
   }
-  return hooks.some(hook => source[hook]) ? source : "inboxSource needs a sync, priority, blocked or take function.";
+  return hooks.some(hook => source[hook]) ? source : "inboxSource needs a sync, priority, blocked, take or issueLink function.";
 }
 
 function activityOf(value: unknown): PluginActivity | string | undefined {
   if (value === undefined) return undefined;
   if (!value || typeof value !== "object") return "activity must be an object.";
   const record = value as Record<string, unknown>;
+  if (record.retryTaskDone !== undefined && typeof record.retryTaskDone !== "boolean") return "activity.retryTaskDone must be a boolean.";
   let hasHook = false;
   for (const hook of activityHooks) {
     if (record[hook] === undefined) continue;

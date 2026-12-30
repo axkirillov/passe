@@ -5,7 +5,12 @@ import { join } from "node:path";
 const home = realpathSync(mkdtempSync(join(tmpdir(), "passe-tickets-")));
 process.env.RELAY_QUEUE_DIR = join(home, "queue");
 
-const { forgetTickets, reticket, ticketIn, ticketOf, ticketOfRequest } = await import("./tickets.ts");
+const { forgetTickets, reticket, ticketIn, ticketOf, useIssueSources } = await import("./tickets.ts");
+const { ticketOfRequest } = await import("../plugins/jira-inbox/tickets.ts");
+const { jiraSource } = await import("../plugins/jira-inbox/index.ts");
+const { settingsFor } = await import("../plugins/jira-inbox/settings.ts");
+const jira = jiraSource(undefined, root => settingsFor(root, join(root, "plugins", "jira-inbox", "plugin.json")));
+useIssueSources([{ name: "jira", issueLink: jira.issueLink }]);
 
 let fails = 0;
 function check(label: string, got: unknown, want: unknown) {
@@ -98,5 +103,17 @@ forgetTickets();
 const lonely = worktree("no-task");
 reticket([lonely], 0);
 check("a tree no task names has no ticket", ticketOf(lonely), undefined);
+
+useIssueSources([]);
+check("no provider leaves the request unlinked", ticketIn("20261001-100000-link"), undefined);
+const tracker = { name: "tracker", issueLink: () => ({ label: "Bug 7", url: "https://issues.example/7" }) };
+useIssueSources([tracker]);
+reticket([tree], 0);
+check("a replacement source owns Line links", ticketOf(tree), { key: "Bug 7", url: "https://issues.example/7" });
+const { orderedInbox, inboxContext } = await import("./inbox-sources.ts");
+const [item] = orderedInbox([{ text: "Bug 7 fix", id: "1", addedAt: 0 }], [tracker], inboxContext());
+check("Inbox uses the same provider", item.issue, tracker.issueLink());
+useIssueSources([{ name: "bad", issueLink: () => ({ label: "local", url: "file:///tmp/7" }) }]);
+check("providers cannot open local files", ticketIn("20261001-100000-link"), undefined);
 
 if (fails > 0) process.exit(1);

@@ -127,7 +127,9 @@ try {
   cancelledCommands.complete(100);
   assert.equal((await cancelled).current(), false, "late results after cancellation are unusable even if the transport ignores abort");
   assert.equal(syncCalls, 2);
-  const { reticket } = await import("./tickets.ts");
+  const { reticket, useIssueSources } = await import("./tickets.ts");
+  const { inboxSource } = await import("../plugins/jira-inbox/index.ts");
+  useIssueSources([{ name: "jira", issueLink: inboxSource.issueLink }]);
   const tree = join(home, "worktrees", "proj-107");
   mkdirSync(tree, { recursive: true });
   writeFileSync(join(tree, ".git"), "gitdir: /nowhere\n");

@@ -351,7 +351,8 @@ export type DoneHistory = {
   directory?(taskHome: string): string;
 };
 
-export type InboxItem = { id: string; text: string; addedAt: number; editedAt?: number };
+export type IssueLink = { label: string; url: string };
+export type InboxItem = { issue?: IssueLink; id: string; text: string; addedAt: number; editedAt?: number };
 export type Inbox = {
   list(): InboxItem[];
   add(text: string, timestampMs: number): InboxItem;
@@ -361,6 +362,7 @@ export type Inbox = {
 export type InboxContext = { taskHome: string; inbox: Inbox };
 export type InboxSyncContext = InboxContext & { openRequests(): string[]; manual?: boolean };
 export type InboxSource = {
+  issueLink?(context: { taskHome: string }, text: string): IssueLink | undefined;
   sync?(context: InboxSyncContext): Promise<boolean>;
   blocked?(context: InboxContext, items: InboxItem[]): string[];
   priority?(context: InboxContext, items: InboxItem[]): string[];

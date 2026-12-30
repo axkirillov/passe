@@ -1,11 +1,11 @@
 import type { ListedInboxItem as Listed, PanelApi, PanelMount } from "passe/plugin-api";
 
-type Source = "jira" | "blocked" | "notes";
+type Source = "issues" | "blocked" | "notes";
 
-const filters: Source[] = ["jira", "blocked", "notes"];
+const filters: Source[] = ["issues", "blocked", "notes"];
 
 export function createInboxList({ headingOf, age: ago }: Pick<PanelApi["inbox"], "headingOf" | "age">, host: HTMLElement, now: () => number, open: (id?: string) => void, openTicket: (id: string) => void, refresh: () => Promise<void>) {
-  let shown: Source = "jira";
+  let shown: Source = "issues";
   let last: Listed[] = [];
 
   function filterButton(filter: Source): HTMLButtonElement {
@@ -53,11 +53,11 @@ export function createInboxList({ headingOf, age: ago }: Pick<PanelApi["inbox"],
   function update(all: Listed[]): void {
     last = all;
     picker.replaceChildren(...filters.map(filterButton));
-    const items = all.filter(item => (!headingOf(item).ticket ? "notes" : item.blocked ? "blocked" : "jira") === shown);
+    const items = all.filter(item => (!headingOf(item).ticket ? "notes" : item.blocked ? "blocked" : "issues") === shown);
     if (!items.length) {
       const quiet = document.createElement("span");
       quiet.className = "quiet";
-      quiet.textContent = shown === "jira" ? "nothing from Jira" : shown === "blocked" ? "no blocked tickets" : "no notes saved for later";
+      quiet.textContent = shown === "issues" ? "no issues" : shown === "blocked" ? "no blocked tickets" : "no notes saved for later";
       return list.replaceChildren(quiet);
     }
     const rows = items.map(item => {

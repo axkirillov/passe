@@ -42,8 +42,8 @@ import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
 import { doneItems, type DoneHistory } from "./done.ts";
 import type { DoneItem } from "./done-item.ts";
 import { add as addToInbox, edit as editInInbox, list as inboxList, read as inboxItem, reserveItem, remove as removeFromInbox } from "./inbox.ts";
-import { ticketIn } from "./inbox-item.ts";
-import { inboxChecks, inboxContext, orderedInbox, reportSourceError, sourceCache, type Sources } from "./inbox-sources.ts";
+import { issueLink } from "./issue-links.ts";
+import { sourcesIn, inboxChecks, inboxContext, orderedInbox, reportSourceError, sourceCache, type Sources } from "./inbox-sources.ts";
 import { finishInboxLaunch } from "./inbox-take.ts";
 
 import { closesLog } from "./close.ts";
@@ -116,7 +116,7 @@ import { fseventsdCheckMs, fseventsdFootprint, watchFseventsd } from "./fsevents
 import { activityRunner } from "./activity-plugins.ts";
 import { pluginCodeCheckMs, pluginsChangedCardId, reloadFailedCard, reloadFailedCardId, showUpdateCards, type UpdateCards } from "./plugin-code-watch.ts";
 import { pluginReloader, type Reload } from "./plugin-reload.ts";
-import { configuredJiraSite, reticket } from "./tickets.ts";
+import { useIssueSources, reticket } from "./tickets.ts";
 import { rename as renameTask, type Renamed } from "./rename.ts";
 import { holdScreen, noteClosed, stillHere, sourceOwnsWindow } from "./presence.ts";
 import type { Log, Owner } from "./logs.ts";
@@ -308,6 +308,7 @@ if (process.argv.includes("--print")) {
   void loadPlugins().then(async loaded => {
     usePullRequests(pullRequestsIn(loaded));
     const seen = scan();
+    useIssueSources(sourcesIn(loaded));
     reticket(prCwds(seen));
     await repr(prCwds(seen));
     const runner = workflowsIn(loaded);
@@ -2098,7 +2099,7 @@ function main() {
 
   function openInboxTicket(id: unknown) {
     const item = typeof id === "string" ? inboxItem(id) : undefined;
-    const ticket = item && ticketIn(item, configuredJiraSite());
+    const ticket = item && issueLink(inboxSources, taskHome(), item.text);
     if (ticket) void shell.openExternal(ticket.url);
   }
 
@@ -4561,6 +4562,7 @@ function main() {
         endActions();
       }
       usePullRequests(pullRequestsIn(loaded));
+      useIssueSources(sourcesIn(loaded));
       useDoneHistory(doneHistoryIn(loaded));
       for (const id of pendingCompletions()) void deliverDone(id);
       useTabs(loaded);
@@ -5104,7 +5106,11 @@ function main() {
 
   async function checkInboxSources(manual: boolean) {
     const sources = await loadInboxSources();
-    if (manual || sources !== inboxSources) { inboxSources = sources; sendInbox(); }
+    if (manual || sources !== inboxSources) {
+      inboxSources = sources;
+      useIssueSources(sources);
+      sendInbox();
+    }
     const seen = line;
     if (!seen) {
       if (manual && sources.some(source => source.sync)) throw new Error("Inbox sources are not ready yet.");
