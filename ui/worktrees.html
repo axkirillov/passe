@@ -8,28 +8,28 @@
 <style>
   #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   .title { display: flex; align-items: baseline; gap: .5rem; }
-  .where { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .where .sep { color: var(--line); }
+  .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .where .sep { color: var(--dim); }
   .where .clean { color: var(--dim); }
   .where .finished { color: var(--accent); }
   .where .forgotten, .where .keeps { color: var(--needs); }
   .where .held { color: var(--working); }
-  .path { margin-top: 4px; font-size: 11px; color: var(--dim); overflow-wrap: anywhere; }
+  .path { font-family: var(--mono); margin-top: 4px; font-size: var(--small); color: var(--dim); overflow-wrap: anywhere; }
 
   #panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   #panel .asks { color: var(--fg); font-size: 14px; overflow-wrap: anywhere; }
   #panel .asks .tree { color: var(--danger); }
   #panel .loses { margin-top: 10px; }
-  #panel .at { margin-top: 10px; font-size: 11px; color: var(--dim); overflow-wrap: anywhere; }
-  #panel .rule { margin-top: 10px; color: var(--dim); font-size: 11px; }
+  #panel .at { font-family: var(--mono); margin-top: 10px; font-size: var(--small); color: var(--dim); overflow-wrap: anywhere; }
+  #panel .rule { margin-top: 10px; color: var(--dim); font-size: var(--small); }
   #panel .lot { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
-  #panel .lot .line { color: var(--fg); font-size: 11px; overflow-wrap: anywhere; }
+  #panel .lot .line { color: var(--fg); font-size: var(--small); overflow-wrap: anywhere; }
   #panel .lot .line[data-gone] { color: var(--dim); text-decoration: line-through; }
   #panel .lot .line[data-stayed] { color: var(--needs); }
   #panel .lot .line[data-going] { color: var(--fg); }
   #panel .lot .line .step { color: var(--accent); }
-  #panel .step { margin-top: 10px; color: var(--accent); font-size: 11px; }
-  #panel .moved { margin: 10px 0 0; font-size: 11px; }
+  #panel .step { margin-top: 10px; color: var(--accent); font-size: var(--small); }
+  #panel .moved { margin: 10px 0 0; font-size: var(--small); }
 
   .keys .does kbd { color: var(--danger); }
 </style>

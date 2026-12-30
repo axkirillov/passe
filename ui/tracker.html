@@ -6,49 +6,75 @@
 <link rel="stylesheet" href="design.css">
 <title>passe usage</title>
 <style>
-  body { display: flex; flex-direction: column; overflow: hidden; padding-top: var(--band); -webkit-app-region: drag; }
+  body { display: flex; flex-direction: column; overflow: hidden; -webkit-app-region: drag; }
   #top { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; max-height: 50%; -webkit-app-region: no-drag; }
   body:has(#limits[hidden]) #top { max-height: 100%; }
-  .left-tabs { display: flex; gap: 14px; padding: 10px var(--gutter) 0; }
-  .left-tabs .label { color: var(--dim); }
-  .left-tabs .label[aria-selected="true"] { color: var(--accent); }
-  .left-tabs .count { margin-left: 5px; letter-spacing: 0; font-weight: 400; }
+  .tab-header { flex: none; padding-left: 86px; border-bottom: 1px solid var(--divider); -webkit-app-region: drag; }
+  .tab-header:has(.left-tabs:empty) { display: none; }
+  .left-tabs {
+    display: flex;
+    align-items: stretch;
+    min-height: calc(var(--band) - 1px);
+    gap: 12px;
+    padding-right: var(--gutter);
+    overflow-x: auto;
+    -webkit-app-region: no-drag;
+  }
+  .left-tabs .label {
+    flex: none;
+    font-size: var(--body);
+    color: var(--dim);
+    white-space: nowrap;
+  }
+  .left-tabs .label:hover { color: var(--title); text-decoration: none; }
+  .left-tabs .label:focus-visible { outline-offset: -2px; }
+  .left-tabs .label[aria-selected="true"] { color: var(--title); box-shadow: inset 0 -2px var(--accent); }
+  .left-tabs .count:not(:empty) { margin-left: 4px; font-size: var(--small); font-weight: 400; color: var(--dim); }
+  .left-tabs [aria-selected="true"] .count { color: var(--accent); }
+  @media (max-width: 325px) {
+    body { padding-top: var(--band); }
+    .tab-header { padding-left: var(--gutter); }
+    .left-tabs { min-height: 34px; }
+  }
   .left-panel { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
+  .left-panel .quiet { display: block; padding: 8px var(--gutter) 12px; font-size: var(--small); }
   #limits { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: auto; border-top: 1px solid var(--line); padding: 14px var(--gutter) 18px; -webkit-app-region: no-drag; }
-  #limits > .head { padding: 0 0 9px; }
-  .provider + .provider { margin-top: 24px; }
-  .provider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+  #limits > .head { padding: 0 0 12px; }
+  .provider + .provider { margin-top: 20px; }
+  .provider-head { display: flex; flex-wrap: wrap; overflow-wrap: anywhere; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
   .provider-inline .provider-head { margin-bottom: 0; }
-  .provider-name, .funding-name { margin: 0; color: var(--dim); }
+  .provider-name, .funding-name { margin: 0; color: var(--title); font-size: var(--body); }
   .provider-meta { display: flex; align-items: baseline; gap: 8px; }
-  .provider-summary { font-size: 11px; color: var(--fg); white-space: nowrap; }
+  .provider-summary { font-size: var(--small); color: var(--fg); }
   .provider-summary .period, .provider-summary .sep { color: var(--dim); }
-  .status { color: var(--needs); }
-  .status-note { color: var(--dim); font-size: 11px; margin: -4px 0 12px; overflow-wrap: anywhere; }
+  .status { color: var(--needs); font-size: var(--small); }
+  .status-note { color: var(--dim); font-size: var(--small); margin: -4px 0 12px; overflow-wrap: anywhere; }
 
-  .quota + .quota { margin-top: 14px; }
+  .quota + .quota { margin-top: 10px; }
   .quota-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .quota-head .name { min-width: 0; font-size: 11px; overflow-wrap: anywhere; }
+  .quota-head .name { min-width: 0; font-size: var(--small); overflow-wrap: anywhere; }
   .pct { flex: 0 0 auto; font-weight: 600; text-align: right; white-space: nowrap; }
   .track { margin-top: 4px; }
-  .note { color: var(--dim); font-size: 11px; margin-top: 4px; overflow-wrap: anywhere; }
-  .estimate { color: var(--dim); font-size: 11px; margin-top: 2px; overflow-wrap: anywhere; }
+  .note { color: var(--dim); font-size: var(--small); margin-top: 4px; overflow-wrap: anywhere; }
+  .estimate { color: var(--dim); font-size: var(--small); margin-top: 2px; overflow-wrap: anywhere; }
 
   .funding { margin-top: 16px; }
   .funding-name { margin-bottom: 8px; }
-  .fact { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; font-size: 11px; margin-top: 6px; }
+  .fact { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; font-size: var(--small); margin-top: 6px; }
   .fact .name { color: var(--dim); }
   .fact .value { min-width: 0; color: var(--fg); overflow-wrap: anywhere; text-align: right; }
   .funding .fact + .quota { margin-top: 12px; }
   .funding .quota + .fact { margin-top: 10px; }
   .additional { margin-top: 16px; }
-  .limit-name { color: var(--fg); font-size: 11px; font-weight: 400; margin: 0 0 8px; overflow-wrap: anywhere; }
+  .limit-name { color: var(--fg); font-size: var(--small); font-weight: 400; margin: 0 0 8px; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
 <section id="top">
-<div class="left-tabs" role="tablist" aria-label="Left column"></div>
+  <div class="tab-header">
+    <div class="left-tabs" role="tablist" aria-label="Left column"></div>
+  </div>
 </section>
 <section id="limits" aria-label="Limits" hidden><div class="head"><h2 class="label">limits</h2></div><div id="usage"></div></section>
 <script src="assets/tracker.js"></script>

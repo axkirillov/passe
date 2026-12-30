@@ -39,7 +39,7 @@ export function createDoneList(
   let drawnOn = "";
 
   const pick = document.createElement("select");
-  pick.className = "done-range";
+  pick.className = "done-range field";
   pick.setAttribute("aria-label", "Done in");
   for (const one of doneRanges) {
     const option = document.createElement("option");
@@ -102,12 +102,10 @@ export function createDoneList(
 
 const css = `
 .done-heading { justify-content: flex-end; padding-top: 10px; }
-.done-range { appearance: none; border: 0; background: none; color: var(--accent); font: inherit; font-size: 11px; cursor: pointer; }
-.done-range:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-mark); }
+.done-range { max-width: 100%; cursor: pointer; font-size: var(--small); }
 .done-row { display: flex; align-items: baseline; gap: 8px; }
-.done-row .what { flex: 1; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
-.done-link { flex: 0 0 auto; font-size: 11px; }
-.done-panel .quiet { display: block; padding: 0 var(--gutter) 12px; font-size: 11px; }
+.done-row .what { flex: 1; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.done-link { flex: 0 0 auto; color: var(--ref); font-size: var(--small); }
 `;
 
 export const mount: PanelMount = (element, api) => {

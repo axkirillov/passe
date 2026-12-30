@@ -24,7 +24,7 @@ export function createInboxList({ headingOf, age: ago }: Pick<PanelApi["inbox"],
   const heading = document.createElement("div");
   heading.className = "head inbox-heading";
   const picker = document.createElement("span");
-  picker.className = "inbox-filters";
+  picker.className = "inbox-filters tabs";
   const reload = document.createElement("button");
   reload.type = "button";
   reload.className = "action inbox-refresh";
@@ -98,15 +98,15 @@ export function createInboxList({ headingOf, age: ago }: Pick<PanelApi["inbox"],
 
 const css = `
 .inbox-heading { flex-wrap: wrap; justify-content: flex-end; padding-top: 10px; }
-.inbox-panel .action { font-size: 11px; }
+.inbox-panel .action { font-size: var(--small); }
 .inbox-refresh:disabled { color: var(--dim); cursor: default; text-decoration: none; }
 .inbox-error:not(:empty) { padding: 0 var(--gutter) 8px; }
-.inbox-filters { display: flex; gap: 8px; margin-right: auto; }
+.inbox-filters { margin-right: auto; }
+.inbox-heading .action::first-letter { text-transform: uppercase; }
 .inbox-row { display: flex; align-items: baseline; gap: 8px; }
-.inbox-row .what { flex: 1; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; white-space: normal; overflow-wrap: anywhere; }
-.inbox-ticket { flex: 0 0 auto; }
+.inbox-row .what { flex: 1; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; white-space: normal; overflow-wrap: anywhere; }
+.inbox-ticket { flex: 0 0 auto; color: var(--ref); }
 .inbox-top-end { margin: 4px var(--gutter); border-top: 1px solid var(--line-strong); }
-.inbox-panel .quiet { display: block; padding: 0 var(--gutter) 12px; font-size: 11px; }
 `;
 
 export const mount: PanelMount = (element, api) => {

@@ -595,7 +595,8 @@ assert.deepEqual(chips().map(chip => chip.dataset.state).slice(0, 5), ["relay", 
 console.log("ok   the wait groups come from the plugin and go away when waiting is off");
 
 const sheet = readFileSync(new URL("../design.css", import.meta.url), "utf8");
-const tokens = Object.fromEntries([...sheet.matchAll(/--([\w-]+): ([^;]+);/g)].map(match => [match[1], match[2].trim()]));
+const rootStyles = sheet.match(/:root\s*\{([^}]*)\}/)![1];
+const tokens = Object.fromEntries([...rootStyles.matchAll(/--([\w-]+): ([^;]+);/g)].map(match => [match[1], match[2].trim()]));
 function hex(token: string): string {
   const value = tokens[token];
   assert.ok(value, `token exists: --${token}`);
@@ -621,49 +622,42 @@ assert.match(rule(".what"), /min-width:\s*0/);
 assert.match(rule(".meta .repo, .meta .full, .meta .rig, .meta .tree"), /color:\s*var\(--dim\)/);
 assert.match(rule("*"), /box-sizing:\s*border-box/);
 assert.match(rule(".field"), /font:\s*inherit/);
-for (const [label, selector] of [["plate", ".plate"], ["plate hover", ".plate:hover"]] as const) {
-  const percentage = rule(selector).match(/var\(--accent\)\s+(\d+)%/);
-  assert.ok(percentage);
-  const alpha = Number(percentage[1]) / 100;
-  const background = rgb(hex("accent")).map((value, i) => value * alpha + rgb(hex("pane"))[i] * (1 - alpha));
-  for (const text of ["title", "said"] as const) {
-    const ratio = contrast(rgb(hex(text)), background);
-    assert.ok(ratio >= 4.5, `${text} on ${label}: contrast ${ratio.toFixed(2)} meets 4.5:1`);
-    console.log(`ok   ${text} on ${label}: contrast ${ratio.toFixed(2)}:1`);
-  }
-}
 assert.match(rule(".panel .item[data-on]"), /--dim:\s*var\(--fg\)/);
-const mix = (selector: string) => {
-  const percentage = rule(selector).match(/var\(--claim\)\s+(\d+)%/);
-  assert.ok(percentage);
-  const alpha = Number(percentage[1]) / 100;
-  return rgb(hex("accent")).map((value, i) => value * alpha + rgb(hex("pane"))[i] * (1 - alpha));
-};
+assert.match(rule(".row:hover, .part:hover"), /background:\s*var\(--over\)/);
+for (const selector of [".row[data-on]", ".panel .item[data-on]"]) {
+  assert.match(rule(selector), /background:\s*var\(--pick\)/);
+  assert.match(rule(selector), /box-shadow:\s*var\(--pick-ring\)/);
+}
+for (const selector of [".plate", ".row[data-screen], .part[data-on]"]) {
+  assert.match(rule(selector), /background:\s*var\(--pick\)/);
+  assert.match(rule(selector), /box-shadow:\s*var\(--current-edge\)/);
+}
+for (const selector of [".plate:hover", ".row[data-screen]:hover, .part[data-on]:hover"]) {
+  assert.match(rule(selector), /background:\s*var\(--current-hover\)/);
+}
+
+function blended(token: string, ground: string): number[] {
+  const match = tokens[token].match(/var\(--([\w-]+)\)\s+(\d+)%/);
+  assert.ok(match);
+  const alpha = Number(match[2]) / 100;
+  const base = rgb(hex(ground));
+  return rgb(hex(match[1])).map((channel, i) => channel * alpha + base[i] * (1 - alpha));
+}
+
 const lifted = rule(".row:hover, .row[data-on], .row[data-screen], .part:hover, .part[data-on]").match(/--dim:\s*var\(--([\w-]+)\)/);
 assert.ok(lifted);
-for (const [label, text, background] of [
-  ["base", rgb(hex("dim")), rgb(hex("pane"))],
-  ["hover", rgb(hex(lifted[1])), rgb(hex("hover"))],
-  ["on screen", rgb(hex(lifted[1])), mix(".row[data-screen], .part[data-on]")],
-  ["on-screen hover", rgb(hex("fg")), mix(".row[data-screen]:hover, .part[data-on]:hover")],
-  ["menu pick", rgb(hex("fg")), rgb(hex("hover"))],
-] as const) {
-  const ratio = contrast(text, background);
-  assert.ok(ratio >= 4.5, `${label}: secondary-text contrast ${ratio.toFixed(2)} meets 4.5:1`);
-  console.log(`ok   ${label}: secondary-text contrast ${ratio.toFixed(2)}:1`);
-}
-for (const text of ["title", "fg"] as const) {
-  for (const [where, background] of [
-    ["base", rgb(hex("pane"))],
-    ["hover", rgb(hex("hover"))],
-    ["on screen", mix(".row[data-screen], .part[data-on]")],
-    ["on-screen hover", mix(".row[data-screen]:hover, .part[data-on]:hover")],
-  ] as const) {
-    const ratio = contrast(rgb(hex(text)), background);
-    assert.ok(ratio >= 4.5, `${text} on ${where}: contrast ${ratio.toFixed(2)} meets 4.5:1`);
-    console.log(`ok   ${text} on ${where}: contrast ${ratio.toFixed(2)}:1`);
+for (const ground of ["pane", "surface"]) {
+  for (const state of ["base", "over", "pick", "current-hover"]) {
+    const background = state === "base" ? rgb(hex(ground)) : blended(state, ground);
+    for (const text of ["title", "fg", state === "base" ? "dim" : lifted[1]]) {
+      const ratio = contrast(rgb(hex(text)), background);
+      assert.ok(ratio >= 4.5, `${text} on ${ground} ${state}: contrast ${ratio.toFixed(2)} meets 4.5:1`);
+    }
   }
 }
+assert.ok(contrast(rgb(hex("fg")), rgb(hex("hover"))) >= 4.5, "keycap contrast meets 4.5:1");
+assert.ok(contrast(rgb(hex("deep")), rgb(hex("accent"))) >= 4.5, "selected keycap contrast meets 4.5:1");
+console.log("ok   readable labels and distinct hover, keyboard and open-document cues on panes and cards");
 
 active = element("list");
 activity({ id: "one", title: "Cleaning up worktree", state: "running", target: "passe / one", detail: "Reading" });

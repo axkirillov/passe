@@ -3,7 +3,7 @@ export type Section = typeof sections[number];
 
 export function taskRecord(counts: Record<Exclude<Section, "Usage">, number>, choose: (section: Section) => void) {
   const tabs = document.createElement("div");
-  tabs.className = "record-tabs";
+  tabs.className = "record-tabs tabs";
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", "Task history");
   const record = sections.map(name => {

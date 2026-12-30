@@ -2825,7 +2825,7 @@ wait two seconds, insist, then check; a delivered signal is not a stopped proces
 ## Nothing in the queue
 
 ```
-                    the queue is empty
+                    The queue is empty
                       ⌘N new task
 ```
 
