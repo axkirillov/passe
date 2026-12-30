@@ -112,6 +112,11 @@ function fixture() {
     onClose: (callback: () => void) => { onClose = callback; },
     list: () => { listed++; return request.promise; },
     texts: (ids: string[]) => textRequest?.promise ?? Promise.resolve(bodies.filter(body => ids.includes(body.id))),
+    cancelSearch() {},
+    matches: async (terms: string[]) => ({
+      hits: terms.map(term => bodies.filter(body => body.text.toLowerCase().includes(term)).map(body => body.id)),
+      unreadable: 0,
+    }),
     requests: () => requests.promise,
     open: async (id: string) => {
       actions.push(id);
@@ -261,6 +266,7 @@ const settle = () => new Promise<void>(resolve => setImmediate(resolve));
   f.search("saved");
   const rows = [...f.element("list").children];
   for (let i = 0; i < 30; i++) f.key("ArrowDown");
+  await settle();
   assert.ok(rows.every((row, i) => row === f.element("list").children[i]), "navigation keeps every rendered row");
   assert.equal(f.selected(), 30);
   assert.equal(rows.flatMap(row => row.children).filter(el => el.className === "excerpt").length, 1, "only the selected row has a preview");

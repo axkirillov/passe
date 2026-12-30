@@ -1777,13 +1777,25 @@ Request matches carry a **match in Request** label; when both sources match, log
 labelled too. Up to three excerpts favour different search words over repeated matches. Clearing
 the search restores the log's first prose line.
 The task uses the log's existing ID; there is no second document to maintain.
-Navigation updates only the selected rows,
-and search reuses normalized text until fresh log or request data arrives.
+Navigation updates only the selected rows. Each search word can be a substring, including
+punctuation. The task worker returns matching log IDs for each word. The window combines
+them with title, task and request matches and loads log text only for selected previews.
+
+The task worker keeps a disposable SQLite index in `~/.passe/cache/tasks-v1.sqlite`.
+It stores listing metadata, worktree paths, archive associations and, after a search,
+lowercase log text. This includes the original request when it serves as the log. Saved
+request titles and replies still come from the request plugin. The index contains private
+data. Quit Passe before deleting it. Passe rebuilds it from the files and can read them
+directly when SQLite is unavailable.
+
+The first listing after startup checks file identities, sizes and timestamps. On macOS,
+filesystem notifications mark changed tasks for the next listing. Refresh forces a full
+check, as does the first listing after a minute or when watching is unavailable. Changes
+made outside Passe can take until that check to appear if a notification is missed.
 
 Task pages share the request listing loaded for that opening of Tasks; closing and reopening Tasks
 refreshes it. Session status comes from the latest line scan. Actions still check current state
-before running. Log reads reuse unchanged file contents, while checking file metadata and
-live ownership on each opening.
+before running. Passe checks live ownership on each opening.
 
 The open task shows the original request and what you can do now. **Open log** or `⌃O`
 opens its log. Each scheduled session shows what it is waiting for. Choose **Wake now** to start
@@ -3007,6 +3019,12 @@ Synchronous callers share the same readers. The budget is cooperative: a single 
 operation, parsing or sorting step can exceed it. These checks measure data collection, not
 complete window opening or presented frames. Regression tests use a fake clock to check
 work bounds without machine-dependent latency thresholds.
+
+`src/task-index-scale.test.ts` compares the Tasks file reader with in-memory and persistent
+SQLite on 256 three-page logs. It records list and log search times plus serialized search
+result bytes across reopens, worker cache resets and external edits. These figures exclude
+request plugins, window rendering and heap usage. CI checks the results and payload reduction
+without timing thresholds.
 
 `pnpm bench:log-cache` loads and deletes 60 logs with three 128 KiB pages,
 four times in an isolated temporary home. It reports retained JavaScript heap after forced

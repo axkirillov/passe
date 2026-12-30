@@ -205,7 +205,9 @@ declare const passe: {
   logs: {
     onOpen(handler: (open: { task: string | null; mode: "tasks" | "artifacts" | "usage"; catalog: import("../../src/models.ts").Catalog | null }) => void): void;
     onClose(handler: () => void): void;
-    list(): Promise<Log[]>;
+    list(refresh?: boolean): Promise<Log[]>;
+    cancelSearch(): void;
+    matches(terms: string[]): Promise<import("../../src/task-index.ts").LogMatches>;
     texts(ids: string[]): Promise<import("../../src/log-browser.ts").LogText[]>;
     requests(): Promise<Record<string, string>>;
     open(id: string): Promise<Read>;
