@@ -125,6 +125,7 @@ import { commandOfChord, registryOf, type Command as RegisteredCommand, type Com
 import { coreCommands, describedOnly } from "./core-commands.ts";
 import { paletteRows, plainPalette } from "./palette.ts";
 import { taskIdFor, type Conversation, type TaskHistory } from "./task-history.ts";
+import { expireArtifacts } from "./artifact-expiry.ts";
 import { artifactPage, everyArtifact, markdownFile, opensInChrome, taskOfArtifact } from "./artifacts.ts";
 import { requireWorktree } from "./worktree.ts";
 import { confirmLanded, moved, plainWorktrees, treeAt, worktrees, type Pruned, type Tree } from "./worktrees.ts";
@@ -5124,6 +5125,9 @@ function main() {
       const checkouts = await expireCheckouts(loadPassConfig().archivedCheckoutDays, disposeOfCheckout);
       if (checkouts.gone.length) say(`archived checkouts expired: ${checkouts.gone.join(", ")}`);
       for (const why of checkouts.failed) say(`an archived checkout was kept: ${why}`);
+      const artifacts = await expireArtifacts(loadPassConfig().taskArtifactDays, path => shell.trashItem(path));
+      if (artifacts.gone.length) say(`large task artifacts expired: ${artifacts.gone.join(", ")}`);
+      for (const why of artifacts.failed) say(`a task artifact was kept: ${why}`);
       await clearLeftovers();
     } catch (e) {
       say(`the archive sweep stopped: ${e instanceof Error ? e.message : String(e)}`);

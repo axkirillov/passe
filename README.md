@@ -2696,6 +2696,7 @@ Set the context handoff limit and the card keymap in `~/.passe/passe.json`.
 {
   "handoffLimit": 200000,
   "archivedCheckoutDays": 14,
+  "taskArtifactDays": 0,
   "cardKeymap": "vim"
 }
 ```
@@ -2703,7 +2704,12 @@ Set the context handoff limit and the card keymap in `~/.passe/passe.json`.
 A missing file or key means these values. `handoffLimit` is the context size in tokens at which
 passe sends its first handoff reminder (repeating every 10k tokens after a turn ends); a row
 brightens 20k tokens below it. `archivedCheckoutDays` is how long an archived session keeps its saved
-directory; `0` keeps it for good. Edit the file from **Task ▸ Settings…**, which opens it in
+directory; `0` keeps it for good. `taskArtifactDays` is how long a finished task keeps its large
+artifacts: files or folders directly in its `artifacts` folder that hold 10 MB or more. `0`, the
+default, keeps them for good. A task counts as finished when none of its sessions is running, parked,
+scheduled or lost, and the days count from its last session or the newest file in the artifact,
+whichever is later. Expired artifacts go to the Trash; the request, the log and smaller artifacts
+stay. Restoring an archived session does not bring them back. Edit the file from **Task ▸ Settings…**, which opens it in
 the settings editor and refuses unknown keys and invalid values. The same file holds the `jira`
 key for the inbox's Jira sync, described under ⌘I. Its `tabs` key chooses and orders the left column's tabs (see
 **`panel`** under Plugins).
