@@ -248,8 +248,11 @@ contextBridge.exposeInMainWorld("passe", {
     onClose(handler: () => void) {
       ipcRenderer.on("logs:closed", () => handler());
     },
-    list() {
-      return ipcRenderer.invoke("logs:list");
+    list(refresh = false) {
+      return ipcRenderer.invoke("logs:list", refresh);
+    },
+    matches(terms: string[]) {
+      return ipcRenderer.invoke("logs:matches", terms);
     },
     texts(ids: string[]) {
       return ipcRenderer.invoke("logs:texts", ids);

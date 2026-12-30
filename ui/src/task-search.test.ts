@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
+import type { LogMatches } from "../../src/task-index.ts";
+import type { LogText } from "../../src/log-browser.ts";
 import { taskSearch } from "./task-search.ts";
-
-type Text = { id: string; text: string; why?: string };
 
 function pending<T>() {
   let resolve!: (value: T) => void;
@@ -11,134 +11,126 @@ function pending<T>() {
 }
 
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+const book = { id: "b3", task: "tree/3", title: "Title 3" };
 
-function harness(count: number) {
-  const books = Array.from({ length: count }, (_, i) => ({ id: `b${i}`, title: `Title ${i}`, task: `tree/${i}`, text: "" }));
-  const calls: { ids: string[]; resolve(texts: Text[]): void; reject(error: Error): void }[] = [];
+function harness() {
+  const calls: { terms: string[]; result: ReturnType<typeof pending<LogMatches>> }[] = [];
+  const previews: { ids: string[]; result: ReturnType<typeof pending<LogText[]>> }[] = [];
   const requests = pending<Record<string, string>>();
   let requestCalls = 0;
   let changes = 0;
-  const search = taskSearch(books, {
-    texts: ids => new Promise<Text[]>((resolve, reject) => { calls.push({ ids, resolve, reject }); }),
+  const search = taskSearch({
+    texts(ids) {
+      const result = pending<LogText[]>();
+      previews.push({ ids, result });
+      return result.promise;
+    },
+    matches(terms) {
+      const result = pending<LogMatches>();
+      calls.push({ terms, result });
+      return result.promise;
+    },
     requests: () => { requestCalls++; return requests.promise; },
   }, () => { changes++; });
-  const answer = (index: number) => calls[index].resolve(calls[index].ids.map(id => ({ id, text: `words of ${id}` })));
-  return { books, calls, search, answer, requests, requestCalls: () => requestCalls, changes: () => changes };
+  return { calls, previews, search, requests, requestCalls: () => requestCalls, changes: () => changes };
 }
 
 {
-  const h = harness(40);
-  h.search.search(false);
-  await settle();
-  assert.equal(h.calls.length, 0, "no query reads no text");
+  const h = harness();
+  h.search.search([]);
+  assert.equal(h.calls.length, 0);
   assert.equal(h.search.status(), "");
-  assert.equal(h.search.complete(), false);
-
-  h.search.preview("b3");
-  assert.equal(h.search.text("b3"), undefined);
-  assert.deepEqual(h.calls[0].ids, ["b3"], "a preview reads just its row");
-  h.search.preview("b3");
-  assert.equal(h.calls.length, 1, "a pending preview is not read twice");
-  h.answer(0);
+  void h.search.preview("b3");
+  void h.search.preview("b3");
+  assert.equal(h.previews.length, 1);
+  assert.deepEqual(h.previews[0].ids, ["b3"]);
+  h.previews[0].result.resolve([{ id: "b3", text: "Preview" }]);
   await settle();
-  assert.deepEqual(h.search.text("b3"), { id: "b3", text: "words of b3" });
-  assert.equal(h.changes(), 1, "the arrival is announced once");
-  assert.equal(h.search.haystack(h.books[3]), "title 3 b3 tree/3 words of b3 ");
-  assert.equal(h.requestCalls(), 0, "requests are not read without a query");
-
-  h.search.search(true);
-  await settle();
-  assert.equal(h.calls.length, 2);
-  assert.equal(h.calls[1].ids.length, 16, "indexing reads sixteen logs at a time");
-  assert.ok(!h.calls[1].ids.includes("b3"), "and skips what it already has");
-  assert.equal(h.search.status(), "Searching log text: 1 of 40 tasks…");
-  h.answer(1);
-  await settle();
-  assert.equal(h.search.status(), "Searching log text: 17 of 40 tasks…");
-  assert.equal(h.calls.length, 3, "the next batch follows at once");
-
-  h.search.search(false);
-  h.answer(2);
-  await settle();
-  assert.equal(h.calls.length, 3, "clearing the query stops further batches");
-  assert.equal(h.search.status(), "");
+  assert.equal(h.search.text("b3")?.text, "Preview");
   assert.equal(h.requestCalls(), 0);
 
-  h.search.search(true);
-  await settle();
-  assert.equal(h.calls.length, 4, "typing again resumes where indexing stopped");
-  assert.equal(h.calls[3].ids.length, 7);
-  const before = h.search.haystack(h.books[0]);
-  h.calls[3].reject(new Error("disk gone"));
-  await settle();
-  assert.equal(h.search.text("b39")?.why, "Error: disk gone", "a failed batch marks each of its logs unreadable");
-  assert.equal(h.requestCalls(), 1, "requests are read once every log has been tried");
-  assert.equal(h.search.status(), "Searching saved Request titles and replies… 7 logs unreadable.");
-  h.requests.resolve({ b0: "Request reply" });
-  await settle();
-  assert.equal(h.search.request("b0"), "Request reply");
-  assert.equal(before, "title 0 b0 tree/0 words of b0 ");
-  assert.equal(h.search.haystack(h.books[0]), "title 0 b0 tree/0 words of b0 request reply", "request text joins the haystack when it lands");
-  assert.equal(h.search.status(), "Search incomplete: 7 logs unreadable. Refresh to retry.");
-  assert.equal(h.search.complete(), false, "unreadable logs keep the search incomplete");
-  console.log("ok   task search: previews, batches of sixteen, pausing with the query, failed batches and request text");
-}
-
-{
-  const h = harness(2);
-  h.search.search(true);
-  await settle();
-  h.answer(0);
+  const terms = ["tit", "/3", "needle", "reply"];
+  h.search.search(terms);
+  h.search.search([...terms]);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.search.status(), "Searching log text…");
+  assert.equal(h.search.matches(book), false);
+  h.calls[0].result.resolve({ hits: [[], [], ["b3"], []], unreadable: 0 });
   await settle();
   assert.equal(h.search.status(), "Searching saved Request titles and replies…");
-  h.requests.reject(new Error("store unreadable"));
+  assert.equal(h.search.matches(book), false);
+  h.requests.resolve({ b3: "A human Reply" });
   await settle();
-  assert.equal(h.search.status(), "Search incomplete: Request search failed. Refresh to retry.");
-  assert.equal(h.search.complete(), false, "a failed Request read keeps the search incomplete");
-  console.log("ok   task search: a failed Request read is said, not hidden");
-}
-
-{
-  const h = harness(2);
-  h.search.search(true);
-  await settle();
-  h.calls[0].resolve([{ id: "b0", text: "only one" }]);
-  await settle();
-  assert.equal(h.search.text("b1")?.why, "No text was returned.", "a log missing from the reply is unreadable, not empty");
-  h.requests.resolve({});
-  await settle();
-  assert.equal(h.search.status(), "Search incomplete: 1 logs unreadable. Refresh to retry.");
-  console.log("ok   task search: a log the reader left out is reported");
-}
-
-{
-  const h = harness(3);
-  h.search.search(true);
-  await settle();
-  h.answer(0);
-  await settle();
-  h.requests.resolve({});
-  await settle();
+  assert.equal(h.search.request("b3"), "A human Reply");
+  assert.equal(h.search.matches(book), true);
   assert.equal(h.search.complete(), true);
   assert.equal(h.search.status(), "Searched log text and saved Request titles and replies.");
-  console.log("ok   task search: complete only when every log and the Request store were read");
+  assert.equal(h.previews.length, 1);
+  console.log("ok   task search: only the preview loads text, terms can match across all sources");
 }
 
 {
-  const h = harness(20);
-  h.search.search(true);
+  const h = harness();
+  h.search.search(["a"]);
+  h.search.search(["ab"]);
+  h.search.search(["abc"]);
+  assert.equal(h.calls.length, 1);
+  h.calls[0].result.resolve({ hits: [["b3"]], unreadable: 0 });
   await settle();
-  const before = h.changes();
+  assert.equal(h.search.matches(book), false);
+  assert.deepEqual(h.calls.map(call => call.terms), [["a"], ["abc"]]);
+  h.search.search([]);
+  h.calls[1].result.reject(new Error("superseded"));
+  h.requests.resolve({});
+  await settle();
+  assert.equal(h.search.status(), "");
+  h.search.search(["b3"]);
+  assert.equal(h.search.matches(book), true);
+  assert.equal(h.requestCalls(), 1);
+  h.calls[2].result.resolve({ hits: [[]], unreadable: 7 });
+  await settle();
+  assert.equal(h.search.status(), "Search incomplete: 7 logs unreadable. Refresh to retry.");
+  assert.equal(h.search.complete(), false);
+  console.log("ok   task search: typing coalesces queries, late replies cannot replace the latest results");
+}
+
+{
+  const h = harness();
+  h.search.search(["log"]);
+  h.calls[0].result.resolve({ hits: [["b3"]], unreadable: 0 });
+  h.requests.reject(new Error("store unreadable"));
+  await settle();
+  assert.equal(h.search.matches(book), true);
+  assert.equal(h.search.status(), "Search incomplete: Request search failed. Refresh to retry.");
+  assert.equal(h.search.complete(), false);
+  h.search.search(["b3"]);
+  h.calls[1].result.reject(new Error("unavailable"));
+  await settle();
+  assert.match(h.search.status(), /Log search failed/);
+  assert.equal(h.search.matches(book), true);
+  void h.search.preview("b3");
+  h.previews[0].result.resolve([]);
+  await settle();
+  assert.equal(h.search.text("b3")?.why, "No text was returned.");
+  console.log("ok   task search: missing text and failures stay visible without hiding other matches");
+}
+
+{
+  const h = harness();
+  h.search.search(["first"]);
+  h.search.search(["next"]);
+  void h.search.preview("b3");
   h.search.dispose();
-  h.answer(0);
+  h.calls[0].result.resolve({ hits: [["b3"]], unreadable: 0 });
+  h.requests.resolve({});
+  h.previews[0].result.resolve([{ id: "b3", text: "late" }]);
   await settle();
-  assert.equal(h.search.text("b0"), undefined, "a disposed search keeps no late text");
-  assert.equal(h.changes(), before, "and announces nothing");
-  assert.equal(h.calls.length, 1, "and schedules no further batch");
-  assert.equal(h.requestCalls(), 0);
-  h.search.preview("b5");
-  assert.equal(h.calls.length, 1, "a disposed search reads no preview");
-  console.log("ok   task search: closing drops late replies and stops indexing");
+  assert.equal(h.search.text("b3"), undefined);
+  assert.equal(h.changes(), 0);
+  assert.equal(h.calls.length, 1);
+  void h.search.preview("b5");
+  assert.equal(h.previews.length, 1);
+  console.log("ok   task search: closing drops late replies and queued searches");
 }
 
 console.log("\nall ok");

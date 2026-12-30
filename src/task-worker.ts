@@ -1,6 +1,7 @@
 import type { PastRequest } from "./plugin-api.ts";
 import { parentPort } from "node:worker_threads";
-import { logList, logTexts } from "./log-browser.ts";
+import { taskIndex } from "./task-index.ts";
+import { logTexts } from "./log-browser.ts";
 import { history, historySliced } from "./request-history.ts";
 import { requestText, taskHistory } from "./task-history.ts";
 import type { TaskRead } from "./task-reader.ts";
@@ -13,6 +14,7 @@ const pluginsReady = readyPlugins();
 const counter = tokenCounter();
 
 const signal = new AbortController().signal;
+const index = taskIndex(signal);
 const pause = () => new Promise<void>(resolve => setImmediate(resolve));
 let warming: Promise<void> | undefined;
 let serving = 0;
@@ -42,7 +44,8 @@ parentPort!.on("message", async ({ id, request }: { id: number; request: TaskRea
     await pluginsReady;
     let value: unknown;
     switch (request.kind) {
-      case "list": value = await logList(request.owners, signal, request.only); break;
+      case "list": value = await index.list(request.owners, request.only, request.refresh); break;
+      case "matches": value = await index.matches(request.ids, request.terms); break;
       case "texts": value = await logTexts(request.ids, signal); break;
       case "requests": value = await requestText(request.ids, await rounds(), pause); break;
       case "detail": {
@@ -57,6 +60,7 @@ parentPort!.on("message", async ({ id, request }: { id: number; request: TaskRea
     }
     parentPort!.postMessage({ id, value });
     if (request.kind === "list" || request.kind === "warm") warmRequests();
+    if (request.kind === "warm") void index.list([]).catch(() => {});
   } catch (error) {
     parentPort!.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
   } finally {

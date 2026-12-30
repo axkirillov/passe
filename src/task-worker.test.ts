@@ -70,7 +70,9 @@ try {
   assert.equal(texts.length, 1);
   assert.match(texts[0].text, /Read everything off the main thread/);
   await assert.rejects(reader.read({ kind: "texts", ids: ["../x"] }), /Invalid log text request/, "a bad request fails inside the worker, not the worker");
-  console.log("ok   task worker: page text reads");
+  assert.deepEqual(await reader.read({ kind: "matches", ids: [id], terms: ["everything", "absent"] }),
+    { hits: [[id], []], unreadable: 0 });
+  console.log("ok   task worker: page text and search results");
 
   const requests = await reader.read({ kind: "requests", ids: [id] });
   assert.deepEqual(requests, { [id]: "A task request\nThe human wrote this back.\nA task request" }, "relay titles and replies filed under the task are joined");

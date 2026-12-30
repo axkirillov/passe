@@ -1036,7 +1036,12 @@ function main() {
     });
     ipcMain.on("worktrees:close", (_event, back: unknown) => endPrune(back !== false));
 
-    ipcMain.handle("logs:list", async () => listLogs());
+    ipcMain.handle("logs:list", (_event, refresh: unknown) => listLogs(refresh === true));
+    ipcMain.handle("logs:matches", (_event, terms: unknown) => {
+      if (!browsing || !books || !taskReads) throw new Error("The task browser is closed.");
+      if (!Array.isArray(terms) || !terms.every(term => typeof term === "string" && term.length > 0)) throw new Error("Invalid search terms.");
+      return taskReads.read({ kind: "matches", ids: books.map(book => book.id), terms });
+    });
     ipcMain.handle("logs:texts", async (_event, ids: unknown) => {
       if (!browsing || !taskReads || !Array.isArray(ids) || ids.length > 16 ||
           !ids.every(id => validLogId(id) && books?.some(book => book.id === id))) throw new Error("Those tasks are not in the current list.");
@@ -3216,11 +3221,11 @@ function main() {
     return await taskReads?.read({ kind: "detail", task: drawn.id, sessions: line?.sessions ?? [] }) ?? drawn;
   }
 
-  async function listLogs(): Promise<Log[]> {
+  async function listLogs(refresh: boolean): Promise<Log[]> {
     const reader = taskReads;
     if (!browsing || !reader) throw new Error("The task browser is closed.");
     const request = ++booksRequest;
-    const found = await reader.read({ kind: "list", owners: line ? owners(line) : [] });
+    const found = await reader.read({ kind: "list", owners: line ? owners(line) : [], refresh });
     if (!browsing || request !== booksRequest) throw new Error("The task list changed.");
     books = found;
     return found;

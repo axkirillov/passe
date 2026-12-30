@@ -1,3 +1,4 @@
+import type { Stats } from "node:fs";
 import { lstat, readFile, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +9,7 @@ import { bookTitle, parse } from "./log-pages.ts";
 import { dir, idOf, summaryPath } from "./log.ts";
 import { worktreesRootIfSet } from "./worktree.ts";
 import { clip, heading, type Log, type Owner } from "./logs.ts";
-import { archivedDir, logAtDir, requestOf, roundDir, tasksHome } from "./paths.ts";
+import { archivedDir, logAtDir, requestFile, requestOf, roundDir, tasksHome } from "./paths.ts";
 
 export type LogText = { id: string; text: string; why?: string };
 
@@ -71,15 +72,20 @@ export function logId(id: unknown): id is string {
   return typeof id === "string" && !!id && id !== "." && id !== ".." && !/[/\\\\\0]/.test(id);
 }
 
-export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?: string): Promise<Log[]> {
+type Inspect = (path: string) => Promise<Stats | undefined>;
+export type LogMemo = <T>(path: string, load: (inspect: Inspect) => Promise<T>) => Promise<T>;
+
+export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?: string, memo?: LogMemo): Promise<Log[]> {
   if (only !== undefined && !logId(only)) throw new Error("Invalid task ID.");
   const read = reading(signal);
+  const remember: LogMemo = memo ?? ((_path, load) => load(read.info));
   const ids = await read.names(tasksHome());
   const bindings = new Map<string, Promise<string | undefined>>();
   const binding = (id: string) => {
     let value = bindings.get(id);
     if (!value) {
-      value = read.softText(join(roundDir(id), "worktree")).then(text => text?.trim() || undefined);
+      const path = join(roundDir(id), "worktree");
+      value = remember(path, async () => (await read.softText(path))?.trim() || undefined);
       bindings.set(id, value);
     }
     return value;
@@ -105,10 +111,15 @@ export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?:
   }
   const archived = new Map<string, { archived?: true; binnedAt?: number }>();
   const records = await concurrent((await read.names(archivedDir())).filter(name => name.endsWith(".json")), signal, async name => {
-    const text = await read.softText(join(archivedDir(), name));
-    if (text === undefined) return undefined;
-    try { return keepingOf(JSON.parse(text)); }
-    catch (error) { throw new Error(`Could not read archived task ${name}: ${String(error)}`); }
+    const path = join(archivedDir(), name);
+    return remember(path, async () => {
+      const text = await read.softText(path);
+      if (text === undefined) return undefined;
+      try {
+        const record = keepingOf(JSON.parse(text));
+        return record && { log: record.log, binned: record.binned, archivedAt: record.archivedAt };
+      } catch (error) { throw new Error(`Could not read archived task ${name}: ${String(error)}`); }
+    });
   });
   for (const record of records) {
     const id = record?.log ? idOf(record.log) : null;
@@ -119,39 +130,48 @@ export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?:
     archived.set(id, kept);
   }
   const found = await concurrent(only ? [only] : ids, signal, async id => {
-    if (!(await read.directory(dir(id)))) return undefined;
-    const summary = await read.softText(summaryPath(id));
-    const summaryInfo = await read.info(summaryPath(id));
-    let paths = parse(summary ?? "").map(logPage => join(dir(id), logPage.href));
-    async function partsOf(paths: string[]) {
-      const parts: { path: string; writtenAt: number }[] = [];
-      for (const path of paths) {
-        const info = await read.info(path);
-        if (info?.isFile()) parts.push({ path, writtenAt: info.mtimeMs });
+    const book = await remember(dir(id), async inspect => {
+      if (!(await read.directory(dir(id)))) return undefined;
+      const summaryInfo = await inspect(summaryPath(id));
+      const summary = await read.softText(summaryPath(id));
+      let paths = parse(summary ?? "").map(logPage => join(dir(id), logPage.href));
+      async function partsOf(paths: string[]) {
+        const parts: { path: string; writtenAt: number }[] = [];
+        for (const path of paths) {
+          const info = await inspect(path);
+          if (info?.isFile()) parts.push({ path, writtenAt: info.mtimeMs });
+        }
+        return parts;
       }
-      return parts;
-    }
-    let parts = await partsOf(paths);
-    if (!parts.length) {
-      paths = (await read.names(dir(id))).filter(name => name.endsWith(".md") && name !== "SUMMARY.md").sort().map(name => join(dir(id), name));
-      parts = await partsOf(paths);
-    }
-    if (!parts.length) parts = await partsOf([requestOf(id)]);
-    if (!parts.length) return undefined;
-    let title = bookTitle(summary ?? "");
-    if (title) title = clip(title);
-    else for (const part of parts) {
-      title = heading(await read.softText(part.path) ?? "");
-      if (title) break;
-    }
+      let parts = await partsOf(paths);
+      if (!parts.length) {
+        paths = (await read.names(dir(id))).filter(name => name.endsWith(".md") && name !== "SUMMARY.md").sort().map(name => join(dir(id), name));
+        parts = await partsOf(paths);
+      }
+      if (!parts.length) {
+        await inspect(requestFile(id));
+        parts = await partsOf([requestOf(id)]);
+      }
+      if (!parts.length) return undefined;
+      let title = bookTitle(summary ?? "");
+      if (title) title = clip(title);
+      else for (const part of parts) {
+        title = heading(await read.softText(part.path) ?? "");
+        if (title) break;
+      }
+      return {
+        entry: parts[0].path, parts: parts.length, title,
+        writtenAt: Math.max(summaryInfo?.mtimeMs ?? 0, ...parts.map(part => part.writtenAt)),
+      };
+    });
+    if (!book) return undefined;
     const owner = owners.get(id);
     const at = owner?.task ?? await binding(id);
     return {
-      id, path: dir(id), entry: parts[0].path, parts: parts.length, title,
+      id, path: dir(id), ...book, text: "",
       task: at ? name(at) : undefined, cwd: at,
       gone: at && !(await read.directory(at)) ? true : undefined,
       session: owner?.sessionId, ...archived.get(id),
-      writtenAt: Math.max(summaryInfo?.mtimeMs ?? 0, ...parts.map(part => part.writtenAt)), text: "",
     } satisfies Log;
   });
   const books: Log[] = found.filter((book): book is NonNullable<typeof book> => !!book);

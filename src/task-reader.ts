@@ -1,5 +1,6 @@
 import type { Worker } from "node:worker_threads";
 import type { Log, Owner } from "./logs.ts";
+import type { LogMatches } from "./task-index.ts";
 import type { LogText } from "./log-browser.ts";
 import type { Session } from "./line.ts";
 import type { TaskHistory } from "./task-history.ts";
@@ -7,7 +8,8 @@ import type { Usage } from "./task-usage.ts";
 import { workerRequests } from "./worker-requests.ts";
 
 export type TaskRead =
-  | { kind: "list"; owners: Owner[]; only?: string }
+  | { kind: "list"; owners: Owner[]; only?: string; refresh?: boolean }
+  | { kind: "matches"; ids: string[]; terms: string[] }
   | { kind: "texts"; ids: string[] }
   | { kind: "detail"; task: string; sessions: Session[] }
   | { kind: "requests"; ids: string[] }
@@ -16,6 +18,7 @@ export type TaskRead =
 export type TaskReads = {
   list: Log[];
   texts: LogText[];
+  matches: LogMatches;
   requests: Record<string, string>;
   detail: TaskHistory;
   usage: Usage;
