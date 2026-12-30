@@ -91,10 +91,15 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
     return entry;
   }
 
+  function selectSection(next: Section) {
+    section = next;
+    detail.querySelectorAll(".task-current").forEach(row => row.toggleAttribute("data-hidden", next === "Conversations"));
+    return record!.select(next);
+  }
+
   function choose(next: Section) {
     if (asking || !record) return;
-    section = next;
-    const panel = record.select(next);
+    const panel = selectSection(next);
     const shown = shownItems();
     const first = shown.findIndex(entry => panel.contains(entry.el));
     if (first >= 0) return land(first);
@@ -315,10 +320,9 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
       detail.replaceChildren(head);
       item(log, "open log", () => void action(() => passe.tasks.log(id)));
       const names = sessionNames(sessions);
-      let landing = 0;
+      let landing: Item | undefined;
       for (const session of sessions) {
         if (!session.schedule) continue;
-        if (!landing) landing = items.length;
         const row = div("task-schedule");
         const label = text("span", session.schedule.label, "schedule-label");
         const reason = div("schedule-reason");
@@ -332,7 +336,8 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
         controls.append(wake, park);
         row.append(reason, controls);
         detail.append(row);
-        item(wake, "Wake now", () => void runConversationAction(() => passe.tasks.wake(session.agent, session.sessionId)));
+        const wakeItem = item(wake, "Wake now", () => void runConversationAction(() => passe.tasks.wake(session.agent, session.sessionId)));
+        landing ??= wakeItem;
         item(park, "Park it", () => void runConversationAction(() => passe.tasks.park(session.agent, session.sessionId), true));
       }
       if (!sessions.some(session => session.address || session.schedule || (session.archived && !session.binned)) && sessions.some(session => session.worktrees.length)) {
@@ -340,10 +345,10 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
         again.dataset.claim = "accent";
         again.append(text("span", "reopen this task", "reopen-title"), text("span", "a new session in its worktree, put back if it is gone", "muted"));
         detail.append(again);
-        landing = items.length;
-        item(again, "reopen", () => ask("reopening", id, again, book.title ?? id));
+        landing = item(again, "reopen", () => ask("reopening", id, again, book.title ?? id));
       }
 
+      let preferred: Session | undefined;
       if (!landing && sessions.length) {
         const live = sessions.filter(session => session.address);
         const archived = sessions.filter(session => session.archived && !session.binned);
@@ -357,7 +362,7 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
           detail.append(row);
           const open = conversationAction(session, row);
           if (open) {
-            if (!landing) landing = items.length;
+            preferred ??= session;
             const control = button(open.label, "button");
             row.append(control);
             item(control, open.label, open.run);
@@ -407,7 +412,8 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
         if (open) {
           const control = button(open.label, "action opens");
           controls.append(control);
-          item(control, open.label, open.run, forget);
+          const entry = item(control, open.label, open.run, forget);
+          if (session === preferred) landing = entry;
         }
         if (session.pr) {
           const pr = button(`#${session.pr.number}`, "action ref");
@@ -452,11 +458,10 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
       }
       replies.append(requestList);
       if (requests.length) replies.append(text("p", "Requests are matched by worktree and conversation dates. Older tasks may miss some.", "muted footnote"));
-      section = initial;
-      record.select(initial);
       if (initial === "Conversations") {
-        land(landing);
         detail.scrollTop = 0;
+        selectSection(initial);
+        land(landing ? shownItems().indexOf(landing) : 0);
       } else choose(initial);
     } catch (reason) {
       if (request !== generation) return;

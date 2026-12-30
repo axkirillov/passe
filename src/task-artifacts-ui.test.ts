@@ -67,6 +67,7 @@ app.whenReady().then(async () => {
   const visible = () => run("[...document.querySelectorAll('.artifact')].filter(el => !el.closest('[data-hidden]')).map(el => el.querySelector('.artifact-name').textContent)");
   const selected = () => run("document.querySelector('#task-detail .row[data-on]')?.className");
   const label = () => run("document.getElementById('open-key').textContent");
+  const conversationActions = () => run("Array.from(document.querySelectorAll('.task-current button, .conversation .opens')).filter(el => el.checkVisibility() && el.textContent === 'go to conversation').map(el => el.closest('.conversation') ? 'row' : 'summary')");
   const click = selector => run('document.querySelector(' + JSON.stringify(selector) + ').click()');
   const reopen = async count => {
     await run('window.artifactCount = ' + count + '; window.openTasks()');
@@ -78,8 +79,15 @@ app.whenReady().then(async () => {
 
   for (const count of [0, 1, 3]) {
     await reopen(count);
+    assert.deepEqual(await conversationActions(), ["row"]);
+    assert.match(await selected(), /opens/);
+    await key("ArrowUp");
+    assert.equal(await label(), "open log");
+    await key("ArrowDown");
+    assert.equal(await label(), "go to conversation");
     assert.equal((await visible()).length, 0);
     await key("Tab");
+    assert.deepEqual(await conversationActions(), ["summary"]);
     assert.equal((await visible()).length, count);
     assert.equal(await run("document.querySelector('.artifact-toggle')"), null);
     assert.equal(await run("document.querySelectorAll('.artifacts').length"), count ? 1 : 0);
@@ -88,6 +96,7 @@ app.whenReady().then(async () => {
       assert.equal(await run("document.getElementById('open-key').parentElement.hasAttribute('data-hidden')"), true);
     }
     await key("Tab", { shiftKey: true });
+    assert.deepEqual(await conversationActions(), ["row"]);
     assert.match(await selected(), /opens/);
     assert.equal(await label(), "go to conversation");
   }

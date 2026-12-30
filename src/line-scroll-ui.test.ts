@@ -42,7 +42,11 @@ app.whenReady().then(async () => {
   const at = await run("offset('row-20')");
   assert.ok(Math.abs(at + 8) <= 1, 'row 20 starts partly above the viewport');
   const stays = async (key, before) => assert.ok(Math.abs(await run('offset(' + JSON.stringify(key) + ')') - before) <= 1, key + ' moved during refresh');
-  await run('refresh(rows, 1000)');
+  await run("list.querySelector('[data-parked=row-21] time').focus(); refresh(rows, 1000)");
+  assert.equal(await run('document.activeElement.dateTime'), await run('new Date(now).toISOString()'));
+  assert.equal(await run('document.activeElement.textContent'), '1s');
+  assert.equal(await run('document.activeElement.closest("[data-parked]").dataset.parked'), 'row-21');
+  assert.ok(await run('document.activeElement.getAttribute("aria-label")'));
   await stays('row-20', at);
   await run(\`rows[3].waitStalled = 'no check for 3m'; refresh([waiting('new'), ...rows], 2000)\`);
   assert.equal(await run("list.querySelector('[data-parked=row-3] .stalled') !== null"), true);

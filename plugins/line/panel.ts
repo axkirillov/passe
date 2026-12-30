@@ -1,4 +1,5 @@
 import { ago, rig } from "../../ui/src/say.ts";
+import { relativeTime } from "../../ui/src/relative-time.ts";
 import { createLineMenu } from "./menu.ts";
 import { profile } from "../../src/harness-models.ts";
 import { makerMark, makerOf, harnessMark } from "./maker.ts";
@@ -284,6 +285,8 @@ export const mount: LinePanelMount = (element, api) => {
   }
 
   function render(line: Line) {
+    const active = document.activeElement;
+    const focusedAge = active?.tagName === "TIME" ? active.closest<HTMLElement>("[data-nav-key]")?.dataset.navKey : undefined;
     last = line;
     useGroups(line.groups ?? []);
     if (filters.configure(line.lineFilters ?? [])) {
@@ -335,6 +338,10 @@ export const mount: LinePanelMount = (element, api) => {
     empty.textContent = emptyMessage(line);
     list.replaceChildren(...next.values());
     applyKeys();
+    if (focusedAge) {
+      const owner = plate?.dataset.navKey === focusedAge ? plate : next.get(focusedAge);
+      owner?.querySelector("time")?.focus({ preventScroll: true });
+    }
     if (anchor) {
       const offset = anchor.row.getBoundingClientRect().top - list.getBoundingClientRect().top;
       const shift = offset - anchor.offset;
@@ -362,7 +369,9 @@ export const mount: LinePanelMount = (element, api) => {
       rows.get(key)!.setAttribute("data-screen", "");
       return;
     }
-    return row(session, line.scannedAt, sender.label);
+    const plate = row(session, line.scannedAt, sender.label);
+    plate.dataset.navKey = key;
+    return plate;
   }
 
   function unknownPlate(label: string, task?: string): HTMLElement {
@@ -401,7 +410,7 @@ export const mount: LinePanelMount = (element, api) => {
     const maker = makerOf(session.model, session.provider, session.agent);
     if (maker) top.append(makerMark(maker));
     top.append(what);
-    if (session.since !== undefined) top.append(span(ago(now - session.since), "age"));
+    if (session.since !== undefined) top.append(relativeTime(session.since, now).element);
 
     const meta = document.createElement("div");
     meta.className = "meta";
@@ -540,7 +549,7 @@ export const mount: LinePanelMount = (element, api) => {
     const maker = makerOf(one.model, one.provider, one.agent);
     if (maker) top.append(makerMark(maker));
     top.append(span(one.worktree, "what"));
-    if (one.parkedAt !== undefined) top.append(span(ago(now - one.parkedAt), "age"));
+    if (one.parkedAt !== undefined) top.append(relativeTime(one.parkedAt, now).element);
     body.append(top);
 
     const meta = document.createElement("div");
@@ -609,7 +618,7 @@ export const mount: LinePanelMount = (element, api) => {
     const what = span(expo.expo?.task ?? expo.worktree, "what");
     what.title = expo.expo?.dir ?? expo.cwd;
     top.append(what);
-    if (expo.since !== undefined) top.append(span(ago(now - expo.since), "age"));
+    if (expo.since !== undefined) top.append(relativeTime(expo.since, now).element);
     body.append(top);
     body.append(span(expo.expo?.unrouted ? "not routed — see failed.md" : expo.detail, "detail"));
     el.append(body);
@@ -639,7 +648,7 @@ export const mount: LinePanelMount = (element, api) => {
     const maker = makerOf(gone.model, gone.provider, gone.agent);
     if (maker) top.append(makerMark(maker));
     top.append(span(gone.worktree, "what"));
-    top.append(span(ago(now - gone.seenAt), "age"));
+    top.append(relativeTime(gone.seenAt, now).element);
     body.append(top);
     if (gone.repo) {
       const meta = document.createElement("div");
