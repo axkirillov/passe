@@ -14,13 +14,13 @@ const css = `
 .attention .activity-icon { color: var(--needs); }
 .activity-item-heading:not(:has(.activity-dismiss)) { padding-right: 26px; }
 .activity-title { flex: 1; min-width: 0; color: var(--title); font-weight: 600; overflow-wrap: anywhere; }
-.activity-time { margin-left: auto; white-space: nowrap; color: var(--dim); font-size: var(--small); }
 .activity-heading .action::first-letter { text-transform: uppercase; }
 .activity-panel .activity-dismiss { flex: none; margin: -2px -4px -2px 0; width: 22px; font-size: 16px; line-height: 22px; border-radius: var(--radius-control); }
 @media (max-width: 280px) {
   .activity-item-heading { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 8px; }
   .activity-item-heading:not(:has(.activity-dismiss)) { padding-right: 0; }
-  .activity-time { grid-column: 2; grid-row: 2; margin-left: 0; }
+  .activity-item-heading .age { grid-column: 2; grid-row: 2; margin-left: 0; justify-self: start; }
+  .activity-item-heading .age::after { left: anchor(left); right: auto; }
   .activity-panel .activity-dismiss { grid-column: 3; grid-row: 1; }
 }
 .activity-panel .activity-dismiss:hover { color: var(--title); background: var(--hover); text-decoration: none; }
@@ -48,7 +48,9 @@ const heldMs = 2_000;
 
 export type ActivityOptions = { tabbed?: boolean; onCount?: (live: number) => void; onDismiss?: (item: Activity) => void; go?: (pane: string) => void };
 
-export function createActivity({ store, stableError }: Pick<PanelApi["activity"], "store" | "stableError">, host: HTMLElement, now: () => number = Date.now, fix?: (items: Activity[]) => void, act?: (item: Activity, secondary: boolean) => void, options: ActivityOptions = {}) {
+type ActivityApi = Pick<PanelApi, "relativeTime"> & { activity: Pick<PanelApi["activity"], "store" | "stableError"> };
+
+export function createActivity({ activity: { store, stableError }, relativeTime }: ActivityApi, host: HTMLElement, now: () => number = Date.now, fix?: (items: Activity[]) => void, act?: (item: Activity, secondary: boolean) => void, options: ActivityOptions = {}) {
   const fixing = new Map<string, number>();
   const pressed = new Map<string, { secondary: boolean; at: number }>();
   let heldAt: number | undefined;
@@ -60,6 +62,7 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
   let collapsed = false;
   let sequence = 0;
   let signature = "";
+  const ages: ((now: number) => void)[] = [];
   const announcer = document.createElement("div");
   announcer.className = "activity-announcer";
   announcer.setAttribute("role", "status");
@@ -106,7 +109,7 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
     const icon = span(glyph, "activity-icon");
     icon.setAttribute("aria-label", item.worker ? "Being worked on" : { running: "running", success: "success", attention: "Needs attention", offer: "Available", standing: "Standing", tracked: "Tracked" }[item.state]);
     header.append(icon, span(item.title, "activity-title"));
-    header.append(span(timeOf(item), "activity-time"));
+    header.append(timeOf(item));
     if (item.state !== "running" && item.state !== "standing" && item.state !== "tracked" && !item.dismissed) {
       const dismiss = button(`Dismiss ${item.title}`, `dismiss:${item.id}`, () => { store.dismiss(item.id); options.onDismiss?.(item); }, "×");
       dismiss.className = "activity-dismiss action soft";
@@ -180,11 +183,11 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
     return actions;
   }
 
-  function timeOf(item: Activity): string {
-    const elapsed = Math.max(0, Math.floor((now() - item.startedAt) / 1000));
-    return item.state === "running"
-      ? elapsed < 60 ? `${elapsed}s` : `${Math.floor(elapsed / 60)}m ${elapsed % 60}s`
-      : new Date(item.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  function timeOf(item: Activity) {
+    const { element, update } = relativeTime(item.state === "running" ? item.startedAt : item.updatedAt, now());
+    element.dataset.activityControl = `time:${item.id}`;
+    ages.push(update);
+    return element;
   }
 
   function detailOf(id: string, text: string): HTMLElement[] {
@@ -236,7 +239,7 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
     const icon = span(worker ? "↻" : "!", "activity-icon");
     icon.setAttribute("aria-label", worker ? "Being worked on" : "Needs attention");
     const title = `${members.length} failures`;
-    header.append(icon, span(title, "activity-title"), span(timeOf(latest), "activity-time"));
+    header.append(icon, span(title, "activity-title"), timeOf(latest));
     if (members.every(item => !item.dismissed)) {
       const dismiss = button(`Dismiss ${title}`, `dismiss:${latest.id}`, () => {
         for (const item of members) {
@@ -300,9 +303,14 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
     const live = standingFirst(store.live());
     const running = recent.filter(item => item.state === "running").length;
     const attention = recent.filter(item => item.state === "attention" && !item.dismissed).length;
-    const stamp = JSON.stringify([actionLabel, recent, live.map(item => item.id), [...fixing.entries()], [...pressed.entries()], [...opened], history, attentionOnly, collapsed, running ? Math.floor(now() / 1000) : 0]);
-    if (stamp === signature) return;
+    const stamp = JSON.stringify([actionLabel, recent, live.map(item => item.id), [...fixing.entries()], [...pressed.entries()], [...opened], history, attentionOnly, collapsed]);
+    if (stamp === signature) {
+      const current = now();
+      for (const update of ages) update(current);
+      return;
+    }
     signature = stamp;
+    ages.length = 0;
     const focused = document.activeElement instanceof HTMLElement && host.contains(document.activeElement)
       ? document.activeElement.dataset.activityControl : undefined;
     const scroll = host.scrollTop;
@@ -353,7 +361,7 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
     }
     host.scrollTop = scroll;
     if (focused) {
-      const replacement = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(el => el.dataset.activityControl === focused);
+      const replacement = Array.from(host.querySelectorAll<HTMLElement>("button, time")).find(el => el.dataset.activityControl === focused);
       (replacement ?? heading.querySelector("button"))?.focus({ preventScroll: true });
     }
   }
@@ -396,7 +404,7 @@ export function createActivity({ store, stableError }: Pick<PanelApi["activity"]
 export const mount: PanelMount = (element, api) => {
   api.style(css);
   element.classList.add("activity-panel");
-  const activity = createActivity(api.activity, element, Date.now, (items) =>
+  const activity = createActivity(api, element, Date.now, (items) =>
     api.activity.act(items.map((item) => ({
       title: item.title, detail: item.detail ?? "", where: "Activity", item: item.id,
       ...(item.target ? { target: item.target } : {}),
