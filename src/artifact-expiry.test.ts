@@ -12,7 +12,8 @@ const { expireArtifacts, largeArtifactBytes } = await import("./artifact-expiry.
 const { start } = await import("./log.ts");
 const { ask } = await import("./parked.ts");
 const { artifactsDir, logDir } = await import("./paths.ts");
-const { createRecord } = await import("./session-record.ts");
+const { endReplacedParks } = await import("./parked-records.ts");
+const { changeState, createRecord, readRecord } = await import("./session-record.ts");
 const { endSession, rememberSession } = await import("./task-history.ts");
 
 const day = 24 * 60 * 60 * 1000;
@@ -53,6 +54,23 @@ try {
   const parked = task("parked");
   ask({ mode: "park", cwd: parked.session.cwd, worktree: "parked", agent: "claude", sessionId: parked.session.sessionId, pid: 30, log: parked.log });
 
+  const entry = { cause: "test", by: "window" } as const;
+  const stopRecord = (one: ReturnType<typeof task>) => {
+    const { id } = createRecord({ origin: "launched", agent: "claude", harnessId: one.session.sessionId, task: one.id, state: "live", run: { worktree: one.session.cwd, startedAt: old } }, entry, old);
+    for (const state of ["leaving", "parked"] as const) assert.ok(changeState(id, state, entry, {}, old).ok);
+    return { id };
+  };
+  const stillParked = stopRecord(parked);
+  const woken = task("woken");
+  const wokenRecord = stopRecord(woken);
+  const justWoken = task("just-woken");
+  const justWokenRecord = stopRecord(justWoken);
+  const heir = createRecord({ origin: "launched", agent: "claude", harnessId: "sid-heir", previous: justWokenRecord.id, state: "live", run: { worktree: justWoken.session.cwd, startedAt: now - day / 2 } }, entry, now);
+  assert.ok(changeState(heir.id, "ended", entry, {}, now).ok);
+  assert.deepEqual(await endReplacedParks(now), [wokenRecord.id]);
+  assert.deepEqual([stillParked, wokenRecord, justWokenRecord].map(({ id }) => readRecord(id)?.state), ["parked", "ended", "parked"]);
+  console.log("ok   a parked record ends a day after its session was replaced, and stays while the session is parked");
+
   const trashed: string[] = [];
   const dispose = async (path: string) => {
     trashed.push(path);
@@ -64,13 +82,13 @@ try {
 
   const swept = await expireArtifacts(30, dispose, now);
   assert.deepEqual(swept.failed, []);
-  assert.deepEqual(swept.gone.sort(), [`${finished.id}/capture.bin`, `${finished.id}/parts`]);
+  assert.deepEqual(swept.gone.sort(), [`${finished.id}/capture.bin`, `${finished.id}/parts`, `${woken.id}/capture.bin`]);
   assert.deepEqual(readdirSync(finished.folder).sort(), ["fresh.bin", "link.bin", "notes.md"]);
   assert.ok(existsSync(join(home, "elsewhere.bin")));
   assert.ok(existsSync(logDir(finished.id)));
   console.log("ok   large old artifacts of a finished task expire; small, new and linked files stay");
 
-  for (const kept of [recent, running, parked]) assert.ok(existsSync(join(kept.folder, "capture.bin")), kept.id);
+  for (const kept of [recent, running, parked, justWoken]) assert.ok(existsSync(join(kept.folder, "capture.bin")), kept.id);
   console.log("ok   recent, running and parked tasks keep their artifacts");
 
   const stuck = task("stuck");

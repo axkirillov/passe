@@ -44,12 +44,14 @@ export async function expireArtifacts(days: number, dispose: Dispose, now = Date
     const folder = artifactsDir(id);
     const names = await readdir(folder).catch(() => []);
     if (!names.length || !idleSince(id, cutoff)) continue;
+    let finished: boolean | undefined;
     for (const name of names) {
       const path = join(folder, name);
       try {
         const { bytes, newest } = await measure(path);
         if (bytes < largeArtifactBytes || newest >= cutoff) continue;
-        if (unfinishedTasks().has(id) || !idleSince(id, cutoff)) break;
+        finished ??= !unfinishedTasks().has(id);
+        if (!finished || !idleSince(id, cutoff)) break;
         await dispose(path);
         swept.gone.push(`${id}/${name}`);
       } catch (error) { swept.failed.push(`${id}/${name}: ${error instanceof Error ? error.message : String(error)}`); }
