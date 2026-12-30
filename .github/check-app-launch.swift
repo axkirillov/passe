@@ -3,7 +3,7 @@ import AppKit
 let app = URL(fileURLWithPath: CommandLine.arguments[1])
 let room = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 try FileManager.default.createDirectory(at: room, withIntermediateDirectories: true)
-let presence = room.appendingPathComponent("window.json")
+let presence = room.appendingPathComponent("task/window.json")
 
 func open(_ arguments: [String]) throws {
     let open = Process()
@@ -45,6 +45,7 @@ func windows(of app: NSRunningApplication) -> Set<Int> {
 try open(openPasse)
 let passe = wait("The bundle did not start Passe", for: holder)
 defer { passe.terminate() }
+precondition(passe.localizedName == "Passe", "macOS identifies Passe as \(passe.localizedName ?? "an unnamed app")")
 let original = wait("Passe did not show a window") { () -> Set<Int>? in
     let visible = windows(of: passe)
     return visible.isEmpty ? nil : visible
