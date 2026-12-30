@@ -127,7 +127,8 @@ Macchiato and produces an Activity item.
 [The theme loader](src/colours.ts) sets the palette and the browser colour scheme
 on `:root:root`. Saving the active theme updates the panes and the window background.
 Use the roles from the shared stylesheet and derive tints with `color-mix` so they follow
-the active palette. The maker marks for Claude, OpenAI and Gemini keep their own colours.
+the active palette. Claude and Gemini keep their own colours. The monochrome OpenAI mark
+switches between black and white with the theme so it stays visible on light panes.
 
 | Role | Palette | Use |
 | --- | --- | --- |

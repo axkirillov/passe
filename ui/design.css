@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --crust: #181926;
   --mantle: #1e2030;
   --base: #24273a;
@@ -40,7 +41,7 @@
   --parked: var(--teal);
   --wake: var(--lavender);
   --claude: #d97757;
-  --openai: #ffffff;
+  --openai: light-dark(#000000, #ffffff);
   --gemini: #4796e3;
 
   --deep: var(--crust);
