@@ -2,6 +2,7 @@
   "commands": {
     "palette": ["Cmd+P"]
   },
+  "typing": "search",
   "letters": {
     "tasks": "t",
     "artifacts": "a",

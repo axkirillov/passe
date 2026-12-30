@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { registryOf } from "./commands.ts";
 import { coreCommands, describedOnly } from "./core-commands.ts";
-import { commandOfLetter, paletteOf, paletteRows, plainPalette, type PluginPalette } from "./palette.ts";
+import { commandOfLetter, paletteOf, paletteRows, plainPalette, searchPalette, type PaletteTyping, type PluginPalette } from "./palette.ts";
 import { bundledPalette, commandSourcesIn, paletteProvider } from "./plugins.ts";
 
 const none = { plugins: [], problems: [] };
@@ -23,6 +23,37 @@ const shown = paletteRows(commands, paletteProvider(none));
   assert.equal(commandOfLetter("w", shown.rows)?.id, "worktrees");
   assert.equal(commandOfLetter("z", shown.rows), undefined);
   console.log("ok   a letter, shifted or not, runs its row, and a letter no row has runs nothing");
+}
+
+{
+  const rows = [
+    { id: "new-task", name: "New Task", says: "write a request and start a task" },
+    { id: "tasks", name: "Tasks", says: "requests and logs together", letter: "t" },
+    { id: "themes", name: "Themes…", says: "pick the window's colours", letter: "x" },
+    { id: "usage", name: "Token Usage…", says: "tokens and cost by task and model" },
+    { id: "settings", name: "Settings…", says: "passe's own settings" },
+  ];
+  const found = (query: string) => searchPalette(rows, query).map((r) => r.id);
+  assert.deepEqual(found(""), rows.map((r) => r.id));
+  assert.deepEqual(found("  "), rows.map((r) => r.id));
+  assert.deepEqual(found("t"), ["tasks", "themes", "usage", "new-task", "settings"]);
+  assert.deepEqual(found("X"), ["themes"], "a letter finds its row even when no word holds it");
+  assert.deepEqual(found("task"), ["tasks", "new-task", "usage"]);
+  assert.deepEqual(found("task new"), ["new-task"]);
+  assert.deepEqual(found("COST"), ["usage"]);
+  assert.deepEqual(found("token colours"), []);
+  console.log("ok   a search puts the row with that letter first, then names, then descriptions, and needs every word");
+}
+
+{
+  const typing = (say?: () => unknown) => paletteRows(commands, { name: "mine", palette: { rows: () => [{ id: "tasks" }], ...(say && { typing: say as () => PaletteTyping }) }, settings: undefined });
+  assert.equal(shown.typing, "search");
+  assert.deepEqual([typing().typing, typing().problems], ["search", []]);
+  assert.deepEqual([typing(() => "letters").typing, typing(() => "letters").problems], ["letters", []]);
+  assert.deepEqual([typing(() => "loud").typing, typing(() => "loud").problems], ["search", [`plugin mine: palette typing must be "search" or "letters".`]]);
+  const thrown = typing(() => { throw new Error("boom"); });
+  assert.deepEqual([thrown.typing, thrown.rows.length, thrown.problems], ["search", 1, ["plugin mine: palette typing failed: boom"]]);
+  console.log("ok   typing searches unless the plugin gives the keys to its letters, and a bad answer is said");
 }
 
 {
@@ -51,6 +82,7 @@ const shown = paletteRows(commands, paletteProvider(none));
 
 {
   assert.equal(paletteOf({}), "palette needs a rows function.");
+  assert.equal(paletteOf({ rows: () => [], typing: "letters" }), "palette typing must be a function.");
   assert.equal(paletteOf(bundledPalette.palette), bundledPalette.palette);
   console.log("ok   a palette export needs a rows function");
 }

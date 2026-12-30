@@ -102,7 +102,16 @@ try {
     const names = await ask("palette", "Array.from(document.querySelectorAll('.row')).map(e=>e.textContent)") as string[];
     return names?.some(name => name.startsWith("tTasks")) ? names : undefined;
   });
-  send("press t");
+  const paletteNames = "Array.from(document.querySelectorAll('.row')).map(row=>row.dataset.command)";
+  const search = (text: string) => ask("palette", `(() => { const find = document.getElementById('find'); find.value = ${JSON.stringify(text)}; find.dispatchEvent(new Event('input')); return document.activeElement.id; })()`);
+  assert.equal(await search("newest reader"), "find", "the search field has the keys when the palette opens");
+  assert.deepEqual(await ask("palette", paletteNames), ["artifacts"]);
+  await search("nothing is called this");
+  assert.deepEqual(await ask("palette", paletteNames), []);
+  assert.equal(await ask("palette", "document.getElementById('quiet').hasAttribute('data-hidden')"), false);
+  await search("t");
+  assert.equal((await ask("palette", paletteNames) as string[])[0], "tasks");
+  send("press ctrl+j");
   await until(value => value.browsing && !value.paletting);
   await wait(async () => await ask("logs", "document.getElementById('list').children.length") === 1 ? true : undefined);
   assert.equal(await ask("logs", "document.getElementById('browser-label').textContent"), "tasks");

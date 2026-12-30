@@ -1,4 +1,4 @@
-import type { PluginCommand, PluginPalette } from "passe/plugin-api";
+import type { PaletteTyping, PluginCommand, PluginPalette } from "passe/plugin-api";
 
 export const commands: PluginCommand[] = [
   {
@@ -22,5 +22,9 @@ export const palette: PluginPalette = {
   rows(all, settings) {
     const letters = lettersOf(settings);
     return all.filter(c => c.id !== "palette").map(c => ({ id: c.id, ...(letters[c.id] && { letter: letters[c.id] }) }));
+  },
+  typing(settings) {
+    const typing = settings && typeof settings === "object" ? (settings as { typing?: PaletteTyping }).typing : undefined;
+    return typing ?? "search";
   },
 };

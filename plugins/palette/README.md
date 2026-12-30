@@ -7,10 +7,20 @@ It registers one command, **Command Palette…**, which opens the palette. Its k
 `commands` in `plugin.json`: `["Cmd+P"]` (Cmd is ⌃⇧ off a Mac).
 
 The palette lists every registered command except its own, in the order passe registers them.
-`letters` in `plugin.json` maps a command ID to the letter that runs it inside the palette. A command
-with no entry has no letter and is reached with ↑↓ and ↩.
+Typing searches the names and descriptions, ↑↓ moves through the matches and ↩ runs the highlighted
+one.
 
-To change the letters or the key, install a copy and edit its `plugin.json`:
+`letters` in `plugin.json` maps a command ID to its letter. Typing that letter on its own puts the
+command first, so `t` ↩ runs Tasks.
+
+`typing` in `plugin.json` says what a letter does when the palette opens:
+
+| `typing` | What a letter does |
+|---|---|
+| `"search"` (default) | Types into the search |
+| `"letters"` | Runs its command at once; `/` opens the search |
+
+To change the letters, the typing or the key, install a copy and edit its `plugin.json`:
 
 ```sh
 passe plugin install axkirillov/passe/plugins/palette

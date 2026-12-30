@@ -99,7 +99,7 @@ lists them all:
 | `doneHistory` | `DoneHistory` | records and lists finished work for the Done tab | one |
 | `composeCard` | `PluginComposeCard` | an HTML page that replaces the ⌘N card | one |
 | `commands` | `PluginCommand[]` | named actions for the ⌘P palette and the Task menu; `run(passe)` may return `{ ok: false, why }` | any number |
-| `palette` | `PluginPalette` | `rows(commands, settings)` picks and orders the palette's rows and gives each a letter; replaces the bundled palette | one |
+| `palette` | `PluginPalette` | `rows(commands, settings)` picks and orders the palette's rows and gives each a letter; optional `typing(settings)` returns `"search"` (default) or `"letters"`, which runs a command as soon as its letter is pressed; replaces the bundled palette | one |
 | `pane` | `PluginPane` | an HTML page in a pane beside the document; where it goes is the `pane` entry in `plugin.json` | one per plugin |
 | `panel` | `PluginPanel` | a tab in the left column, drawn by `panel.ts`; `serve` runs in passe and talks to it | one per ID; an installed one with `activity`, `inbox` or `done` replaces that default |
 | `checkSettings` | `SettingsCheck` | checks `plugin.json` beyond what `settings.schema.json` can say; returns a list of problems | one per plugin |
@@ -154,7 +154,7 @@ there is what passe would report. Then it calls each export with sample input an
 comes back. It opens the card, reads `face()` and presses each enabled button on a fresh card. It
 runs `cli.run(["--help"])`, every Activity hook, the line hooks, `usage`, `inboxSource` against an
 empty inbox and `doneHistory` against the empty task home. It lists `commands` with their keys
-without running them, and calls `palette.rows` with sample commands and `plugin.json`. For a `pane` it reports the side, order and width it
+without running them, and calls `palette.rows` and `palette.typing` with sample commands and `plugin.json`. For a `pane` it reports the side, order and width it
 read from `plugin.json`; a missing page or a bad `pane` entry is a loader `FAIL`. For a `panel` it
 strips `panel.ts`, fails it if anything but `import type` is left or `mount` is missing, and sends
 `serve` a sample message. With a

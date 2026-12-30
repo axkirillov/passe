@@ -18,6 +18,8 @@
       <span class="label">command palette</span>
       <span class="total" id="total"></span>
     </div>
+    <input id="find" type="text" spellcheck="false" autocomplete="off" aria-label="search commands" placeholder="a command, or what it does" data-hidden>
+    <div id="quiet" class="quiet" data-hidden>no command matches that.</div>
     <div id="list"></div>
     <div id="trouble" class="trouble" data-hidden></div>
     <button id="fix" class="fix" type="button">fix</button>
@@ -25,7 +27,8 @@
       <span class="spacer">back <kbd>esc</kbd></span>
     </div>
     <div class="keys" id="keys">
-      <span>run <kbd id="letters"></kbd> or <kbd>↩</kbd></span>
+      <span>run <span id="instant" data-hidden><kbd id="letters"></kbd> or </span><kbd>↩</kbd></span>
+      <span id="slash" data-hidden>search <kbd>/</kbd></span>
       <span>move <kbd>↑↓</kbd></span>
       <span class="spacer"></span>
       <span>close <kbd>esc</kbd></span>
