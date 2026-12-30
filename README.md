@@ -58,7 +58,7 @@ to say about the log and decides what pages a new log starts with. Both are opti
 handoff plugin, `passe handoff` refuses, a model change that needs a handoff refuses, and there is
 no context-full reminder; a first session gets the request's text, and a wake or reopen gets
 passe's own note. Passe builds the transcript list from the task's history, not from the text of
-an earlier message.
+an earlier message. The default handoff plugin flags unreadable entries by position and asks the receiving session to check again in its own environment.
 
 The calling agent is identified through its process ancestors. Passe carries the task,
 log, transcript chain, harness, and selected launch flags. A successor must appear in its
@@ -1052,7 +1052,8 @@ passe inbox start <id>            # start it as a task, as ⌘I's Start does
 
 `start` starts the item as a new task and takes it out of the inbox. With the Jira source installed, it also withdraws the matching mirrored item. An item
 with a front matter `type` that names a workflow starts on that workflow; any other item starts on your
-Claude model pick, without a workflow. If the task does not begin, the item stays.
+Claude model pick, without a workflow. The CLI and window reserve the saved item during launch. If the task does not begin, the item stays.
+If the launch result is uncertain, check the accepted task directory before retrying.
 
 ### Optional Jira inbox source
 
@@ -1080,8 +1081,12 @@ https://example.atlassian.net/browse/PROJ-120
   exactly what the sync wrote.
 - **Nothing is added twice.** `~/.passe/jira-inbox.json` records, per ticket key, the item passe
   made for it. An item you removed or started does not come back while the ticket stays on the list.
-- **A ticket that leaves the list takes its item away**: moved to In Progress or In Review, Done, or
-  assigned to someone else. It drops out of the record, so assigned to you again later, it comes back.
+- **When a ticket leaves the list**, the plugin removes its unedited mirror. By default an edited
+  item stays as an independent note, including when another request starts the ticket. Set
+  `keepEdited` to `false` in the Jira inbox plugin settings to remove edited mirrors too.
+  Starting the saved item itself consumes it on success.
+- **An incomplete query leaves the inbox alone.** If Jira promises another page and omits or
+  repeats its cursor, the plugin stops before changing the inbox or ledger.
 - **Starting a task leaves the ticket where it is.** A workflow tells the agent to run
   `jira-move <key> in-progress` first.
 - **An item you typed yourself** that names a ticket is left alone: not duplicated while the ticket

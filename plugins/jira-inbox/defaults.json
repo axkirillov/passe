@@ -1,4 +1,5 @@
 {
+  "keepEdited": true,
   "everySeconds": 300,
   "site": "",
   "jql": "assignee = currentUser() AND statusCategory != Done AND status NOT IN (\"In Progress\", \"In Review\") ORDER BY updated DESC",

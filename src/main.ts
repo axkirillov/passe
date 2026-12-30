@@ -40,10 +40,10 @@ import { uiFile, uiScheme } from "./ui-scheme.ts";
 import { doneTarget, endTargetOf, sameTarget } from "./done-target.ts";
 import { doneItems, type DoneHistory } from "./done.ts";
 import type { DoneItem } from "./done-item.ts";
-import { add as addToInbox, edit as editInInbox, list as inboxList, read as inboxItem, remove as removeFromInbox } from "./inbox.ts";
+import { add as addToInbox, edit as editInInbox, list as inboxList, read as inboxItem, reserveItem, remove as removeFromInbox } from "./inbox.ts";
 import { ticketIn } from "./inbox-item.ts";
 import { inboxChecks, inboxContext, orderedInbox, reportSourceError, sourceCache, type Sources } from "./inbox-sources.ts";
-import { takeFromInbox } from "./inbox-take.ts";
+import { finishInboxLaunch } from "./inbox-take.ts";
 
 import { closesLog } from "./close.ts";
 import { dismissOf } from "./dismiss.ts";
@@ -917,14 +917,27 @@ function main() {
         return { ok: true, dir: "" };
       }
       const sources = await loadInboxSources();
-      const accepted = await acceptComposition(text, askedWorkflow ? { workflow: askedWorkflow } : agent, submission, pictures);
-      if (!accepted.ok) return accepted;
-      const { changed } = takeFromInbox(text, typeof fromInbox === "string" ? fromInbox : undefined, undefined, sources);
-      if (changed) sendInbox();
+      let reservation: ReturnType<typeof reserveItem> | undefined;
+      try {
+        if (typeof fromInbox === "string") reservation = reserveItem(fromInbox);
+      } catch (error) { return { ok: false, why: String(error) }; }
+      const accepted = await acceptComposition(text, askedWorkflow ? { workflow: askedWorkflow } : agent, submission, pictures)
+        .catch(error => { reservation?.release(); throw error; });
+      if (!accepted.ok) {
+        reservation?.release();
+        return accepted;
+      }
       endCompose();
       void lifecycle.start(accepted).then(result => {
-        if (!result.ok) postFailure(accepted.dir, "A task did not start");
-      }, error => post({ id: `launch:${accepted.dir}`, state: "attention", title: "Task launch could not be confirmed", target: tilde(accepted.dir), detail: `${String(error)} The request was kept; no second launch was attempted.` }));
+        try {
+          const { changed } = finishInboxLaunch(result.ok, text, reservation, undefined, sources);
+          if (!result.ok) return postFailure(accepted.dir, "A task did not start");
+          if (changed) sendInbox();
+        } catch (error) {
+          post({ id: `inbox:${accepted.dir}`, state: "attention", title: "Task started but the inbox could not be updated", target: tilde(accepted.dir), detail: String(error) });
+        }
+      }, error => post({ id: `launch:${accepted.dir}`, state: "attention", title: "Task launch could not be confirmed", target: tilde(accepted.dir), detail: `${String(error)} Check ${accepted.dir} before retrying. The request was kept; no second launch was attempted.` }))
+        .finally(() => reservation?.release());
       return { ok: true, dir: accepted.dir };
     });
     ipcMain.handle("compose:suggestWorkflow", async (_event, text: unknown) =>

@@ -225,7 +225,7 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
     if (args[0] === "inbox") {
       const sources = args[1] === "start" ? sourcesIn(loaded) : [];
       const workflows = args[1] === "start" ? workflowChoices(workflowsIn(loaded), workflowsApi()) : [];
-      return inboxFromCli(args.slice(1), undefined, undefined, (text, take) => beginTask(text, take, workflows), sources);
+      return inboxFromCli(args.slice(1), undefined, undefined, text => beginTask(text, workflows), sources);
     }
     if (args[0] === "errors") return errorsFromCli(args.slice(1), taskHome(), () => {
       const session = caller();

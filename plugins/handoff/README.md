@@ -36,7 +36,7 @@ default in [defaults.json](defaults.json).
   "continue": ["passe handoff.", "Read {task} first; it is the original task."],
   "linkedSlack": "",
   "done": "When the task is finished, write why it is done into a markdown file and run `passe task done --message <file.md>` in the background.",
-  "transcripts": "Prior sessions transcript list (oldest→newest): {transcripts}.",
+  "transcripts": "Prior sessions transcript list (oldest→newest): {transcripts}. {availability} Check readability in this session and record any gaps in the task log if available. Continue with the readable history.",
   "note": "Message from the previous session (for context):\n{note}",
   "request": ["Stop the session and hand it over.", "{before}", "Write a short message for the next session to a markdown file: where you stopped and what comes next.", "Then run `passe handoff --message <file.md>` as your last action, and do nothing after it."]
 }
@@ -53,6 +53,7 @@ Placeholders:
 - `{task}`: the path of the task's `request.md`.
 - `{transcripts}`: the path of a JSON file listing every earlier transcript of the task, oldest
   first, as a quoted string. Passe builds it from the task's history.
+- `{availability}` reports unreadable entries by position, starting at one. The receiving session checks again because its filesystem may differ.
 - `{note}`: the previous session's message.
 - `{before}`: the log plugin's `beforeLeaving` sentence.
 

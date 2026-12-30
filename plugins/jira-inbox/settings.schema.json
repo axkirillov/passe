@@ -6,6 +6,7 @@
   "not": { "const": true },
   "additionalProperties": false,
   "properties": {
+    "keepEdited": { "type": "boolean", "description": "Keep edited items when Jira stops listing them or another request starts the ticket." },
     "everySeconds": { "description": "Seconds between syncs.", "type": "number", "minimum": 1 },
     "site": { "description": "The Jira site, such as example.atlassian.net.", "type": "string", "pattern": "\\S" },
     "jql": { "type": "string", "pattern": "\\S" },

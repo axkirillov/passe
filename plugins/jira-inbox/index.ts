@@ -53,7 +53,8 @@ export function jiraSource(run?: RunTwg, settings = settingsFor, now = Date.now)
     },
     take({ taskHome, inbox }: Context, text: string) {
       const key = keyOf(text);
-      return Boolean(key && settings(taskHome) && withdraw(key, inbox, join(taskHome, "jira-inbox.json")));
+      const config = settings(taskHome);
+      return Boolean(key && config && withdraw(key, inbox, join(taskHome, "jira-inbox.json"), config.keepEdited));
     },
   };
 }

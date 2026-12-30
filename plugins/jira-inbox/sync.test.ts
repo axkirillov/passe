@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { add, list, remove, type InboxItem } from "../../src/inbox.ts";
+import { add, edit, list, remove, type InboxItem } from "../../src/inbox.ts";
 import { inboxContext } from "../../src/inbox-sources.ts";
 import { assigned, itemText, plan, readKeys as readFirst, readLedger, readKeys as readSprint, startedKeys, syncInbox, withdraw, type Assigned } from "./sync.ts";
 import type { RunTwg } from "./twg.ts";
@@ -61,7 +61,7 @@ await rejects("an issue without a link or configured site is refused", () => ass
 {
   let asked = 0;
   const stuck: RunTwg = async () => { asked++; return JSON.stringify({ data: { issues: [issue("PROJ-11", "one")] }, pageInfo: { hasNextPage: true, nextCursor: "same" } }); };
-  check("a cursor that repeats ends the paging", (await assigned("x", stuck, site)).map((one) => one.key), ["PROJ-11"]);
+  await rejects("repeated cursors fail the query", () => assigned("x", stuck, site), /repeated a page cursor/);
   check("after two pages", asked, 2);
 }
 
@@ -115,7 +115,7 @@ let firsts: ReturnType<typeof issue>[] = [];
 let flags: typeof listed = [];
 const run: RunTwg = async (args) => JSON.stringify({ data: { issues: args.includes("flags") ? flags : args.includes("sprint") ? sprinted : args.includes("first") ? firsts : listed } });
 let started: string[] = [];
-const syncing = () => syncInbox({ jql: "x", flaggedJql: "flags", blockedFile, sprintJql: "sprint", firstJql: "first", started, run, site, inbox, file, sprintFile, firstFile, now });
+const syncing = (query = run, keepEdited = true) => syncInbox({ keepEdited, jql: "x", flaggedJql: "flags", blockedFile, sprintJql: "sprint", firstJql: "first", started, run: query, site, inbox, file, sprintFile, firstFile, now });
 const sync = async () => { const { added, removed, underway } = await syncing(); return { added, removed, underway }; };
 const titles = () => list(dir).map((item) => item.text.split("\n")[0]);
 try {
@@ -126,6 +126,12 @@ try {
   check("the most recently updated ticket is on top", titles(), ["PROJ-13 newest", "PROJ-12 middle", "PROJ-11 oldest"]);
   check("an item is the key, the summary and the link", list(dir)[0]!.text, `PROJ-13 newest\n${url("PROJ-13")}`);
   const ledger = JSON.parse(readFileSync(file, "utf8"));
+  const itemsBeforePartialSync = list(dir);
+  for (const nextCursor of ["same", undefined]) {
+    const partial = async () => JSON.stringify({ data: { issues: listed.slice(0, 1) }, pageInfo: { hasNextPage: true, nextCursor } });
+    await rejects("incomplete sync fails", () => syncing(partial), /page cursor/);
+    check("later pages survive", [list(dir), readLedger(file)], [itemsBeforePartialSync, ledger]);
+  }
   check("the ledger maps each key to the item made for it", Object.keys(ledger).sort(), ["PROJ-11", "PROJ-12", "PROJ-13"]);
   check("the ledger points at real items", list(dir).map((item) => item.id).sort(), Object.values(ledger).sort());
 
@@ -218,6 +224,24 @@ try {
   check("it now starts with the type in front matter", list(dir).find((item) => item.id === oldest)!.text, `---\ntype: Bug\n---\nPROJ-11 oldest\n${url("PROJ-11")}`);
   check("it keeps its place and is not marked as edited", [list(dir).find((item) => item.id === oldest)!.editedAt, list(dir).find((item) => item.id === oldest)!.addedAt < now + 100], [undefined, true]);
   check("it is marked once", (await syncing()).marked, []);
+
+  edit(oldest, "my notes", dir);
+  listed = [];
+  await syncing();
+  check("reassignment detaches edited items", [list(dir).find(item => item.id === oldest)?.text, readLedger(file)["PROJ-11"]], ["my notes", undefined]);
+  listed = [issue("PROJ-30", "fresh")];
+  await syncing();
+  const fresh = readLedger(file)["PROJ-30"]!;
+  edit(fresh, "personal notes", dir);
+  check("starting elsewhere detaches edited items", withdraw("PROJ-30", inbox, file), false);
+  check("withdrawal preserves notes and suppresses remirroring", [readLedger(file)["PROJ-30"], list(dir).some(item => item.id === fresh)], ["", true]);
+  listed = [issue("PROJ-31", "another")];
+  await syncing();
+  const disposable = readLedger(file)["PROJ-31"]!;
+  edit(disposable, "discard", dir);
+  listed = [];
+  await syncing(run, false);
+  check("retention can be disabled", list(dir).some(item => item.id === disposable), false);
 
   writeFileSync(file, "[]");
   await rejects("a broken ledger is named", sync, /jira-inbox\.json: expected an object/);

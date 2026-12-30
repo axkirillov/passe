@@ -11,11 +11,20 @@ try {
   const task = join(home, "request.md");
   writeFileSync(task, "Fix the thing.\n");
 
+  const manifest = join(home, "list.json");
+  const missing = join(home, "missing");
+  writeFileSync(manifest, JSON.stringify([task, missing, task]));
+  const mixed = promptFrom(defaults, { kind: "start", task, transcripts: manifest, workflow: true });
+  assert.match(mixed, /could not read transcript entries 2 of 3/);
+  assert.match(mixed, /Check readability in this session/);
+  writeFileSync(manifest, JSON.stringify([task]));
+  assert.match(promptFrom(defaults, { kind: "start", task, transcripts: manifest, workflow: true }), /could read all listed/);
+  const warning = "The launcher could not read the transcript list. Check readability in this session and record any gaps in the task log if available. Continue with the readable history.";
   const started = promptFrom(defaults, { kind: "start", task, transcripts: "/list.json", workflow: false });
-  assert.equal(started, `Read ${task} first; it is the task. ${defaults.done} Prior sessions transcript list (oldest→newest): "/list.json".`);
+  assert.equal(started, `Read ${task} first; it is the task. ${defaults.done} Prior sessions transcript list (oldest→newest): "/list.json". ${warning}`);
 
   const handedOff = promptFrom(defaults, { kind: "handoff", task, transcripts: "/list.json", workflow: true, note: "Next, deploy.", unread: "A reply came." });
-  assert.equal(handedOff, `passe handoff. Read ${task} first; it is the original task. Prior sessions transcript list (oldest→newest): "/list.json".\n\nMessage from the previous session (for context):\nNext, deploy.\n\nA reply came.`);
+  assert.equal(handedOff, `passe handoff. Read ${task} first; it is the original task. Prior sessions transcript list (oldest→newest): "/list.json". ${warning}\n\nMessage from the previous session (for context):\nNext, deploy.\n\nA reply came.`);
 
   const bare = promptFrom(defaults, { kind: "reopen", workflow: true, said: "It was reopened." });
   assert.equal(bare, "passe handoff. It was reopened.");

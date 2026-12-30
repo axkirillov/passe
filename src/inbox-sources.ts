@@ -9,7 +9,7 @@ export function inboxContext(dir = inboxDir()) {
     inbox: {
       list: () => list(dir),
       add: (text: string, at: number) => add(text, dir, new Date(at)),
-      remove: (id: string) => remove(id, dir),
+      remove: (id: string, keepEdited = false) => remove(id, dir, keepEdited),
       rewrite: (id: string, text: string) => rewrite(id, text, dir),
     },
   };

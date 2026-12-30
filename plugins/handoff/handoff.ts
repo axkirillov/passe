@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { accessSync, constants, readFileSync, statSync } from "node:fs";
 
 import type { HandoffPlugin, NewSession } from "passe/plugin-api";
 import { fill, settingsFrom, type Settings } from "./settings.ts";
@@ -15,8 +15,24 @@ function sentences(lines: readonly string[], values: Record<string, string | und
   return lines.map((line) => fill(line, values)?.trim()).filter((line): line is string => !!line);
 }
 
+function availability(file: string): string {
+  try {
+    const paths: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (!Array.isArray(paths) || !paths.every(path => typeof path === "string")) return "The transcript list is invalid.";
+    const missing = paths.flatMap((path, index) => {
+      try {
+        accessSync(path, constants.R_OK);
+        if (statSync(path).isFile()) return [];
+      } catch {}
+      return [index + 1];
+    });
+    return missing.length ? `The launcher could not read transcript entries ${missing.join(", ")} of ${paths.length}.` : "The launcher could read all listed transcripts.";
+  } catch { return "The launcher could not read the transcript list."; }
+}
+
 export function promptFrom(settings: Settings, session: NewSession): string {
-  const values = { task: session.task, transcripts: session.transcripts && JSON.stringify(session.transcripts), note: session.note };
+  const history = session.transcripts && settings.transcripts.includes("{availability}") ? availability(session.transcripts) : undefined;
+  const values = { availability: history, task: session.task, transcripts: session.transcripts && JSON.stringify(session.transcripts), note: session.note };
   const opening = sentences(session.kind === "start" ? settings.start : settings.continue, values);
   const line = [
     ...opening,
