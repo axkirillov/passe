@@ -1,6 +1,6 @@
 import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-harness-host.ts";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -83,6 +83,11 @@ function write(sessionId: string, lines: string[]) {
 const t = (minutes: number) => new Date(Date.UTC(2026, 7, 18, 10, minutes, 0)).toISOString();
 
 try {
+  const folder = join(home, "named");
+  mkdirSync(folder);
+  symlinkSync(folder, join(home, "linked"));
+  check("a folder reached through a link is named after its real path",
+    transcriptFile(id, join(home, "linked")), join(home, "projects", realpathSync(folder).replace(/[^A-Za-z0-9-]/g, "-"), `${id}.jsonl`));
 
   write(id, [
     said(t(0), "Starting on the four gates."),

@@ -73,7 +73,6 @@ export function sessionLines(rows: Listed[], title: (task: string) => string | u
 
 export const briefDays = 3;
 export const briefEndedLimit = 25;
-const briefNote = 300;
 const open = new Set<State>(["running", "gone", "parked", "unconfirmed"]);
 
 export function briefSessionLines(rows: Listed[], title: (task: string) => string | undefined, now: number, days = briefDays, endedLimit = briefEndedLimit): string[] {
@@ -83,14 +82,10 @@ export function briefSessionLines(rows: Listed[], title: (task: string) => strin
     ? [...recentEnded].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, endedLimit)
     : recentEnded;
   const kept = [...openRows, ...keptEnded];
-  const lines = kept.flatMap((row) => {
+  const lines = kept.map((row) => {
     const age = row.at === undefined ? "" : `  ${ago(now - row.at)} ago`;
     const named = row.task ? title(row.task) : undefined;
-    const note = open.has(row.state) && row.note ? row.note.replace(/\s+/g, " ") : undefined;
-    return [
-      `${row.state}  ${row.repo ? `${row.repo}/` : ""}${row.worktree}${age}${named ? `  ${named}` : ""}`,
-      ...(note ? [`  note  ${note.length > briefNote ? `${note.slice(0, briefNote - 1)}…` : note}`] : []),
-    ];
+    return `${row.state}  ${row.repo ? `${row.repo}/` : ""}${row.worktree}${age}${named ? `  ${named}` : ""}`;
   });
   const left = rows.length - kept.length;
   if (!left) return lines;

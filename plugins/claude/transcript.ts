@@ -1,13 +1,18 @@
 import type { Step, Tail } from "passe/plugin-api";
 import { host } from "./host.ts";
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { projectsDir } from "./paths.ts";
 
 
 export function transcriptFile(sessionId: string, cwd: string): string {
-  return join(projectsDir(), host.insidePath(cwd).replace(/[^A-Za-z0-9-]/g, "-"), `${sessionId}.jsonl`);
+  return join(projectsDir(), physicalPath(cwd).replace(/[^A-Za-z0-9-]/g, "-"), `${sessionId}.jsonl`);
+}
+
+function physicalPath(cwd: string): string {
+  if (host.onMachine(cwd)) return host.insidePath(cwd);
+  try { return realpathSync(cwd); } catch { return cwd; }
 }
 
 const minute = 60_000;
