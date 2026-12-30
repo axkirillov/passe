@@ -87,7 +87,9 @@ line spacing.
   shortcuts in rows and menus keep their filled square. Keep a destructive key red only while
   pressing it would remove something.
 - **Actions.** Use `.button` for a standalone action and `.button.primary` for the one action a
-  card exists for. Its key follows the label inside the button. Use `.action` for a link-like
+  card exists for. Its key follows the label inside the button. Buttons beside a main one are
+  `.button.quiet`, so one action leads. In a list such as Activity the first button of each item, or
+  its **Fix**, leads with the plain `.button` look and is not filled. Use `.action` for a link-like
   control inside a row and `.action.soft` for secondary actions. Use `.ref` for references.
   Keep status text outside interactive rows when it has no action.
 - **Fields.** Use the inset field on a card or `.field` for an input inside another control.

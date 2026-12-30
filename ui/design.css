@@ -252,6 +252,8 @@ time.age:focus-visible::after { border-color: var(--accent); }
 .button:hover, .fix:hover { background: color-mix(in srgb, var(--claim, var(--accent)) 12%, transparent); }
 .button:focus-visible, .fix:focus-visible { outline: 1px solid var(--claim, var(--accent)); outline-offset: 1px; }
 .button:disabled, .fix:disabled { cursor: default; opacity: .7; background: none; }
+.button.quiet { --claim: var(--fg); border-color: var(--line-strong); background: none; }
+.button.quiet:enabled:hover { background: var(--over); }
 .button.primary { border-color: transparent; background: var(--accent); color: var(--deep); font-size: var(--body); font-weight: 600; }
 .button.primary:hover { background: color-mix(in srgb, var(--accent), var(--title) 18%); }
 .button.primary:disabled { background: var(--over); color: var(--dim); opacity: 1; }
@@ -267,6 +269,7 @@ time.age:focus-visible::after { border-color: var(--accent); }
   cursor: pointer;
 }
 .action.soft { color: var(--dim); }
+.action.soft:hover { color: var(--title); }
 .action:hover { text-decoration: underline; }
 .action:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-mark); }
 .ref { color: var(--ref); }

@@ -183,6 +183,7 @@ const takeButtons = () => offered.all().filter(one => one.className.split(" ").i
 offers.update({ id: "pi-1.5.0", state: "offer", title: "pi 1.5.0 is available", detail: "You have 1.4.0.", action: "Update" });
 assert.equal(takeButtons().length, 1);
 assert.equal(takeButtons()[0].textContent, "Update");
+assert.equal(takeButtons()[0].className.split(" ").includes("quiet"), false, "the only button leads");
 assert.equal(offered.all().filter(one => one.className === "activity-fix").length, 0);
 takeButtons()[0].click();
 assert.deepEqual(taken.map(item => item.id), ["pi-1.5.0"]);
@@ -199,9 +200,11 @@ console.log("ok   an offer carries its own button, hands its id back, and loses 
   blocks.update({ id: "workflow:/a", state: "attention", title: "Workflow blocked", detail: "bug · research: not ready", action: "Retry" });
   assert.equal(retries().length, 1, "a blocked workflow card carries its Retry");
   assert.equal(blocked.all().filter(one => one.className.split(" ").includes("activity-fix")).length, 1, "beside fix");
+  assert.ok(retries()[0].className.split(" ").includes("quiet"), "Fix leads, so Retry is quiet");
   blocks.update({ id: "workflow:/b", state: "attention", title: "Workflow blocked", detail: "feature · implement: not ready", action: "Retry" });
   assert.equal(blocked.all().filter(one => one.className.split(" ").includes("activity-group")).length, 1);
   assert.equal(retries().length, 2, "each blocked workflow in a group keeps its own Retry");
+  assert.ok(retries().every(one => one.className.split(" ").includes("quiet")), "and the group's Fix leads them");
   for (const one of retries()) one.click();
   assert.deepEqual(retried.toSorted(), ["workflow:/a", "workflow:/b"]);
   console.log("ok   a blocked workflow offers Retry, alone or in a group, and hands its own id back");
