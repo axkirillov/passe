@@ -6,6 +6,13 @@
 <link rel="stylesheet" href="design.css">
 <title>passe usage</title>
 <style>
+  @property --tabs-before { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  @property --tabs-after { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  @keyframes tab-overflow {
+    0% { --tabs-before: 0px; --tabs-after: 24px; }
+    10%, 90% { --tabs-before: 24px; --tabs-after: 24px; }
+    100% { --tabs-before: 24px; --tabs-after: 0px; }
+  }
   body { display: flex; flex-direction: column; overflow: hidden; -webkit-app-region: drag; }
   #top { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; max-height: 50%; -webkit-app-region: no-drag; }
   body:has(#limits[hidden]) #top { max-height: 100%; }
@@ -18,8 +25,13 @@
     gap: 12px;
     padding-right: var(--gutter);
     overflow-x: auto;
+    scroll-padding-inline: 24px;
+    mask-image: linear-gradient(to right, transparent, #000 var(--tabs-before), #000 calc(100% - var(--tabs-after)), transparent);
+    animation: tab-overflow linear both;
+    animation-timeline: scroll(self inline);
     -webkit-app-region: no-drag;
   }
+  .left-tabs::-webkit-scrollbar { display: none; }
   .left-tabs .label {
     flex: none;
     font-size: var(--body);
