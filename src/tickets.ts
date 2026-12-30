@@ -1,9 +1,10 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { issueLink, type IssueSource } from "./issue-links.ts";
 
 import { stamped, taskOf } from "./about.ts";
 import { claimed, treeOf } from "./log.ts";
-import { requestOf, roundIds, taskHome } from "./paths.ts";
+import { requestOf, roundDir, roundIds, taskHome } from "./paths.ts";
 
 export type Ticket = { key: string; url: string };
 let sources: readonly IssueSource[] = [];
@@ -52,13 +53,32 @@ export function ticketIn(id: string): Ticket | undefined {
   return link && { key: link.label, url: link.url };
 }
 
+type Binding = { version: string; tree?: string };
+let bindings = new Map<string, Binding>();
+
 function roundsByTree(): Map<string, string> {
   const out = new Map<string, string>();
+  const seen = new Map<string, Binding>();
   for (const id of roundIds().filter(stamped).sort().reverse()) {
-    const tree = physical(treeOf(id));
+    const binding = bindingOf(id);
+    if (!binding) continue;
+    seen.set(id, binding);
+    const tree = physical(binding.tree);
     if (tree && !out.has(tree)) out.set(tree, id);
   }
+  bindings = seen;
   return out;
+}
+
+function bindingOf(id: string): Binding | undefined {
+  try {
+    const { ino, mtimeMs, size } = statSync(join(roundDir(id), "worktree"));
+    const version = `${ino}:${mtimeMs}:${size}`;
+    const had = bindings.get(id);
+    return had?.version === version ? had : { version, tree: treeOf(id) };
+  } catch {
+    return undefined;
+  }
 }
 
 function physical(path: string | undefined): string | undefined {
