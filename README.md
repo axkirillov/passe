@@ -258,16 +258,16 @@ to open its menu. Choosing an action closes the row menu but leaves the line rea
 `Escape` backs out of an open menu first, then releases the line. A card on screen stays usable:
 its `⌘` shortcuts still answer it, and a click on the card or its text releases the line. Without `navigation`,
 passe does not bind `⌘F`. While navigation is active, the rows hold still: a session that changes state keeps its place, one that ends stays dimmed so the keys below
-it keep their letters, and a new one joins at the foot. Letting go of the keys sorts and filters
+it keep their letters, and a new one joins at the foot. A new sender is highlighted without moving. Letting go of the keys sorts and filters
 again.
 
 Set `"sender": {"group": "relay"}` in the line plugin's settings to see which session sent the
 document or card on screen. The line pins the full session row above the list, including its
 repository, worktree, PR and ticket links, model and workflow details. When you select **Relay**
-alone or alongside other groups, it highlights the sender in place instead of pinning a
-second copy. Without `sender`, there is no pin or highlight. Relay still works normally.
+alone or alongside other groups, it moves the sender's row to the top of the list and
+highlights it instead of pinning a second copy. Without `sender`, there is no pin or highlight. Relay still works normally.
 
-Each group shows the newest state changes first. Opening a document does not reorder the group.
+Each group shows the newest state changes first. The one exception is the highlighted sender, which comes first while its document is on screen.
 A session that has only just launched has reported no state yet — Claude Code writes
 `status` on the first change, while a fresh pi has no transcript entry to identify yet — so it says
 `starting up` and carries no age at all, and sorts first, being the newest thing there is. Pi rows

@@ -230,7 +230,7 @@ export const mount: LinePanelMount = (element, api) => {
     return `session:${item.sessionId}`;
   }
 
-  function planRows(line: Line) {
+  function planRows(line: Line): Map<string, PlannedRow | undefined> {
     const visible = new Set(visibleGroups());
     const ordered = new Map<string, PlannedRow | undefined>();
     for (const key of frozen ?? []) ordered.set(key, undefined);
@@ -242,7 +242,22 @@ export const mount: LinePanelMount = (element, api) => {
         if (ordered.has(key) || (visible.has(group) && filters.matches(item))) ordered.set(key, { group, kind: ref.kind, item });
       }
     }
-    return ordered;
+    const onTop = frozen ? undefined : inlineSenderKey(line, ordered);
+    return onTop ? new Map([[onTop, ordered.get(onTop)], ...ordered]) : ordered;
+  }
+
+  function senderSession(line: Line): Session | undefined {
+    const id = line.onScreen?.sessionId;
+    return line.sessions.find(s => s.sessionId === id) ?? line.expos?.find(s => s.sessionId === id);
+  }
+
+  function inlineSenderKey(line: Line, plans: ReadonlyMap<string, PlannedRow | undefined>): string | undefined {
+    if (line.loading || !line.sender || !line.onScreen || !filters.grouped) return;
+    const session = senderSession(line);
+    if (!session) return;
+    const key = rowKey(session);
+    const group = plans.get(key)?.group;
+    return group && group === line.sender.inlineGroup && shown.has(group) ? key : undefined;
   }
 
   function drawRow({ kind, item }: PlannedRow, line: Line): HTMLElement {
@@ -360,17 +375,16 @@ export const mount: LinePanelMount = (element, api) => {
   function placeSender(line: Line, plans: ReturnType<typeof planRows>, rows: Map<string, HTMLElement>): HTMLElement | undefined {
     const { sender, onScreen } = line;
     if (line.loading || !sender || !onScreen) return;
-    const session = line.sessions.find(s => s.sessionId === onScreen.sessionId) ?? line.expos?.find(s => s.sessionId === onScreen.sessionId);
+    const session = senderSession(line);
     if (!session) return unknownPlate(sender.label, onScreen.task);
 
-    const key = rowKey(session);
-    const group = plans.get(key)?.group;
-    if (group && group === sender.inlineGroup && filters.grouped && shown.has(group)) {
-      rows.get(key)!.setAttribute("data-screen", "");
+    const inline = inlineSenderKey(line, plans);
+    if (inline) {
+      rows.get(inline)!.setAttribute("data-screen", "");
       return;
     }
     const plate = row(session, line.scannedAt, sender.label);
-    plate.dataset.navKey = key;
+    plate.dataset.navKey = rowKey(session);
     return plate;
   }
 

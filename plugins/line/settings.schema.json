@@ -30,7 +30,7 @@
       "additionalProperties": { "enum": ["always", "foldable", "inactive"] }
     },
     "sender": {
-      "description": "Pins the session that sent the document on screen. group highlights its row in place when that group is selected.",
+      "description": "Pins the session that sent the document on screen. group highlights its row at the top of the list when that group is selected.",
       "type": "object",
       "additionalProperties": false,
       "properties": { "group": { "type": "string" } }
