@@ -53,7 +53,7 @@ In a menu the pointer moves the selection, so one item carries both signals.
 ## Type and spacing
 
 Use the system UI font for names, descriptions, labels and actions. Use `--mono` for code,
-commands, paths, keyboard hints and columns measured in characters. Tabular figures keep
+commands, paths, letter shortcuts in rows and menus, and columns measured in characters. Tabular figures keep
 ages, clocks and percentages aligned as they change.
 
 | Measure | Default | Use |
@@ -81,15 +81,19 @@ line spacing.
 - **Tabs and filters.** The top tab has an underline. Local choices use `.tabs` with
   `aria-selected`, `aria-pressed` or `data-on`. Line filters have a dot and a text label.
   An active filter adds a tinted background and outline. Allow controls to wrap.
-- **Key hints.** In `.keys`, write the key before the verb, as in *↵ open*, *↑↓ move* and
-  *esc close*. Use `kbd` for keys. Letter shortcuts in rows and menus share the same shape.
-  Keep a destructive key red only while pressing it would remove something.
-- **Actions.** Use `.button` for a standalone action, `.action` for a link-like control
-  inside a row and `.action.soft` for secondary actions. Use `.ref` for references.
+- **Key hints.** In `.keys`, write the verb before the key, as in *Open ↩*, *Move ↑↓* and
+  *Close esc*. Put each hint in its own `span` and the key in `kbd`. The style draws keys as plain
+  text in the system font, like a Mac menu, and capitalises the first letter of a hint. Letter
+  shortcuts in rows and menus keep their filled square. Keep a destructive key red only while
+  pressing it would remove something.
+- **Actions.** Use `.button` for a standalone action and `.button.primary` for the one action a
+  card exists for. Its key follows the label inside the button. Use `.action` for a link-like
+  control inside a row and `.action.soft` for secondary actions. Use `.ref` for references.
   Keep status text outside interactive rows when it has no action.
 - **Fields.** Use the inset field on a card or `.field` for an input inside another control.
-  Use a visible accent outline when editing. A read-only preview in a picker should leave
-  the focus cue on the selection.
+  Use a visible accent outline when editing. When the text is the whole card, as in ⌘N, the field
+  has no frame or fill, uses 17px text and shows focus with an accent caret. A read-only
+  preview in a picker should leave the focus cue on the selection.
 - **Cards.** Place `.card` over `.scrim` on a transparent page. Standard cards start at
   7vh, are at most 760px or 88% wide and use up to 80vh. Use `.head` for the label and
   count, a scrollable middle for lists and `.keys` for the footer. Allow the card to scroll

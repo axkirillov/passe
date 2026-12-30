@@ -7,15 +7,19 @@ import { configureModels, defaultModelId, defaultPick, effortLabel, modelFor } f
 import { detailOf, kindOf, matching, nameOf, opening, picks, same, settle, steppedEffort, type Flow, type Pick } from "../../ui/src/picks.ts";
 import { isActionKey, markedLabel, offerFix, showAction } from "../../ui/src/fix-line.ts";
 import { hitsOf } from "../../ui/src/hits.ts";
+import { makerMark, makerOf } from "../../ui/src/maker.ts";
 
 const field = document.getElementById("text") as HTMLTextAreaElement;
 const trouble = document.getElementById("trouble")!;
 offerFix(trouble, "New task (⌘N)", markedLabel);
 const scrim = document.getElementById("scrim")!;
 const card = document.getElementById("card")!;
-const cancelKey = document.getElementById("cancel")!;
+const cancelKey = document.getElementById("cancel");
 const discardKey = document.getElementById("discard")!;
 const howPick = document.getElementById("how-pick")!;
+const howMark = document.getElementById("how-mark");
+const startButton = document.getElementById("start") as HTMLButtonElement | null;
+const chooseButton = document.getElementById("choose") as HTMLButtonElement | null;
 const howName = document.getElementById("how-name")!;
 const howDetail = document.getElementById("how-detail")!;
 const queryShown = document.getElementById("query")!;
@@ -179,6 +183,7 @@ function drawPictures(): void {
     item.append(image, remove);
     return item;
   }));
+  drawStart();
 }
 
 function removePicture(index: number): void {
@@ -192,6 +197,7 @@ function removePicture(index: number): void {
 field.addEventListener("input", () => {
   grow();
   if (step === "write") writing.text = field.value;
+  drawStart();
   if (step === "inbox") passe.inbox.dirty(Boolean(field.value.trim()));
   else void propose();
   if (!missing) hideTrouble();
@@ -207,6 +213,17 @@ howPick.addEventListener("click", () => {
   if (starting) return;
   go("pick");
   field.focus();
+});
+
+startButton?.addEventListener("click", () => {
+  if (starting) return;
+  field.focus();
+  void start();
+});
+
+chooseButton?.addEventListener("click", () => {
+  const row = shown[on];
+  if (row) take(row);
 });
 
 field.addEventListener("keydown", (e) => {
@@ -411,9 +428,10 @@ async function changed(change: Promise<{ ok: true } | { ok: false; why: string }
 
 function drawInbox(): void {
   const listing = step === "inbox";
-  label.textContent = listing ? (editing ? "inbox · editing" : single ? "inbox item" : "inbox") : step === "pick" ? "new task · what ↵ starts" : "new task";
+  label.textContent = listing ? (editing ? "inbox · editing" : single ? "inbox item" : "inbox") : "new task";
   total.textContent = listing && inbox.length && !single ? String(inbox.length) : "";
-  field.placeholder = listing ? "something for later" : "what needs doing";
+  field.placeholder = listing ? "Something for later" : "What needs doing?";
+  field.setAttribute("aria-label", listing ? "Inbox item" : "Task");
   card.toggleAttribute("data-listed", listing && at >= 0);
   inboxList.toggleAttribute("data-hidden", !listing);
   if (!listing) return inboxList.replaceChildren();
@@ -478,11 +496,23 @@ function go(to: Step): void {
   }
   drawList();
   drawInbox();
+  drawStart();
 }
 
 function drawHow(): void {
   howName.textContent = picked ? nameOf(picked) : "";
   howDetail.textContent = starting ? "starting…" : picked ? detailOf(workflows, picked) : "";
+  const model = picked && ("alias" in picked ? picked.pick.model : "model" in picked ? picked.model : null);
+  const known = model ? modelFor(model) : null;
+  const maker = known && makerOf(known.spec, undefined, known.agent);
+  howMark?.replaceChildren(...(maker ? [makerMark(maker)] : []));
+  drawStart();
+}
+
+function drawStart(): void {
+  const empty = !field.value.trim() && !writing.pictures.length;
+  card.toggleAttribute("data-empty", empty);
+  if (startButton) startButton.disabled = Boolean(starting) || !picked || (empty && !("workflow" in picked));
 }
 
 function drawList(): void {
@@ -625,7 +655,7 @@ function hideTrouble(): void {
 }
 
 function sayWarned(warned: boolean): void {
-  cancelKey.toggleAttribute("data-hidden", warned);
+  cancelKey?.toggleAttribute("data-hidden", warned);
   discardKey.toggleAttribute("data-hidden", !warned);
 }
 

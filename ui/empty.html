@@ -18,7 +18,7 @@
   #queue:not(:target) > * { display: none; }
   svg { color: var(--dim); }
   .title { color: var(--title); font-size: var(--heading); font-weight: 500; }
-  .keys { padding: 0; background: none; border: 0; gap: 6px; }
+  .keys { padding: 0; background: none; border: 0; }
 </style>
 </head>
 <body id="queue">
@@ -28,6 +28,6 @@
     <path d="m19 16 4 4 7-8" stroke="var(--accent)"/>
   </svg>
   <div class="title">The queue is empty</div>
-  <div class="keys"><kbd>⌘N</kbd> new task</div>
+  <div class="keys"><span>new task <kbd>⌘N</kbd></span></div>
 </body>
 </html>

@@ -6,7 +6,7 @@ type Parsed = { cmd: boolean; ctrl: boolean; shift: boolean; alt: boolean; key: 
 const modifiers = ["Cmd", "Ctrl", "Shift", "Alt"] as const;
 const namedKeys = ["Enter", "Escape", "Tab", "Backspace", "Delete", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] as const;
 const symbols: Record<string, string> = {
-  Enter: "↵",
+  Enter: "↩",
   Escape: "esc",
   Tab: "⇥",
   Backspace: "⌫",

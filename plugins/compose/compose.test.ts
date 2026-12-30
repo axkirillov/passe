@@ -20,6 +20,7 @@ class Element {
   get textContent() { return this.text; }
   className = "";
   readOnly = false;
+  disabled = false;
   parentElement: Element | null = null;
   append(...nodes: Element[]) { this.children.push(...nodes); }
   hasAttribute(key: string) { return this.attrs.has(key); }
@@ -38,7 +39,7 @@ let focused: Element | undefined;
 const page = new Element();
 const fixes: unknown[] = [];
 const ids = new Map<string, Element>();
-for (const id of ["text", "trouble", "fix", "scrim", "cancel", "discard", "card", "how-pick", "how-name", "how-detail", "query", "list", "models", "label", "total", "inbox", "pictures"]) ids.set(id, new Element());
+for (const id of ["text", "trouble", "fix", "scrim", "discard", "card", "how-pick", "how-mark", "start", "choose", "how-name", "how-detail", "query", "list", "models", "label", "total", "inbox", "pictures"]) ids.set(id, new Element());
 const get = (id: string) => ids.get(id)!;
 const hint = (keys: string) => {
   const span = new Element();
@@ -64,7 +65,7 @@ let gate: Promise<void> | null = null;
 Object.assign(globalThis, {
   HTMLElement: Element,
   MutationObserver: class { observe() {} },
-  document: { getElementById: get, createElement: () => new Element(), querySelectorAll: () => Object.values(hints), addEventListener: (key: string, fn: (event: Record<string, unknown>) => void) => page.addEventListener(key, fn) },
+  document: { getElementById: get, createElement: () => new Element(), createElementNS: () => new Element(), querySelectorAll: () => Object.values(hints), addEventListener: (key: string, fn: (event: Record<string, unknown>) => void) => page.addEventListener(key, fn) },
   passe: { task: {
     onOpen: (fn: typeof open) => { open = (value) => fn({ keys: openKeys, mac: true, ...(value as object) }); },
     onWarned: (fn: typeof warned) => { warned = fn; },
@@ -176,14 +177,12 @@ await flush();
 assert.deepEqual(calls.at(-1), ["pick by typing", { model: "sol", effort: "high" }, null, null]);
 reset();
 press("Tab");
-assert.equal(get("label").text, "new task · what ↵ starts");
 assert.deepEqual(current(), ["Opus 5.5"]);
 say("so");
 assert.deepEqual(names(), ["6.2 Sol"]);
 assert.deepEqual(groups(), ["models"]);
 assert.deepEqual(hitsIn(rows()[0]!), ["So"]);
 press("Escape");
-assert.equal(get("label").text, "new task");
 console.log("ok   the list is grouped by kind, marks the row enter would start, and lights what the filter matched");
 reset();
 get("text").value = "move and back";
@@ -241,7 +240,7 @@ assert.equal(get("trouble").text, "invalid settings");
 assert.equal(step(), "write");
 assert.equal(get("text").value, "keep this");
 warned!(true);
-assert.ok(get("cancel").attrs.has("data-hidden"));
+assert.equal(get("discard").attrs.has("data-hidden"), false);
 const closed = cancel;
 press("Escape");
 assert.equal(cancel, closed + 1);
@@ -597,7 +596,7 @@ slackAnswer = null;
 console.log("ok   whatever workflow passe suggests is chosen, from the inbox and from Cmd-N");
 
 reset();
-assert.equal(hints.start.text, "↵");
+assert.equal(hints.start.text, "↩");
 assert.equal(hints.move.text, "↑↓");
 assert.equal(hints.cancel.text, "esc");
 assert.equal(hints.start.parentElement!.hasAttribute("data-unbound"), false);
@@ -621,3 +620,25 @@ assert.equal((calls.at(-1) as unknown[])[0], "remapped");
 openKeys = composeSchema.properties.keys.default;
 reset();
 console.log("ok   the card's keys and hints come from the keymap passe sends");
+
+type("");
+assert.equal(get("start").disabled, true, "an empty card has nothing to start on a model");
+assert.ok(get("card").attrs.has("data-empty"));
+assert.equal(get("how-mark").children[0]!.dataset.maker, "claude");
+type("start by button");
+assert.equal(get("start").disabled, false);
+assert.equal(get("card").attrs.has("data-empty"), false);
+get("start").click();
+assert.equal(get("start").disabled, true, "a second click cannot start the task again");
+await flush();
+assert.equal((calls.at(-1) as unknown[])[0], "start by button");
+reset();
+type("");
+press("Tab");
+say("default");
+get("choose").click();
+assert.equal(step(), "write");
+assert.deepEqual(how(), ["default", "research → implement"]);
+assert.deepEqual(get("how-mark").children, [], "a workflow has no single maker");
+assert.equal(get("start").disabled, false, "a workflow starts without text");
+console.log("ok   the buttons choose and start what the card shows, and Start waits for something to start");
