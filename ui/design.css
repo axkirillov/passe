@@ -209,12 +209,14 @@ body.over {
 }
 .says, .where { color: var(--dim); font-size: var(--small); }
 .age { margin-left: auto; flex: 0 0 auto; font-size: var(--small); color: var(--dim); }
-time.age { anchor-name: --timestamp; anchor-scope: --timestamp; white-space: nowrap; cursor: help; }
+time.age, .status-icon { anchor-name: --tip; anchor-scope: --tip; }
+time.age { white-space: nowrap; cursor: help; }
 time.age:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-mark); }
-time.age:is(:hover, :focus)::after {
+time.age:is(:hover, :focus)::after, .status-icon:hover::after {
   content: attr(aria-label);
+  font-size: var(--small);
   position: fixed;
-  position-anchor: --timestamp;
+  position-anchor: --tip;
   position-try-fallbacks: flip-block;
   z-index: 1;
   right: anchor(right);

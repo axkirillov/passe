@@ -45,11 +45,11 @@ export function statusMark(icon: StatusIcon): HTMLElement {
   const el = document.createElement("span");
   el.className = "status-icon";
   el.dataset.status = icon;
-  el.title = labels[icon];
+  el.setAttribute("role", "img");
+  el.setAttribute("aria-label", labels[icon]);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", labels[icon]);
+  svg.setAttribute("aria-hidden", "true");
   svg.append(stroke(outlines[icon]));
   if (icon === "midTurn") svg.append(filledHalf());
   el.append(svg);

@@ -82,7 +82,7 @@ text with extra line spacing.
   and an `.age`. Keep the important part of a title visible beside icons and counts.
   Use `.group` for sections, and `.quiet` for loading and empty lists.
 - **Status icons.** Line shows a common status as a still 13px outline icon under the age, in the colour of
-  the row's state, with its words in the tooltip. A common working status has only the icon. A status that
+  the row's state, with its words in a tooltip that opens at once, like the age's. A common working status has only the icon. A status that
   needs the user or is rare keeps its words. Do not use spinners.
 - **Tabs and filters.** The top tab has an underline. Local choices use `.tabs` with
   `aria-selected`, `aria-pressed` or `data-on`. The Line's

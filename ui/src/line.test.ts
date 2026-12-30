@@ -346,7 +346,8 @@ assert.deepEqual(row.find("meta")!.children.map(child => child.className), ["rep
 assert.match(row.find("rig")!.textContent, /high/i);
 assert.equal(row.find("detail"), undefined, "the icon says a common working status");
 assert.equal(row.find("status-icon")!.dataset.status, "shell");
-assert.equal(row.find("status-icon")!.title, "in a shell call");
+assert.equal(row.find("status-icon")!.attributes.get("aria-label"), "in a shell call");
+assert.equal(row.find("status-icon")!.title, "", "a native tooltip would open late");
 assert.equal(row.hasAttribute("data-screen"), false, "the relay flag alone does not highlight a row");
 row.find("pr")!.click();
 assert.deepEqual(actions.splice(0), ["url:https://example.test/pull/123"]);
@@ -413,7 +414,7 @@ for (const [bucket, detail] of [
 [row] = draw(session({ bucket: "working", detail: "waiting on background job" }));
 assert.equal(row.style.color, "var(--working)");
 assert.equal(row.find("detail"), undefined);
-assert.equal(row.find("status-icon")!.title, "waiting on background job");
+assert.equal(row.find("status-icon")!.attributes.get("aria-label"), "waiting on background job");
 for (const [overrides, icon, words] of [
   [{ bucket: "working", detail: "starting up" }, "starting", undefined],
   [{ bucket: "working", detail: "mid-turn · restarting at Max" }, "midTurn", "mid-turn · restarting at Max"],
@@ -635,6 +636,7 @@ function rule(selector: string): string {
   assert.ok(found, `CSS rule exists: ${selector}`);
   return found[2];
 }
+assert.match(rule("time.age:is(:hover, :focus)::after, .status-icon:hover::after"), /content:\s*attr\(aria-label\)/);
 assert.match(rule(".meta"), /flex-wrap:\s*wrap/);
 assert.match(rule(".meta > *"), /overflow-wrap:\s*anywhere/);
 assert.match(rule(".what"), /min-width:\s*0/);
