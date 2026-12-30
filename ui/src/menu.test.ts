@@ -270,7 +270,7 @@ console.log("ok   Copy name puts the name the user set or the real worktree name
 
 f = fixture();
 await f.menu.openParked("parked-a", { x: 120, y: 120 });
-assert.match(f.panel.textContent, /parked-taskpasse · claude · parked/);
+assert.match(f.panel.textContent, /Parked taskpasse · claude · parked/);
 assert.deepEqual(f.buttons().map(button => f.plain(button.children[1])), ["Wake now", "Wake with a message…", "Open", "Opus 5.5", "Fable 5.2", "Astra", "6.2 Sol", "Archive it", "Forget", "Copy name"]);
 f.named("Astra").click();
 f.named("XHigh").click();
