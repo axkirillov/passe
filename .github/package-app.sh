@@ -39,6 +39,10 @@ cp src/plugin-api.ts "$passe/src/"
 mkdir "$passe/session-host"
 git archive HEAD plugins/session-host/host | tar -x --strip-components=3 -C "$passe/session-host"
 rm -rf "$passe/session-host/test"
+mkdir "$passe/default-plugins"
+git archive HEAD plugins | tar -x --strip-components=1 -C "$passe/default-plugins"
+find "$passe/default-plugins" -name '*.test.*' -type f -delete
+git ls-tree HEAD plugins/ | awk '$2 == "tree" { sub("plugins/", "", $4); print $4, $3 }' > "$passe/default-plugins/trees"
 pty=$(cd node_modules/node-pty && pwd -P)
 cp "$pty/package.json" "$passe/node_modules/node-pty/"
 cp -R "$pty/lib" "$passe/node_modules/node-pty/"
