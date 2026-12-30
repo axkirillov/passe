@@ -18,7 +18,7 @@ must also work when a plugin is missing or a pane has moved.
 Use the darkest ground for the reading column, a separate ground for the navigation panes
 and a third for cards and menus. The pane headers share a 44px band. Keep the macOS window
 controls clear of clickable content. The tab strip scrolls independently of that space and
-moves below it in a narrow pane.
+moves below it in a narrow pane. It shows no scrollbar: tabs that do not fit fade out at the edge.
 
 Line and Activity are lists. Align names, details and actions down the column. Put the age
 at the right, with a consistent space for dismissal in Activity. Hovering or focusing the age

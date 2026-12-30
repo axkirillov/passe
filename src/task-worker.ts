@@ -44,7 +44,12 @@ parentPort!.on("message", async ({ id, request }: { id: number; request: TaskRea
     await pluginsReady;
     let value: unknown;
     switch (request.kind) {
-      case "list": value = await index.list(request.owners, request.only, request.refresh); break;
+      case "list": {
+        const warnings: string[] = [];
+        const books = await index.list(request.owners, request.only, request.refresh, warnings);
+        value = { books, warnings };
+        break;
+      }
       case "cancelSearch": index.cancelSearch(); value = null; break;
       case "matches": value = await index.matches(request.ids, request.terms); break;
       case "texts": value = await logTexts(request.ids, signal); break;

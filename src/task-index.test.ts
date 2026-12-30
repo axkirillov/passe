@@ -102,7 +102,17 @@ try {
   assert.deepEqual(await index.matches([first], ["restored"]), { hits: [[first]], unreadable: 0 });
   assert.equal(stored().length, 1);
   writeFileSync(archive, "{");
-  await assert.rejects(index.list([], undefined, true), /Could not read archived task/);
+  for (const refresh of [true, false]) {
+    const warnings: string[] = [];
+    assert.deepEqual(plain(await index.list([], undefined, refresh, warnings)), plain(after));
+    assert.deepEqual(warnings, ["Could not read archived task item.json"]);
+  }
+  writeFileSync(archive, "{}");
+  for (const refresh of [true, false]) {
+    const warnings: string[] = [];
+    await index.list([], undefined, refresh, warnings);
+    assert.deepEqual(warnings, ["Invalid archived task item.json"]);
+  }
   await assert.rejects(index.list([], "../bad"), /Invalid task ID/);
   console.log("ok   tasks: file fallback, rebuilding and source errors");
 } finally {

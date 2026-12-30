@@ -91,14 +91,20 @@ function changes(root: string, recursive: boolean) {
   };
 }
 
-async function list(db: DatabaseSync, owners: Owner[], signal: AbortSignal, only: string | undefined, verify: (path: string) => boolean) {
+async function list(db: DatabaseSync, owners: Owner[], signal: AbortSignal, only: string | undefined, warnings: string[], verify: (path: string) => boolean) {
   const stored = new Set(only ? [] : db.prepare("SELECT path FROM metadata").all().map(row => String(row.path)));
   const lookup = db.prepare("SELECT inputs, value FROM metadata WHERE path = ?");
   const changed = new Map<string, Entry>();
   const remember: LogMemo = async (key, load) => {
     const saved = lookup.get(key) as Entry | undefined;
-    stored.delete(key);
-    if (saved && (!verify(key) || await unchanged(key, JSON.parse(saved.inputs)))) return JSON.parse(saved.value) ?? undefined;
+    if (saved) {
+      stored.add(key);
+      if (!verify(key) || await unchanged(key, JSON.parse(saved.inputs))) {
+        const value = JSON.parse(saved.value) ?? undefined;
+        stored.delete(key);
+        return value;
+      }
+    }
     const inputs: Inputs = {};
     async function inspect(path: string) {
       const file = await info(path, key);
@@ -107,11 +113,12 @@ async function list(db: DatabaseSync, owners: Owner[], signal: AbortSignal, only
     }
     await inspect(key);
     const value = await load(inspect);
+    stored.delete(key);
     changed.set(key, { inputs: JSON.stringify(inputs), value: JSON.stringify(value ?? null) });
     return value;
   };
-  const books = await logList(owners, signal, only, remember);
-  if (changed.size || (!only && stored.size)) transaction(db, () => {
+  const books = await logList(owners, signal, only, warnings, remember);
+  if (changed.size || stored.size) transaction(db, () => {
     const drop = db.prepare("DELETE FROM metadata WHERE path = ?");
     const clear = db.prepare("DELETE FROM bodies WHERE path = ?");
     const save = db.prepare("INSERT OR REPLACE INTO metadata VALUES (?, ?, ?)");
@@ -189,13 +196,14 @@ export function taskIndex(signal: AbortSignal, file = taskIndexPath()) {
   }
   return {
     close,
-    list(owners: Owner[], only?: string, force = false) {
+    list(owners: Owner[], only?: string, force = false, warnings: string[] = []) {
       return queued(async store => {
-        if (!store) return logList(owners, signal, only);
-        if (only) return list(store, owners, signal, only, () => true);
+        warnings.length = 0;
+        if (!store) return logList(owners, signal, only, warnings);
+        if (only) return list(store, owners, signal, only, warnings, () => true);
         const task = tasks.take(force);
         const archive = archives.take(force);
-        const books = await list(store, owners, signal, only, path => path.startsWith(archivedDir() + sep) ? archive(path) : task(path));
+        const books = await list(store, owners, signal, only, warnings, path => path.startsWith(archivedDir() + sep) ? archive(path) : task(path));
         indexed = true;
         return books;
       });

@@ -64,3 +64,29 @@ await check("expo", {}, create => {
   return { ask: () => ender.end({ cwd: "/", address: "", dir: "/" }), renew: ender.renew };
 });
 console.log("ok   workers are replaced once their current job finishes");
+
+{
+  const workers: FakeWorker[] = [];
+  const reader = workerRequests<{ read: string }, { kind: "read" }>("fixture", "closed", String, () => {
+    const worker = new FakeWorker();
+    workers.push(worker);
+    return worker as unknown as Worker;
+  });
+  const first = reader.request({ kind: "read" });
+  reader.renew();
+  const second = reader.request({ kind: "read" });
+  assert.equal(workers.length, 2);
+  assert.equal(workers[0].ended, false);
+  workers[1].answer({ value: "fresh" });
+  assert.equal(await second, "fresh");
+  workers[0].answer({ value: "earlier" });
+  assert.equal(await first, "earlier");
+  assert.equal(workers[0].ended, true);
+  assert.equal(workers[1].ended, false);
+  const old = assert.rejects(reader.request({ kind: "read" }), /closed/);
+  reader.renew();
+  const fresh = assert.rejects(reader.request({ kind: "read" }), /closed/);
+  reader.stop();
+  await Promise.all([old, fresh]);
+  assert.ok(workers.every(worker => worker.ended));
+}

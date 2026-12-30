@@ -75,7 +75,7 @@ export function logId(id: unknown): id is string {
 type Inspect = (path: string) => Promise<Stats | undefined>;
 export type LogMemo = <T>(path: string, load: (inspect: Inspect) => Promise<T>) => Promise<T>;
 
-export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?: string, memo?: LogMemo): Promise<Log[]> {
+export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?: string, warnings: string[] = [], memo?: LogMemo): Promise<Log[]> {
   if (only !== undefined && !logId(only)) throw new Error("Invalid task ID.");
   const read = reading(signal);
   const remember: LogMemo = memo ?? ((_path, load) => load(read.info));
@@ -110,16 +110,27 @@ export async function logList(live: Iterable<Owner>, signal: AbortSignal, only?:
     if (id && !owners.has(id)) owners.set(id, owner);
   }
   const archived = new Map<string, { archived?: true; binnedAt?: number }>();
-  const records = await concurrent((await read.names(archivedDir())).filter(name => name.endsWith(".json")), signal, async name => {
-    const path = join(archivedDir(), name);
-    return remember(path, async () => {
-      const text = await read.softText(path);
-      if (text === undefined) return undefined;
-      try {
-        const record = keepingOf(JSON.parse(text));
-        return record && { log: record.log, binned: record.binned, archivedAt: record.archivedAt };
-      } catch (error) { throw new Error(`Could not read archived task ${name}: ${String(error)}`); }
-    });
+  const archiveNames = await read.names(archivedDir()).catch(error => {
+    signal.throwIfAborted();
+    warnings.push(`Could not list archived tasks: ${String(error)}`);
+    return [];
+  });
+  const records = await concurrent(archiveNames.filter(name => name.endsWith(".json")), signal, async name => {
+    try {
+      const path = join(archivedDir(), name);
+      const record = await remember(path, async () => {
+        const text = await read.softText(path);
+        if (text === undefined) return undefined;
+        const kept = keepingOf(JSON.parse(text));
+        return kept ? { log: kept.log, binned: kept.binned, archivedAt: kept.archivedAt } : false as const;
+      });
+      if (record === false) warnings.push(`Invalid archived task ${name}`);
+      return record || undefined;
+    } catch (error) {
+      signal.throwIfAborted();
+      warnings.push(`Could not read archived task ${name}`);
+      return undefined;
+    }
   });
   for (const record of records) {
     const id = record?.log ? idOf(record.log) : null;

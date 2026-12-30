@@ -150,7 +150,10 @@ async function mount(tab: Tab, load: Load): Promise<void> {
   panel.setAttribute("aria-labelledby", button.id);
   panel.toggleAttribute("data-hidden", true);
   const at: Mounted = { key: keyOf(tab), tab: button, panel, count, hidden: false, stops: [], styles: [] };
-  button.addEventListener("click", () => show(tab.id));
+  button.addEventListener("click", () => {
+    show(tab.id);
+    button.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
   mounted.set(tab.id, at);
   try {
     const run = await load(tab);
@@ -186,7 +189,13 @@ async function apply(tabs: Tab[], load: Load): Promise<void> {
   settleSelection();
 }
 
+function scrollTabsByWheel(event: WheelEvent): void {
+  if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+  tablist.scrollLeft += event.deltaY;
+}
+
 export function startTabs(load: Load): void {
+  tablist.addEventListener("wheel", scrollTabsByWheel, { passive: true });
   passe.panels.onTabs((tabs) => {
     applying = applying.then(() => apply(tabs, load), () => apply(tabs, load));
   });

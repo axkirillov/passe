@@ -17,7 +17,7 @@ export type TaskRead =
   | { kind: "usage" }
   | { kind: "warm" };
 export type TaskReads = {
-  list: Log[];
+  list: { books: Log[]; warnings: string[] };
   texts: LogText[];
   matches: LogMatches;
   cancelSearch: null;
