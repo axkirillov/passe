@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fixtureCatalog } from "../../src/fixture-catalog.ts";
 import { models, effortLabel, defaultPick } from "../../src/models.ts";
-import composerSchema from "./settings.schema.json" with { type: "json" };
+import composeSchema from "./settings.schema.json" with { type: "json" };
 
 class Element {
   children: Element[] = [];
@@ -50,7 +50,7 @@ const hint = (keys: string) => {
 const hints = { start: hint("start"), move: hint("up down"), cancel: hint("cancel") };
 const calls: unknown[][] = [];
 let open: (value: unknown) => void;
-let openKeys: Record<string, string[]> = composerSchema.properties.keys.default;
+let openKeys: Record<string, string[]> = composeSchema.properties.keys.default;
 let warned: (value: boolean) => void;
 let cancel = 0;
 let openedModels = 0;
@@ -87,7 +87,7 @@ Object.assign(globalThis, {
     dirty: () => {},
   }, errors: { act: (problem: unknown) => { fixes.push(problem); }, action: () => Promise.resolve({ label: "fix", key: "f" }) } },
 });
-await import("./composer.ts");
+await import("./compose.ts");
 const workflows = [{ name: "default", phases: [{ name: "research" }, { name: "implement" }] }];
 const reset = () => open!({ choice: { model: "opus", effort: "medium" }, workflows, catalog: fixtureCatalog, trouble: null });
 const press = (key: string, extra: Record<string, unknown> = {}) => get("text").dispatch("keydown", { key, code: key, preventDefault() {}, ...extra });
@@ -617,7 +617,7 @@ press("j", { ctrlKey: true, code: "KeyJ" });
 await flush();
 assert.equal(calls.length, beforeRemapped + 1);
 assert.equal((calls.at(-1) as unknown[])[0], "remapped");
-openKeys = composerSchema.properties.keys.default;
+openKeys = composeSchema.properties.keys.default;
 reset();
 console.log("ok   the card's keys and hints come from the keymap passe sends");
 

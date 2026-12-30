@@ -369,7 +369,7 @@ export type InboxSource = {
   take?(context: InboxContext, text: string): boolean;
 };
 
-export type PluginComposer = { page: string };
+export type PluginComposeCard = { page: string };
 
 export type PaneSide = "left" | "right";
 export type PaneSettings = { side: PaneSide; order: number; width: number; shown: boolean };
@@ -725,7 +725,7 @@ export type PluginModule = {
   usage?: UsageProvider;
   doneHistory?: DoneHistory;
   inboxSource?: InboxSource;
-  composer?: PluginComposer;
+  composeCard?: PluginComposeCard;
   pane?: PluginPane;
   panel?: PluginPanel;
   checkSettings?: SettingsCheck;

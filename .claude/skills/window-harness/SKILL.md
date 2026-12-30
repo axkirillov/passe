@@ -54,8 +54,8 @@ export RELAY_QUEUE_DIR="$somewhere/queue"
 `PASSE_HEADLESS=1` builds the real window without showing it (no window, tray, or dock icon). It exits 2 if `RELAY_QUEUE_DIR` is unset and cannot be combined with `--capture`.
 
 - State changes print to stdout as JSON lines only when a value changes; send `state` on stdin to force a reading.
-- Stdin commands: `composer`, `old`, `esc`, `shut`, `type <text>`, `caret <n>`, `state`, `ask <view> <js>`, `menu <row>`, `quit` (see `src/headless.ts`).
-- `ask <view> <js>` runs one line of JavaScript in `doc`, `composer`, `archived`, or `fleet` and prints `ASK <view> <json>`.
+- Stdin commands: `compose`, `old`, `esc`, `shut`, `type <text>`, `caret <n>`, `state`, `ask <view> <js>`, `menu <row>`, `quit` (see `src/headless.ts`).
+- `ask <view> <js>` runs one line of JavaScript in `doc`, `compose`, `archived`, or `fleet` and prints `ASK <view> <json>`.
 - Measure view focus with `document.hasFocus()` inside each view. Do not use `webContents.isFocused()` or `win.isFocused()`; both read `false` whenever the window is not OS-key.
 - Check `surfaced` (count of decisions to surface) rather than `up` alone or `takeFront()` (unreachable in rehearsals). Because `windowUp()` tracks Passe's internal record in headless mode, a dark round tests branch choice rather than OS `show()` behavior.
 
@@ -96,10 +96,10 @@ Compile and run `reference/alllayers.swift` (no name filter, all layers, optiona
 
 ## Focus invariants and input delivery
 
-- **Two focus levels:** When a relay document arrives under an open overlay, `docView` focuses `.cm-content` internally (after async `boot()` fetches) while view focus stays on `composerView`. Verify both levels, assert caret offset (`caret=text@9`, not just element id), and test that `docView` receives keys *after* the overlay closes.
+- **Two focus levels:** When a relay document arrives under an open overlay, `docView` focuses `.cm-content` internally (after async `boot()` fetches) while view focus stays on `composeView`. Verify both levels, assert caret offset (`caret=text@9`, not just element id), and test that `docView` receives keys *after* the overlay closes.
 - Re-assert focus on the pane's `focus` event, not `did-finish-load`.
 - Do not seed text inputs with `sendInputEvent({type: "char"})`; set `value` and `setSelectionRange` via `executeJavaScript`.
-- Send `sendInputEvent({type: "keyDown", keyCode: "Escape"})` to `composerView` to test the real `before-input-event` dismissal path.
+- Send `sendInputEvent({type: "keyDown", keyCode: "Escape"})` to `composeView` to test the real `before-input-event` dismissal path.
 - Do not use blur counters on fields (OS focus shifts make them noisy).
 - If adding a temporary `PASSE_PROBE` in `main.ts`, pair it with `PASSE_NOFIX=1` for before/after runs, wrap `executeJavaScript` in `try`, and remember the 2s refresher overwrites faked state.
 

@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { bundledSettings, editablePlugins, schemaProblem, schemaProblems, settingsProblems, settingsText, userSettings } from "./plugin-settings.ts";
 
-const shipped = ["claude", "composer", "done-card", "expo", "handoff", "jira-inbox", "line", "log", "login", "pi", "row-actions", "waiting"];
+const shipped = ["claude", "compose", "done-card", "expo", "handoff", "jira-inbox", "line", "log", "login", "pi", "row-actions", "waiting"];
 const json = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
 
 test("every schema that ships with passe is valid and accepts the plugin's own settings", () => {
@@ -50,8 +50,8 @@ test("the schemas accept the examples in the READMEs and refuse what the plugins
   const pi = json("../plugins/pi/settings.schema.json");
   assert.deepEqual(schemaProblems(pi, { models: [{ id: "neon", label: "Neon", spec: "google/gemini-4-neon", efforts: ["off", "high"] }] }), []);
   assert.equal(schemaProblems(pi, { models: [{ id: "neon", label: "Neon", spec: "gemini-4-neon", efforts: ["high"] }] }).length, 1, "a pi spec names its provider");
-  const composer = json("../plugins/composer/settings.schema.json");
-  assert.deepEqual(schemaProblems(composer, { task: "workhorse", keys: { "open-task": ["Cmd+T"] } }), []);
+  const compose = json("../plugins/compose/settings.schema.json");
+  assert.deepEqual(schemaProblems(compose, { task: "workhorse", keys: { "open-task": ["Cmd+T"] } }), []);
 });
 
 test("a save is checked as JSON, then against the schema, then by the plugin", async () => {

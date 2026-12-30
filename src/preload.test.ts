@@ -70,28 +70,28 @@ const workflows = [{ name: "default", phases: [] }];
 for (const model of models) {
   for (const effort of model.efforts) {
     const choice = { model: model.id, effort };
-    handlers.get("composer:open")!(null, { choice, workflows, catalog: catalog() });
+    handlers.get("compose:open")!(null, { choice, workflows, catalog: catalog() });
     assert.deepEqual(opened, { choice, workflows, catalog: JSON.parse(JSON.stringify(catalog())), trouble: null, inbox: null, keys: {}, mac: false });
     await bridge!.task.start("task", choice, null);
-    assert.deepEqual(calls.at(-1), ["composer:start", "task", choice, null, null]);
+    assert.deepEqual(calls.at(-1), ["compose:start", "task", choice, null, null]);
   }
 }
 const items = [{ id: "20261028-120000-aaaaaaaa", text: "look at the feed", addedAt: 1 }];
-handlers.get("composer:open")!(null, { choice: defaultPick("opus"), workflows, catalog: catalog(), inbox: { items, focus: items[0]!.id } });
+handlers.get("compose:open")!(null, { choice: defaultPick("opus"), workflows, catalog: catalog(), inbox: { items, focus: items[0]!.id } });
 assert.deepEqual((opened as { inbox: unknown }).inbox, { items, focus: items[0]!.id });
-handlers.get("composer:open")!(null, { choice: defaultPick("opus"), workflows, catalog: catalog(), keys: { start: ["Cmd+Enter"] }, mac: true });
+handlers.get("compose:open")!(null, { choice: defaultPick("opus"), workflows, catalog: catalog(), keys: { start: ["Cmd+Enter"] }, mac: true });
 assert.deepEqual((opened as { keys: unknown }).keys, { start: ["Cmd+Enter"] });
 assert.equal((opened as { mac: unknown }).mac, true);
 await bridge!.task.start("look at the feed", defaultPick("opus"), null, items[0]!.id);
-assert.deepEqual(calls.at(-1), ["composer:start", "look at the feed", defaultPick("opus"), null, items[0]!.id]);
-handlers.get("composer:open")!(null, { choice: defaultPick("opus"), workflows, catalog: catalog(), vm: true });
-assert.equal("vm" in (opened as object), false, "the composer view no longer learns of a VM");
-handlers.get("composer:open")!(null, { choice: { model: "fable", effort: "low" }, workflows: "not a list", catalog: catalog() });
+assert.deepEqual(calls.at(-1), ["compose:start", "look at the feed", defaultPick("opus"), null, items[0]!.id]);
+handlers.get("compose:open")!(null, { choice: defaultPick("opus"), workflows, catalog: catalog(), vm: true });
+assert.equal("vm" in (opened as object), false, "the compose view no longer learns of a VM");
+handlers.get("compose:open")!(null, { choice: { model: "fable", effort: "low" }, workflows: "not a list", catalog: catalog() });
 assert.deepEqual(opened, { choice: defaultPick("opus"), workflows: [], catalog: JSON.parse(JSON.stringify(catalog())), trouble: null, inbox: null, keys: {}, mac: false });
 const loaded = catalog();
-handlers.get("composer:open")!(null, { choice: null, workflows, catalog: null, trouble: "There is no ~/.passe/models.json." });
+handlers.get("compose:open")!(null, { choice: null, workflows, catalog: null, trouble: "There is no ~/.passe/models.json." });
 assert.deepEqual(opened, { choice: null, workflows, catalog: null, trouble: "There is no ~/.passe/models.json.", inbox: null, keys: {}, mac: false });
-handlers.get("composer:open")!(null, { choice: null, workflows, catalog: loaded, trouble: null });
+handlers.get("compose:open")!(null, { choice: null, workflows, catalog: loaded, trouble: null });
 await bridge!.unpark("parked-one", { model: "sol", effort: "max" });
 assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ["parked:unpark", "parked-one", { model: "sol", effort: "max" }]);
 await bridge!.unpark("parked-one", { model: "later", effort: "high" } as unknown as ModelPick);
@@ -109,22 +109,22 @@ supplied = { models: [
 runInNewContext(compiled.outputFiles[0].text, sandbox);
 assert.deepEqual(JSON.parse(JSON.stringify(bridge!.modelCatalog)), supplied);
 bridge!.task.onOpen(value => { opened = JSON.parse(JSON.stringify(value)); });
-handlers.get("composer:open")!(null, { choice: { model: "verse", effort: "low" }, workflows: [], catalog: supplied });
+handlers.get("compose:open")!(null, { choice: { model: "verse", effort: "low" }, workflows: [], catalog: supplied });
 assert.deepEqual(opened, { choice: { model: "verse", effort: "low" }, workflows: [], catalog: supplied, trouble: null, inbox: null, keys: {}, mac: false });
-handlers.get("composer:open")!(null, { choice: { model: "opus", effort: "high" }, workflows: [], catalog: supplied, trouble: null });
+handlers.get("compose:open")!(null, { choice: { model: "opus", effort: "high" }, workflows: [], catalog: supplied, trouble: null });
 assert.deepEqual(opened, { choice: { model: "verse", effort: "low" }, workflows: [], catalog: supplied, trouble: null, inbox: null, keys: {}, mac: false });
 
 const edited = { models: [
   { id: "verse", label: "Verse", agent: "claude", spec: "claude-verse-6", efforts: ["medium", "low"] },
   { id: "swift", label: "Swift", agent: "pi", spec: "another/swift-3", efforts: ["off"] },
 ], profiles: fixtureProfiles, defaults: { claude: "verse", pi: "swift" } };
-handlers.get("composer:open")!(null, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: edited, trouble: null });
+handlers.get("compose:open")!(null, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: edited, trouble: null });
 assert.deepEqual(opened, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: edited, trouble: null, inbox: null, keys: {}, mac: false });
 let tasksWith: unknown;
 (bridge! as unknown as { logs: { onOpen(fn: (value: unknown) => void): void } }).logs.onOpen(value => { tasksWith = JSON.parse(JSON.stringify(value)); });
 handlers.get("logs:open")!(null, { task: "a-task", catalog: supplied, trouble: null });
 assert.deepEqual(tasksWith, { task: "a-task", catalog: supplied, mode: "tasks" });
-handlers.get("composer:open")!(null, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: supplied, trouble: null });
+handlers.get("compose:open")!(null, { choice: { model: "verse", effort: "medium" }, workflows: [], catalog: supplied, trouble: null });
 assert.deepEqual(opened, { choice: { model: "verse", effort: "low" }, workflows: [], catalog: supplied, trouble: null, inbox: null, keys: {}, mac: false });
 console.log("ok   the real preload shares main's configured catalog, takes a fresh one on every open, and passes model picks through to main");
 

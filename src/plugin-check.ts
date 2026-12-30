@@ -606,7 +606,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
     if (plugin?.palette) {
       const palette = plugin.palette;
       const samples: Command[] = [
-        { id: "new-task", name: "New Task", says: "Open the composer", group: "passe", from: "passe", keys: ["Cmd+N"], run() {} },
+        { id: "new-task", name: "New Task", says: "Open the new task card", group: "passe", from: "passe", keys: ["Cmd+N"], run() {} },
         { id: "check-sample", name: "Sample", says: "A sample command from passe plugin check", group: "plugins", from: "check", run() {} },
       ];
       await run("palette.rows", async () => {
@@ -621,7 +621,7 @@ export async function checkPlugin(folder: string, options: CheckOptions = {}): P
     if (plugin?.lineContribution) pass("lineContribution", "supplies line groups or captions when a line is enabled.");
     if (plugin?.wakeCondition) pass("wakeCondition", "supplies a condition when waiting is enabled.");
     if (plugin?.settingsEditor) pass("settingsEditor", "settingsEditor has an open function; check does not open a file, since that shows a page or a terminal.");
-    if (plugin?.composer) pass("composer", `${plugin.composer.page} exists.`);
+    if (plugin?.composeCard) pass("composeCard", `${plugin.composeCard.page} exists.`);
     if (plugin?.skillsDir) pass("skills", `${plugin.skillsDir} is passed to sessions.`);
     if (plugin && !findings.some(one => one.what !== "folder")) fail("exports", "index.ts exports no capability passe knows.");
   } finally {

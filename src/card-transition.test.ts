@@ -34,7 +34,7 @@ function rig() {
   };
   const context = vm.createContext({
     win: { getContentBounds: () => size, setMinimumSize() {}, contentView },
-    docView, askCardView, composerView: overlay,
+    docView, askCardView, composeView: overlay,
     framePanes: () => [], minimumWidth: () => 0, arrange: () => ({ panes: new Map(), document: { x: 300, width: 1300 } }),
     framed: { panes: [] }, builtInPanes: {}, paneViews: new Map(),
     linkedEditor: { sync() {}, active: () => false }, terminal: { sync: () => 0 },

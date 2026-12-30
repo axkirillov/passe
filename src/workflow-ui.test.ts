@@ -193,9 +193,9 @@ try {
   assert.equal(readFileSync(join(flows, "deploy-only.yaml"), "utf8"), fixed);
   assert.equal(calls(), 3);
 
-  send("composer");
+  send("compose");
   await wait(() => output.includes('"at":"text"') ? true : undefined);
-  assert.deepEqual(await ask("composer", "Array.from(document.querySelectorAll('[data-workflow]')).map(e=>e.dataset.workflow)"), ["bug", "deploy-only", "feature"]);
+  assert.deepEqual(await ask("compose", "Array.from(document.querySelectorAll('[data-workflow]')).map(e=>e.dataset.workflow)"), ["bug", "deploy-only", "feature"]);
   send("esc"); await delay(200);
 
   const before = readFileSync(join(flows, "feature.yaml"), "utf8");

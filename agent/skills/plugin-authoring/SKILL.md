@@ -65,7 +65,7 @@ my-plugin/
   index.ts             required, even if it exports nothing
   plugin.json          optional settings the plugin reads, key letters and pane placement
   settings.schema.json optional JSON Schema for plugin.json
-  <page>.html          the page for a pane or the composer
+  <page>.html          the page for a pane or a compose card
   panel.ts             the drawing code for a left-column tab: export mount(element, api)
   skills/<name>/       optional skills passe gives every session
   worktree-hook.ts     optional: export worktreeReady(event)
@@ -97,7 +97,7 @@ lists them all:
 | `usage` | `UsageProvider` | the Limits section and `passe --usage` | one |
 | `inboxSource` | `InboxSource` | fills and orders the ⌘I inbox | any number |
 | `doneHistory` | `DoneHistory` | records and lists finished work for the Done tab | one |
-| `composer` | `PluginComposer` | an HTML page that replaces the composer (⌘N) | one |
+| `composeCard` | `PluginComposeCard` | an HTML page that replaces the ⌘N card | one |
 | `commands` | `PluginCommand[]` | named actions for the ⌘P palette and the Task menu; `run(passe)` may return `{ ok: false, why }` | any number |
 | `palette` | `PluginPalette` | `rows(commands, settings)` picks and orders the palette's rows and gives each a letter; optional `typing(settings)` returns `"search"` (default) or `"letters"`, which runs a command as soon as its letter is pressed; replaces the bundled palette | one |
 | `pane` | `PluginPane` | an HTML page in a pane beside the document; where it goes is the `pane` entry in `plugin.json` | one per plugin |
@@ -110,7 +110,7 @@ Where the table says one, two installed plugins offering it is an error that nam
 ## Rules that are easy to miss
 
 - **Keys are settings.** A card button gets a ⌘ letter only from `plugin.json`:
-  `{"keys": {"merge": "m"}}`. A `key` in the code is ignored. The composer's keys are lists, such as
+  `{"keys": {"merge": "m"}}`. A `key` in the code is ignored. The ⌘N card's keys are lists, such as
   `{"keys": {"start": ["Enter"]}}`. A command's key is a list under `commands`:
   `{"commands": {"standup": ["Cmd+J"]}}`; it needs Cmd or Ctrl.
 - **Settings belong in `plugin.json`**, never in code. Read it from the plugin's own folder:

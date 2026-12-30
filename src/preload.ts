@@ -351,12 +351,12 @@ contextBridge.exposeInMainWorld("passe", {
       return ipcRenderer.invoke("inbox:remove", id);
     },
     dirty(dirty: boolean) {
-      ipcRenderer.send("composer:dirty", dirty);
+      ipcRenderer.send("compose:dirty", dirty);
     },
   },
   task: {
     onOpen(handler: (open: { choice: ModelPick | null; workflows: unknown[]; catalog: Catalog | null; trouble: string | null; inbox: { items: InboxItem[]; focus: string | null } | null; keys: Record<string, string[]>; task?: string; mac: boolean }) => void) {
-      ipcRenderer.on("composer:open", (_event, open: unknown) => {
+      ipcRenderer.on("compose:open", (_event, open: unknown) => {
         const said = (open ?? {}) as { choice?: unknown; workflows?: unknown; catalog?: unknown; trouble?: unknown; inbox?: { items: InboxItem[]; focus: string | null } | null; keys?: unknown; task?: unknown; mac?: unknown };
         const keys = said.keys && typeof said.keys === "object" && !Array.isArray(said.keys) ? said.keys as Record<string, string[]> : {};
         configureModels(said.catalog ?? null);
@@ -366,22 +366,22 @@ contextBridge.exposeInMainWorld("passe", {
       });
     },
     openModels() {
-      ipcRenderer.send("composer:models");
+      ipcRenderer.send("compose:models");
     },
     start(text: string, agent: TaskChoice, workflow: string | null, fromInbox: string | null = null, ...pictures: ArrayBuffer[]) {
-      return ipcRenderer.invoke("composer:start", text, agent, workflow, fromInbox, ...pictures);
+      return ipcRenderer.invoke("compose:start", text, agent, workflow, fromInbox, ...pictures);
     },
     suggestWorkflow(text: string): Promise<string | null> {
-      return ipcRenderer.invoke("composer:suggestWorkflow", text);
+      return ipcRenderer.invoke("compose:suggestWorkflow", text);
     },
     instantWorkflow(text: string): Promise<string | null> {
-      return ipcRenderer.invoke("composer:instantWorkflow", text);
+      return ipcRenderer.invoke("compose:instantWorkflow", text);
     },
     cancel() {
-      ipcRenderer.send("composer:cancel");
+      ipcRenderer.send("compose:cancel");
     },
     onWarned(handler: (warned: boolean) => void) {
-      ipcRenderer.on("composer:warn", (_event, warned) => handler(!!warned));
+      ipcRenderer.on("compose:warn", (_event, warned) => handler(!!warned));
     },
   },
 });
