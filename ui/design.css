@@ -374,12 +374,13 @@ input::placeholder, textarea::placeholder { color: var(--dim); }
 [data-claim="needs"] { --claim: var(--needs); }
 
 .track {
-  height: 4px;
+  height: 7px;
   overflow: hidden;
-  border-radius: 999px;
-  background: var(--line-strong);
+  border-radius: 3px;
+  background: var(--line);
 }
-.track .fill { height: 100%; border-radius: 999px; }
+.track.second { height: 3px; border-radius: 2px; }
+.track .fill { height: 100%; }
 .under { --level: var(--working); }
 .near { --level: var(--needs); }
 .spent { --level: var(--danger); }

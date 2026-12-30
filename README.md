@@ -1501,7 +1501,7 @@ After a plugin reload, new jobs go to a fresh worker. Older workers finish their
    `passe plugin install axkirillov/passe-plugins park-working` to add **Park all** to the
    **Working** group's menu. This includes working sessions in triage workflows.
 
-9. **`usage`**: one plugin may provide Limits and `passe --usage`. `read(ctx)` returns `{ text, hasValues }` for the CLI. `watch(ctx, publish)` sends arrays of `UsageSection` (quotas, facts, groups or an inline summary) to the pane. Return a `dispose()` method to stop watching, and optionally `modelsChanged()` to refresh on model edits. The context provides `taskHome`, `relayHome`, `piSessionsDir` and `models()`. See `UsageProvider` in [the plugin API](src/plugin-api.ts). With no provider the Limits section is hidden and the CLI exits 1.
+9. **`usage`**: one plugin may provide Limits and `passe --usage`. `read(ctx)` returns `{ text, hasValues }` for the CLI. `watch(ctx, publish)` sends arrays of `UsageSection` (quotas, facts, groups or an inline summary) to the pane. Two quotas in a row share one pair of bars, and the second one gets the thick bar, so list the limit that matters more last. A `funding` group becomes one small line without bars. Return a `dispose()` method to stop watching, and optionally `modelsChanged()` to refresh on model edits. The context provides `taskHome`, `relayHome`, `piSessionsDir` and `models()`. See `UsageProvider` in [the plugin API](src/plugin-api.ts). With no provider the Limits section is hidden and the CLI exits 1.
 
 **`diffReview`**: one plugin can show a document for review and return the user's edits.
 `open({ content, name?, cwd? }, { env, shown })` resolves to `{ edited: true, diff }`,
