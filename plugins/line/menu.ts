@@ -1,7 +1,7 @@
 import type { LineBucket as Bucket, LineButtonFace, LinePanelApi, LineParked as Parked, LineSession as Session, ModelPick, RowMenuItem as Item } from "passe/plugin-api";
 import { moveOf } from "../../ui/src/keys.ts";
 import { spot } from "../../ui/src/spot.ts";
-import { titleOf } from "./titles.ts";
+import { rowTitle } from "./titles.ts";
 
 type Submenu = Extract<Item, { kind: "submenu" }>;
 type Page = { label: string; items: Item[]; selected: number };
@@ -79,7 +79,7 @@ export function createLineMenu(
         return;
       }
       close();
-      say(`Could not open actions for ${titleOf(session)}. Try again.`, true);
+      say(`Could not open actions for ${rowTitle(session)}. Try again.`, true);
     }
   }
 
@@ -111,7 +111,7 @@ export function createLineMenu(
         return;
       }
       close();
-      say(`Could not open actions for ${titleOf(parked)}. Try again.`, true);
+      say(`Could not open actions for ${rowTitle(parked)}. Try again.`, true);
     }
   }
 
@@ -179,7 +179,7 @@ export function createLineMenu(
       current.kind === "session" ? states[current.value.bucket] : current.value.waitGroup ?? "parked"].filter(Boolean).join(" · ");
     const purpose = asking ? asking === "rename" ? "rename" : "wake with a message" : pages.at(-1)?.label ?? "session actions";
     panel.setAttribute("role", asking ? "dialog" : "menu");
-    panel.setAttribute("aria-label", current.kind === "group" ? `${current.title} actions` : `${titleOf(current.value)} · ${meta}: ${purpose}`);
+    panel.setAttribute("aria-label", current.kind === "group" ? `${current.title} actions` : `${rowTitle(current.value)} · ${meta}: ${purpose}`);
     panel.toggleAttribute("aria-modal", false);
     panel.removeAttribute("aria-describedby");
     if (asking) {
@@ -250,7 +250,7 @@ export function createLineMenu(
     const entry = document.createElement("input");
     entry.type = "text";
     entry.value = target.value.named ?? "";
-    entry.placeholder = titleOf({ ...target.value, named: undefined });
+    entry.placeholder = rowTitle({ ...target.value, named: undefined });
     entry.maxLength = 60;
     entry.setAttribute("aria-label", "Session name");
     showField(entry, "Empty puts the worktree name back.", "Rename", () => void save());
@@ -296,7 +296,7 @@ export function createLineMenu(
       drafts.delete(parked.key);
       say(result.note, false, result.quiet);
     } catch {
-      say(`${titleOf(parked)} could not be woken. Check its state before trying again.`, true);
+      say(`${rowTitle(parked)} could not be woken. Check its state before trying again.`, true);
     }
   }
 
@@ -321,9 +321,9 @@ export function createLineMenu(
     try {
       const result = await api.rename(session.sessionId, wanted);
       if (!result.ok) say(result.why, true);
-      else say(result.named ? `Now ${result.named}.` : `Back to ${titleOf({ ...session, named: undefined })}.`);
+      else say(result.named ? `Now ${result.named}.` : `Back to ${rowTitle({ ...session, named: undefined })}.`);
     } catch {
-      say(`${titleOf(session)} could not be renamed. Try again.`, true);
+      say(`${rowTitle(session)} could not be renamed. Try again.`, true);
     }
   }
 
@@ -337,7 +337,7 @@ export function createLineMenu(
       if (!result.ok) say(result.why, true);
       else if (result.note) say(result.note, false, result.quiet);
     } catch {
-      say(`The action for ${titleOf(session)} did not complete. Check its state before trying again.`, true);
+      say(`The action for ${rowTitle(session)} did not complete. Check its state before trying again.`, true);
     }
   }
 
@@ -355,7 +355,7 @@ export function createLineMenu(
         if (!result.ok) say(result.why, true);
         else say(result.note, false, result.quiet);
       } catch {
-        say(`${titleOf(parked)} could not be archived. Check its state before trying again.`, true);
+        say(`${rowTitle(parked)} could not be archived. Check its state before trying again.`, true);
       }
       return;
     }
@@ -367,7 +367,7 @@ export function createLineMenu(
         if (!result.ok) say(result.why, true);
         else say(result.note, false, result.quiet);
       } catch {
-        say(`${titleOf(parked)} could not be ${action === "parkScheduled" ? "parked" : "woken"}. Check its state before trying again.`, true);
+        say(`${rowTitle(parked)} could not be ${action === "parkScheduled" ? "parked" : "woken"}. Check its state before trying again.`, true);
       }
       return;
     }
@@ -380,7 +380,7 @@ export function createLineMenu(
         const result = await (action === "parkedTask" ? api.parkedTask(parked.key) : api.parkedLog(parked.key));
         if (!result.ok) say(result.why, true);
       } catch {
-        say(`${titleOf(parked)} could not be opened. Try again.`, true);
+        say(`${rowTitle(parked)} could not be opened. Try again.`, true);
       }
       return;
     }
@@ -392,7 +392,7 @@ export function createLineMenu(
       if (!result.ok) say(result.why, true);
       else say(result.note);
     } catch {
-      say(`${titleOf(parked)} could not be brought back. Check its state before trying again.`, true);
+      say(`${rowTitle(parked)} could not be brought back. Check its state before trying again.`, true);
     }
   }
 
@@ -533,5 +533,5 @@ export function createLineMenu(
 }
 
 function headingOf(target: Target): string {
-  return target.kind === "group" ? target.title : titleOf(target.value);
+  return target.kind === "group" ? target.title : rowTitle(target.value);
 }

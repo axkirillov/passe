@@ -156,7 +156,7 @@ export function createActivity({ activity: { store, stableError }, relativeTime 
 
   function appendButtons(el: HTMLElement, actions: HTMLButtonElement[], leads = true) {
     if (actions.length) {
-      for (const action of leads ? actions.slice(1) : actions) action.className += " quiet";
+      for (const action of leads ? actions.slice(1) : actions) action.className += " beside";
       const row = document.createElement("div");
       row.className = "activity-buttons";
       row.append(...actions);

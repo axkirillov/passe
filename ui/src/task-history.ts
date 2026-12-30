@@ -328,8 +328,8 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
         const reason = div("schedule-reason");
         reason.id = `task-schedule-${items.length}`;
         reason.append(label, text("div", names.get(session)!, "muted"));
-        const wake = button("Wake now", landing ? "button quiet" : "button primary");
-        const park = button("Park it", "button quiet");
+        const wake = button("Wake now", landing ? "button beside" : "button primary");
+        const park = button("Park it", "button beside");
         wake.setAttribute("aria-describedby", reason.id);
         park.setAttribute("aria-describedby", reason.id);
         const controls = div("conversation-actions");
@@ -363,7 +363,7 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
           const open = conversationAction(session, row);
           if (open) {
             preferred ??= session;
-            const control = button(open.label, preferred === session ? "button primary" : "button quiet");
+            const control = button(open.label, preferred === session ? "button primary" : "button beside");
             row.append(control);
             item(control, open.label, open.run);
           }
