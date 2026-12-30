@@ -25,6 +25,8 @@ const failureTitles: Record<Lifecycle, string> = {
   close: "It was not closed",
 };
 
+export const endedWithProblem = "It ended with a problem";
+
 export function notDone(act: Lifecycle, result?: { why: string; uncertain?: true }): string {
   return result?.uncertain ? "Waiting for the handoff note" : failureTitles[act];
 }

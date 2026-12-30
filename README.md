@@ -975,8 +975,8 @@ there too. Running items show elapsed time, successes disappear from the live vi
 seconds, and failures or partial results stay until dismissed. Dismissal never cancels work.
 The default Activity panel skips routine “Ending the task” progress from the Done card.
 It still shows delivery problems and removes progress from both Live and **Recent** when a session ends,
-archives, closes or parks successfully. If something is left behind, such as a branch that was not deleted, the
-notice still shows in the live view.
+archives, closes or parks successfully. If something is left behind, such as a branch that was not deleted,
+the card says *It ended with a problem* and stays until dismissed.
 
 Click **Recent** to see earlier results. **Needs attention**
 filters unresolved notices. **Clear completed** removes successes and dismissed notices, never
