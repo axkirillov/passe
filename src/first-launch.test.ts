@@ -12,7 +12,7 @@ import { workflowActivityUpdates, type Block } from "../plugins/workflows/blocke
 import { expoIdentity, markUnrouted } from "./expo.ts";
 import { firstLaunchUpdates, lateLaunches, launchStillRunning, type FirstLaunch } from "./first-launch.ts";
 import { plantWorkflows } from "./fixture-workflows.ts";
-import { endFirstLaunch, retryFirstLaunch, retryWorkflow, routeLateLaunch, startSession, tickWorkflows, type Runtime } from "./lifecycle.ts";
+import { startDirectSession, endFirstLaunch, retryFirstLaunch, retryWorkflow, routeLateLaunch, startSession, tickWorkflows, type Runtime } from "./lifecycle.ts";
 import { lineOf, plainText, type Session } from "./line.ts";
 import { claim, start } from "./log.ts";
 import { adapterFor } from "./multiplexer-plugins.ts";
@@ -43,8 +43,8 @@ try {
   host.allocateAsync = host.launchAsync = undefined;
   host.allocate = () => hostAddress(randomUUID());
   host.inspect = pane => states.get(pane)!;
-  for (const [withWorkflow, end] of [[false, false], [true, false], [false, true], [true, true]]) {
-    const task = `20261214-140810-${withWorkflow ? "workflow" : "plain"}-${end ? "end" : "retry"}`;
+  for (const [withWorkflow, end, direct] of [[false, false, true], [false, false], [true, false], [false, true], [true, true]]) {
+    const task = `20261214-140810-${direct ? "direct" : withWorkflow ? "workflow" : "plain"}-${end ? "end" : "retry"}`;
     const round = roundDir(task);
     const cwd = join(home, "worktrees", "sample", task);
     mkdirSync(cwd, { recursive: true });
@@ -56,7 +56,7 @@ try {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, "{}\n");
     writeFileSync(join(round, "accepted.md"), "Original request\n");
-    writeFileSync(join(round, "expo.json"), JSON.stringify(expo));
+    if (!direct) writeFileSync(join(round, "expo.json"), JSON.stringify(expo));
     if (withWorkflow) workflow.create(round, log, snapshot("bug"));
     const launches: string[][] = [];
     const sessions: Session[] = [];
@@ -79,7 +79,7 @@ try {
       sessions.push({ agent: argv[0], sessionId, pid: state.pid, cwd, worktree: task, address, status: "busy", host: state } as Session);
       return state;
     };
-    const result = await startSession(round, expoIdentity(expo), { cwd: () => cwd, agent: "pi", flags: ["--model", "sample", "--thinking", "high"] }, io);
+    const result = direct ? await startDirectSession(round, { cwd, agent: "pi", flags: ["--model", "sample", "--thinking", "high"] }, io) : await startSession(round, expoIdentity(expo), { cwd: () => cwd, agent: "pi", flags: ["--model", "sample", "--thinking", "high"] }, io);
     assert.ok(!result.ok && result.why.includes("Could not confirm launch"));
     const old = recordsAt(cwd)[0];
     const pane = old.run.pane!;
@@ -237,8 +237,8 @@ try {
     assert.equal(scan().firstLaunches, undefined);
     assert.equal(firstLaunchUpdates([], reported)[0]?.gone, true);
   }
-  {
-    const task = "20261229-133205-quota-after-session-start";
+  for (const direct of [true, false]) {
+    const task = direct ? "20261229-133206-direct-late" : "20261229-133205-quota-after-session-start";
     const round = roundDir(task);
     const cwd = join(home, "worktrees", "sample", task);
     mkdirSync(cwd, { recursive: true });
@@ -250,7 +250,7 @@ try {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, "{}\n");
     writeFileSync(join(round, "accepted.md"), "Original request\n");
-    writeFileSync(join(round, "expo.json"), JSON.stringify(expo));
+    if (!direct) writeFileSync(join(round, "expo.json"), JSON.stringify(expo));
     const started: HostState = { phase: "started", ready: false, pid: 301 };
     let launches = 0;
     host.launch = address => {
@@ -265,7 +265,7 @@ try {
       tmux: () => assert.fail(), received: () => assert.fail(), cont: () => assert.fail(),
       inPane: () => "running", sleep: async () => {}, timeout: 0,
     };
-    const result = await startSession(round, expoIdentity(expo), { cwd: () => cwd, agent: "claude" }, io);
+    const result = direct ? await startDirectSession(round, { cwd, agent: "claude" }, io) : await startSession(round, expoIdentity(expo), { cwd: () => cwd, agent: "claude" }, io);
     assert.ok(!result.ok && result.why.includes("started · readiness not reported"), JSON.stringify(result));
     writeFileSync(join(round, "handoff-failed"), "readiness not reported\n");
     const record = recordsAt(cwd)[0];

@@ -24,7 +24,8 @@ export function expoName(name: string): string {
 
 function freshWorktree(name: string, create: (candidate: string) => string): string {
   for (let n = 1; ; n++) {
-    const candidate = n === 1 ? name : `${name}-${n}`;
+    const stem = name.slice(0, 78).replace(/-$/, "");
+    const candidate = n === 1 ? name : `${stem}-${n}`;
     try { return create(candidate); }
     catch (e) { if (n >= 9 || !/already exists/.test(String(e))) throw e; }
   }
@@ -115,7 +116,7 @@ export function requireWorktree(path: string, root = rootOf(path)): string {
   return cwd;
 }
 
-function checkWorktreeName(name: string): void {
+export function checkWorktreeName(name: string): void {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || name.length > 80) {
     throw new Error("the worktree name must be a short lowercase kebab-case name (at most 80 characters).");
   }

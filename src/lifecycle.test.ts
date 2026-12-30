@@ -1,6 +1,7 @@
 import "./fixture-harness-host.ts";
 import { useFixturePlugins } from "./fixture-plugins-by-path.ts";
 import "./fixture-catalog.ts";
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -89,9 +90,39 @@ try {
   if (!refused.ok) assert.match(refused.why, /needs a handoff plugin/);
   assert.deepEqual(unplugged.calls, []);
   installSessionPlugins();
+  const { nameOf, rename } = await import("./rename.ts");
+  logFor(cwd);
+  const oldTask = claimed(cwd)!;
+  const priorHistory = memberships(oldTask);
+  rename(cwd, "Existing session");
+  rename(from, "Incoming session");
+  const occupied = await handoffSession(source, { cwd }, { ...fake().io, sessions: () => [source, next] });
+  assert.equal(occupied.ok, false);
+  assert.equal(claimed(cwd), oldTask);
+  assert.equal(nameOf(cwd), "Existing session");
+  assert.deepEqual(memberships(oldTask), priorHistory);
+  rename(from, "");
+  rename(cwd, "");
+
   const ok = fake();
+  const observe = ok.io.sessions;
+  let competing = true;
+  ok.io.sessions = () => {
+    if (competing) {
+      competing = false;
+      const child = [
+        'import { openSession } from "./src/lifecycle.ts";',
+        'const result = await openSession({ cwd: process.argv[1], agent: "claude" }, { validate: path => path, sessions: () => [] });',
+        'if (result.ok || !result.why.includes("already running")) throw new Error(JSON.stringify(result));',
+      ].join("\n");
+      execFileSync(process.execPath, ["--input-type=module", "-e", child, cwd], { stdio: "pipe" });
+    }
+    return observe();
+  };
   const moved = await handoffSession(source, { cwd, flags: ["--model", "opus", "--effort", "max"] }, ok.io);
   assert.equal(moved.ok, true);
+  assert.equal(competing, false);
+  assert.equal(ok.calls.filter(call => call[0] === "new-session").length, 1);
   const { allRecords, readJournal: journalOf } = await import("./session-record.ts");
   const handedOff = allRecords().find((record) => record.harnessId === source.sessionId && record.run.pid === source.pid)!;
   assert.equal(handedOff.state, "ended");

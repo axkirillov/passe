@@ -2,29 +2,25 @@ import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
-import { initialTaskPrompt } from "./machine.ts";
 import { harnessOf } from "./agent.ts";
 import { openingMessage } from "./handoff-context.ts";
-import { openSession, type Opened, type OpenRequest } from "./lifecycle.ts";
+import { startDirectSession, type Opened, type OpenRequest } from "./lifecycle.ts";
 import { pickFlags, targetPick, type ModelPick } from "./models.ts";
-import { sessionOf } from "./multiplexer.ts";
-import { claim, dir as logDir } from "./log.ts";
-import { requestOf, roundIdOf } from "./paths.ts";
+import { roundIdOf } from "./paths.ts";
 import { rehearsing } from "./paths.ts";
 import { acceptTask } from "./task.ts";
-import { createRoutedWorktree } from "./worktree.ts";
+import { checkWorktreeName, createRoutedWorktree } from "./worktree.ts";
 import type { TaskStart, Started } from "./plugin-api.ts";
 export type { TaskStart, Started };
-
-
-const worktreeName = /^[a-z0-9][a-z0-9._-]{0,99}$/;
 
 export function taskStartOf(value: unknown): TaskStart | string {
   if (!value || typeof value !== "object") return "startTask needs an object.";
   const { request, worktree, repo, model, ...rest } = value as Record<string, unknown>;
   if (Object.keys(rest).length) return `startTask does not take ${Object.keys(rest).join(", ")}.`;
   if (typeof request !== "string" || !request.trim()) return "startTask needs a request.";
-  if (typeof worktree !== "string" || !worktreeName.test(worktree)) return "startTask needs a worktree name of lowercase letters, digits, dots, dashes or underscores.";
+  if (typeof worktree !== "string") return "startTask needs a worktree name.";
+  try { checkWorktreeName(worktree); }
+  catch (error) { return String(error); }
   if (typeof repo !== "string" || !isAbsolute(expandHome(repo))) return "startTask needs a repo, an absolute path or one starting with ~/.";
   if (model !== undefined && (typeof model !== "string" || !model)) return "startTask's model must name an alias or a model in the catalog.";
   return { request, worktree, repo: expandHome(repo), ...(model !== undefined && { model: model as string }) };
@@ -54,16 +50,12 @@ export async function startTask(
     const id = roundIdOf(accepted.dir);
     const agent = harnessOf(pick);
     const cwd = await createRoutedWorktree(start.repo, start.worktree, agent, { fresh: true, root: io.root });
-    const log = logDir(id);
-    claim(cwd, id);
-    const opened = await (io.open ?? openSession)({ cwd, agent, log, message: initialTaskPrompt(cwd, startPrompt(requestOf(id), log)), flags: pickFlags(pick) });
+    const opened = await startDirectSession(accepted.dir, { cwd, agent, flags: pickFlags(pick) }, undefined, io.open);
     if (!opened.ok) {
       writeFileSync(join(accepted.dir, "failed.md"), `# The session did not start\n\n${opened.why}\n\nThe worktree is kept at \`${cwd}\`.\n`);
       return { ok: false, why: opened.why };
     }
-    writeFileSync(join(accepted.dir, "worktree"), cwd + "\n");
-    writeFileSync(join(accepted.dir, "session"), sessionOf(opened.session.address!) + "\n");
-    return { ok: true, worktree: cwd, dir: accepted.dir, task: id, pane: opened.session.address! };
+    return { ok: true, worktree: cwd, dir: accepted.dir, task: id, pane: opened.session!.address! };
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
     writeFileSync(join(accepted.dir, "failed.md"), `# The session did not start\n\n${why}\n`);

@@ -1185,7 +1185,7 @@ export type StartingRun = {
   failed(why: string): void;
 };
 
-export type LaunchAttempt = { round: string; cwd: string; pane: string; expo: Identity };
+export type LaunchAttempt = { round: string; cwd: string; pane: string; expo?: Identity };
 
 export type FirstLaunchRun = {
   log: string;

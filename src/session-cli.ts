@@ -15,7 +15,7 @@ import { sourcesIn } from "./inbox-sources.ts";
 import { beginTask, inboxFromCli } from "./inbox-cli.ts";
 import { endPhase, handoffSession, openSession, retryFirstLaunch, retryWorkflow, startSession, transcriptOf } from "./lifecycle.ts";
 import { pickFlags } from "./models.ts";
-import { open as logFor, taskAt } from "./log.ts";
+import { taskAt } from "./log.ts";
 import { requestRestart } from "./restart-request.ts";
 import { expoEndAsk, expoFeedbackGuide, expoIdentity, recordExpoFeedback, saveExpoReason, readExpo, type Expo } from "./expo.ts";
 import { passEnv } from "./pass-env.ts";
@@ -251,7 +251,7 @@ export async function runSessionCli(args: string[], plugins?: Plugins): Promise<
         if (!resume) throw new Error("the session transcript was not found.");
         resumeId = JSON.parse(readFileSync(resume, "utf8").split("\n")[0]).id;
       }
-      const result = await openSession({ cwd, agent, resume, resumeId, log: logFor(cwd), message: options.message, flags: requireProfile(agent).explicitDefault && chosen === agent && !resume ? pickFlags(pickOf(agent)) : model ? ["--model", model] : [] });
+      const result = await openSession({ cwd, agent, resume, resumeId, openLog: true, message: options.message, flags: requireProfile(agent).explicitDefault && chosen === agent && !resume ? pickFlags(pickOf(agent)) : model ? ["--model", model] : [] });
       if (!result.ok) throw new Error(result.why);
       if (result.reused && options.message) throw new Error(`${result.session.address} is already open, so the message was not sent. Use passe send ${options.target} --message <file.md | text> to deliver it.`);
       console.log(`passe: ${result.reused ? "already open" : "opened"} ${result.session.address}`);

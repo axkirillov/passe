@@ -1,6 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { atomic } from "./atomic.ts";
 import { stamped, tilde } from "./about.ts";
 import type { ActivityUpdate } from "./activity.ts";
 import { expoIdentity, readExpo } from "./expo.ts";
@@ -14,7 +15,7 @@ import type { Identity } from "./session-identity.ts";
 import type { Session } from "./line.ts";
 import type { Runtime } from "./lifecycle.ts";
 
-type Attempt = { task: string; round: string; cwd: string; pane: string; expo: Identity };
+type Attempt = { task: string; round: string; cwd: string; pane: string; expo?: Identity };
 export type FirstLaunch = Attempt & { record: string; detail: string; exited?: true; grouped?: true; replacement?: string };
 
 export function taskRound(task: string): string {
@@ -26,10 +27,24 @@ export function exitedBeforeReady(state?: HostState): boolean {
   return state?.phase === "ended" && state.ready === false;
 }
 
-function launchedByExpo(record: SessionRecord): Attempt | undefined {
+const firstTargetFile = (round: string) => join(round, "first-target.json");
+
+export function saveFirstTarget(round: string, cwd: string, pane: string, record?: string) {
+  atomic(firstTargetFile(round), JSON.stringify({ task: roundIdOf(round), cwd, pane, record, prior: claimed(cwd) }), true);
+}
+
+function firstTarget(record: SessionRecord): Attempt | undefined {
   const { task, previous, run } = record;
-  if (!task || !previous || record.origin !== "launched" || record.runs !== 1 || !run.pane || !isHost(run.pane)) return;
+  if (!task || record.origin !== "launched" || record.runs !== 1 || !run.pane || !isHost(run.pane)) return;
   const round = roundDir(task);
+  if (existsSync(firstTargetFile(round))) {
+    const target = JSON.parse(readFileSync(firstTargetFile(round), "utf8"));
+    if (target.task !== task || target.record !== record.id || target.cwd !== run.worktree || target.pane !== run.pane) return;
+    const owner = claimed(run.worktree);
+    if (owner !== task && owner !== target.prior) return;
+    if (!previous && !readExpo(round)) return { task, round, pane: run.pane, cwd: run.worktree };
+  } else if (claimed(run.worktree) !== task) return;
+  if (!previous) return;
   const expo = readExpo(round);
   const source = readRecord(previous);
   if (!expo || !source || source.harnessId !== expo.sessionId || source.run.worktree !== expo.cwd || source.agent !== expo.agent) return;
@@ -41,13 +56,13 @@ function newestLaunch(task: string, records: readonly SessionRecord[]): SessionR
 }
 
 function unrouted(round: string): boolean {
-  return existsSync(join(round, "expo.json")) && !existsSync(join(round, "worktree")) && !existsSync(join(round, "ended.md"));
+  return (existsSync(join(round, "expo.json")) || existsSync(firstTargetFile(round))) && !existsSync(join(round, "worktree")) && !existsSync(join(round, "ended.md"));
 }
 
 export function launchStillRunning(round: string, records: readonly SessionRecord[], facts: Readonly<Record<string, HostState>>): { record: string; detail: string } | undefined {
   const newest = unrouted(round) ? newestLaunch(roundIdOf(round), records) : undefined;
   const state = newest && facts[newest.id];
-  if (!newest || !state || !hostLive(state) || !launchedByExpo(newest)) return;
+  if (!newest || !state || !hostLive(state) || !firstTarget(newest)) return;
   return { record: newest.id, detail: `${newest.run.pane}: ${hostDetail(state)}` };
 }
 
@@ -66,8 +81,8 @@ export function lateLaunches(sessions: readonly Session[], held: ReadonlySet<str
 export function checkLateLaunch(task: string, expected: string): Attempt & { pid?: number } {
   const round = taskRound(task);
   const newest = newestLaunch(task, allRecords());
-  const attempt = newest && launchedByExpo(newest);
-  if (!attempt || newest.id !== expected || !current.includes(newest.state) || !unrouted(round) || claimed(attempt.cwd) !== task) {
+  const attempt = newest && firstTarget(newest);
+  if (!attempt || newest.id !== expected || !current.includes(newest.state) || !unrouted(round)) {
     throw new Error("No matching unrouted first launch.");
   }
   return { ...attempt, pid: newest.run.pid };
@@ -75,7 +90,7 @@ export function checkLateLaunch(task: string, expected: string): Attempt & { pid
 
 function firstAttempt(record: SessionRecord): Attempt | undefined {
   const { run } = record;
-  const attempt = launchedByExpo(record);
+  const attempt = firstTarget(record);
   if (!attempt || run.pid !== undefined) return;
   const exited = exitedBeforeReady(run.hostExit);
   if (!exited && (run.hostExit?.ready || run.hostExit?.pid !== undefined)) return;
@@ -141,7 +156,7 @@ export function checkFirstLaunch(task: string, expected: string | undefined, wai
   if (waiting && !waiting(attempt)) {
     throw new Error("The workflow is not waiting for this first launch.");
   }
-  if (io.validate(cwd) !== cwd || onMachine(cwd)?.machine !== latest.run.machine || claimed(cwd) !== task || !existsSync(requestOf(task))) {
+  if (io.validate(cwd) !== cwd || onMachine(cwd)?.machine !== latest.run.machine || !existsSync(requestOf(task))) {
     throw new Error("The original task and worktree could not be confirmed.");
   }
   const occupied = records.some(other => other.id !== latest.id && other.run.worktree === cwd &&
