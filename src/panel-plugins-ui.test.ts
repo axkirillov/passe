@@ -114,6 +114,22 @@ export function mount(element: HTMLElement, api: Api): void {
   assert.equal(await tabIds(), "activity-tab,hello-tab,inbox-tab", "the new inbox follows hello");
   console.log("ok   a plugin can supply a different Inbox tab");
 
+  const strip = "document.querySelector('.left-tabs')";
+  await ask(`(${strip}.style.width = '90px', true)`);
+  assert.equal(await ask(`${strip}.scrollWidth > ${strip}.clientWidth`), true);
+  assert.equal(await ask(`${strip}.offsetHeight - ${strip}.clientHeight`), 0, "overflowing tabs take no height for a scrollbar");
+  const fades = (expected: string) => wait(async () => await ask(`['--tabs-before', '--tabs-after'].map(name => getComputedStyle(${strip}).getPropertyValue(name)).join(',')`) === expected ? true : undefined);
+  await fades("0px,24px");
+  await ask("(document.getElementById('inbox-tab').click(), true)");
+  assert.equal(await ask(`${strip}.scrollLeft > 0`), true, "choosing a cut-off tab brings it into view");
+  await ask(`(${strip}.scrollLeft = 0, ${strip}.dispatchEvent(new WheelEvent('wheel', { deltaY: 30 })), true)`);
+  assert.equal(await ask(`${strip}.scrollLeft > 0`), true, "a vertical wheel moves the tabs sideways");
+  await ask(`(${strip}.scrollLeft = ${strip}.scrollWidth, true)`);
+  await fades("24px,0px");
+  await ask(`(${strip}.style.width = '', document.getElementById('activity-tab').click(), true)`);
+  await fades("0px,0px");
+  console.log("ok   overflowing tabs fade at the cut-off edge and scroll without a scrollbar");
+
   writeFileSync(join(taskHome(), "passe.json"), JSON.stringify({ tabs: ["hello", "activity"] }));
   await tabsBecome("hello-tab,activity-tab");
   assert.equal(await ask("document.getElementById('inbox-panel')"), null, "a tab left out of the setting is taken away");
