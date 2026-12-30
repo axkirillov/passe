@@ -1,4 +1,6 @@
-import type { UsageFact, UsageSection } from "../../src/usage.ts";
+import type { UsageFact, UsageGroup, UsageQuota, UsageSection } from "../../src/usage.ts";
+
+type UsageRow = UsageSection["rows"][number];
 
 const panel = document.getElementById("usage")!;
 const limits = document.getElementById("limits")!;
@@ -9,7 +11,7 @@ passe.onSpend(sections => {
 });
 
 function section({ name, why, rows, summary }: UsageSection): HTMLElement {
-  const node = el("section", summary ? "provider provider-inline" : "provider");
+  const node = el("section", "provider");
   const head = el("div", "provider-head");
   head.append(el("h2", "provider-name label", name));
   if (summary) {
@@ -21,44 +23,116 @@ function section({ name, why, rows, summary }: UsageSection): HTMLElement {
     }
     head.append(inline);
   }
-  if (why) {
-    const meta = el("div", "provider-meta");
-    meta.append(el("span", "status label", rows.length || summary ? "STALE" : "UNAVAILABLE"));
-    head.append(meta);
-  }
-  node.append(head);
-  if (why) node.append(el("div", "status-note", why));
-  node.append(...rows.map(row));
+  if (why) head.append(el("div", "why", why));
+  node.append(head, ...blocks(rows.filter(item => !isFunding(item))), ...rows.filter(isFunding).map(extras));
   return node;
 }
 
-function row(item: UsageSection["rows"][number]): HTMLElement {
-  if ("rows" in item) {
-    const node = el("div", item.style);
-    node.append(el("h3", item.style === "funding" ? "funding-name label" : "limit-name", item.label), ...item.rows.map(row));
-    return node;
+function blocks(rows: UsageRow[]): HTMLElement[] {
+  const runs: UsageRow[][] = [];
+  for (const item of rows) {
+    const run = runs.at(-1);
+    if (run && isQuota(run[0]) && isQuota(item)) run.push(item);
+    else runs.push([item]);
   }
-  if ("value" in item) return detail(item);
-  const { pct } = item;
-  const node = el("div", "quota");
+  return runs.flatMap(run => {
+    const quotas = run.filter(isQuota);
+    return quotas.length === 2 ? [pair(quotas[1], quotas[0])] : run.map(block);
+  });
+}
+
+function block(item: UsageRow): HTMLElement {
+  if ("rows" in item) return additional(item);
+  return isQuota(item) ? single(item) : fact(item);
+}
+
+function additional({ label, rows }: UsageGroup): HTMLElement {
+  const node = el("div", "additional");
+  const [only, ...others] = rows;
+  if (only && !others.length && isQuota(only)) node.append(single(only, label));
+  else node.append(el("h3", "limit-name", label), ...blocks(rows));
+  return node;
+}
+
+function pair(lead: UsageQuota, other: UsageQuota): HTMLElement {
+  const node = el("div", "pair");
+  const names = el("div", "ends");
+  const start = titled(el("div", "end"), lead);
+  start.append(el("span", "name", lead.label), percentage(lead));
+  const end = titled(el("div", "end"), other);
+  end.append(percentage(other), el("span", "name", other.label));
+  names.append(start, end);
+  node.append(names, track(lead, "track"), track(other, "track second"));
+  if (noteOf(lead) || noteOf(other)) {
+    const notes = el("div", "ends");
+    notes.append(el("div", "note", noteOf(lead)), el("div", "note", noteOf(other)));
+    node.append(notes);
+  }
+  return node;
+}
+
+function single(item: UsageQuota, label = item.label): HTMLElement {
+  const node = titled(el("div", "quota"), item);
   const head = el("div", "quota-head");
-  const tier = pct >= 95 ? "spent" : pct >= 80 ? "near" : "under";
-  head.append(el("span", "name", item.label), el("span", `pct ${tier}`, `${Math.round(pct)}% used`));
-  const track = el("div", "track");
-  const fill = el("div", `fill ${tier}`);
-  fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
-  track.append(fill);
-  node.append(head, track);
-  for (const note of item.notes ?? []) node.append(el("div", "note", note));
-  if (item.estimate) node.append(el("div", "estimate", item.estimate));
-  if (item.detail) node.append(detail(item.detail));
+  head.append(el("span", "name", label));
+  const note = noteOf(item);
+  if (note) head.append(el("span", "note", note));
+  head.append(percentage(item));
+  node.append(head, track(item, "track"));
   return node;
 }
 
-function detail(item: UsageFact): HTMLElement {
+function extras({ rows }: UsageGroup): HTMLElement {
+  const node = el("div", "extras");
+  node.append(...rows.map(item => {
+    if (!isQuota(item)) return el("span", "extra", `${item.label} ${item.value}`);
+    return titled(el("span", `extra ${tierOf(item)}`, `${item.label} ${item.detail?.value ?? percent(item)}`), item);
+  }));
+  return node;
+}
+
+function fact(item: UsageFact): HTMLElement {
   const node = el("div", "fact");
   node.append(el("span", "name", item.label), el("span", "value", item.value));
   return node;
+}
+
+function track(item: UsageQuota, className: string): HTMLElement {
+  const node = el("div", className);
+  const fill = el("div", `fill ${tierOf(item)}`);
+  fill.style.width = `${Math.max(0, Math.min(100, item.pct))}%`;
+  node.append(fill);
+  return node;
+}
+
+function percentage(item: UsageQuota): HTMLElement {
+  return el("span", `pct ${tierOf(item)}`, percent(item));
+}
+
+function percent({ pct }: UsageQuota): string {
+  return `${Math.round(pct)}%`;
+}
+
+function tierOf({ pct }: UsageQuota): string {
+  return pct >= 95 ? "spent" : pct >= 80 ? "near" : "under";
+}
+
+function noteOf({ notes, estimate, detail }: UsageQuota): string | undefined {
+  return estimate ?? detail?.value ?? notes?.at(-1);
+}
+
+function titled(node: HTMLElement, item: UsageQuota): HTMLElement {
+  const { label, notes = [], estimate, detail } = item;
+  node.title = [`${label} ${percent(item)} used`, ...notes, estimate, detail && `${detail.label} ${detail.value}`].filter(Boolean).join(" · ");
+  return node;
+}
+
+function isFunding(item: UsageRow): item is UsageGroup {
+  return "rows" in item && item.style === "funding";
+}
+
+function isQuota(item: UsageRow): item is UsageQuota {
+  return "pct" in item;
 }
 
 function el(tag: string, className: string, text?: string): HTMLElement {

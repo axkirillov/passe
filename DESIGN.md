@@ -116,8 +116,11 @@ line spacing.
   Keep shortcut letters and submenu arrows in their own columns. A menu that asks for text uses a
   `.menu-field.lead` with a `.menu-hint` under it and the buttons in `.menu-acts`. Bound the menu to
   the viewport and scroll long lists.
-- **Usage.** A `.track` is a 4px rounded bar with a matching percentage. Keep the number
-  visible so colour alone never has to convey the amount.
+- **Usage.** A `.track` is a 7px bar with a matching percentage. Two limits that belong together
+  share one block: the one that matters more has the `.track` and stands first, the other has a 3px
+  `.track.second` right below it. Keep both numbers visible so colour alone never has to convey the
+  amount. Spending and credits are one small `--faint` line without a bar, and take the limit's
+  colour from 80%.
 
 ## Messages and status
 
