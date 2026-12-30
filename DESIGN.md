@@ -117,10 +117,11 @@ line spacing.
   `.menu-field.lead` with a `.menu-hint` under it and the buttons in `.menu-acts`. Bound the menu to
   the viewport and scroll long lists.
 - **Usage.** A `.track` is a 7px bar with a matching percentage. Two limits that belong together
-  share one block: the one that matters more has the `.track` and stands first, the other has a 3px
-  `.track.second` right below it. Keep both numbers visible so colour alone never has to convey the
-  amount. Spending and credits are one small `--faint` line without a bar, and take the limit's
-  colour from 80%.
+  share one block: the one that matters more has the `.track`, the other has a 3px `.track.second`
+  right below it. Each has its own line, with the name and percentage on the left and the reset time
+  on the right: the first above the bars, the other below them. Keep both numbers visible so colour
+  alone never has to convey the amount. Spending and credits are one small `--faint` line without a
+  bar, and take the limit's colour from 80%.
 
 ## Messages and status
 
