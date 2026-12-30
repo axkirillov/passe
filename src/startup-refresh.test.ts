@@ -8,7 +8,9 @@ const source = ts.createSourceFile("main.ts", readFileSync(new URL("./main.ts", 
 let startup = "";
 function visit(node: ts.Node): void {
   if (ts.isCallExpression(node) && node.expression.getText(source) === "app.whenReady().then") {
-    const callback = node.arguments[0];
+    const timedStart = node.arguments[0];
+    assert.ok(timedStart && ts.isCallExpression(timedStart) && timedStart.expression.getText(source) === "timed");
+    const callback = timedStart.arguments[1];
     assert.ok(callback && ts.isArrowFunction(callback) && ts.isBlock(callback.body));
     const statements = callback.body.statements;
     const firstTick = statements.findIndex(statement => statement.getText(source) === "tick();");
@@ -41,6 +43,7 @@ for (const firstPage of ["empty", "document", "skipped"] as const) for (const da
     argument: () => undefined,
     round: () => "on",
     openChannel: () => events.push("channel"),
+    phase() {},
   });
   vm.runInContext(js, context);
   assert.equal(reads, 0, "startup does not block on process reads");

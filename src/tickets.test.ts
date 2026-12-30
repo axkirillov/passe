@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -96,7 +96,18 @@ check("a minute has not passed, so the folder is not read again", ticketOf(tree)
 reticket([tree], 60_000);
 check("after a minute the folder is read again", ticketOf(tree)?.key, "PROJ-9999");
 
-reticket([], 60_000);
+const binding = join(tasks, "20261001-100004-tree", "round", "worktree");
+chmodSync(binding, 0o000);
+reticket([tree], 120_000);
+check("an unchanged worktree record is not opened again", ticketOf(tree)?.key, "PROJ-9999");
+chmodSync(binding, 0o644);
+const moved = worktree("proj-9999-moved");
+writeFileSync(binding, moved + "\n");
+reticket([tree, moved], 180_000);
+check("a task that moved to another worktree takes its ticket along", [ticketOf(tree), ticketOf(moved)?.key], [undefined, "PROJ-9999"]);
+writeFileSync(binding, tree + "\n");
+
+reticket([], 180_000);
 check("a tree that left the line is forgotten", ticketOf(tree), undefined);
 
 forgetTickets();
