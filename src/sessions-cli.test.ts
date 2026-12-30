@@ -34,7 +34,7 @@ check("each session names its state, repository, worktree, age, path, task and n
     "closed  gone", "  cwd   /w/gone",
   ]);
 
-check("the brief list keeps open sessions' notes, drops notes, paths and old ended sessions",
+check("the brief list drops notes, paths and old ended sessions",
   briefSessionLines([
     ...rows,
     { state: "parked", repo: "passe", worktree: "later", cwd: "/w/passe/later", at: now - 20 * 86_400_000, note: "waits\nfor CI" },
@@ -44,7 +44,6 @@ check("the brief list keeps open sessions' notes, drops notes, paths and old end
     "running  passe/router  2d ago  set the router model",
     "gone  admin-service/design-option-groups  2d ago  option groups",
     "parked  passe/later  22d ago",
-    "  note  waits for CI",
     "archived  relay/old  2d 2h ago",
     "(2 archived or closed sessions older than 3 days are left out.)",
   ]);
@@ -62,10 +61,6 @@ check("the brief list caps recent ended sessions newest first while keeping open
     "closed  passe/third  2h ago",
     "(1 older archived or closed sessions are left out.)",
   ]);
-
-check("the brief list shortens a long note",
-  briefSessionLines([{ state: "parked", worktree: "w", cwd: "/w", note: "x".repeat(400) }], () => undefined, now)[1].length,
-  "  note  ".length + 300);
 
 function run(args: string[]): { code: number | string; lines: string[] } {
   const lines: string[] = [];
