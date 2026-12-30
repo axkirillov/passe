@@ -2438,12 +2438,6 @@ function main() {
     view.webContents.on("did-finish-load", () => {
       paletteReady = true;
     });
-    view.webContents.on("before-input-event", (event, input) => {
-      if (input.type === "keyDown" && input.key === "Escape") {
-        event.preventDefault();
-        endPalette();
-      }
-    });
     view.webContents.on("did-fail-load", (_e, code, description) => {
       process.stderr.write(`passe: the palette would not load (${code} ${description})\n`);
       endPalette();

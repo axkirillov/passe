@@ -311,7 +311,7 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
 
       const head = div("task-head");
       const top = div("task-heading");
-      const log = button("Open log", "action open-log");
+      const log = button("Open log", "action soft open-log");
       if (book.task) log.title = book.task;
       top.append(text("h1", book.title ?? id, "task-title"), log);
       head.append(top);
@@ -328,8 +328,8 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
         const reason = div("schedule-reason");
         reason.id = `task-schedule-${items.length}`;
         reason.append(label, text("div", names.get(session)!, "muted"));
-        const wake = button("Wake now", "button");
-        const park = button("Park it", "button");
+        const wake = button("Wake now", landing ? "button soft" : "button primary");
+        const park = button("Park it", "button soft");
         wake.setAttribute("aria-describedby", reason.id);
         park.setAttribute("aria-describedby", reason.id);
         const controls = div("conversation-actions");
@@ -363,7 +363,7 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
           const open = conversationAction(session, row);
           if (open) {
             preferred ??= session;
-            const control = button(open.label, "button");
+            const control = button(open.label, preferred === session ? "button primary" : "button soft");
             row.append(control);
             item(control, open.label, open.run);
           }
@@ -410,7 +410,7 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
         const archived = session.archived;
         const forget = archived ? () => ask("forgetting", archived, row, treeName(session)) : undefined;
         if (open) {
-          const control = button(open.label, "action opens");
+          const control = button(open.label, session === preferred ? "button primary opens" : "action soft opens");
           controls.append(control);
           const entry = item(control, open.label, open.run, forget);
           if (session === preferred) landing = entry;
@@ -420,7 +420,7 @@ export function taskPage(error: (why: string) => void, returning: () => void) {
           controls.append(pr);
           item(pr, "open PR", () => passe.openPr(session.sessionId));
         }
-        const toggle = button("Details", "action details-toggle");
+        const toggle = button("Details", "action soft details-toggle");
         toggle.setAttribute("aria-controls", more.id);
         toggle.setAttribute("aria-expanded", "false");
         controls.append(toggle);

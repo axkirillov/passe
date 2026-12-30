@@ -251,10 +251,19 @@ export function forget(key: string): void {
 }
 
 function changePark<T>(key: string, change: () => T): T {
-  mkdirSync(parkedDir(), { recursive: true });
-  const release = lockFolder(parkedDir(), `${key}.change.lock`, "a parking record change");
+  const release = lockPark(key);
   try { return change(); }
   finally { release(); }
+}
+
+function lockPark(key: string): () => void {
+  const lock = () => lockFolder(parkedDir(), `${key}.change.lock`, "a parking record change");
+  try { return lock(); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    mkdirSync(parkedDir(), { recursive: true });
+    return lock();
+  }
 }
 
 function write(record: Parked): void {

@@ -51,7 +51,8 @@
   #task-detail [role=tabpanel] { min-height: 46px; padding-top: 4px; }
   #task-detail [role=tabpanel]:focus-visible { outline: 1px solid var(--accent); outline-offset: -6px; border-radius: var(--radius-row); }
   #task-detail .row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
-  #task-detail :is(.task-schedule, .task-current) .button[data-on] { background: var(--accent); color: var(--deep); }
+  #task-detail .button { margin: 0; justify-self: start; }
+  #task-detail .button[data-on] { outline: 2px solid var(--accent); outline-offset: 2px; }
   #task-detail .task-reopen { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; margin: 0 var(--gutter) 8px; padding: 9px 10px; cursor: pointer; }
   #task-detail .task-reopen .reopen-title { color: var(--accent); }
   #task-detail .task-reopen:hover, #task-detail .task-reopen[data-on] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -59,11 +60,9 @@
   .task-schedule::before, .task-current::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--wake); align-self: start; margin-top: 7px; }
   .task-current::before { background: var(--said); }
   .task-current[data-live]::before { background: var(--working); }
-  .task-current .button::first-letter { text-transform: uppercase; }
   .schedule-reason { min-width: 0; overflow-wrap: anywhere; }
   .schedule-label, .state { display: inline-block; color: var(--title); }
   .schedule-label::first-letter, .state::first-letter, .opens::first-letter { text-transform: uppercase; }
-  :is(.task-schedule, .task-current) .button { margin: 0; padding: 5px 10px; justify-self: start; font-size: inherit; }
   #task-detail .task-workflow { margin: 6px var(--gutter); font-size: var(--small); color: var(--said); }
   #task-detail .warning { margin: 6px var(--gutter); }
   #task-detail .muted { font-size: var(--small); color: var(--dim); }
@@ -77,6 +76,7 @@
   .dot { color: var(--said); text-align: center; }
   .dot.live, .state.live { color: var(--working); }
   .conversation-actions { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 4px; }
+  .task-schedule .conversation-actions { gap: 8px; }
   .conversation .body { overflow-wrap: anywhere; }
   .conversation .more { grid-column: 2 / -1; font-family: var(--mono); margin-top: 4px; font-size: var(--small); color: var(--said); overflow-wrap: anywhere; user-select: text; }
   @container (max-width: 500px) {
@@ -140,12 +140,12 @@
   <div id="card" class="card">
     <input id="find" class="lead" type="text" spellcheck="false" autocomplete="off" aria-label="Find a task" placeholder="Find a task by heading, request or anything in its log">
     <div class="head" id="head">
-      <button id="back" class="action" type="button" aria-label="Back">Back</button>
+      <button id="back" class="action soft" type="button" aria-label="Back">Back</button>
       <span class="label" id="browser-label">tasks</span>
       <div class="tabs" id="tabs"><button class="action" type="button" data-tab="all" data-on>All</button><button class="action" type="button" data-tab="archived">Archived</button><button class="action" type="button" data-tab="bin">Bin</button></div>
       <span class="kind chip" id="kind" data-hidden></span>
       <span class="total" id="total"></span>
-      <button id="refresh" class="action" type="button">Refresh</button>
+      <button id="refresh" class="action soft" type="button">Refresh</button>
     </div>
     <div id="search-status" role="status" aria-live="polite"></div>
     <div id="quiet" class="quiet">Loading tasks…</div>

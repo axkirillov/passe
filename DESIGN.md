@@ -52,25 +52,28 @@ In a menu the pointer moves the selection, so one item carries both signals.
 
 ## Type and spacing
 
-Use the system UI font for names, descriptions, labels and actions. Use `--mono` for code,
-commands, paths, letter shortcuts in rows and menus, and columns measured in characters. Tabular figures keep
-ages, clocks and percentages aligned as they change.
+Passe is monospace. `--family` sets the font of every pane and card and follows `--mono`, which
+code, commands, paths and letter shortcuts use directly. Only key hints use the system font, through
+`--keys`, because a code font squeezes ⌘, ⇧ and ⇥ into narrow columns.
 
 | Measure | Default | Use |
 | --- | --- | --- |
-| `--small` | 12px | Metadata, counts, secondary text, key hints and filters |
-| `--body` | 13px | Pane and card text, tabs in the window header, row titles |
-| `--heading` | 15px | Surface names and section titles |
-| `--gutter` | 16px | Left and right content edges in panes and cards |
-| `--inset` | 6px | Outer margin of a row |
+| `--label` | 10px | Surface names, section titles, filters and tabs in the window header |
+| `--small` | 11px | Metadata, counts, secondary text and key hints |
+| `--body` | 12px in panes, 13px on cards | Text and row titles |
+| `--heading` | 15px | The title of a wake, login or document card, and the field in a menu |
+| `--lead` | 17px | The text field a card opens with, and the question a card asks |
+| `--gutter` | 16px in panes, 20px on cards | Left and right content edges |
+| `--inset` | 6px in panes, 10px on cards | Outer margin of a row |
 | `--row-padding` | 8px vertically, 10px horizontally | Align the row text with the content edge |
 | `--band` | 44px | Header and drag area |
 | Corner radii | 4px, 6px, 8px, 14px | Marks, controls, rows and menus, cards |
 
-Use sentence case and semibold text for a heading or name. Keep the original case of user
-content, commands and identifiers. Short labels and descriptions fit on one line where possible.
+Write headings, filters and the tabs in the window header as small spaced capitals, with `.label` or
+`.group`. Row and event titles are semibold. Keep the original case of user content, commands and
+identifiers. Short labels and descriptions fit on one line where possible.
 Allow long details, warnings and paths to wrap. A row title can truncate when its full text
-is available elsewhere. Fields use 14px text on cards. The reader uses 15px text with extra
+is available elsewhere. The reader uses 15px text with extra
 line spacing.
 
 ## Controls and cards
@@ -87,21 +90,31 @@ line spacing.
   shortcuts in rows and menus keep their filled square. Keep a destructive key red only while
   pressing it would remove something.
 - **Actions.** Use `.button` for a standalone action and `.button.primary` for the one action a
-  card exists for. Its key follows the label inside the button. Use `.action` for a link-like
+  card exists for, at the bottom right. Its key follows the label inside the button. Set
+  `data-claim="danger"` on it when it removes something. The other buttons on a card are
+  `.button.soft`, filled but without a border, so one action leads. Both are 30px high. In a list
+  such as Activity the first button of each item, or its **Fix**, leads with the plain `.button`
+  look and is not filled, and the buttons after it are `.button.beside`. Use `.action` for a link-like
   control inside a row and `.action.soft` for secondary actions. Use `.ref` for references.
   Keep status text outside interactive rows when it has no action.
-- **Fields.** Use the inset field on a card or `.field` for an input inside another control.
-  Use a visible accent outline when editing. When the text is the whole card, as in ⌘N, the field
-  has no frame or fill, uses 17px text and shows focus with an accent caret. A read-only
-  preview in a picker should leave the focus cue on the selection.
+- **Fields.** A card that starts with typing puts a `.lead` field first. It has no frame or fill,
+  uses 17px text and shows focus with an accent caret. Its placeholder starts with a capital letter
+  and says what the card is for. Use `.field`, with its frame and accent outline, for an input
+  inside another control. A read-only preview in a picker should leave the focus cue on the
+  selection.
 - **Cards.** Place `.card` over `.scrim` on a transparent page. Standard cards start at
-  7vh, are at most 760px or 88% wide and use up to 80vh. Use `.head` for the label and
-  count, a scrollable middle for lists and `.keys` for the footer. Allow the card to scroll
+  7vh, are at most 760px or 88% wide and use up to 80vh. A card is one surface: its header and
+  footer have no band and no border. Start with a `.lead` field or a `.head` title, not both: the
+  title hides while the field after it is shown and comes back when the field is away or the card
+  has failed. A `.head` after the field is a line of facts. Put lists in `.list`, which scrolls under
+  a `--divider` line. The footer is `.keys`, with a `.count` at the left, `.hints` and then the
+  buttons at the right. Leave out a hint when nothing needs it. Allow the card to scroll
   when controls alone exceed the available height. The wide view uses 95% of the window.
   The host positions cards that frame an embedded document.
 - **Menus.** A `.panel` anchors to its row. The target and its context appear once at the top.
-  Keep shortcut letters and submenu arrows in their own columns. Bound the menu to the
-  viewport and scroll long lists.
+  Keep shortcut letters and submenu arrows in their own columns. A menu that asks for text uses a
+  `.menu-field.lead` with a `.menu-hint` under it and the buttons in `.menu-acts`. Bound the menu to
+  the viewport and scroll long lists.
 - **Usage.** A `.track` is a 4px rounded bar with a matching percentage. Keep the number
   visible so colour alone never has to convey the amount.
 
