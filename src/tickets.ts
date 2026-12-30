@@ -61,7 +61,7 @@ function roundsByTree(): Map<string, string> {
   const seen = new Map<string, Binding>();
   for (const id of roundIds().filter(stamped).sort().reverse()) {
     const binding = bindingOf(id);
-    if (!binding) continue;
+    if (!binding?.tree) continue;
     seen.set(id, binding);
     const tree = physical(binding.tree);
     if (tree && !out.has(tree)) out.set(tree, id);
