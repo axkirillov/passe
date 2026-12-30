@@ -214,7 +214,7 @@ try {
   forget(keyOf(self));
 
   const { cardCondition, cardLine, cardOwner, cardsOf, closeCardsOf, pendingCard } = await import("./card-wake.ts");
-  const { cardNews, closedUnanswered, readCardRecord, readOutcome, told: markTold } = await import("./card-outcome.ts");
+  const { cardNews, closedUnanswered, readCardRecord, recordOutcome, readOutcome, tellingWith, told: markTold } = await import("./card-outcome.ts");
   const { closeCard } = await import("./cards.ts");
   const { startQueue, stopQueue } = await import("./card-queue.ts");
   const { writeAsk, markDeclined, markWorking, writeReply, writeResult } = await import("./ask.ts");
@@ -345,6 +345,26 @@ try {
   assert.match(wakeMessage(read(bare.key)!), /Message from the session in passe\/audit, sent with passe unpark\. That session wrote it; the user did not type it\.\n\nCheck the deploy\.$/);
   await unpark(bare, { model: "opus", effort: "high" }, failLaunch, { text: " " });
   assert.equal(read(bare.key)?.message, undefined, "an empty message clears the saved one");
+
+  const closedCard = writeAsk("merge", session(one, "sid-wake"), "Merge this change?");
+  writeFileSync(`${closedCard}.persistent`, JSON.stringify({ cwd: one }));
+  recordOutcome(closedCard, "Merged #7\n");
+  assert.deepEqual(cardNews(), [closedCard]);
+  const newsAtLaunch: string[][] = [];
+  const launchMessages: string[] = [];
+  const failWithCard = async (request: OpenRequest) => {
+    newsAtLaunch.push(cardNews());
+    launchMessages.push(request.message ?? "");
+    return { ok: false as const, why: "no pane was free" };
+  };
+  await unpark(bare, { model: "opus", effort: "high" }, failWithCard);
+  assert.deepEqual(newsAtLaunch, [[]], "a card outcome in the opening message is not also pasted while the session starts");
+  assert.match(launchMessages[0]!, /Merged #7/);
+  assert.deepEqual(cardNews(), [closedCard], "a failed wake keeps the outcome to tell");
+  await assert.rejects(tellingWith([closedCard], async () => { throw new Error("launch broke"); }), /launch broke/);
+  assert.deepEqual(cardNews(), [closedCard], "a launch that throws keeps the outcome to tell");
+  assert.equal((await tellingWith([closedCard], async () => ({ ok: true }))).ok, true);
+  assert.deepEqual(cardNews(), [], "a started session has been told the outcome");
 
   noted(bare.key, "Pick up at the wiring.\n");
   const woken = await unpark(bare, { model: "astra", effort: "xhigh" }, launch);

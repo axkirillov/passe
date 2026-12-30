@@ -1,4 +1,4 @@
-import { told } from "./card-outcome.ts";
+import { tellingWith } from "./card-outcome.ts";
 import { cardReport } from "./card-wake.ts";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -435,14 +435,13 @@ export async function handoffSession(
       copyFileSync(transcript, destination, constants.COPYFILE_EXCL);
     }
     beforeLaunch = false;
-    const result = await openSession({ cwd, agent, resume: byFile(agent) && resume ? transcript : resume, resumeId: resume, log, message, flags, source,
-      launchId, targeted: (pane) => { launched = pane; run?.targeted(pane); } }, io);
+    const result = await tellingWith(report.files, () => openSession({ cwd, agent, resume: byFile(agent) && resume ? transcript : resume, resumeId: resume, log, message, flags, source,
+      launchId, targeted: (pane) => { launched = pane; run?.targeted(pane); } }, io));
     if (!result.ok) {
       run?.failed(result.why, false);
       abandonStep(source, result.why, launched ? { leftPane: launched } : {}, ["handoff", "move"]);
       return result;
     }
-    told(report.files);
     run?.ready(result.session);
     advanceStep(source, "successor-ready", `successor ${result.session.address ?? result.session.sessionId} is ready`, { detail: { successor: result.session.sessionId } });
     const afterTurn = !!run && !!options.retireAfterTurn;
