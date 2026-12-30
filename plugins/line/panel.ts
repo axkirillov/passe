@@ -203,7 +203,7 @@ export const mount: LinePanelMount = (element, api) => {
       if (key) chipKeys[one] = key;
     }
     chips.keys(chipKeys);
-    if (!filters.grouped) for (const heading of list.querySelectorAll<HTMLElement>(".group")) {
+    if (!filters.grouped) for (const heading of Array.from(list.querySelectorAll<HTMLElement>(".group"))) {
       const key = heading.dataset.state && assigned.groups?.[heading.dataset.state];
       if (key) heading.prepend(span(key, "chip-key"));
     }
@@ -321,7 +321,7 @@ export const mount: LinePanelMount = (element, api) => {
   function heading(group: Shown, line: Line): HTMLElement {
     const inside = matching(line, group);
     const open = isOpen(group);
-    const el = document.createElement(foldable() ? "button" : "div");
+    const el: HTMLElement = document.createElement(foldable() ? "button" : "div");
     el.className = "group";
     el.dataset.state = group;
     el.append(span(groupTitle(group), "group-name"), span(String(inside.length), "n"));
