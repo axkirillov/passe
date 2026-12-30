@@ -137,7 +137,7 @@ export type PluginActivity = {
   onDismiss?(id: string, passe: PluginActivityApi): void;
   onErrorHandled?(event: HandledErrors, passe: PluginActivityApi): void;
   retryTaskDone?: boolean;
-  onTaskDone?(event: { task: string; completionId: string }, passe: PluginActivityApi): void;
+  onTaskDone?(event: { task: string; completionId: string }, passe: PluginActivityApi): void | Promise<void>;
 };
 
 export type IdleSession = { sessionId: string; worktree: string; workflow?: { name: string; phase: string; status: string } };

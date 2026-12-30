@@ -38,7 +38,10 @@ function firstTarget(record: SessionRecord): Attempt | undefined {
   if (!task || record.origin !== "launched" || record.runs !== 1 || !run.pane || !isHost(run.pane)) return;
   const round = roundDir(task);
   if (existsSync(firstTargetFile(round))) {
-    const target = JSON.parse(readFileSync(firstTargetFile(round), "utf8"));
+    let target;
+    try { target = JSON.parse(readFileSync(firstTargetFile(round), "utf8")); }
+    catch { return; }
+    if (!target || typeof target !== "object") return;
     if (target.task !== task || target.record !== record.id || target.cwd !== run.worktree || target.pane !== run.pane) return;
     const owner = claimed(run.worktree);
     if (owner !== task && owner !== target.prior) return;

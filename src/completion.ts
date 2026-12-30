@@ -31,7 +31,7 @@ export function pendingCompletions(): string[] {
   return readdirSync(directory()).filter(name => name.endsWith(".json")).map(name => name.slice(0, -5));
 }
 
-export function deliverCompletion(id: string, history: DoneHistory | undefined, plugins: readonly { name: string; activity: PluginActivity }[], api: PluginActivityApi) {
+export async function deliverCompletion(id: string, history: DoneHistory | undefined, plugins: readonly { name: string; activity: PluginActivity }[], api: PluginActivityApi) {
   const file = path(id);
   if (!existsSync(file)) return;
   const release = lockFolder(directory(), id + ".lock", "Completion delivery");
@@ -56,7 +56,7 @@ export function deliverCompletion(id: string, history: DoneHistory | undefined, 
       const mark = () => { event.attempted.push(name); save(id, event); };
       if (!activity.retryTaskDone) mark();
       try {
-        activity.onTaskDone({ task, completionId: id }, api);
+        await activity.onTaskDone({ task, completionId: id }, api);
         if (activity.retryTaskDone) mark();
       } catch (error) {
         if (activity.retryTaskDone) failures.push(error);

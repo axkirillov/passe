@@ -573,20 +573,22 @@ export function endFirstLaunch(task: string, expected: string, io: Runtime = run
 
 export function routeLateLaunch(task: string, expected: string, io: Runtime = runtime): Result {
   let release: (() => void) | undefined;
+  let destination: (() => void) | undefined;
   try {
     const round = taskRound(task);
     release = lockLaunch(round);
     if (firstLaunchWorkflow(round)) throw new Error("The workflow records its own successor.");
+    destination = reserveDestination(checkLateLaunch(task, expected).cwd);
     const { cwd, expo, pane, pid } = checkLateLaunch(task, expected);
     const session = io.sessions().find(s => s.address === pane && taskOf(s.cwd) === cwd && s.host?.phase === "ready" &&
       (pid === undefined || s.pid === pid) && !s.sessionId.startsWith("record:"));
     if (!session) throw new Error(`${pane} is no longer the ready session of this launch.`);
-    recordSession({ cwd, agent: session.agent, log: logDir(task), previous: expo }, session);
+    recordSession({ cwd, agent: session.agent, log: logDir(task), previous: expo, requireNew: true }, session);
     publishRoute(round, expo, cwd, session);
     if (expo) endSession(task, expo);
     return { ok: true, note: `${session.worktree} started on ${session.agent}. Its readiness was confirmed late.` };
   } catch (e) { return { ok: false, why: error(e) }; }
-  finally { release?.(); }
+  finally { destination?.(); release?.(); }
 }
 
 export function startDirectSession(round: string, first: Omit<FirstSession, "expo">, io: Runtime = runtime, open?: (request: OpenRequest) => Promise<Opened>) {
@@ -632,6 +634,7 @@ async function launchFirst(round: string, io: Runtime, prepare: (run?: FirstLaun
       run?.failed(result.why);
       return result;
     }
+    if (open) claim(cwd, taskId);
     run?.ready(result.session);
     publishRoute(round, expo, cwd, result.session);
     if (expo) endSession(taskId, expo);
@@ -812,7 +815,6 @@ function archiveLaunchFailure(round: string): void {
 }
 
 function publishRoute(round: string, expo: Identity | undefined, cwd: string, target: Session): void {
-  if (!expo) claim(cwd, roundIdOf(round));
   atomic(join(round, "session"), sessionOf(target.address!) + "\n", true);
   if (expo) recordExpoHandoff(expo, target.sessionId);
   atomic(join(round, "worktree"), cwd + "\n", true);

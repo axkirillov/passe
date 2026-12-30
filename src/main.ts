@@ -4813,7 +4813,7 @@ function main() {
     const endsTask: EndsTask = { ...(activity ? { activity } : {}), ...(task ? { task } : {}), session: found };
     const ended = keepsHistory ? await archiveRow(sessionId, endsTask) : await closeRow(sessionId, endsTask);
     if (!ended.ok || ended.awaitsNote) return ended;
-    await recordDone(found, endsTask.completionId);
+    await recordDone(found, endsTask);
     return ended;
   }
 
@@ -4826,7 +4826,7 @@ function main() {
   function finishDone(request: Parked, ended: boolean, result: Result) {
     const ends = request.endsTask;
     const target = ends ? ends.session.named ?? ends.session.worktree : request.worktree;
-    if (ended && ends) void recordDone(ends.session, ends.completionId);
+    if (ended && ends) void recordDone(ends.session, ends);
     if (!ends?.activity) {
       if (ended) showLeftover(target, result);
       return;
@@ -4837,9 +4837,8 @@ function main() {
     else post({ id: ends.activity, state: "attention", title: notDone("done"), target, detail: result.ok ? result.note : result.why, error: `done:${ends.session.cwd}` });
   }
 
-  async function recordDone(found: Session, completionId?: string) {
+  async function recordDone(found: Session, { task, completionId }: EndsTask) {
     closeCardsOf(found);
-    const task = taskIdFor(found);
     if (task) errorsWorked.finished(task);
     if (completionId) await deliverDone(completionId);
   }
@@ -4848,7 +4847,7 @@ function main() {
     try {
       const loaded = await loadPlugins();
       const history = doneHistoryIn(loaded);
-      deliverCompletion(id, history, syncActivityPlugins(loaded), pluginActivityApi);
+      await deliverCompletion(id, history, syncActivityPlugins(loaded), pluginActivityApi);
       if (history && history === activeHistory && !stopHistoryWatch) sendDone();
     } catch (e) {
       process.stderr.write("passe: completion delivery failed: " + String(e) + "\n");
@@ -4908,7 +4907,7 @@ function main() {
       post({ id, state: "running", title: underway.done, quiet: true, target, detail: ended.note });
       return { ok: true };
     }
-    await recordDone(found, endsTask.completionId);
+    await recordDone(found, endsTask);
     if (ended.left) post({ id, state: "attention", title: endedWithProblem, target, detail: ended.note, error: `ended:${found.cwd}` });
     else post({ id, state: "success", title: underway.done, target, detail: ended.note, ...(ended.quiet ? { quiet: true as const } : {}) });
     return { ok: true };

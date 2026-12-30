@@ -207,7 +207,8 @@ export async function settleArchiving({
   hostFacts,
 }: Settling): Promise<Result[]> {
   const out: Result[] = [];
-  if (current()) resumeArchives(out, finished);
+  if (!current()) return out;
+  resumeArchives(out, finished);
   for (const one of waiting("archive")) {
     if (!current()) break;
     if (settling.has(one.key) || !currentStop(one, sessions, hostFacts)) continue;
@@ -313,20 +314,26 @@ function resumeArchives(out: Result[], finished: Settling["finished"]) {
     if (!name.endsWith(".pending")) continue;
     const key = name.slice(0, -8);
     const file = pendingPath(key);
-    const text = readFileSync(file, "utf8");
+    let text;
+    try { text = readFileSync(file, "utf8"); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; throw error; }
     if (!text) continue;
     const pending = JSON.parse(text);
     const saved = keepingOf(pending.saved);
     const one = parkedOf(pending.request);
-    if (!saved || saved.key !== key || !one || one.key !== keyOf(one.cwd) || one.cwd !== saved.cwd) throw new Error("Invalid pending archive " + key);
+    if (!saved || saved.key !== key || !one || (one.key !== keyOf(one.cwd) && one.key !== slug(one.cwd)) || one.cwd !== saved.cwd) throw new Error("Invalid pending archive " + key);
     if (settling.has(one.key)) continue;
     const release = archiveLock(one);
     try {
       if (!existsSync(file)) continue;
       const published = readArchived(key);
+      if (published && (published.cwd !== saved.cwd || published.head !== saved.head || published.archivedAt !== saved.archivedAt)) {
+        throw new Error("The existing archive differs from the pending archive " + key);
+      }
       if (!published && saved.admin) recoverCheckout({ ...saved, admin: saved.admin });
       if (!published && existsSync(saved.cwd) && !saved.fromTip) {
-        const why = one.worktree + " was left in place after an interrupted archive. Check the checkout before archiving again.";
+        keep(saved, pending.note);
+        const why = one.worktree + " was left in place after an interrupted archive. The snapshot is in Tasks. Check the checkout before restoring it.";
         discardStop(one, why);
         out.push({ ok: false, why });
         finished?.(one, false, { ok: false, why });
@@ -354,6 +361,10 @@ function resumeArchives(out: Result[], finished: Settling["finished"]) {
 async function takeAway(one: Parked, now: () => number, ending: Ending, places?: Places): Promise<Result> {
   const release = archiveLock(one);
   try {
+    const current = readRequest(one.key);
+    if (!current || !sameOwner(current, one) || current.askedAt !== one.askedAt || current.mode !== one.mode) {
+      return { ok: false, why: "The archive request changed before capture." };
+    }
     const key = reserveKey(slug(taskOf(one.cwd)));
     try {
       return await takeReserved(one, key, now, ending, places);
@@ -448,7 +459,14 @@ async function takeReserved(one: Parked, key: string, now: () => number, ending:
   const save = () => keep(saved, ending.note);
   let left: string | undefined;
   if (!missing && !held.state.admin) {
-    const torn = await removeTree(one.cwd, undefined, () => verifySnapshot(one.cwd, key, held.state), true, false);
+    const torn = await removeTree(one.cwd, undefined, async () => {
+      const why = await verifySnapshot(one.cwd, key, held.state);
+      if (why) return why;
+      const active = readRequest(one.key);
+      if (!active || !sameOwner(active, one) || active.askedAt !== one.askedAt || active.mode !== one.mode) {
+        return "The archive request changed during shutdown. The checkout was kept.";
+      }
+    }, true, false);
     if (!torn.ok) {
       if (!existsSync(one.cwd)) throw new Error(torn.why);
       rmSync(pendingPath(key));

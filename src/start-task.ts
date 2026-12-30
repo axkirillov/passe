@@ -3,11 +3,9 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
 import { harnessOf } from "./agent.ts";
-import { openingMessage } from "./handoff-context.ts";
 import { startDirectSession, type Opened, type OpenRequest } from "./lifecycle.ts";
 import { pickFlags, targetPick, type ModelPick } from "./models.ts";
-import { roundIdOf } from "./paths.ts";
-import { rehearsing } from "./paths.ts";
+import { roundIdOf, rehearsing } from "./paths.ts";
 import { acceptTask } from "./task.ts";
 import { checkWorktreeName, createRoutedWorktree } from "./worktree.ts";
 import type { TaskStart, Started } from "./plugin-api.ts";
@@ -20,7 +18,7 @@ export function taskStartOf(value: unknown): TaskStart | string {
   if (typeof request !== "string" || !request.trim()) return "startTask needs a request.";
   if (typeof worktree !== "string") return "startTask needs a worktree name.";
   try { checkWorktreeName(worktree); }
-  catch (error) { return String(error); }
+  catch (error) { return error instanceof Error ? error.message : String(error); }
   if (typeof repo !== "string" || !isAbsolute(expandHome(repo))) return "startTask needs a repo, an absolute path or one starting with ~/.";
   if (model !== undefined && (typeof model !== "string" || !model)) return "startTask's model must name an alias or a model in the catalog.";
   return { request, worktree, repo: expandHome(repo), ...(model !== undefined && { model: model as string }) };
@@ -28,10 +26,6 @@ export function taskStartOf(value: unknown): TaskStart | string {
 
 function expandHome(path: string): string {
   return path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
-}
-
-export function startPrompt(request: string, log: string): string {
-  return openingMessage({ kind: "start", log, task: request });
 }
 
 export async function startTask(

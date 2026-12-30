@@ -155,7 +155,7 @@ export function movingTo(run: Run, session: Identity): string | undefined {
 
 export function persist(run: Run): void {
   const hosted = [run.owner?.address, run.pending?.target, run.retiring?.address].some(host.isHost);
-  host.atomic(join(run.round, "workflow-state.json"), JSON.stringify(run, null, 2) + "\n", hosted);
+  host.atomic(join(run.round, "workflow-state.json"), JSON.stringify(run, null, 2) + "\n", hosted || !!run.phaseComplete);
 }
 export function identity(session: Identity): Identity {
   return { pid: session.pid, sessionId: session.sessionId, address: session.address, cwd: session.cwd, agent: session.agent };

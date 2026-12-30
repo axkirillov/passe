@@ -601,8 +601,8 @@ try {
     { name: "once", activity: { onTaskDone() { called++; } } },
     { name: "retry", activity: { retryTaskDone: true, onTaskDone() { if (!retried++) throw new Error("retry"); } } },
   ];
-  assert.throws(() => deliverCompletion(delivery, history, hooks, {} as never), /retry/);
-  deliverCompletion(delivery, history, hooks, {} as never);
+  await assert.rejects(deliverCompletion(delivery, history, hooks, {} as never), /retry/);
+  await deliverCompletion(delivery, history, hooks, {} as never);
   assert.deepEqual([recorded, called, retried], [1, 1, 2]);
   assert.ok(!pendingCompletions().includes(delivery));
 

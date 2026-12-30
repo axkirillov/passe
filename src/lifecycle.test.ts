@@ -90,20 +90,6 @@ try {
   if (!refused.ok) assert.match(refused.why, /needs a handoff plugin/);
   assert.deepEqual(unplugged.calls, []);
   installSessionPlugins();
-  const { nameOf, rename } = await import("./rename.ts");
-  logFor(cwd);
-  const oldTask = claimed(cwd)!;
-  const priorHistory = memberships(oldTask);
-  rename(cwd, "Existing session");
-  rename(from, "Incoming session");
-  const occupied = await handoffSession(source, { cwd }, { ...fake().io, sessions: () => [source, next] });
-  assert.equal(occupied.ok, false);
-  assert.equal(claimed(cwd), oldTask);
-  assert.equal(nameOf(cwd), "Existing session");
-  assert.deepEqual(memberships(oldTask), priorHistory);
-  rename(from, "");
-  rename(cwd, "");
-
   const ok = fake();
   const observe = ok.io.sessions;
   let competing = true;
@@ -146,6 +132,23 @@ try {
   assert.deepEqual(ok.calls.at(-1), ["kill-pane", "-t", source.address]);
   assert.deepEqual(ok.calls.slice(-2), [["cont", String(source.pid)], ["kill-pane", "-t", source.address]]);
   assert.ok(existsSync(transcript));
+  const { nameOf, rename } = await import("./rename.ts");
+  const occupiedTree = join(home, "occupied");
+  mkdirSync(occupiedTree);
+  writeFileSync(join(occupiedTree, ".git"), "gitdir: /somewhere/.git/worktrees/occupied\n");
+  logFor(occupiedTree);
+  const oldTask = claimed(occupiedTree)!;
+  const priorHistory = memberships(oldTask);
+  rename(occupiedTree, "Existing session");
+  rename(from, "Incoming session");
+  const occupied = await handoffSession(source, { cwd: occupiedTree }, { ...fake().io, sessions: () => [source, { ...next, cwd: occupiedTree }] });
+  assert.equal(occupied.ok, false);
+  assert.equal(claimed(occupiedTree), oldTask);
+  assert.equal(nameOf(occupiedTree), "Existing session");
+  assert.deepEqual(memberships(oldTask), priorHistory);
+  rename(from, "");
+  rename(occupiedTree, "");
+
   const nextTranscript = transcriptFile(next.sessionId, cwd);
   mkdirSync(dirname(nextTranscript), { recursive: true });
   writeFileSync(nextTranscript, JSON.stringify({ type: "user", message: { role: "user", content: message } }) + "\n");
