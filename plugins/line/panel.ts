@@ -2,6 +2,7 @@ import { ago, rig } from "../../ui/src/say.ts";
 import { relativeTime } from "../../ui/src/relative-time.ts";
 import { createLineMenu } from "./menu.ts";
 import { rowTitle } from "./titles.ts";
+import { iconSaysAll, statusIconOf, statusMark } from "./status-icon.ts";
 import { profile } from "../../src/harness-models.ts";
 import { makerMark, makerOf, harnessMark } from "../../ui/src/maker.ts";
 import { idleDetail, requestDetail } from "../../src/line-detail.ts";
@@ -453,7 +454,14 @@ export const mount: LinePanelMount = (element, api) => {
     if (session.first) meta.append(span("first", "first"));
 
     body.append(top);
-    if (meta.children.length > 0) body.append(meta);
+    const icon = statusIconOf(session);
+    if (icon) {
+      const metaLine = document.createElement("div");
+      metaLine.className = "meta-line";
+      if (meta.children.length > 0) metaLine.append(meta);
+      metaLine.append(statusMark(icon));
+      body.append(metaLine);
+    } else if (meta.children.length > 0) body.append(meta);
     if (session.workflow) {
       const w = session.workflow;
       const phase = `${w.name} · ${w.phase}`;
@@ -462,7 +470,7 @@ export const mount: LinePanelMount = (element, api) => {
     }
     const idle = session.bucket === "idle" && session.detail === idleDetail;
     const repeated = showing && session.request && session.detail === requestDetail(session.request.document);
-    if (!idle && !repeated) body.append(span(session.detail, "detail"));
+    if (!idle && !repeated && !iconSaysAll(session)) body.append(span(session.detail, "detail"));
     if (showing) body.append(span(showing, "showing"));
     if (session.bucket === "noWindow") body.append(stray(session));
 

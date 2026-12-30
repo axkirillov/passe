@@ -6,7 +6,7 @@ import { unreadAnswers } from "./answers.ts";
 import { requestSource, requestTitle } from "./request-source.ts";
 import { userQueue as queue, type Waiting } from "./user-queue.ts";
 import { askOf } from "./ask.ts";
-import { idleDetail, requestDetail } from "./line-detail.ts";
+import { backgroundJobDetail, idleDetail, midTurnDetail, requestDetail, shellDetail, startingDetail } from "./line-detail.ts";
 import { settledParks, type Parked, type Stalled } from "./parked.ts";
 import { ago, when } from "./when.ts";
 import { waiting as waitingPlugin, type PluginWaiting } from "./waiting.ts";
@@ -540,10 +540,10 @@ function detailOf(
   }
   if (moving) return `handing off to ${agentName(moving)}`;
   if (bucket === "idle") return idleDetail;
-  if (status === "busy") return `mid-turn${soon}`;
-  if (backgroundJob) return `waiting on background job${soon}`;
-  if (status === "shell") return `in a shell call${soon}`;
-  if (status === "starting") return `starting up${soon}`;
+  if (status === "busy") return `${midTurnDetail}${soon}`;
+  if (backgroundJob) return `${backgroundJobDetail}${soon}`;
+  if (status === "shell") return `${shellDetail}${soon}`;
+  if (status === "starting") return `${startingDetail}${soon}`;
   if (status === "running" || status === "stopping") return `${status}${soon}`;
   return `status ${status}`;
 }
