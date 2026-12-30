@@ -134,8 +134,22 @@ try {
   assert.equal(runs.length, 1);
   console.log("ok   a failing command stamps the check, and is not run again before the interval");
 
+  const { lockFolder } = await import("../../src/folder-lock.ts");
+  const { parkedDir } = await import("../../src/paths.ts");
+  const beforeCheck = read(key);
+  const busy = new Set<string>();
+  const release = lockFolder(parkedDir(), `${key}.change.lock`, "a parking record change");
+  try {
+    for (const result of [true, false]) {
+      assert.deepEqual(await checkSchedules({ now: Date.now() + 60_000, everyMs: 60_000, timeoutMs: 30_000, busy, run: async () => result }), []);
+      assert.deepEqual(read(key), beforeCheck);
+      assert.equal(busy.size, 0);
+    }
+    assert.throws(() => unschedule(key), /already running/);
+  } finally { release(); }
+
   answer = true;
-  const woke = await checkSchedules({ now: Date.now() + 60_000, everyMs: 60_000, timeoutMs: 30_000, run });
+  const woke = await checkSchedules({ busy, now: Date.now() + 60_000, everyMs: 60_000, timeoutMs: 30_000, run });
   assert.deepEqual(woke.map((one) => one.key), [key]);
   assert.equal(runs.length, 2);
   assert.deepEqual(ready().map((one) => one.key), [key]);

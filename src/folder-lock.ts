@@ -29,6 +29,8 @@ function* stale(owner: string, observed: Stats): Steps<boolean> {
   return !born || (typeof previous.birth === "string" && !!previous.birth && born !== previous.birth);
 }
 
+export class FolderLockBusy extends Error {}
+
 function* acquire(folder: string, name: string, what: string): Steps<Lease> {
   const dir = join(folder, name);
   const owner = join(dir, "owner.json");
@@ -37,12 +39,12 @@ function* acquire(folder: string, name: string, what: string): Steps<Lease> {
   catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
     const observed = (yield { method: "stat", path: dir }) as Stats;
-    if (!(yield* stale(owner, observed))) throw new Error(`${what} is already running.`);
+    if (!(yield* stale(owner, observed))) throw new FolderLockBusy(`${what} is already running.`);
     yield* clearAbandoned(reaping, dir);
     yield* reserve(reaping, dir);
     const current = (yield { method: "stat", path: dir }) as Stats;
-    if (current.ino !== observed.ino || current.dev !== observed.dev) throw new Error(`${what} acquired the lock during recovery.`);
-    if (!(yield* stale(owner, observed))) throw new Error(`${what} is already running.`);
+    if (current.ino !== observed.ino || current.dev !== observed.dev) throw new FolderLockBusy(`${what} acquired the lock during recovery.`);
+    if (!(yield* stale(owner, observed))) throw new FolderLockBusy(`${what} is already running.`);
     yield { method: "remove", path: dir };
     yield { method: "mkdir", path: dir };
   }

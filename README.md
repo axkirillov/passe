@@ -247,14 +247,14 @@ starting up, a prompt in its pane, a document for you, or a window that is gone.
 read it. The first four take the place of the words. Every other status keeps its words below.
 
 The Line is a default plugin, [line](plugins/line/README.md). It decides the groups, their order,
-which sessions go in each, the Filters row, the sender pin and keyboard navigation.
+which sessions go in each, the filter bar, the sender pin and keyboard navigation.
 Edit `~/.passe/plugins/line/plugin.json` to change those settings. To replace the line,
 change its path in `init.ts`. What a row's right-click menu
 offers comes from another default plugin, [row-actions](plugins/row-actions/README.md). Passe itself
 keeps the sessions the line reads and carries out the operations a menu item names.
 
-Set `filters` in the line plugin's settings to show the **Filters** row at the top of the Line. Click a filter name to use only that field. Shift-click another name to add it, or Shift-click a selected name to turn it off. Values work the same way: click *working* to see only working sessions, then Shift-click *idle* to see both. Without `filters` the Line shows all rows and no filter bar. With `group` on, the stock line offers these states: *relay*, *working*, *scheduled*,
-*waiting*, *parked*, *prompt up*, *idle*, *expos*, *no window* or *lost*, each with its dot and its count. `groups` in the settings chooses which of them appear and in what order. They
+Set `filters` in the line plugin's settings to show the filter bar at the top of the Line. Click a filter name to use only that field. Shift-click another name to add it, or Shift-click a selected name to turn it off. Values work the same way: click *working* to see only working sessions, then Shift-click *idle* to see both. **All** clears the values chosen in the fields that are on and shows every session, with their total beside it. Without `filters` the Line shows all rows and no filter bar. With `group` on, the stock line offers these states: *relay*, *working*, *scheduled*,
+*waiting*, *parked*, *prompt up*, *idle*, *expos*, *no window* or *lost*, each with its own mark and its count. `groups` in the settings chooses which of them appear and in what order. They
 wrap to a second line when they do not fit. Empty states have no chip unless they are selected. Clearing the last group shows sessions across all groups.
 Passe opens on the first chip with something in it. With Relay enabled, sessions waiting on its documents are under
 *relay* only, and *working* does not count them. A relay coming on screen leaves the selection alone. If *relay* is the only selected group and the last relay goes, the Line switches to the first nonempty group. It does not switch while keyboard navigation is active. A session stopped at a prompt in its
@@ -1483,7 +1483,7 @@ After a plugin reload, new jobs go to a fresh worker. Older workers finish their
    the groups empty and reports the conflict under Activity. `groups(line)` returns the groups in order as `{ id, title, empty,
    leaveWhenEmpty?, rows }`, each row a `{ kind, id }` reference to a `session`, `expo`,
    `scheduled`, `parked` or `lost` entry of the line passe read. Optional `filters()`,
-   `sender(onScreen)` and `navigation()` supply the Filters row, the sender pin and keyboard
+   `sender(onScreen)` and `navigation()` supply the filter bar, the sender pin and keyboard
    navigation; see `PluginLine` in `src/plugin-api.ts`. A plugin that still exports
    `lineFilters`, `lineSender` or `lineNavigation` is told that they are now settings of the line
    plugin. The line plugin also draws the line: a `line-panel.ts` beside its `index.ts` exports

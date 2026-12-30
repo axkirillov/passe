@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { lockFolder } from "./folder-lock.ts";
+import { FolderLockBusy, lockFolder } from "./folder-lock.ts";
 import { legacyAgent } from "./harness-plugins.ts";
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -147,14 +147,20 @@ export function leaveMessage(key: string, message: WakeWords): Parked | undefine
 }
 
 export function checked(key: string, now: number, ready: boolean, expected?: Pick<Parked, "sessionId" | "wakeRevision">): Parked | undefined {
-  return changePark(key, () => {
+  let release: () => void;
+  try { release = lockPark(key); }
+  catch (error) {
+    if (error instanceof FolderLockBusy) return undefined;
+    throw error;
+  }
+  try {
     const record = read(key);
     if (expected && (expected.sessionId !== record?.sessionId || expected.wakeRevision !== record?.wakeRevision)) return undefined;
     if (!record?.wake || record.readyAt !== undefined) return record;
     const next: Parked = { ...record, checkedAt: now, ...(ready ? { readyAt: now } : {}) };
     write(next);
     return next;
-  });
+  } finally { release(); }
 }
 
 type Owner = Pick<Parked, "agent" | "sessionId" | "pid" | "recordId">;

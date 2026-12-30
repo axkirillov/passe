@@ -58,7 +58,7 @@ code, commands, paths and letter shortcuts use directly. Only key hints use the 
 
 | Measure | Default | Use |
 | --- | --- | --- |
-| `--label` | 10px | Surface names, section titles, filters and tabs in the window header |
+| `--label` | 10px | Surface names, section titles and tabs in the window header |
 | `--small` | 11px | Metadata, counts, secondary text and key hints |
 | `--body` | 12px in panes, 13px on cards | Text and row titles |
 | `--heading` | 15px | The title of a wake, login or document card, and the field in a menu |
@@ -69,7 +69,7 @@ code, commands, paths and letter shortcuts use directly. Only key hints use the 
 | `--band` | 44px | Header and drag area |
 | Corner radii | 4px, 6px, 8px, 14px | Marks, controls, rows and menus, cards |
 
-Write headings, filters and the tabs in the window header as small spaced capitals, with `.label` or
+Write headings and the tabs in the window header as small spaced capitals, with `.label` or
 `.group`. Row and event titles are semibold. Keep the original case of user content, commands and
 identifiers. Short labels and descriptions fit on one line where possible.
 Allow long details, warnings and paths to wrap. A row title can truncate when its full text
@@ -85,8 +85,10 @@ text with extra line spacing.
   the row's state, with its words in the tooltip. A common working status has only the icon. A status that
   needs the user or is rare keeps its words. Do not use spinners.
 - **Tabs and filters.** The top tab has an underline. Local choices use `.tabs` with
-  `aria-selected`, `aria-pressed` or `data-on`. Line filters have a dot and a text label.
-  An active filter adds a tinted background and outline. Allow controls to wrap.
+  `aria-selected`, `aria-pressed` or `data-on`. The Line's
+  filter fields are one joined switch, so they do not look like the values below them. Each
+  value has its own shape and colour, a name in sentence case and a lighter count. A chosen
+  value has a neutral background. Allow controls to wrap.
 - **Key hints.** In `.keys`, write the verb before the key, as in *Open ↩*, *Move ↑↓* and
   *Close esc*. Put each hint in its own `span` and the key in `kbd`. The style draws keys as plain
   text in the system font, like a Mac menu, and capitalises the first letter of a hint. Letter
@@ -120,10 +122,11 @@ text with extra line spacing.
   `.menu-field.lead` with a `.menu-hint` under it and the buttons in `.menu-acts`. Bound the menu to
   the viewport and scroll long lists.
 - **Usage.** A `.track` is a 7px bar with a matching percentage. Two limits that belong together
-  share one block: the one that matters more has the `.track` and stands first, the other has a 3px
-  `.track.second` right below it. Keep both numbers visible so colour alone never has to convey the
-  amount. Spending and credits are one small `--faint` line without a bar, and take the limit's
-  colour from 80%.
+  share one block: the one that matters more has the `.track`, the other has a 3px `.track.second`
+  right below it. Each has its own line, with the name and percentage on the left and the reset time
+  on the right: the first above the bars, the other below them. Keep both numbers visible so colour
+  alone never has to convey the amount. Spending and credits are one small `--faint` line without a
+  bar, and take the limit's colour from 80%.
 
 ## Messages and status
 

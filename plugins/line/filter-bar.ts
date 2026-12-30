@@ -11,10 +11,18 @@ function valueOf(row: FilterRow, field: Facet): string {
   return row[field] ?? "";
 }
 
-export function createFilterBar(bar: HTMLElement, groups: HTMLElement, changed: () => void) {
+export function createFilterBar(bar: HTMLElement, groups: HTMLElement, changed: () => void, showAll: () => void) {
   let enabled = new Set<LineFilterField>();
   const pickers: Picker[] = [];
   let stamp: string | undefined;
+  const all = createStateChip();
+  all.chip.className += " filter-all";
+  all.chip.title = "Show every session.";
+  all.write("all");
+  all.chip.addEventListener("click", () => {
+    for (const picker of pickers) if (enabled.has(picker.field)) picker.selected = new Set();
+    showAll();
+  });
 
   function matches(row: FilterRow, except?: Facet): boolean {
     return pickers.every(({ field, selected }) => field === except || !enabled.has(field) || !selected?.size || selected.has(valueOf(row, field)));
@@ -30,10 +38,9 @@ export function createFilterBar(bar: HTMLElement, groups: HTMLElement, changed: 
     fields.className = "filter-fields";
     fields.setAttribute("role", "group");
     fields.setAttribute("aria-label", "Line filters");
-    const caption = document.createElement("span");
-    caption.className = "filter-caption";
-    caption.textContent = "Filters";
-    fields.append(caption);
+    const fieldSwitch = document.createElement("div");
+    fieldSwitch.className = "filter-switch";
+    fields.append(fieldSwitch, all.chip);
     bar.replaceChildren(fields);
     bar.toggleAttribute("data-hidden", !specs.length);
     const controls = new Map<LineFilterField, { toggle: HTMLButtonElement; control: HTMLElement }>();
@@ -44,9 +51,9 @@ export function createFilterBar(bar: HTMLElement, groups: HTMLElement, changed: 
       }
     }
     for (const { field, label, foldable } of specs) {
-      const { chip: toggle, text } = createStateChip();
-      text.textContent = label;
-      fields.append(toggle);
+      const { chip: toggle, write } = createStateChip();
+      write(label);
+      fieldSwitch.append(toggle);
 
       let control: HTMLElement;
       if (field === "group") {
@@ -116,14 +123,19 @@ export function createFilterBar(bar: HTMLElement, groups: HTMLElement, changed: 
           next.before(choice.chip);
         }
         choice.chip.setAttribute("aria-pressed", String(picker.selected?.has(value) ?? false));
-        choice.text.textContent = `${value || `No ${label.toLowerCase()}`} ${counts.get(value)}`;
+        choice.write(value || `No ${label.toLowerCase()}`, counts.get(value));
         next = choice.chip;
       }
     }
   }
 
+  function markAll(count: number | undefined, on: boolean) {
+    all.write("all", count);
+    all.chip.setAttribute("aria-pressed", String(on));
+  }
+
   return {
-    configure, update, matches,
+    configure, update, matches, markAll,
     get grouped() { return enabled.has("group"); },
     get narrowed() { return pickers.some(({ field, selected }) => enabled.has(field) && selected?.size); },
   };
