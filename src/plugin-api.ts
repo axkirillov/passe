@@ -560,7 +560,11 @@ export type PluginCommand = {
 
 export type PaletteEntry = { id: string; name: string; says: string; keys?: string[] };
 export type PaletteChoice = { id: string; letter?: string };
-export type PluginPalette = { rows(commands: PaletteEntry[], settings: unknown): PaletteChoice[] };
+export type PaletteTyping = "search" | "letters";
+export type PluginPalette = {
+  rows(commands: PaletteEntry[], settings: unknown): PaletteChoice[];
+  typing?(settings: unknown): PaletteTyping;
+};
 
 export type Keymap = Record<string, string>;
 

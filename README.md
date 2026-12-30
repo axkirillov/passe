@@ -874,6 +874,10 @@ removing its server and files, including after a failed assertion.
 
    COMMAND PALETTE                                                   13 commands
 
+   ┌─────────────────────────────────────────────────────────────────────────┐
+   │ a command, or what it does                                              │
+   └─────────────────────────────────────────────────────────────────────────┘
+
       New Task
    write a request and start a task
    ───────────────────────────────────────────────────────────────────────────
@@ -891,7 +895,7 @@ removing its server and files, including after a failed assertion.
    ───────────────────────────────────────────────────────────────────────────
    …
 
-   t a w or ↵ run   ↑↓ move                                           esc close
+   ↵ run   ↑↓ move                                                    esc close
 ```
 
 **The palette lists the command registry.** Passe registers its own commands: New Task, Inbox,
@@ -901,12 +905,20 @@ updates and Install Update. Plugins add theirs with `commands` (see
 same commands.
 
 **The palette is a default plugin.** [palette](plugins/palette/README.md) decides which commands the
-palette shows, in what order, and which letter runs each one. Passe draws the card and runs the
-command picked. The default lists every command but its own, in registry order, with `t` Tasks, `a`
-Artifacts and `w` Worktrees. Its letters and its own key are in its `plugin.json`. The letter runs
-a command at once; `↵` runs the one the highlight is on. A command without a letter is reached with
-`↑↓`. There is no search field. An installed plugin that exports `palette` replaces the default, and
-the default's Command Palette command goes with it.
+palette shows, in what order, which letter each one has, and what typing does. Passe draws the card
+and runs the command picked. The default lists every command but its own, in registry order, with `t`
+Tasks, `a` Artifacts and `w` Worktrees. Its letters and its own key are in its `plugin.json`. An
+installed plugin that exports `palette` replaces the default, and the default's Command Palette
+command goes with it.
+
+**Typing searches.** The search field has the keys as soon as the palette opens. A command stays in
+the list when its name or its description holds every word typed. A command whose letter is exactly
+what was typed comes first, then matches in the name, then matches in the description, so `t` `↵`
+runs Tasks. `searchPalette` in `src/palette.ts` decides the order, as a pure function. `↑↓` moves
+through the matches and `↵` runs the one the highlight is on.
+
+**Letters can run commands at once instead.** With `"typing": "letters"` in the palette plugin's
+`plugin.json`, a letter runs its command the moment it is pressed, and `/` opens the search field.
 
 **A command's key works anywhere in the window.** A key is written the way the
 [new task card's keys](plugins/compose/README.md) are, such as `"Cmd+P"`, and must hold `Cmd` or
@@ -1415,7 +1427,9 @@ After a plugin reload, new jobs go to a fresh worker. Older workers finish their
 5. **`palette`**: `{ rows(commands, settings) }` decides what the ⌘P palette lists. `commands` is the
    registry in order, each `{ id, name, says, keys? }`; `settings` is the plugin's parsed
    `plugin.json`. Return `[{ id, letter? }]` in the order to show. A letter is one lowercase letter or
-   digit, pressed inside the palette. Passe ships [palette](plugins/palette/README.md) and uses it
+   digit. An optional `typing(settings)` says what typing does: `"search"`, the default, types into
+   the search field, where a command's letter puts it first; `"letters"` runs a command as soon as
+   its letter is pressed and opens the search field on `/`. Passe ships [palette](plugins/palette/README.md) and uses it
    unless an installed plugin exports `palette`; two installed ones are an error that names both,
    and passe falls back to its own.
 
@@ -1740,7 +1754,7 @@ shipped with passe, so an editor or `tsc` can check the plugin. It leaves an exi
 `passe plugin check <folder>` loads the folder with passe's own loader, in a temporary task home,
 and reports every problem the loader finds. Then it calls each export with sample input and
 checks what comes back: the ask card's face and each button, `cli.run(["--help"])`, the Activity
-hooks, the line hooks, `usage`, `inboxSource`, `doneHistory`, `palette.rows` with sample commands (it lists
+hooks, the line hooks, `usage`, `inboxSource`, `doneHistory`, `palette.rows` and `palette.typing` with sample commands (it lists
 `commands` and their keys without running them), and the `worktree-hook.ts`, `launch.ts`,
 `harness.ts`, `multiplexer.ts`, `expo.ts`, `machine-provider.ts`, `handoff.ts` and `log.ts` entries. For a `pane` it
 reports where the pane goes, or why the loader refuses it: a page that does not exist or a bad

@@ -17,7 +17,8 @@ import settings from "./plugin.json" with { type: "json" };
 {
   assert.deepEqual(bundledPalette.commandKeys, { palette: ["Cmd+P"] });
   assert.deepEqual(settings.letters, { tasks: "t", artifacts: "a", worktrees: "w" });
-  console.log("ok   passe ships the palette with ⌘P and its letters in plugin.json");
+  assert.equal(settings.typing, "search");
+  console.log("ok   passe ships the palette with ⌘P, its letters and typing that searches in plugin.json");
 }
 
 {
@@ -30,4 +31,12 @@ import settings from "./plugin.json" with { type: "json" };
   assert.deepEqual(palette.rows(all, { letters: { themes: "h", tasks: 3 } }), [{ id: "tasks" }, { id: "themes", letter: "h" }]);
   assert.deepEqual(palette.rows(all, undefined), [{ id: "tasks" }, { id: "themes" }]);
   console.log("ok   the palette keeps the registry's order, leaves itself out and takes letters only from its settings");
+}
+
+{
+  assert.equal(palette.typing!(settings), "search");
+  assert.equal(palette.typing!({ typing: "letters" }), "letters");
+  assert.equal(palette.typing!({}), "search");
+  assert.equal(palette.typing!(undefined), "search");
+  console.log("ok   typing searches unless plugin.json gives the keys to the letters");
 }

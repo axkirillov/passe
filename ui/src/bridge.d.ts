@@ -53,6 +53,7 @@ type LineNavigationKeyEvent = import("../../src/plugins.ts").LineNavigationKeyEv
 type LineNavigationAction = import("../../src/plugins.ts").LineNavigationAction;
 
 type PaletteRow = import("../../src/palette.ts").PaletteRow;
+type PaletteTyping = import("../../src/palette.ts").PaletteTyping;
 
 type LogPage = { title: string; depth: number; path: string };
 
@@ -164,7 +165,7 @@ declare const passe: {
   endStray(sessionId: string): Promise<Ended>;
   reviveStray(sessionId: string): Promise<Brought>;
   palette: {
-    onOpen(handler: (open: { commands: PaletteRow[]; trouble?: string }) => void): void;
+    onOpen(handler: (open: { commands: PaletteRow[]; typing: PaletteTyping; trouble?: string }) => void): void;
     run(id: string): Promise<Read>;
     close(): void;
   };

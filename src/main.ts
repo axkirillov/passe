@@ -2401,7 +2401,7 @@ function main() {
     if (!windowUp()) raise();
     const shown = paletteRows(registry, paletteProvider(loadedPlugins));
     const trouble = [...registryProblems, ...shown.problems].join(" ");
-    whenLoaded(paletteView, () => paletteView?.webContents.send("palette:open", { commands: shown.rows, ...(trouble && { trouble }) }));
+    whenLoaded(paletteView, () => paletteView?.webContents.send("palette:open", { commands: shown.rows, typing: shown.typing, ...(trouble && { trouble }) }));
     paletteView.webContents.focus();
   }
 
