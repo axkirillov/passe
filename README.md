@@ -1617,6 +1617,9 @@ Artifacts`, and `message` is the resumed session's first prompt. It returns `{ o
    - `send(message)`, which resolves to what `serve`'s `receive(message)` returns in passe, and
      `onMessage(handler)` for what `serve`'s `send` posts back;
    - `openUrl(url)` for an http or https link and `focus(pane)` to show a session's pane;
+   - `relativeTime(at, now)` takes two timestamps in milliseconds and returns a focusable `element`
+     and an `update(now)` function. The element shows the age and reveals the exact local date
+     and time on hover or focus.
    - `activity` (`onUpdate`, `onSay`, `take`, `dismiss`, `errorAction`, `act`), `inbox` (`headingOf`, `age`, `onItems`,
      `open`, `openTicket`, `refresh`) and `done` (`onItems`, `open`, `openLink`), the same events and
      actions the default tabs use. Each `on…` returns a function that stops it.
@@ -1773,7 +1776,8 @@ section or use `Tab` and `⇧Tab` to switch. `↑↓` moves between available ac
 says what `↵` will do. Switching sections never starts a session or opens a file.
 
 Conversations are listed newest first, joined by a line where one continued the
-next. **Details** shows the model, effort, session ID, worktree and transcript paths.
+next. Open a live conversation from its row. On the other tabs, a compact summary keeps that
+action available above the tabs. **Details** shows the model, effort, session ID, worktree and transcript paths.
 Moving the selection does not expand or collapse anything. Earlier conversations remain listed when
 their pane, archive record or worktree is gone. Transcript paths are references, not a
 built-in transcript reader. `↵` on a live conversation goes to it; its PR number opens the

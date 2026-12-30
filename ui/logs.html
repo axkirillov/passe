@@ -48,7 +48,8 @@
   .task-original { margin-top: 8px; max-width: 80ch; color: var(--said); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .record-tabs { margin: 12px var(--gutter) 4px; padding-bottom: 8px; border-bottom: 1px solid var(--divider); }
   #task-detail [role=tabpanel] { min-height: 46px; padding-top: 4px; }
-  #task-detail .row:focus-visible { outline-offset: -2px; }
+  #task-detail [role=tabpanel]:focus-visible { outline: 1px solid var(--accent); outline-offset: -6px; border-radius: var(--radius-row); }
+  #task-detail .row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
   #task-detail :is(.task-schedule, .task-current) .button[data-on] { background: var(--accent); color: var(--deep); }
   #task-detail .task-reopen { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; margin: 0 var(--gutter) 8px; padding: 9px 10px; cursor: pointer; }
   #task-detail .task-reopen .reopen-title { color: var(--accent); }
