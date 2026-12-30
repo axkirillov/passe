@@ -237,6 +237,11 @@ the optional Relay plugin, which puts queued documents in the center.
 Click a row to switch tmux to that session and bring Ghostty forward. The menu-bar item carries the
 needs-you count.
 
+A row's title is the name you gave the session, or its worktree name written as a title:
+`tab-bar-overflow-scrollbar` reads as *Tab bar overflow scrollbar*. A ticket key at the front leaves the
+title when the row already links to that ticket. **Copy name** in the row's menu copies the real
+worktree name.
+
 The Line is a default plugin, [line](plugins/line/README.md). It decides the groups, their order,
 which sessions go in each, the Filters row, the sender pin and keyboard navigation.
 Edit `~/.passe/plugins/line/plugin.json` to change those settings. To replace the line,

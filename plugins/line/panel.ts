@@ -1,6 +1,7 @@
 import { ago, rig } from "../../ui/src/say.ts";
 import { relativeTime } from "../../ui/src/relative-time.ts";
 import { createLineMenu } from "./menu.ts";
+import { rowTitle } from "./titles.ts";
 import { profile } from "../../src/harness-models.ts";
 import { makerMark, makerOf, harnessMark } from "../../ui/src/maker.ts";
 import { idleDetail, requestDetail } from "../../src/line-detail.ts";
@@ -417,7 +418,7 @@ export const mount: LinePanelMount = (element, api) => {
 
     const top = document.createElement("div");
     top.className = "top";
-    const what = span(session.expo?.task ?? session.named ?? session.worktree, "what");
+    const what = span(rowTitle(session), "what");
     what.title = session.expo?.dir ?? session.cwd;
     const plugin = profile(session.agent);
     if (plugin?.badge && !session.driver && session.status !== "starting" && session.status !== "unseen") top.append(harnessMark(plugin));
@@ -562,7 +563,7 @@ export const mount: LinePanelMount = (element, api) => {
     top.className = "top";
     const maker = makerOf(one.model, one.provider, one.agent);
     if (maker) top.append(makerMark(maker));
-    top.append(span(one.worktree, "what"));
+    top.append(span(rowTitle(one), "what"));
     if (one.parkedAt !== undefined) top.append(relativeTime(one.parkedAt, now).element);
     body.append(top);
 
@@ -629,7 +630,7 @@ export const mount: LinePanelMount = (element, api) => {
     body.className = "body";
     const top = document.createElement("div");
     top.className = "top";
-    const what = span(expo.expo?.task ?? expo.worktree, "what");
+    const what = span(rowTitle(expo), "what");
     what.title = expo.expo?.dir ?? expo.cwd;
     top.append(what);
     if (expo.since !== undefined) top.append(relativeTime(expo.since, now).element);
@@ -661,7 +662,7 @@ export const mount: LinePanelMount = (element, api) => {
     top.className = "top";
     const maker = makerOf(gone.model, gone.provider, gone.agent);
     if (maker) top.append(makerMark(maker));
-    top.append(span(gone.worktree, "what"));
+    top.append(span(rowTitle(gone), "what"));
     top.append(relativeTime(gone.seenAt, now).element);
     body.append(top);
     if (gone.repo) {
