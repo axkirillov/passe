@@ -251,6 +251,7 @@ contextBridge.exposeInMainWorld("passe", {
     list(refresh = false) {
       return ipcRenderer.invoke("logs:list", refresh);
     },
+    cancelSearch() { ipcRenderer.send("logs:cancel-search"); },
     matches(terms: string[]) {
       return ipcRenderer.invoke("logs:matches", terms);
     },

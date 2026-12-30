@@ -40,7 +40,7 @@ let preview: HTMLElement | null = null;
 let opening = 0;
 let mode: "tasks" | "artifacts" | "usage" = "tasks";
 let shelf: Shelf = "all";
-const history = taskPage(showTrouble, () => { hideTrouble(); label(); render(); });
+const history = taskPage(showTrouble, () => { hideTrouble(); label(); refilter(matched[at]); });
 const files = artifactList(showTrouble, task => {
   const book = books.find((b) => b.id === task);
   if (book) void open(book);
@@ -212,7 +212,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 function refilter(keep?: Log): void {
-  terms = field.value.toLowerCase().split(/\s+/).filter(Boolean);
+  terms = [...new Set(field.value.toLowerCase().split(/\s+/).filter(Boolean))];
   const shelved = onShelf();
   search?.search(terms);
   matched = terms.length === 0 ? shelved : shelved.filter(b => search?.matches(b));

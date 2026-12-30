@@ -19,12 +19,14 @@ function harness() {
   const requests = pending<Record<string, string>>();
   let requestCalls = 0;
   let changes = 0;
+  let cancellations = 0;
   const search = taskSearch({
     texts(ids) {
       const result = pending<LogText[]>();
       previews.push({ ids, result });
       return result.promise;
     },
+    cancelSearch() { cancellations++; },
     matches(terms) {
       const result = pending<LogMatches>();
       calls.push({ terms, result });
@@ -32,7 +34,7 @@ function harness() {
     },
     requests: () => { requestCalls++; return requests.promise; },
   }, () => { changes++; });
-  return { calls, previews, search, requests, requestCalls: () => requestCalls, changes: () => changes };
+  return { calls, previews, search, requests, cancellations: () => cancellations, requestCalls: () => requestCalls, changes: () => changes };
 }
 
 {
@@ -80,6 +82,7 @@ function harness() {
   assert.equal(h.search.matches(book), false);
   assert.deepEqual(h.calls.map(call => call.terms), [["a"], ["abc"]]);
   h.search.search([]);
+  assert.equal(h.cancellations(), 1);
   h.calls[1].result.reject(new Error("superseded"));
   h.requests.resolve({});
   await settle();
@@ -121,6 +124,7 @@ function harness() {
   h.search.search(["next"]);
   void h.search.preview("b3");
   h.search.dispose();
+  assert.equal(h.cancellations(), 1);
   h.calls[0].result.resolve({ hits: [["b3"]], unreadable: 0 });
   h.requests.resolve({});
   h.previews[0].result.resolve([{ id: "b3", text: "late" }]);

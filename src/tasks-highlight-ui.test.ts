@@ -33,6 +33,7 @@ window.passe = {
     onClose() {},
     list: async () => ${JSON.stringify(books)},
     texts: async ids => ${JSON.stringify(books)}.filter(b => ids.includes(b.id)).map(b => ({ id: b.id, text: b.text })),
+    cancelSearch() {},
     matches: async terms => ({ hits: terms.map(() => []), unreadable: 0 }),
     requests: () => held,
     open: async id => { opened = id; return { drawn: false, why: "held by the test" }; },

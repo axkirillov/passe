@@ -45,6 +45,7 @@ parentPort!.on("message", async ({ id, request }: { id: number; request: TaskRea
     let value: unknown;
     switch (request.kind) {
       case "list": value = await index.list(request.owners, request.only, request.refresh); break;
+      case "cancelSearch": index.cancelSearch(); value = null; break;
       case "matches": value = await index.matches(request.ids, request.terms); break;
       case "texts": value = await logTexts(request.ids, signal); break;
       case "requests": value = await requestText(request.ids, await rounds(), pause); break;

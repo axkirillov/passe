@@ -42,6 +42,11 @@ try {
   const owners = [{ task: tree, sessionId: "active" }];
   assert.deepEqual(plain(await index.list(owners)), plain(await logList(owners, signal)));
   assert.deepEqual(stored(), []);
+  assert.equal(statSync(file).mode & 0o077, 0);
+  const interrupted = index.matches(ids, ["cancelled"]);
+  index.cancelSearch();
+  await assert.rejects(interrupted, /abort/i);
+  assert.deepEqual(stored(), []);
   const terms = ["afé", "c-d", ".42", "%_", "invisible", "allback"];
   const expected = { hits: [[first], [first], [first], [first], [], [second]], unreadable: 0 };
   assert.deepEqual(await index.matches(ids, terms), expected);

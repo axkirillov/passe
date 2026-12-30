@@ -1,4 +1,4 @@
-import { mkdirSync, watch, type FSWatcher, type Stats } from "node:fs";
+import { closeSync, constants, mkdirSync, openSync, watch, type FSWatcher, type Stats } from "node:fs";
 import { lstat, stat } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -17,6 +17,7 @@ export function taskIndexPath(): string {
 function openIndex(file: string): DatabaseSync {
   const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
   mkdirSync(join(taskHome(), "cache"), { recursive: true, mode: 0o700 });
+  if (file !== ":memory:") closeSync(openSync(file, constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW, 0o600));
   const db = new DatabaseSync(file);
   try {
     db.exec(`
@@ -162,6 +163,7 @@ export function taskIndex(signal: AbortSignal, file = taskIndexPath()) {
   const archives = changes(archivedDir(), false);
   let db: DatabaseSync | undefined;
   let pending = Promise.resolve();
+  let searching: AbortController | undefined;
   let indexed = false;
   function close() {
     tasks.close();
@@ -170,15 +172,15 @@ export function taskIndex(signal: AbortSignal, file = taskIndexPath()) {
     db = undefined;
     indexed = false;
   }
-  function queued<T>(work: (store?: DatabaseSync) => Promise<T>): Promise<T> {
+  function queued<T>(work: (store?: DatabaseSync) => Promise<T>, current = signal): Promise<T> {
     const run = pending.then(async () => {
-      signal.throwIfAborted();
+      current.throwIfAborted();
       try {
         db ??= openIndex(file);
         return await work(db);
       } catch {
+        current.throwIfAborted();
         close();
-        signal.throwIfAborted();
         return work();
       }
     });
@@ -188,20 +190,25 @@ export function taskIndex(signal: AbortSignal, file = taskIndexPath()) {
   return {
     close,
     list(owners: Owner[], only?: string, force = false) {
-      return queued(store => {
+      return queued(async store => {
         if (!store) return logList(owners, signal, only);
         if (only) return list(store, owners, signal, only, () => true);
         const task = tasks.take(force);
         const archive = archives.take(force);
-        return list(store, owners, signal, only, path => path.startsWith(archivedDir() + sep) ? archive(path) : task(path)).then(books => {
-          indexed = true;
-          return books;
-        });
+        const books = await list(store, owners, signal, only, path => path.startsWith(archivedDir() + sep) ? archive(path) : task(path));
+        indexed = true;
+        return books;
       });
     },
+    cancelSearch() { searching?.abort(); },
     matches(ids: string[], terms: string[]) {
       if (!ids.every(logId)) throw new Error("Invalid task ID.");
-      return queued(store => matches(indexed ? store : undefined, ids, terms, signal));
+      const controller = new AbortController();
+      searching = controller;
+      const current = AbortSignal.any([signal, controller.signal]);
+      return queued(store => matches(indexed ? store : undefined, ids, terms, current), current).finally(() => {
+        if (searching === controller) searching = undefined;
+      });
     },
   };
 }

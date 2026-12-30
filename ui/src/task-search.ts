@@ -4,6 +4,7 @@ import type { LogMatches } from "../../src/task-index.ts";
 type Book = { id: string; title?: string; task?: string };
 type Source = {
   texts(ids: string[]): Promise<LogText[]>;
+  cancelSearch(): void;
   matches(terms: string[]): Promise<LogMatches>;
   requests(): Promise<Record<string, string>>;
 };
@@ -71,14 +72,20 @@ export function taskSearch(source: Source, changed: () => void) {
   }
 
   return {
-    dispose() { active = false; },
+    dispose() {
+      active = false;
+      if (searching) source.cancelSearch();
+    },
     search(words: string[]) {
       if (!active || (words.length === terms.length && words.every((word, i) => word === terms[i]))) return;
       terms = words;
       hits = undefined;
       failed = false;
       unreadable = 0;
-      if (!terms.length) return;
+      if (!terms.length) {
+        if (searching) source.cancelSearch();
+        return;
+      }
       void searchLogs();
       if (requestState === "idle") void readRequests();
     },

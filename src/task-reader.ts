@@ -9,6 +9,7 @@ import { workerRequests } from "./worker-requests.ts";
 
 export type TaskRead =
   | { kind: "list"; owners: Owner[]; only?: string; refresh?: boolean }
+  | { kind: "cancelSearch" }
   | { kind: "matches"; ids: string[]; terms: string[] }
   | { kind: "texts"; ids: string[] }
   | { kind: "detail"; task: string; sessions: Session[] }
@@ -19,6 +20,7 @@ export type TaskReads = {
   list: Log[];
   texts: LogText[];
   matches: LogMatches;
+  cancelSearch: null;
   requests: Record<string, string>;
   detail: TaskHistory;
   usage: Usage;

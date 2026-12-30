@@ -1037,6 +1037,9 @@ function main() {
     ipcMain.on("worktrees:close", (_event, back: unknown) => endPrune(back !== false));
 
     ipcMain.handle("logs:list", (_event, refresh: unknown) => listLogs(refresh === true));
+    ipcMain.on("logs:cancel-search", () => {
+      void taskReads?.read({ kind: "cancelSearch" }).catch(() => {});
+    });
     ipcMain.handle("logs:matches", (_event, terms: unknown) => {
       if (!browsing || !books || !taskReads) throw new Error("The task browser is closed.");
       if (!Array.isArray(terms) || !terms.every(term => typeof term === "string" && term.length > 0)) throw new Error("Invalid search terms.");
