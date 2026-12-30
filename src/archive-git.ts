@@ -53,6 +53,13 @@ export async function verifySnapshot(worktree: string, key: string, saved: State
   if (admin || main !== saved.main || head !== saved.head || branch !== saved.branch || trees !== saved.trees) {
     return "The worktree changed during shutdown. Its files were kept.";
   }
+  const git = binary();
+  if (!git) return "Git is unavailable. The checkout was kept.";
+  const refs = ["HEAD", saved.headRef, ...(saved.stashRef ? [saved.stashRef] : [])];
+  const pinned = await runGit(git, worktree, ["rev-parse", ...refs]);
+  if (!pinned.ok || pinned.out.trim() !== [head, head, ...(saved.stash ? [saved.stash] : [])].join("\n")) {
+    return "Git could not verify the archive refs. The checkout was kept.";
+  }
 }
 
 async function readSnapshot(worktree: string, key: string): Promise<Captured> {
@@ -119,11 +126,13 @@ export async function captureFromTip(worktree: string, key: string, places?: Pla
   return { ok: true, state: { main, head, headRef, branch: branchForWorktree(named.name), fromTip: true } };
 }
 
-export async function unpin(main: string, refs: (string | undefined)[]): Promise<void> {
+export async function unpin(main: string, refs: (string | undefined)[], snapshot?: State): Promise<void> {
   const git = binary();
   if (!git) return;
   for (const ref of refs) {
-    if (ref) await runGit(git, main, ["update-ref", "-d", ref]);
+    if (!ref) continue;
+    const expected = snapshot && (ref === snapshot.headRef ? snapshot.head : snapshot.stash);
+    await runGit(git, main, ["update-ref", "-d", ref, ...(expected ? [expected] : [])]);
   }
 }
 

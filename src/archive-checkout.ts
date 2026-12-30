@@ -96,15 +96,17 @@ export async function trashCheckout(record: Checkout, trash: (path: string) => P
   if (existsSync(registration)) throw new Error(`The archived checkout is still at ${registration}.`);
 }
 
-export function recoverCheckout(record: Checkout): void {
+export function recoverCheckout(record: Checkout): "held" | "original" {
   const { registration, held, backlink, lock, owner } = paths(record);
-  if (!present(lock) && !present(held) && present(record.cwd)) return;
+  if (!present(lock) && !present(held) && present(record.cwd)) return "original";
   if (readFileSync(lock, "utf8") !== owner) throw new Error("The checkout is no longer reserved by this archive.");
   if (present(held)) {
     gitfileAt(held, record, registration);
     if (pointsTo(registration, backlink, record.cwd)) replaceLink(backlink, join(insidePath(held), ".git") + "\n");
     owned(record);
+    return "held";
   } else if (present(record.cwd) && pointsTo(registration, backlink, record.cwd)) {
     unlinkSync(lock);
+    return "original";
   } else throw new Error("The interrupted checkout move needs inspection.");
 }

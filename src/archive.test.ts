@@ -576,6 +576,17 @@ try {
   assert.equal(readFileSync(join(edited, "loose.txt"), "utf8"), "saved during shutdown");
   assert.equal(readArchived(archivedKeyOf(edited)), undefined);
 
+  const unpinned = tree("lost-pin");
+  const lostPin = session(unpinned, "sid-pin");
+  assert.ok((await archive(lostPin, send)).ok);
+  noted(keyOf(unpinned), "a ref changed");
+  const [unverified] = await settleArchiving({ sessions: [lostPin], close: () => {
+    at(main, "update-ref", "-d", refFor(archivedKeyOf(unpinned), "stash"));
+    return { ok: true };
+  } });
+  assert.equal(unverified.ok, false);
+  assert.ok(existsSync(join(unpinned, "loose.txt")));
+
   const interrupted = tree("interrupted");
   const owner = session(interrupted, "sid-interrupted");
   const recoveryKey = archivedKeyOf(interrupted);
@@ -587,6 +598,8 @@ try {
   const { freeKey } = await import("./archived.ts");
   assert.notEqual(freeKey(recoveryKey), recoveryKey);
   rmdirSync(archivedNotePath(recoveryKey));
+  const { forget: forgetInterrupted } = await import("./parked.ts");
+  forgetInterrupted(keyOf(interrupted));
   assert.equal((await settleArchiving({ sessions: [] }))[0]?.ok, true);
   assert.equal(readArchived(recoveryKey)?.note, "saved before removal");
   assert.equal(at(main, "show", refFor(recoveryKey, "stash") + "^3:loose.txt").trim(), "untracked in interrupted");

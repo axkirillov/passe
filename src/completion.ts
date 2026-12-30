@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
+import { pendingPath } from "./archived.ts";
 import { atomic } from "./atomic.ts";
 import { lockFolder } from "./folder-lock.ts";
 import { endsTaskOf, type EndsTask } from "./parked.ts";
 import { taskHome } from "./paths.ts";
 import type { DoneHistory, PluginActivity, PluginActivityApi } from "./plugin-api.ts";
 
-type Delivery = { ends: EndsTask; doneAt: number; attempted: string[]; recorded?: true };
+type Delivery = { archiveKey?: string; ends: EndsTask; doneAt: number; attempted: string[]; recorded?: true };
 const directory = () => join(taskHome(), "pending-completions");
 
 function path(id: string) {
@@ -20,10 +21,10 @@ function save(id: string, event: Delivery) {
   atomic(path(id), JSON.stringify(event), true);
 }
 
-export function queueCompletion(ends: EndsTask | undefined, doneAt = Date.now()) {
+export function queueCompletion(ends: EndsTask | undefined, doneAt = Date.now(), archiveKey?: string) {
   if (!ends) return;
   const id = ends.completionId ??= randomUUID();
-  if (!existsSync(path(id))) save(id, { ends, doneAt, attempted: [] });
+  if (!existsSync(path(id))) save(id, { ends, doneAt, archiveKey, attempted: [] });
 }
 
 export function pendingCompletions(): string[] {
@@ -38,6 +39,7 @@ export async function deliverCompletion(id: string, history: DoneHistory | undef
   try {
     if (!existsSync(file)) return;
     const event: Delivery = JSON.parse(readFileSync(file, "utf8"));
+    if (event.archiveKey && existsSync(pendingPath(event.archiveKey))) return;
     const ends = endsTaskOf(event.ends);
     if (!ends || ends.completionId !== id || !Number.isFinite(event.doneAt) || !Array.isArray(event.attempted)) throw new Error("Invalid completion event.");
     const { task, session } = ends;

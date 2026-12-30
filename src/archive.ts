@@ -70,6 +70,7 @@ export async function archive(session: Session, send: SendLater, binned = false,
   const begun = await claimEnd(session, intent, beforeEnd);
   if (!begun.ok) return { ok: false, why: `${session.worktree} was not asked to ${intent}: ${begun.why}` };
   const transcript = asking.record.transcript;
+  if (endsTask) endsTask.completionId ??= randomUUID();
   const request = requestStop({
     ...asking.record, mode: "archive", ...(binned ? { binned: true } : {}), ...(endsTask ? { endsTask } : {}),
     ...(transcript ? { transcriptFrom: sizeOf(transcript) } : {}),
@@ -262,14 +263,14 @@ async function settleOne(
     },
     kept: () => {
       ended = true;
-      unask(one);
       finishStep(one, "archived", still.binned ? "put in the bin" : "archived", {}, facts);
+      unask(one);
     },
     closedWithoutArchive: () => {
       queueCompletion(still.endsTask, now());
       ended = true;
-      unask(one);
       finishStep(one, "ended", "closed without archive; worktree and repository were gone", {}, facts);
+      unask(one);
     },
   }, places).finally(() => settling.delete(one.key));
   return { request: still, result, ...(ended !== undefined ? { ended } : {}) };
@@ -330,18 +331,20 @@ function resumeArchives(out: Result[], finished: Settling["finished"]) {
       if (published && (published.cwd !== saved.cwd || published.head !== saved.head || published.archivedAt !== saved.archivedAt)) {
         throw new Error("The existing archive differs from the pending archive " + key);
       }
-      if (!published && saved.admin) recoverCheckout({ ...saved, admin: saved.admin });
-      if (!published && existsSync(saved.cwd) && !saved.fromTip) {
-        keep(saved, pending.note);
-        const why = one.worktree + " was left in place after an interrupted archive. The snapshot is in Tasks. Check the checkout before restoring it.";
+      const original = !published && !saved.fromTip && (saved.admin
+        ? recoverCheckout({ ...saved, admin: saved.admin }) === "original"
+        : existsSync(saved.cwd));
+      if (original) {
+        if (!saved.admin) keep(saved, pending.note);
+        const why = one.worktree + " was left in place after an interrupted archive. Check the checkout before archiving again.";
         discardStop(one, why);
         out.push({ ok: false, why });
         finished?.(one, false, { ok: false, why });
       } else {
         if (!published) keep(saved, pending.note);
         if (one.mode === "archive") {
+          queueCompletion(one.endsTask, saved.archivedAt, key);
           if (pendingRequest(one)) {
-            queueCompletion(one.endsTask, saved.archivedAt);
             finishStep(one, "archived", "recovered archive");
             unask(one);
           }
@@ -379,7 +382,7 @@ async function takeReserved(one: Parked, key: string, now: () => number, ending:
   const missing = !existsSync(one.cwd);
   const held = missing ? await captureFromTip(one.cwd, key, places) : await capture(one.cwd, key);
   if (ending.current && !ending.current()) {
-    if (held.ok) await unpin(held.state.main, [held.state.headRef, held.state.stashRef]);
+    if (held.ok) await unpin(held.state.main, [held.state.headRef, held.state.stashRef], held.state);
     return { ok: false, why: `${one.worktree} was not ${verb}: the request changed during capture.` };
   }
   if (!held.ok) {
@@ -412,14 +415,14 @@ async function takeReserved(one: Parked, key: string, now: () => number, ending:
   if (ending.close) {
     const done = await ending.close();
     if (!done.ok) {
-      await unpin(held.state.main, [held.state.headRef, held.state.stashRef]);
+      await unpin(held.state.main, [held.state.headRef, held.state.stashRef], held.state);
       return {
         ok: false,
         why: `${one.worktree} wrote its handoff but would not close: ${done.why ?? "unknown"}`,
       };
     }
     if (ending.asked && !ending.asked()) {
-      await unpin(held.state.main, [held.state.headRef, held.state.stashRef]);
+      await unpin(held.state.main, [held.state.headRef, held.state.stashRef], held.state);
       return { ok: false, why: `${one.worktree} closed, but its request changed; its worktree was kept.` };
     }
   }
@@ -470,7 +473,7 @@ async function takeReserved(one: Parked, key: string, now: () => number, ending:
     if (!torn.ok) {
       if (!existsSync(one.cwd)) throw new Error(torn.why);
       rmSync(pendingPath(key));
-      await unpin(held.state.main, [held.state.headRef, held.state.stashRef]);
+      await unpin(held.state.main, [held.state.headRef, held.state.stashRef], held.state);
       ending.abandon();
       return {
         ok: false,
@@ -487,12 +490,12 @@ async function takeReserved(one: Parked, key: string, now: () => number, ending:
     catch (error) {
       if (!existsSync(one.cwd)) throw error;
       rmSync(pendingPath(key));
-      await unpin(held.state.main, [held.state.headRef]);
+      await unpin(held.state.main, [held.state.headRef], held.state);
       ending.abandon();
       return { ok: false, why: `${one.worktree} was not ${verb}: ${error instanceof Error ? error.message : error}` };
     }
   } else save();
-  queueCompletion(one.endsTask, saved.archivedAt);
+  queueCompletion(one.endsTask, saved.archivedAt, key);
   ending.kept();
   rmSync(pendingPath(key));
   if (historyError) return { ok: false, why: `${one.worktree} is ${verb}, but task history could not be updated: ${historyError}` };
@@ -550,7 +553,7 @@ export async function discardArchive(record: Archived, trash?: Dispose): Promise
       if (!trash) throw new Error("Trash is unavailable; the archived checkout was kept.");
       await trashCheckout({ ...record, admin: record.admin }, trash);
     }
-    await unpin(record.main, [record.headRef, record.stashRef]);
+    await unpin(record.main, [record.headRef, record.stashRef], record);
     forgetArchived(record.key);
   } finally { changingArchives.delete(record.key); }
 }
@@ -664,7 +667,7 @@ async function restoreArchived(record: Archived, choice: ModelPick, launch: type
   if (!result.ok) return result;
   const handed = workflowHandedTo(record, result.session);
 
-  await unpin(record.main, clean ? [record.headRef, record.stashRef] : [record.headRef]);
+  await unpin(record.main, clean ? [record.headRef, record.stashRef] : [record.headRef], record);
   if (clean) forgetRecord(record.key);
   else markRebuilt(record.key, undefined);
   return {
