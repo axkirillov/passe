@@ -76,7 +76,7 @@ export function expoPrompt(task: ExpoTask, passe: Pick<ExpoContext, "taskHome" |
       "Your only decisions are the repository and a short semantic kebab-case worktree name.",
       ...(routing ? ["Choose the repository by the user's routing rules between <routing> tags below."] : []),
       sessions.length
-        ? "Between <sessions> tags below are the sessions passe knows: running, gone and parked ones with their notes, and recent archived and closed ones, each with its repository, worktree, age and task title. Use them to pick the repository and a worktree name that is not taken. Run passe sessions only if you need something this list leaves out."
+        ? "Between <sessions> tags below are the sessions passe knows: running, gone and parked ones, plus recent archived and closed ones, each with its repository, worktree, age and task title. Use them to pick the repository and a worktree name that is not taken. Run passe sessions only if you need something this list leaves out, such as the note a parked session left."
         : "To see work already done or under way, run passe sessions: it lists running, parked, archived and closed sessions with their repository, worktree, task and note. Use it to pick the repository and a worktree name that is not taken.",
       "Then call: passe start --repo /absolute/repository --create-work-tree semantic-name",
       ...(workflowOnly ? [] : [

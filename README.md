@@ -3222,6 +3222,9 @@ refuses a change the state table does not allow and writes that refusal to the j
 | `archived` | `ended` |
 | `lost` | `starting`, `ended` |
 
+A woken session gets a new record. The hourly bin sweep ends the old `parked` record once its parking
+request is gone and a day has passed since it was parked or replaced.
+
 `passe sessions --journal [<worktree>]` prints the records for a worktree, oldest first, each with
 every line of its journal.
 

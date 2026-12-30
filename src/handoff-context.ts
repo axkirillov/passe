@@ -1,19 +1,26 @@
 import { workflowsInUse } from "./workflows-use.ts";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bodyOf } from "./front-matter.ts";
+import { conversationFile } from "./conversation.ts";
 import type { NewSession, NewSessionKind } from "./plugin-api.ts";
 import { loadHandoff, loadLog, sessionPluginContext } from "./handoff-plugins.ts";
 import { idOf } from "./log.ts";
 import { artifactsDir, roundDir, taskHome } from "./paths.ts";
 import { pluginsDir } from "./plugins.ts";
-import { memberships } from "./task-history.ts";
+import { memberships, type Membership } from "./task-history.ts";
 
 export function transcriptChain(taskId: string | undefined, current?: string): string[] {
   const recorded = taskId ? memberships(taskId).sessions : [];
-  const ordered = [...recorded].sort((a, b) => a.startedAt - b.startedAt).flatMap((session) => session.transcripts);
+  const ordered = [...recorded].sort((a, b) => a.startedAt - b.startedAt).flatMap(savedTranscripts);
   const chain = [...new Set(ordered.filter((path) => path !== current))];
   return current ? [...chain, current] : chain;
+}
+
+function savedTranscripts(session: Membership): string[] {
+  const { agent, sessionId, transcripts, worktrees } = session;
+  return transcripts.map((path) => existsSync(path) ? path
+    : worktrees.map((cwd) => conversationFile(agent, sessionId, cwd)).find((file) => file && existsSync(file)) ?? path);
 }
 
 export function transcriptList(taskId: string | undefined, current?: string): string | undefined {
