@@ -3,6 +3,7 @@ import type { Tab } from "../../src/panels.ts";
 import { activityStore, stableError } from "../../src/activity.ts";
 import { headingOf } from "../../src/inbox-item.ts";
 import { ago } from "./say.ts";
+import { relativeTime } from "./relative-time.ts";
 
 const stores = new Map<string, ReturnType<typeof activityStore>>();
 
@@ -67,6 +68,7 @@ function apiFor(id: string, at: Mounted): PanelApi {
   const track = (stop: Unsubscribe) => { at.stops.push(stop); return stop; };
   return {
     count: (n) => { at.count.textContent = n ? String(n) : ""; },
+    relativeTime,
     hide: (hidden) => {
       at.hidden = hidden;
       at.tab.toggleAttribute("data-hidden", hidden);

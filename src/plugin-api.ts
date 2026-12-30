@@ -392,6 +392,7 @@ export type PanelApi = {
   count(n: number): void;
   hide(hidden: boolean): void;
   style(css: string): void;
+  relativeTime(at: number, now: number): { element: HTMLTimeElement; update(now: number): void };
   send(message: unknown): Promise<unknown>;
   onMessage(handler: (message: unknown) => void): Unsubscribe;
   openUrl(url: string): void;

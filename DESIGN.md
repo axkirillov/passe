@@ -20,9 +20,11 @@ and a third for cards and menus. The pane headers share a 44px band. Keep the ma
 controls clear of clickable content. The tab strip scrolls independently of that space and
 moves below it in a narrow pane.
 
-Line and Activity are lists. Align names, details and actions down the column. Put the age or
-time at the right, with a consistent space for dismissal in Activity. At small widths let the
-time move below the title. Subtle separators divide events. Use a stronger surface only when
+Line and Activity are lists. Align names, details and actions down the column. Put the age
+at the right, with a consistent space for dismissal in Activity. Hovering or focusing the age
+shows the exact local timestamp. Activity measures running work from its start and other
+events from their latest update. At small widths let the age move below the title.
+Subtle separators divide events. Use a stronger surface only when
 it carries information, such as the open document or a confirmation.
 
 The built-in Markdown reader centres a column up to 76ch wide. Text wraps, images shrink to fit,

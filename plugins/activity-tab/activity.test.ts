@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { activityStore, stableError, type Activity } from "../../src/activity.ts";
+import { relativeTime } from "../../ui/src/relative-time.ts";
 
 class Element {
   tag: string;
   className = "";
   type = "";
   title = "";
+  dateTime = "";
+  tabIndex = -1;
   disabled = false;
   text = "";
   scrollTop = 0;
@@ -36,7 +39,30 @@ Object.assign(globalThis, {
 });
 const { createActivity: create } = await import("./panel.ts");
 function createActivity(host: HTMLElement, now: () => number, fix?: Parameters<typeof create>[3], act?: Parameters<typeof create>[4], options?: Parameters<typeof create>[5]) {
-  return create({ store: activityStore(now), stableError }, host, now, fix, act, options);
+  return create({ activity: { store: activityStore(now), stableError }, relativeTime }, host, now, fix, act, options);
+}
+
+{
+  const panel = new Element();
+  let now = 1000;
+  const view = createActivity(panel as unknown as HTMLElement, () => now);
+  const age = () => panel.all().find(el => el.tag === "time")!;
+  const job = { id: "job", title: "Preparing worktree" };
+  view.update({ ...job, state: "running" });
+  now += 90_000;
+  view.update({ ...job, state: "running", detail: "Cloning" });
+  assert.equal(age().textContent, "1m");
+  assert.equal(age().dateTime, new Date(1000).toISOString());
+  view.update({ ...job, state: "attention" });
+  const finished = age();
+  assert.equal(finished.dateTime, new Date(now).toISOString());
+  assert.equal(finished.tabIndex, 0);
+  assert.ok(finished.attrs.get("aria-label"));
+  now += 3_600_000;
+  view.offerAction(undefined);
+  assert.equal(age(), finished);
+  assert.equal(finished.textContent, "1h");
+  view.dispose();
 }
 
 {

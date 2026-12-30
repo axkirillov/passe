@@ -179,6 +179,29 @@ body.over {
 }
 .says, .where { color: var(--dim); font-size: var(--small); }
 .age { margin-left: auto; flex: 0 0 auto; font-size: var(--small); color: var(--dim); }
+time.age { anchor-name: --timestamp; anchor-scope: --timestamp; white-space: nowrap; cursor: help; }
+time.age:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-mark); }
+time.age:is(:hover, :focus)::after {
+  content: attr(aria-label);
+  position: fixed;
+  position-anchor: --timestamp;
+  position-try-fallbacks: flip-block;
+  z-index: 1;
+  right: anchor(right);
+  top: anchor(bottom);
+  margin-block: 4px;
+  width: max-content;
+  max-width: calc(100vw - 64px);
+  white-space: normal;
+  padding: 3px 6px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-menu);
+  color: var(--title);
+  pointer-events: none;
+}
+time.age:focus-visible::after { border-color: var(--accent); }
 
 .keys {
   display: flex;
