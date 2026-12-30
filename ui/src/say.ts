@@ -48,3 +48,18 @@ function grade(effort?: string): string {
 function capital(word: string): string {
   return word[0]!.toUpperCase() + word.slice(1);
 }
+
+const initialisms = new Set([
+  "ai", "api", "aws", "bff", "cd", "cdn", "ci", "cli", "cpu", "css", "csv", "db", "dns", "gpu", "html", "http", "id", "io", "js", "json",
+  "llm", "mcp", "pdf", "php", "pr", "qa", "sdk", "sql", "ssh", "svg", "ts", "ui", "url", "ux", "vm", "xml", "yaml",
+]);
+
+export function titled(name: string, ticket?: string): string {
+  if (name.toLowerCase() === ticket?.toLowerCase()) return ticket!;
+  const named = ticket && name.toLowerCase().startsWith(`${ticket.toLowerCase()}-`) ? name.slice(ticket.length + 1) : name;
+  const words = named
+    .replace(/_+|-+/g, (gap, at: number) => /\d/.test(named[at - 1] ?? "") && /\d/.test(named[at + gap.length] ?? "") ? gap : " ")
+    .trim();
+  if (!words) return name;
+  return capital(words.split(" ").map(word => initialisms.has(word.toLowerCase()) ? word.toUpperCase() : word).join(" "));
+}

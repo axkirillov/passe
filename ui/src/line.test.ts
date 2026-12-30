@@ -341,7 +341,7 @@ const crowded = session({
 let [row] = draw(crowded);
 assert.deepEqual(row.find("top")!.children.map(child => child.className), ["harness-mark", "maker", "what", "age"]);
 assert.equal(row.find("maker")!.dataset.maker, "openai");
-assert.equal(row.find("what")!.textContent, crowded.worktree);
+assert.equal(row.find("what")!.textContent, "Review passe UI");
 assert.deepEqual(row.find("meta")!.children.map(child => child.className), ["repo", "pr ref link", "ticket ref link", "full brim", "rig", "first"]);
 assert.match(row.find("rig")!.textContent, /high/i);
 assert.equal(row.find("detail")!.textContent, "in a shell call");
@@ -367,7 +367,7 @@ for (const [status, label] of [["running", "bug · deploy"], ["blocked", "bug ·
 
 const plain = session();
 [row] = draw(plain);
-assert.equal(row.find("what")!.textContent, plain.worktree);
+assert.equal(row.find("what")!.textContent, "Review passe UI", "a worktree name reads as a title");
 assert.equal(row.find("what")!.title, plain.cwd);
 assert.equal(row.find("tree"), undefined, "an unnamed row says its worktree once");
 const renamed = session({ named: "the flaky test hunt" });
@@ -530,7 +530,7 @@ assert.deepEqual(children.map(child => child.className), ["row wake"], "the pick
 row = children[0];
 assert.equal(row.dataset.parked, "s");
 assert.equal(row.hasAttribute("data-ready"), false);
-assert.equal(row.find("what")!.textContent, "a-waiting-task");
+assert.equal(row.find("what")!.textContent, "A waiting task");
 assert.equal(row.find("workflow-phase"), undefined);
 assert.equal(row.find("maker")!.dataset.maker, "claude");
 assert.deepEqual(row.find("top")!.children.map(child => child.className), ["maker", "what", "age"], "no wake-status icon");

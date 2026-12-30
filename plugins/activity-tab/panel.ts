@@ -154,8 +154,9 @@ export function createActivity({ activity: { store, stableError }, relativeTime 
     return [go];
   }
 
-  function appendButtons(el: HTMLElement, actions: HTMLButtonElement[]) {
+  function appendButtons(el: HTMLElement, actions: HTMLButtonElement[], leads = true) {
     if (actions.length) {
+      for (const action of leads ? actions.slice(1) : actions) action.className += " beside";
       const row = document.createElement("div");
       row.className = "activity-buttons";
       row.append(...actions);
@@ -262,7 +263,7 @@ export function createActivity({ activity: { store, stableError }, relativeTime 
         one.append(target);
       }
       if (item.detail) one.append(...detailOf(item.id, item.detail));
-      appendButtons(one, actButtons(item));
+      appendButtons(one, actButtons(item), !worker && !(fix && actionLabel));
       el.append(one);
     }
     if (worker) appendButtons(el, workerButtons(latest));
