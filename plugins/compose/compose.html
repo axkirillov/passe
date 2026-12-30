@@ -9,17 +9,18 @@
   .card:is([data-step="inbox"], [data-missing]) > .head { display: flex; }
   #text { min-height: calc(2lh + 24px); max-height: 42vh; padding-bottom: 6px; overflow-y: auto; }
   .card[data-step="inbox"] #text { padding-top: 0; }
-  .card[data-step="pick"] #text { max-height: 20vh; color: var(--dim); cursor: default; caret-color: transparent; }
+  .card[data-step="pick"] #text { caret-color: transparent; }
   #pictures { display: flex; gap: 8px; overflow-x: auto; padding: 0 var(--gutter) 10px; }
-  #pictures:empty, .card:not([data-step="write"]) #pictures, .card[data-missing] #pictures { display: none; }
+  #pictures:empty, .card[data-step="inbox"] #pictures, .card[data-missing] #pictures { display: none; }
   #pictures > div { flex: none; display: flex; align-items: flex-start; background: var(--pane); border-radius: var(--radius-control); }
   #pictures img { width: 76px; height: clamp(40px, 8vh, 60px); object-fit: contain; border-radius: inherit; }
   #pictures button { width: 24px; height: 24px; font-size: 17px; color: var(--fg); }
   #pictures button:hover { color: var(--needs); text-decoration: none; }
   #pictures button:focus-visible { outline-offset: -2px; }
-  #start, #choose { margin-left: auto; }
+  #start { margin-left: auto; }
   .card[data-empty] #start { margin-left: 0; }
   #how-pick {
+    anchor-name: --how-pick;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -32,29 +33,52 @@
   #how-mark:empty { display: none; }
   #how-mark .maker { width: 13px; height: 13px; }
   #how-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--title); font-weight: 600; }
-  #how-detail, #list .says { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #how-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #how-pick kbd { flex: none; }
-  #find { flex: 1 1 14ch; min-width: 0; padding-left: 8px; font-size: var(--body); }
+  .card[data-step="pick"] #how-pick { background: var(--hover); }
+  .card[data-step="pick"] #keys-write .hints { visibility: hidden; }
+  .card:not([data-step="pick"]) ~ #picker { display: none; }
+  #picker {
+    --gutter: 16px;
+    --inset: 6px;
+    position: fixed;
+    position-anchor: --how-pick;
+    position-area: bottom span-right;
+    display: flex;
+    flex-direction: column;
+    width: 400px;
+    max-width: 100%;
+    max-height: min(480px, calc(100% - 26px));
+    margin: 18px 0 8px;
+    padding: 6px 0;
+    overflow: hidden;
+    border-radius: 12px;
+  }
+  #find { flex: none; padding: 5px var(--gutter) 8px; }
   #query { color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 4lh; overflow-y: auto; }
   #query:empty::before { content: "Type to filter"; color: var(--dim); }
   #query::after { content: ""; display: inline-block; width: 1px; height: 1.1em; margin-left: 1px; vertical-align: text-bottom; background: var(--accent); }
-  #list { flex: 0 1 auto; max-height: 44vh; margin-top: 6px; padding: 0; }
-  #list .group { padding-top: 12px; }
-  #list .group:first-child { padding-top: 10px; }
-  #list .title { font-family: var(--mono); display: grid; align-items: baseline; grid-template-columns: min(var(--name-column), 48%) minmax(0, 1fr); gap: 4px 16px; }
-  #list .what { font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
-  @media (max-width: 640px) {
-    #list .title { grid-template-columns: minmax(0, 1fr); }
-  }
-  #list .row:not([data-on], :hover, :focus-within) .tabs [aria-pressed="false"] { color: var(--dim); }
-  #list .says { font-family: var(--family); }
-  #list .says.tabs { overflow: visible; white-space: normal; }
-  #list .quiet { padding: 6px var(--gutter) 10px; }
+  #list { flex: 0 1 auto; padding: 0; }
+  #list .row { display: flex; align-items: center; gap: 9px; padding-block: 6px; }
+  #list .row:hover { background: none; }
+  #list .row[data-on] { background: var(--hover); box-shadow: none; }
+  #list .logo { flex: none; display: flex; width: 13px; }
+  #list .logo .maker { width: 13px; height: 13px; }
+  #list .what { flex: none; max-width: 60%; }
+  #list .says { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: var(--body); }
+  #list button.says { flex: none; }
+  #list button.says:hover { color: var(--title); text-decoration: none; }
+  #list .end { flex: none; display: flex; align-items: baseline; gap: 9px; margin-left: auto; }
+  #list .end kbd { color: var(--dim); font: 400 var(--body)/1 var(--keys); letter-spacing: .1em; }
+  #list .row:not([data-on]) .end kbd { display: none; }
+  #list .check { color: var(--accent); }
+  #list .sep { height: 1px; margin: 5px var(--inset); background: var(--divider); }
+  #list .quiet { padding: 6px var(--gutter); }
   #trouble { margin-top: 4px; }
   .remedies { display: flex; justify-content: flex-end; gap: 8px; margin: 6px var(--gutter) 11px; }
   .remedies > button { margin: 0; }
   .trouble[data-hidden] + .remedies { display: none; }
-  .card[data-missing] :is(#text, #list, .keys) { display: none; }
+  .card[data-missing] :is(#text, .keys) { display: none; }
   .card[data-missing] #keys-missing { display: flex; }
   #keys-missing { display: none; }
   .remedies .mark { display: none; }
@@ -63,10 +87,8 @@
   #discard kbd { margin-inline: 1px 0; }
   #discard:not([data-hidden]) ~ :is(.hints, #start) { margin-left: 0; }
   .keys span[data-unbound] { display: none; }
-  .card:not([data-step="pick"]) :is(#list, #keys-pick),
-  .card:not([data-step="write"]) #keys-write,
-  .card:not([data-empty]) #keys-write .hints,
-  .card:not([data-efforts]) .effort-key { display: none; }
+  .card[data-step="inbox"] #keys-write,
+  .card:not([data-empty]) #keys-write .hints { display: none; }
   #inbox { flex: 0 1 auto; max-height: 40vh; margin-top: 6px; }
   #inbox .title { display: flex; align-items: baseline; gap: .5rem; }
   #inbox .what { white-space: normal; overflow-wrap: anywhere; }
@@ -90,29 +112,19 @@
     <textarea id="text" class="lead" rows="1" spellcheck="false" placeholder="What needs doing?" aria-label="Task"></textarea>
     <div id="pictures" aria-live="polite"></div>
     <div id="inbox" class="list" data-hidden></div>
-    <div id="list" class="list"></div>
     <div id="trouble" class="trouble" data-hidden></div>
     <div class="remedies">
       <button id="models" class="button" type="button" data-hidden>open plugin settings</button>
       <button id="fix" class="fix" type="button">fix</button>
     </div>
     <div class="keys" id="keys-write">
-      <button type="button" id="how-pick" class="button soft" title="Change what starts"><span id="how-mark"></span><span id="how-name"></span><span id="how-detail"></span><kbd data-keys="hold"></kbd></button>
+      <button type="button" id="how-pick" class="button soft" title="Change what starts" aria-expanded="false"><span id="how-mark"></span><span id="how-name"></span><span id="how-detail"></span><kbd data-keys="hold"></kbd></button>
       <span id="discard" data-hidden>press <kbd data-keys="cancel"></kbd> again to discard</span>
       <div class="hints">
         <span>picture <kbd>⌘V</kbd></span>
         <span>new line <kbd data-keys="newline"></kbd></span>
       </div>
       <button type="button" id="start" class="button primary">Start <kbd data-keys="start"></kbd></button>
-    </div>
-    <div class="keys" id="keys-pick">
-      <div id="find"><span id="query"></span></div>
-      <div class="hints">
-        <span>move <kbd data-keys="up down"></kbd></span>
-        <span class="effort-key">effort <kbd data-keys="less more"></kbd></span>
-        <span>back <kbd data-keys="cancel"></kbd></span>
-      </div>
-      <button type="button" id="choose" class="button primary">Choose <kbd data-keys="start"></kbd></button>
     </div>
     <div class="keys" id="keys-inbox">
       <div class="hints">
@@ -133,6 +145,10 @@
     <div class="keys" id="keys-missing">
       <div class="hints"><span>close <kbd data-keys="cancel"></kbd></span></div>
     </div>
+  </div>
+  <div id="picker" class="panel">
+    <div id="find"><span id="query"></span></div>
+    <div id="list" class="list"></div>
   </div>
   <script src="passe-ui://app/assets/compose.js"></script>
 </body>

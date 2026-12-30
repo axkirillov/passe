@@ -58,7 +58,7 @@ export function settle(all: Pick[], want: Pick): Pick {
 }
 
 export function detailOf(workflows: Flow[], pick: Pick): string {
-  if ("alias" in pick) return `${modelFor(pick.pick.model).label} / ${effortLabel[pick.pick.effort]}`;
+  if ("alias" in pick) return `${modelFor(pick.pick.model).label} ${effortLabel[pick.pick.effort]}`;
   if ("model" in pick) return effortLabel[pick.effort];
   const found = workflows.find((w) => w.name === pick.workflow);
   return found ? found.phases.map((p) => p.name).join(" → ") : "";

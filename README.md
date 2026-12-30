@@ -240,7 +240,11 @@ needs-you count.
 A row's title is the name you gave the session, or its worktree name written as a title:
 `tab-bar-overflow-scrollbar` reads as *Tab bar overflow scrollbar*. A ticket key at the front leaves the
 title when the row already links to that ticket. **Copy name** in the row's menu copies the real
-worktree name.
+worktree name. A title too long for the Line fades out at its right edge.
+
+An icon at the right of a row shows its status: mid-turn, waiting on a background job, in a shell call,
+starting up, a prompt in its pane, a document for you, or a window that is gone. Point at the icon to
+read it. The first four take the place of the words. Every other status keeps its words below.
 
 The Line is a default plugin, [line](plugins/line/README.md). It decides the groups, their order,
 which sessions go in each, the filter bar, the sender pin and keyboard navigation.
@@ -475,7 +479,7 @@ The snapshot contains no command output, remote URLs or session messages.
         │ the feed drops custom_label_0 on retire          │
         │                                                  │
         │                                                  │
-        │ [✳ workhorse  Opus 5.6 / Medium  ⇥]   [Start ↩]  │
+        │ [✳ workhorse  Opus 5.6 Medium  ⇥]     [Start ↩]  │
         └──────────────────────────────────────────────────┘
 ```
 
@@ -503,14 +507,15 @@ with just a picture. If the clipboard offers plain text too, the text pastes as 
 A task can hold up to eight PNG, JPEG, GIF or WebP pictures (32 MiB total). On start, Passe saves
 them in the task’s `artifacts/` folder and links them from `request.md` and the first log page.
 
-**Changing what starts.** `⇥`, or a click on that button, opens a list in the same card: aliases
-first, then workflows, then models. Typing filters the list; every word typed must be in a row's
-name, in what it starts, or in its kind (`alias`, `workflow`, `model`). `↑↓` or `⌃N` and `⌃P` move,
-`↩` or **Choose** takes the row and returns to the text, and `esc` returns without a change. A model's efforts
-are on its row while the keys or the pointer are on it, and only the chosen effort otherwise; `←→`
-sets the effort, and a click on an effort takes the model at that effort. Each kind has a heading,
-the row that `↩` would start is highlighted, and what the filter matched is marked. The caret stays
-in the text field the whole time, and the text cannot be edited while the list is open.
+**Changing what starts.** `⇥`, or a click on that button, opens a list that hangs from the button:
+aliases first, then workflows, then models, with a line between the kinds. The card stays as it was.
+Typing filters the list; every word typed must be in a row's name, in what it starts, or in its kind
+(`alias`, `workflow`, `model`). `↑↓`, `⌃N` and `⌃P` or the pointer move, and `↩` or a click takes the
+row and returns to the text. `esc`, or a click outside the list, returns without a change. Each row looks
+like the button: the maker's logo, the name, and what it starts. A model's row shows one effort. `←→`,
+or a click on the effort, changes it. A check marks the current choice, and what the filter matched is
+marked. The caret stays in the text field the whole time, and the text cannot be edited while the list
+is open.
 
 **A ticket or a Slack link sets what starts while you type.** A workflow's `suggestWhen` decides
 whether it fits the text. The workflows whose condition is a regex alone answer at once, so a Jira

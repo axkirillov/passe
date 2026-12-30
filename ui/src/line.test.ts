@@ -344,7 +344,9 @@ assert.equal(row.find("maker")!.dataset.maker, "openai");
 assert.equal(row.find("what")!.textContent, "Review passe UI");
 assert.deepEqual(row.find("meta")!.children.map(child => child.className), ["repo", "pr ref link", "ticket ref link", "full brim", "rig", "first"]);
 assert.match(row.find("rig")!.textContent, /high/i);
-assert.equal(row.find("detail")!.textContent, "in a shell call");
+assert.equal(row.find("detail"), undefined, "the icon says a common working status");
+assert.equal(row.find("status-icon")!.dataset.status, "shell");
+assert.equal(row.find("status-icon")!.title, "in a shell call");
 assert.equal(row.hasAttribute("data-screen"), false, "the relay flag alone does not highlight a row");
 row.find("pr")!.click();
 assert.deepEqual(actions.splice(0), ["url:https://example.test/pull/123"]);
@@ -362,7 +364,8 @@ for (const other of [{ driver: "codex" }, { agent: "claude" as const }, { status
 
 for (const [status, label] of [["running", "bug · deploy"], ["blocked", "bug · deploy · blocked"]]) {
   [row] = draw(session({ bucket: "working", detail: "mid-turn", workflow: { name: "bug", phase: "deploy", status } }));
-  assert.deepEqual(row.querySelectorAll(".detail").map(detail => detail.textContent), [label, "mid-turn"]);
+  assert.deepEqual(row.querySelectorAll(".detail").map(detail => detail.textContent), [label]);
+  assert.equal(row.find("status-icon")!.dataset.status, "midTurn");
 }
 
 const plain = session();
@@ -409,7 +412,23 @@ for (const [bucket, detail] of [
 }
 [row] = draw(session({ bucket: "working", detail: "waiting on background job" }));
 assert.equal(row.style.color, "var(--working)");
-assert.equal(row.find("detail")!.textContent, "waiting on background job");
+assert.equal(row.find("detail"), undefined);
+assert.equal(row.find("status-icon")!.title, "waiting on background job");
+for (const [overrides, icon, words] of [
+  [{ bucket: "working", detail: "starting up" }, "starting", undefined],
+  [{ bucket: "working", detail: "mid-turn · restarting at Max" }, "midTurn", "mid-turn · restarting at Max"],
+  [{ bucket: "working", detail: "handing off to Pi" }, undefined, "handing off to Pi"],
+  [{ bucket: "needsYou", detail: "prompt up in its pane" }, "prompt", "prompt up in its pane"],
+  [{ bucket: "needsYou", detail: "request · Pick a layout", request: { onScreen: false } }, "document", "request · Pick a layout"],
+  [{ bucket: "noWindow", detail: "window gone — still running" }, "windowGone", "window gone — still running"],
+  [{}, undefined, undefined],
+] as const) {
+  render({ ...blank, sessions: [session(overrides)] });
+  [row] = draw(session(overrides));
+  assert.equal(row.find("status-icon")?.dataset.status, icon);
+  assert.equal(row.find("detail")?.textContent, words);
+}
+console.log("ok   an icon replaces the words of a common working status; every other status keeps its words");
 [row] = draw(session({ agent: "pi", repo: undefined, since: undefined }));
 assert.equal(row.find("meta"), undefined);
 assert.deepEqual(row.find("top")!.children.map(child => child.className), ["harness-mark", "what"]);

@@ -73,14 +73,17 @@ Write headings and the tabs in the window header as small spaced capitals, with 
 `.group`. Row and event titles are semibold. Keep the original case of user content, commands and
 identifiers. Short labels and descriptions fit on one line where possible.
 Allow long details, warnings and paths to wrap. A row title can truncate when its full text
-is available elsewhere. The reader uses 15px text with extra
-line spacing.
+is available elsewhere. In Line it fades out instead of ending in an ellipsis. The reader uses 15px
+text with extra line spacing.
 
 ## Controls and cards
 
 - **Rows.** A `.row` usually has a `.what` title, optional `.says` or `.where` detail
   and an `.age`. Keep the important part of a title visible beside icons and counts.
   Use `.group` for sections, and `.quiet` for loading and empty lists.
+- **Status icons.** Line shows a common status as a still 13px outline icon under the age, in the colour of
+  the row's state, with its words in the tooltip. A common working status has only the icon. A status that
+  needs the user or is rare keeps its words. Do not use spinners.
 - **Tabs and filters.** The top tab has an underline. Local choices use `.tabs` with
   `aria-selected`, `aria-pressed` or `data-on`. The Line's
   filter fields are one joined switch, so they do not look like the values below them. Each
@@ -117,7 +120,10 @@ line spacing.
 - **Menus.** A `.panel` anchors to its row. The target and its context appear once at the top.
   Keep shortcut letters and submenu arrows in their own columns. A menu that asks for text uses a
   `.menu-field.lead` with a `.menu-hint` under it and the buttons in `.menu-acts`. Bound the menu to
-  the viewport and scroll long lists.
+  the viewport and scroll long lists. A list that picks a button's value hangs from that button, and
+  the card behind it does not change. Its rows repeat the button's parts, such as logo, name and dim
+  detail. The row Return takes has the plain `--hover` fill, a check marks the current value, and thin
+  lines separate the kinds, without headings.
 - **Usage.** A `.track` is a 7px bar with a matching percentage. Two limits that belong together
   share one block: the one that matters more has the `.track`, the other has a 3px `.track.second`
   right below it. Each has its own line, with the name and percentage on the left and the reset time
