@@ -63,7 +63,7 @@
   }
   footer > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
   footer .spacer { flex: 1 1 auto; }
-  footer > span kbd { margin-inline-start: 4px; color: inherit; font-family: var(--keys); }
+  footer span kbd { margin-inline-start: 4px; color: inherit; font-family: var(--keys); }
   #mode { font: 600 var(--small)/1.5 var(--mono); min-width: 6.5ch; color: var(--dim); }
   #mode.insert { color: var(--working); }
   #mode.visual { color: var(--needs); }
@@ -195,9 +195,11 @@
     </div>
     <div id="changes" tabindex="0" aria-label="Workflow differences"></div>
     <footer>
-      <span>Back <kbd>esc</kbd></span>
-      <span>Restore replaces the editor text. Undo <kbd>u</kbd></span>
-      <span>Check and save <kbd>:w</kbd></span>
+      <div>
+        <span>Restore replaces the editor text. <kbd>u</kbd> undoes it, <kbd>:w</kbd> checks and saves.</span>
+        <span class="spacer"></span>
+        <span>Back <kbd>esc</kbd></span>
+      </div>
     </footer>
   </dialog>
 

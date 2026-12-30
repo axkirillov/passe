@@ -24,7 +24,7 @@ export function mount(api: WaitingCardApi, moveOf: MoveOf, failedKey: FailedKey)
   const scrim = document.getElementById("scrim")!;
   const field = document.getElementById("when") as HTMLInputElement;
   const timeHint = field.placeholder;
-  const conditionHint = "What to wait for, in plain words: CI on PR 412 is green";
+  const conditionHint = "In plain words: CI on PR 412 is green";
 
   const settleMs = 600;
 

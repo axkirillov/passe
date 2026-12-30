@@ -128,8 +128,9 @@ function label(): void {
   field.toggleAttribute("data-hidden", counting || history.visible());
   document.getElementById("usage")!.toggleAttribute("data-hidden", !counting || history.visible());
   document.getElementById("card")!.toggleAttribute("data-wide", counting && !history.visible());
-  field.placeholder = artifacts ? "Find a file by name, task or type, like .png" : "Find a task by heading, request or anything in its log";
+  field.placeholder = artifacts ? "Find a file by name, task or type, like .png" : "Find a task by heading, request or log text";
   field.setAttribute("aria-label", artifacts ? "Find a file" : "Find a task");
+  openButton.className = history.visible() ? "button soft" : "button primary";
   if (history.visible() || counting) openButton.disabled = false;
   if (history.visible()) {
     for (const id of ["kind", "kind-key", "range-key", "done-key", "tab-key", "tabs", "search-status", "pages"]) document.getElementById(id)!.setAttribute("data-hidden", "");

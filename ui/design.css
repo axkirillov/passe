@@ -245,7 +245,7 @@ time.age:focus-visible::after { border-color: var(--accent); }
   color: var(--dim);
 }
 .card > .keys { align-items: center; padding: 10px var(--gutter) 14px; border: 0; background: none; }
-.card > .keys:has(.button) { padding: 10px 12px 12px; }
+.card > .keys:has(.button) { justify-content: flex-end; padding: 10px 12px 12px; }
 .card > .keys:has(.button) > .count { padding-left: 8px; }
 .keys .spacer { margin-left: auto; }
 

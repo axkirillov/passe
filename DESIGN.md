@@ -108,7 +108,8 @@ line spacing.
   title hides while the field after it is shown and comes back when the field is away or the card
   has failed. A `.head` after the field is a line of facts. Put lists in `.list`, which scrolls under
   a `--divider` line. The footer is `.keys`, with a `.count` at the left, `.hints` and then the
-  buttons at the right. Leave out a hint when nothing needs it. Allow the card to scroll
+  buttons at the right. Leave out a hint when nothing needs it. When the page above the footer has
+  its own filled button, as a task's page has, the footer's button is `.button.soft`. Allow the card to scroll
   when controls alone exceed the available height. The wide view uses 95% of the window.
   The host positions cards that frame an embedded document.
 - **Menus.** A `.panel` anchors to its row. The target and its context appear once at the top.
