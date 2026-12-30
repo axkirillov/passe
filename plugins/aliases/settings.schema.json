@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "properties": {
     "aliases": {
-      "description": "Names for a model and an effort. Workflows (alias:), the ⌘N card and Switch to offer them.",
+      "description": "Names for a model and an effort. Workflows (alias:), the composer and Switch to offer them.",
       "type": "object",
       "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+)*$" },
       "additionalProperties": {

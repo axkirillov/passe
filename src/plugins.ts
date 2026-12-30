@@ -31,7 +31,7 @@ import {
   type AskCardFace, type DoneHistory, type ErrorAction, type InboxSource, type Keymap, type LineButton, type LineGroup, type LineRowRef, type LineSender,
   type LineNavigationAction, type LineNavigationGroup, type LineNavigationKeyEvent, type LineNavigationKeys,
   type LineNavigationRow, type LineNavigationState, type OnScreen, type PaneSettings, type PluginActivity, type PluginAskCard,
-  type PluginCli, type PluginCommand, type PluginComposeCard, type PluginDiffReview, type PluginIdleCheck, type PluginNamedPicks, type PluginPrices, type LineContribution, type PluginLine, type PluginPalette, type PluginPane, type PluginRowActions, type PluginSkillDir, type RowMenuItem,
+  type PluginCli, type PluginCommand, type PluginComposer, type PluginDiffReview, type PluginIdleCheck, type PluginNamedPicks, type PluginPrices, type LineContribution, type PluginLine, type PluginPalette, type PluginPane, type PluginRowActions, type PluginSkillDir, type RowMenuItem,
   type SettingsCheck, type SettingsEditor, type UsageProvider,
 } from "./plugin-api.ts";
 export type {
@@ -39,7 +39,7 @@ export type {
   AskCardResult, AskCardRunResult, AskCardSession, EndTarget, ErrorAction, HandledErrors, IdleCheckApi, IdleNudge, IdleSession,
   Keymap, LineButton, LineButtonFace, LineGroup, LineNavigationAction, LineNavigationGroup, LineNavigationKeyEvent, LineNavigationKeys,
   LineNavigationRow, LineNavigationState, LineRowRef, LineSender, PluginActivity, PluginActivityApi, PluginApi, PluginAskCard, PluginAskOptions,
-  PluginCli, PluginCliApi, PluginComposeCard, DiffReviewContext, DiffReviewOptions, DiffReviewResult, PluginDiffReview, PluginIdleCheck, PluginNamedPicks, NamedPick, PluginPrices, ModelPrice, PasseInit, PluginLine, PluginLineNavigation, PluginPane, PluginRowActions, PluginSkillDir,
+  PluginCli, PluginCliApi, PluginComposer, DiffReviewContext, DiffReviewOptions, DiffReviewResult, PluginDiffReview, PluginIdleCheck, PluginNamedPicks, NamedPick, PluginPrices, ModelPrice, PasseInit, PluginLine, PluginLineNavigation, PluginPane, PluginRowActions, PluginSkillDir,
   RowMenuItem,
 } from "./plugin-api.ts";
 
@@ -53,8 +53,8 @@ function lineButtonOf(value: unknown): LineButton | string | undefined {
   return { group, label, run };
 }
 
-export const composeActions = ["open-task", "open-inbox", "start", "newline", "hold", "cancel", "up", "down", "less", "more", "erase", "edit", "remove", "models"] as const;
-export type ComposeCard = { plugin: string; page?: string; keys: ActionKeys; task?: string; trouble?: string };
+export const composerActions = ["open-task", "open-inbox", "start", "newline", "hold", "cancel", "up", "down", "less", "more", "erase", "edit", "remove", "models"] as const;
+export type Composer = { plugin: string; page?: string; keys: ActionKeys; task?: string; trouble?: string };
 export type FramedPane = FramePane & { url: string };
 export type Plugin = {
   name: string;
@@ -64,8 +64,8 @@ export type Plugin = {
   commandKeys?: ActionKeys;
   palette?: PluginPalette;
   values?: unknown;
-  composeCard?: PluginComposeCard;
-  composeKeys?: ActionKeys;
+  composer?: PluginComposer;
+  composerKeys?: ActionKeys;
   pane?: PluginPane;
   paneSettings?: PaneSettings;
   paneTrouble?: string;
@@ -175,14 +175,14 @@ function settingsPane(dir: string, configured?: unknown): PaneSettings | string 
   return paneSettingsOf(fields?.pane?.default);
 }
 
-function composeCardOf(value: unknown, dir: string): PluginComposeCard | string | undefined {
+function composerOf(value: unknown, dir: string): PluginComposer | string | undefined {
   if (value === undefined) return undefined;
-  if (!value || typeof value !== "object") return "composeCard must be an object.";
+  if (!value || typeof value !== "object") return "composer must be an object.";
   const { page } = value as Record<string, unknown>;
-  if (typeof page !== "string" || !page.endsWith(".html")) return "composeCard.page must name an .html file in the plugin's folder.";
+  if (typeof page !== "string" || !page.endsWith(".html")) return "composer.page must name an .html file in the plugin's folder.";
   const inside = relative(dir, join(dir, page));
-  if (isAbsolute(page) || inside.startsWith("..")) return "composeCard.page must stay inside the plugin's folder.";
-  if (!existsSync(join(dir, page))) return `composeCard.page ${page} does not exist.`;
+  if (isAbsolute(page) || inside.startsWith("..")) return "composer.page must stay inside the plugin's folder.";
+  if (!existsSync(join(dir, page))) return `composer.page ${page} does not exist.`;
   return { page };
 }
 
@@ -273,14 +273,14 @@ export function pluginSettings(dir: string): unknown {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
-function settingsComposeKeys(dir: string, configured?: unknown): ActionKeys | string {
+function settingsComposerKeys(dir: string, configured?: unknown): ActionKeys | string {
   const { values, problem } = valuesOf(dir, configured);
   if (problem) return problem;
   const schema = readSchema(dir);
   const fields = typeof schema === "object" ? (schema as { properties?: { keys?: { default?: unknown } } }).properties : undefined;
-  const defaults = actionKeysOf(fields?.keys?.default, composeActions);
+  const defaults = actionKeysOf(fields?.keys?.default, composerActions);
   if (typeof defaults === "string") return defaults;
-  const own = actionKeysOf(settingsField(values, "keys"), composeActions);
+  const own = actionKeysOf(settingsField(values, "keys"), composerActions);
   return typeof own === "string" ? own : { ...defaults, ...own };
 }
 
@@ -483,10 +483,11 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
     const askCard = askCardOf(module.askCard);
     const diffReview = diffReviewOf(module.diffReview);
     if (typeof diffReview === "string") problems.push(`plugin ${name}: ${diffReview}`);
-    const composeCard = composeCardOf(module.composeCard, pluginDir);
-    if (typeof composeCard === "string") problems.push(`plugin ${name}: ${composeCard}`);
-    const composeKeys = composeCard && typeof composeCard !== "string" ? settingsComposeKeys(pluginDir, configured) : undefined;
-    if (typeof composeKeys === "string") problems.push(`plugin ${name}: ${composeKeys}`);
+    if (module.composeCard !== undefined) problems.push(`plugin ${name}: composeCard is now composer; see plugins/composer/README.md.`);
+    const composer = composerOf(module.composer, pluginDir);
+    if (typeof composer === "string") problems.push(`plugin ${name}: ${composer}`);
+    const composerKeys = composer && typeof composer !== "string" ? settingsComposerKeys(pluginDir, configured) : undefined;
+    if (typeof composerKeys === "string") problems.push(`plugin ${name}: ${composerKeys}`);
     const pane = paneOf(module.pane, pluginDir);
     const paneSettings = pane && typeof pane !== "string" ? settingsPane(pluginDir, configured) : undefined;
     const paneTrouble = typeof pane === "string" ? pane : typeof paneSettings === "string" ? paneSettings : undefined;
@@ -579,7 +580,7 @@ async function loadFolder(name: string, pluginDir: string, load: ModuleLoad, pro
       ...(cli && typeof cli !== "string" && { cli }),
       ...(askCard && typeof askCard !== "string" && { askCard }),
       ...(diffReview && typeof diffReview !== "string" && { diffReview }),
-      ...(composeCard && typeof composeCard !== "string" && { composeCard, composeKeys: typeof composeKeys === "object" ? composeKeys : {} }),
+      ...(composer && typeof composer !== "string" && { composer, composerKeys: typeof composerKeys === "object" ? composerKeys : {} }),
       ...(pane && typeof pane !== "string" && paneSettings && typeof paneSettings !== "string" && { pane, paneSettings }),
       ...(paneTrouble && { paneTrouble }),
       ...(activity && typeof activity !== "string" && { activity }),
@@ -725,20 +726,20 @@ export function askCardIn(loaded: Plugins, kind: string, bundled: readonly Plugi
   return { ok: true, plugin: offering[0], askCard: offering[0].askCard! };
 }
 
-function composeTask(settings: unknown): { task?: string } {
+function composerTask(settings: unknown): { task?: string } {
   const task = settings && typeof settings === "object" ? (settings as { task?: unknown }).task : undefined;
   return typeof task === "string" && task ? { task } : {};
 }
 
-export function composeCardIn(loaded: Plugins): ComposeCard {
-  const offering = loaded.plugins.filter((plugin) => plugin.composeCard);
+export function composerIn(loaded: Plugins): Composer {
+  const offering = loaded.plugins.filter((plugin) => plugin.composer);
   const empty = { plugin: "", keys: {} };
-  if (offering.length > 1) return { ...empty, trouble: `more than one plugin offers the new task card: ${offering.map((plugin) => plugin.name).join(", ")}.` };
+  if (offering.length > 1) return { ...empty, trouble: `more than one plugin offers the composer: ${offering.map((plugin) => plugin.name).join(", ")}.` };
   const one = offering[0];
   if (!one) return empty;
   let own: unknown = one.values;
   if (own === undefined) try { own = pluginSettings(one.dir); } catch { own = undefined; }
-  return { plugin: one.name, page: join(one.dir, one.composeCard!.page), keys: one.composeKeys ?? {}, ...composeTask(own) };
+  return { plugin: one.name, page: join(one.dir, one.composer!.page), keys: one.composerKeys ?? {}, ...composerTask(own) };
 }
 
 export const bundledPanes: Plugin[] = [

@@ -28,7 +28,7 @@ import {
 
 import { agentName, choiceOf, harnessOf, pickOf, type TaskChoice } from "./agent.ts";
 import { taskMenu } from "./app-menu.ts";
-import { ComposeIntake } from "./compose-intake.ts";
+import { ComposerIntake } from "./composer-intake.ts";
 import { passEnv } from "./pass-env.ts";
 import { paneServer } from "./pane-server.ts";
 import { catalog, models, pickFlags, pickFromAct, type ModelPick } from "./models.ts";
@@ -216,8 +216,8 @@ import {
   type PluginLine,
   type PluginRowActions,
   type PluginLineNavigation,
-  composeCardIn,
-  type ComposeCard,
+  composerIn,
+  type Composer,
   panesIn,
   bundledPanes,
   type FramedPane,
@@ -244,7 +244,7 @@ function updatable() {
   return [...harnesses().values()].filter(p => p.updates && models.some(m => m.agent === p.model.id));
 }
 
-function availableCommands(run: typeof describedOnly, loaded: Plugins, runner: Runner | undefined, card: ComposeCard, update: (id: string) => void) {
+function availableCommands(run: typeof describedOnly, loaded: Plugins, runner: Runner | undefined, card: Composer, update: (id: string) => void) {
   const editing = settingsEditorIn(loaded).ok;
   const updates = updatable().map(p => ({ id: p.model.id, label: p.updates!.label, run: () => update(p.model.id) }));
   return coreCommands({
@@ -328,7 +328,7 @@ if (process.argv.includes("--print")) {
   }).catch(error => { console.error(`passe: ${error.message}`); process.exitCode = 1; });
 } else if (process.argv.includes("--palette")) {
   void loadPlugins().then(loaded => {
-    const core = availableCommands(describedOnly, loaded, workflowsIn(loaded), composeCardIn(loaded), () => {});
+    const core = availableCommands(describedOnly, loaded, workflowsIn(loaded), composerIn(loaded), () => {});
     const registry = registryOf(core, commandSourcesIn(loaded), () => { throw new Error("--palette runs nothing."); });
     const shown = paletteRows(registry.commands, paletteProvider(loaded));
     for (const problem of [...loaded.problems, ...registry.problems, ...shown.problems]) console.error(`passe: ${problem}`);
@@ -452,13 +452,13 @@ function main() {
   let trackerView: WebContentsView | null = null;
   let usage: UsageSection[] = [];
   const limits = usageMonitor(usageContext(), sections => { usage = sections; pushSpend(); });
-  let composeView: WebContentsView | null = null;
-  const composeIntake = new ComposeIntake();
+  let composerView: WebContentsView | null = null;
+  const composerIntake = new ComposerIntake();
   let composing = false;
-  let composeMode: "task" | "inbox" = "task";
-  let composeDirty = false;
-  let composeCard: ComposeCard = composeCardIn({ plugins: [], problems: [] });
-  let composePage: string | undefined;
+  let composerMode: "task" | "inbox" = "task";
+  let composerDirty = false;
+  let composer: Composer = composerIn({ plugins: [], problems: [] });
+  let composerPage: string | undefined;
   let framed = panesIn({ plugins: [], problems: [] });
   let frameTrouble = "";
   const paneShown = new Map<string, boolean>();
@@ -490,7 +490,7 @@ function main() {
   const guestHostUpdates = new Map<string, Promise<HostUpdate>>();
   let fseventsdPosted = false;
   let reloadProblems: string[] = [];
-  let composeOutdated = false;
+  let composerOutdated = false;
   let actionsOutdated = false;
   const plugins = pluginReloader(pluginsDir(), {
     reloaded: usePluginReload,
@@ -555,7 +555,7 @@ function main() {
     }
     for (const { name, dir } of loadedPlugins.plugins) if (folders.has(dir)) paneViews.get(name)?.view.webContents.reload();
     const changed = (page?: string) => page !== undefined && [...folders].some(folder => page.startsWith(join(folder, "/")));
-    if (changed(composePage)) composeOutdated = true;
+    if (changed(composerPage)) composerOutdated = true;
     if (changed(waitingPage())) {
       actionsOutdated = true;
       renewActionsView();
@@ -625,7 +625,7 @@ function main() {
   let docReady = false;
   let docAsked: { at: number; queuedAt: number; url: string } | null = null;
   let showingEmpty = false;
-  let composeReady = false;
+  let composerReady = false;
   let booksReady = false;
   let treesReady = false;
   let paletteReady = false;
@@ -820,13 +820,13 @@ function main() {
     });
     ipcMain.on("done:open", (_event, id: unknown) => openDoneTask(id));
     ipcMain.on("done:openLink", (_event, id: unknown) => openDoneLink(id));
-    ipcMain.on("inbox:open", (_event, id: unknown) => compose("inbox", typeof id === "string" ? id : undefined));
+    ipcMain.on("inbox:open", (_event, id: unknown) => openComposer("inbox", typeof id === "string" ? id : undefined));
     ipcMain.on("inbox:openTicket", (_event, id: unknown) => openInboxTicket(id));
 
     ipcMain.handle("inbox:add", async (_event, text: unknown) => changeInbox(() => addToInbox(String(text ?? ""))));
     ipcMain.handle("inbox:edit", async (_event, id: unknown, text: unknown) => changeInbox(() => editInInbox(String(id), String(text ?? ""))));
     ipcMain.handle("inbox:remove", async (_event, id: unknown) => changeInbox(() => { removeFromInbox(String(id)); }));
-    ipcMain.on("compose:dirty", (_event, dirty: unknown) => { composeDirty = dirty === true; });
+    ipcMain.on("composer:dirty", (_event, dirty: unknown) => { composerDirty = dirty === true; });
     ipcMain.on("line:focus", (_event, target: unknown) => {
       if (typeof target !== "string" || !target) return;
       if (isHost(target) && ![...line?.sessions ?? [], ...line?.expos ?? []].some(row => row.address === target)) return;
@@ -904,8 +904,8 @@ function main() {
     ipcMain.handle("stray:end", async (_event, sessionId: unknown) => endOne(sessionId));
     ipcMain.handle("stray:revive", async (_event, sessionId: unknown) => reviveOne(sessionId));
 
-    ipcMain.handle("compose:start", async (event, text: unknown, askedAgent: unknown, askedWorkflow: unknown, fromInbox: unknown, ...pictures: unknown[]) => {
-      const submission = composeIntake.submission(event);
+    ipcMain.handle("composer:start", async (event, text: unknown, askedAgent: unknown, askedWorkflow: unknown, fromInbox: unknown, ...pictures: unknown[]) => {
+      const submission = composerIntake.submission(event);
       if (!submission) return { ok: false, why: "Start the task from the open task window." };
       reloadModels();
       const missing = modelsTrouble();
@@ -917,7 +917,7 @@ function main() {
       }
       if (askedWorkflow && !runner) return { ok: false, why: noWorkflows };
       if (typeof text !== "string" || (!text.trim() && !pictures.length && !askedWorkflow)) {
-        endCompose();
+        endComposer();
         return { ok: true, dir: "" };
       }
       const sources = await loadInboxSources();
@@ -931,7 +931,7 @@ function main() {
         reservation?.release();
         return accepted;
       }
-      endCompose();
+      endComposer();
       void lifecycle.start(accepted).then(result => {
         try {
           const { changed } = finishInboxLaunch(result.ok, text, reservation, undefined, sources);
@@ -944,13 +944,13 @@ function main() {
         .finally(() => reservation?.release());
       return { ok: true, dir: accepted.dir };
     });
-    ipcMain.handle("compose:suggestWorkflow", async (_event, text: unknown) =>
+    ipcMain.handle("composer:suggestWorkflow", async (_event, text: unknown) =>
       typeof text === "string" && runner ? (await suggestion(workflowChoices(runner, flows), text)) ?? null : null);
-    ipcMain.handle("compose:instantWorkflow", async (_event, text: unknown) =>
+    ipcMain.handle("composer:instantWorkflow", async (_event, text: unknown) =>
       typeof text === "string" && runner ? (await instantSuggestion(workflowChoices(runner, flows), text)) ?? null : null);
-    ipcMain.on("compose:cancel", () => endCompose());
-    ipcMain.on("compose:models", () => {
-      endCompose();
+    ipcMain.on("composer:cancel", () => endComposer());
+    ipcMain.on("composer:models", () => {
+      endComposer();
       void editListing("plugin");
     });
 
@@ -1974,7 +1974,7 @@ function main() {
     docView?.setVisible(!prompt);
     if (fitted) placeAskCard(w, fitted.card, covered);
     if (!linkedEditor.active()) docView?.setBounds(fitted ? fitted.text : stage === "aside" ? { ...documentArea, x: width } : documentArea);
-    if (composing) composeView?.setBounds({ x: 0, y: 0, width, height });
+    if (composing) composerView?.setBounds({ x: 0, y: 0, width, height });
     if (browsing) booksView?.setBounds({ x: 0, y: 0, width, height });
     if (pruning) treesView?.setBounds({ x: 0, y: 0, width, height });
     if (paletting) paletteView?.setBounds({ x: 0, y: 0, width, height });
@@ -1993,22 +1993,22 @@ function main() {
     return changed;
   }
 
-  function composeCancels(input: Electron.Input): boolean {
-    return actionOf(input, composeCard.keys, ["cancel"], process.platform === "darwin") === "cancel";
+  function composerCancels(input: Electron.Input): boolean {
+    return actionOf(input, composer.keys, ["cancel"], process.platform === "darwin") === "cancel";
   }
 
-  function useComposeCard(next: ComposeCard) {
-    const hadTrouble = Boolean(composeCard.trouble || (!composeCard.page && next.page));
-    composeCard = next;
-    if (next.trouble) post({ id: "compose-card", title: "New task card", state: "attention", detail: next.trouble });
-    else if (hadTrouble) post({ id: "compose-card", state: "attention", title: "", gone: true });
+  function useComposer(next: Composer) {
+    const hadTrouble = Boolean(composer.trouble || (!composer.page && next.page));
+    composer = next;
+    if (next.trouble) post({ id: "composer", title: "Composer", state: "attention", detail: next.trouble });
+    else if (hadTrouble) post({ id: "composer", state: "attention", title: "", gone: true });
   }
 
-  function compose(mode: "task" | "inbox" = "task", focus?: string) {
+  function openComposer(mode: "task" | "inbox" = "task", focus?: string) {
     if (!win || quitting) return;
-    const page = composeCard.page;
+    const page = composer.page;
     if (!page) {
-      post({ id: "compose-card", title: "New task card unavailable", state: "attention", detail: composeCard.trouble ?? 'Add passe.use("./plugins/compose") to init.ts and restart Passe.' });
+      post({ id: "composer", title: "Composer unavailable", state: "attention", detail: composer.trouble ?? 'Add passe.use("./plugins/composer") to init.ts and restart Passe.' });
       return;
     }
     reloadModels();
@@ -2018,41 +2018,41 @@ function main() {
     endWorkflows();
     endBrowse();
     endActions();
-    if (composeView && (composePage !== page || composeOutdated && !composeDirty)) {
+    if (composerView && (composerPage !== page || composerOutdated && !composerDirty)) {
       if (composing) {
         try {
-          win.contentView.removeChildView(composeView);
+          win.contentView.removeChildView(composerView);
         } catch {}
         composing = false;
       }
-      composeView.webContents.close();
-      composeView = null;
+      composerView.webContents.close();
+      composerView = null;
     }
-    if (!composeView) composeView = makeComposeView(page);
+    if (!composerView) composerView = makeComposerView(page);
     if (!composing) {
       composing = true;
-      win.contentView.addChildView(composeView);
+      win.contentView.addChildView(composerView);
       layout(win);
     }
     if (!windowUp()) raise();
     warn(false);
-    composeMode = mode;
-    composeIntake.open(composeView.webContents, pathToFileURL(page).href, mode);
-    composeDirty = false;
+    composerMode = mode;
+    composerIntake.open(composerView.webContents, pathToFileURL(page).href, mode);
+    composerDirty = false;
     const workflows = workflowChoices(runner, flows).map((w) => ({ name: w.name, phases: w.phases }));
     const inbox = mode === "inbox" ? { items: listedInbox(), focus: focus && inboxItem(focus) ? focus : null } : null;
-    whenLoaded(composeView, () => composeView?.webContents.send("compose:open", { choice, workflows, catalog: catalog(), trouble, inbox, keys: composeCard.keys, ...(composeCard.task && { task: composeCard.task }), mac: process.platform === "darwin" }));
-    composeView.webContents.focus();
+    whenLoaded(composerView, () => composerView?.webContents.send("composer:open", { choice, workflows, catalog: catalog(), trouble, inbox, keys: composer.keys, ...(composer.task && { task: composer.task }), mac: process.platform === "darwin" }));
+    composerView.webContents.focus();
   }
 
-  function endCompose() {
+  function endComposer() {
     if (!composing) return;
     composing = false;
-    composeIntake.close();
+    composerIntake.close();
     warn(false);
-    if (win && composeView) {
+    if (win && composerView) {
       try {
-        win.contentView.removeChildView(composeView);
+        win.contentView.removeChildView(composerView);
       } catch {}
     }
     afterOverlay();
@@ -2065,7 +2065,7 @@ function main() {
   function sendInbox() {
     const items = listedInbox();
     trackerView?.webContents.send("inbox:items", items);
-    if (composing) composeView?.webContents.send("inbox:items", items);
+    if (composing) composerView?.webContents.send("inbox:items", items);
   }
 
   function changeInbox(change: () => unknown): { ok: true } | { ok: false; why: string } {
@@ -2129,7 +2129,7 @@ function main() {
   function warn(on: boolean) {
     if (warned === on) return;
     warned = on;
-    composeView?.webContents.send("compose:warn", on);
+    composerView?.webContents.send("composer:warn", on);
   }
 
 
@@ -2143,7 +2143,7 @@ function main() {
     if (!win || quitting) return;
     if (editing && listing === kind) { workflowView?.webContents.focus(); return; }
     closeRowMenu();
-    endCompose();
+    endComposer();
     endBrowse();
     endPalette();
     endActions();
@@ -2394,7 +2394,7 @@ function main() {
   function openPalette() {
     if (!win || quitting) return;
     closeRowMenu();
-    endCompose();
+    endComposer();
     endWorkflows();
     endBrowse();
     endPrune();
@@ -2744,7 +2744,7 @@ function main() {
   function showActions(send: (view: WebContentsView) => void) {
     if (!win) return;
     closeRowMenu();
-    endCompose();
+    endComposer();
     endPalette();
     if (!actionsView) actionsView = makeActionsView();
     if (!acting) {
@@ -2906,8 +2906,8 @@ function main() {
 
   function rebuildCommands(): void {
     const core = availableCommands({
-      "new-task": () => compose(),
-      inbox: () => compose("inbox"),
+      "new-task": () => openComposer(),
+      inbox: () => openComposer("inbox"),
       tasks: () => browse(),
       artifacts: () => browse(null, "artifacts"),
       worktrees: () => prune(),
@@ -2917,7 +2917,7 @@ function main() {
       settings: () => showSettings({ kind: "passe" }),
       usage: () => browse(null, "usage"),
       "install-update": () => void installUpdate(),
-    }, loadedPlugins, runner, composeCard, id => void runHarnessUpdate(id));
+    }, loadedPlugins, runner, composer, id => void runHarnessUpdate(id));
     const built = registryOf(core, commandSourcesIn(loadedPlugins), commandApi);
     registry = built.commands;
     registryProblems = built.problems;
@@ -2950,7 +2950,7 @@ function main() {
     readRequest++;
     endWorkflows();
     closeRowMenu();
-    endCompose();
+    endComposer();
     endPrune();
     reloadModels();
     if (!booksView) booksView = makeBooksView();
@@ -3018,7 +3018,7 @@ function main() {
     if (!win || quitting) return;
     endWorkflows();
     closeRowMenu();
-    endCompose();
+    endComposer();
     endBrowse();
     if (!treesView) treesView = makeTreesView();
     if (!pruning) {
@@ -3377,7 +3377,7 @@ function main() {
       : editing
         ? workflowView
         : composing
-          ? composeView
+          ? composerView
           : browsing
                 ? booksView
                 : pruning
@@ -3405,7 +3405,7 @@ function main() {
     if (paletting) paletteView?.webContents.focus();
     else if (acting) actionsView?.webContents.focus();
     else if (editing) workflowView?.webContents.focus();
-    else if (composing) composeView?.webContents.focus();
+    else if (composing) composerView?.webContents.focus();
     else if (browsing) booksView?.webContents.focus();
     else if (pruning) treesView?.webContents.focus();
     else if (settling && !(readView && readOnTop)) settingsView?.webContents.focus();
@@ -3763,7 +3763,7 @@ function main() {
     }
   }
 
-  function makeComposeView(page: string): WebContentsView {
+  function makeComposerView(page: string): WebContentsView {
     const view = new WebContentsView({
       webPreferences: {
         preload: join(__dirname, "preload.cjs"),
@@ -3773,19 +3773,19 @@ function main() {
       },
     });
     view.setBackgroundColor("#00000000");
-    composePage = page;
-    composeOutdated = false;
-    composeReady = false;
+    composerPage = page;
+    composerOutdated = false;
+    composerReady = false;
     view.webContents.loadFile(page);
     view.webContents.on("did-finish-load", () => {
-      composeReady = true;
+      composerReady = true;
     });
     view.webContents.on("before-input-event", (event, input) => {
-      if (composeMode === "task") return;
-      const cancels = composeCancels(input);
-      if (!composeDirty && input.type === "keyDown" && cancels) {
+      if (composerMode === "task") return;
+      const cancels = composerCancels(input);
+      if (!composerDirty && input.type === "keyDown" && cancels) {
         event.preventDefault();
-        if (!input.isAutoRepeat) endCompose();
+        if (!input.isAutoRepeat) endComposer();
         return;
       }
       switch (dismissOf(input, warned, cancels)) {
@@ -3794,7 +3794,7 @@ function main() {
           return warn(true);
         case "close":
           event.preventDefault();
-          return endCompose();
+          return endComposer();
         case "hold":
           return event.preventDefault();
         case "reset":
@@ -3803,7 +3803,7 @@ function main() {
     });
     view.webContents.on("did-fail-load", (_e, code, description) => {
       process.stderr.write(`passe: the overlay would not load (${code} ${description})\n`);
-      endCompose();
+      endComposer();
     });
     claimKeys(view);
     return view;
@@ -4585,7 +4585,7 @@ function main() {
       for (const id of pendingCompletions()) void deliverDone(id);
       useTabs(loaded);
       loadedPlugins = loaded;
-      useComposeCard(composeCardIn(loaded));
+      useComposer(composerIn(loaded));
       useRunner(workflowsIn(loaded));
       rebuildCommands();
       useFrame(panesIn(loaded));
@@ -5279,8 +5279,8 @@ function main() {
     const c = commandOf(l);
     if (!c) return;
     switch (c.do) {
-      case "compose":
-        compose();
+      case "composer":
+        openComposer();
         break;
       case "logs":
         browse();
@@ -5325,7 +5325,7 @@ function main() {
         });
         break;
       case "type":
-        void inView(composeView, `(() => {
+        void inView(composerView, `(() => {
           const f = document.getElementById('text');
           if (!f) return 'no field';
           f.focus();
@@ -5335,7 +5335,7 @@ function main() {
         })()`);
         break;
       case "caret":
-        void inView(composeView, `(() => {
+        void inView(composerView, `(() => {
           const f = document.getElementById('text');
           if (!f) return 'no field';
           f.setSelectionRange(${c.at}, ${c.at});
@@ -5391,7 +5391,7 @@ function main() {
       {
         doc: docView,
         askCard: askCardView,
-        compose: composeView,
+        composer: composerView,
         logs: booksView,
         worktrees: treesView,
         logPages: logPagesView,
@@ -5412,7 +5412,7 @@ function main() {
     if (paletting) return paletteView;
     if (acting) return actionsView;
     if (editing) return workflowView;
-    if (composing) return composeView;
+    if (composing) return composerView;
     if (browsing) return booksView;
     if (pruning) return treesView;
     if (settling && !(readView && readOnTop)) return settingsView;
@@ -5461,7 +5461,7 @@ function main() {
     const views: Reading["views"] = {};
     for (const [name, view] of [
       ["doc", docView],
-      ["compose", composeView],
+      ["composer", composerView],
       ["logs", booksView],
       ["worktrees", treesView],
       ["palette", paletteView],
@@ -5502,7 +5502,7 @@ function main() {
     const ready = editing
       ? line && workflowReady
       : composing
-      ? line && composeReady
+      ? line && composerReady
           : browsing
             ? line && booksReady
             : pruning
@@ -5523,7 +5523,7 @@ function main() {
         [lineView?.webContents, path],
         [docView?.webContents, path.replace(/(\.png)?$/, "-doc.png")],
         [trackerView?.webContents, path.replace(/(\.png)?$/, "-band.png")],
-        [composing ? composeView?.webContents : null, path.replace(/(\.png)?$/, "-compose.png")],
+        [composing ? composerView?.webContents : null, path.replace(/(\.png)?$/, "-composer.png")],
         [browsing ? booksView?.webContents : null, path.replace(/(\.png)?$/, "-logs.png")],
         [pruning ? treesView?.webContents : null, path.replace(/(\.png)?$/, "-worktrees.png")],
         [paletting ? paletteView?.webContents : null, path.replace(/(\.png)?$/, "-palette.png")],

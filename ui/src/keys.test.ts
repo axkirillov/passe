@@ -35,7 +35,7 @@ moves("⌃P moves up", chord("p", { ctrlKey: true }), "up");
 moves("⌃⇧N still moves down", chord("N", { ctrlKey: true, shiftKey: true }), "down");
 moves("⌃N off the physical key alone", chord("dead", { code: "KeyN", ctrlKey: true }), "down");
 
-moves("⌃J takes the row, as it accepts in the compose box", chord("j", { ctrlKey: true }), "pick");
+moves("⌃J takes the row, as it accepts in the composer", chord("j", { ctrlKey: true }), "pick");
 moves("⌃J off the physical key alone", chord("dead", { code: "KeyJ", ctrlKey: true }), "pick");
 moves("⌃J reported as a line feed", { key: "\n", code: "", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false }, "pick");
 moves("⌘J is not it", chord("j", { metaKey: true }), "typing");
