@@ -40,7 +40,7 @@ let preview: HTMLElement | null = null;
 let opening = 0;
 let mode: "tasks" | "artifacts" | "usage" = "tasks";
 let shelf: Shelf = "all";
-const history = taskPage(showTrouble, () => { hideTrouble(); label(); render(); });
+const history = taskPage(showTrouble, () => { hideTrouble(); label(); refilter(matched[at]); });
 const files = artifactList(showTrouble, task => {
   const book = books.find((b) => b.id === task);
   if (book) void open(book);
@@ -105,7 +105,7 @@ passe.logs.onClose(() => {
 
 document.getElementById("refresh")!.addEventListener("click", () => {
   if (history.visible()) { hideTrouble(); return void history.retry(); }
-  if (mode === "artifacts") { hideTrouble(); return void files.load(passe.logs.list()); }
+  if (mode === "artifacts") { hideTrouble(); return void files.load(passe.logs.list(true)); }
   if (mode === "usage") { hideTrouble(); return void usage.load(); }
   search?.dispose();
   search = undefined;
@@ -113,7 +113,7 @@ document.getElementById("refresh")!.addEventListener("click", () => {
   loadState = "loading";
   hideTrouble();
   refilter();
-  void load(++opening);
+  void load(++opening, true);
 });
 document.getElementById("back")!.addEventListener("click", () => history.visible() ? passe.tasks.back() : passe.logs.close());
 previous.addEventListener("click", () => land(Math.max(0, Math.floor(at / drawn) * drawn - drawn)));
@@ -164,15 +164,15 @@ function shelve(to: Shelf): void {
   field.focus();
 }
 
-async function load(request: number): Promise<void> {
+async function load(request: number, refresh = false): Promise<void> {
   try {
-    const found = await passe.logs.list();
+    const found = await passe.logs.list(refresh);
     if (request !== opening) return;
     books = found;
-    search = taskSearch(books, passe.logs, () => {
+    search = taskSearch(passe.logs, previewId => {
       if (request !== opening || history.visible()) return;
-      if (field.value) refilter(matched[at]);
-      else updatePreview();
+      if (previewId === undefined && field.value) refilter(matched[at]);
+      else if (previewId === matched[at]?.id) updatePreview();
     });
     loadState = "ready";
   } catch (error) {
@@ -212,11 +212,11 @@ document.addEventListener("keydown", (e) => {
 });
 
 function refilter(keep?: Log): void {
-  terms = field.value.toLowerCase().split(/\s+/).filter(Boolean);
+  terms = [...new Set(field.value.toLowerCase().split(/\s+/).filter(Boolean))];
   const shelved = onShelf();
-  matched = terms.length === 0 ? shelved : shelved.filter((b) => terms.every((t) => search?.haystack(b).includes(t)));
+  search?.search(terms);
+  matched = terms.length === 0 ? shelved : shelved.filter(b => search?.matches(b));
   at = keep ? Math.max(0, matched.indexOf(keep)) : 0;
-  search?.search(terms.length > 0);
   render();
 }
 
